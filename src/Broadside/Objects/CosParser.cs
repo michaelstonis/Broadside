@@ -502,7 +502,9 @@ internal ref struct CosParser
         if (declared >= 0 && declared <= source.Length - dataStart && TryMatchEndstream(source, dataStart + (int)declared, out int afterEndstream))
         {
             _lexer.Position = afterEndstream;
-            return CreateStream(dictionary, source, dataStart, (int)declared);
+            CosStream stream = CreateStream(dictionary, source, dataStart, (int)declared);
+            stream.End = End(source, dataStart, dataStart + (int)declared, afterEndstream - "endstream"u8.Length);
+            return stream;
         }
 
         int found = source[dataStart..].IndexOf("endstream"u8);
@@ -584,6 +586,21 @@ internal ref struct CosParser
         CosToken token = lexer.Next();
         afterEndstream = token.End;
         return token.Kind == CosTokenKind.Keyword && source.Slice(token.Start, token.Length).SequenceEqual("endstream"u8);
+    }
+
+    /// <summary>
+    /// What separates the data, which runs from <paramref name="start"/> to <paramref name="end"/>, from the <c>endstream</c> keyword
+    /// at <paramref name="keyword"/>: an end-of-line marker should (§7.3.8.1), and PDF/A requires one (ISO 19005-2 §6.1.7.1).
+    /// </summary>
+    private static StreamEnd End(ReadOnlySpan<byte> source, int start, int end, int keyword)
+    {
+        ReadOnlySpan<byte> gap = source[end..keyword];
+        if (gap.SequenceEqual("\n"u8) || gap.SequenceEqual("\r\n"u8) || gap.SequenceEqual("\r"u8))
+        {
+            return StreamEnd.EndOfLine;
+        }
+
+        return gap.IsEmpty && EndOfLineLengthBefore(source, start, end) > 0 ? StreamEnd.LengthCountsEndOfLine : StreamEnd.NoEndOfLine;
     }
 
     /// <summary>The length of the end-of-line marker (CRLF, LF or CR) that ends just before <paramref name="end"/>, which is not part of the data (§7.3.8.1).</summary>

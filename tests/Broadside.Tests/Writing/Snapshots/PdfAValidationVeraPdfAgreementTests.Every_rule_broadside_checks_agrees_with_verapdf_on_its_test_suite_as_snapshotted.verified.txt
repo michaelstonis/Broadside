@@ -1,8 +1,8 @@
 ﻿PDF_A-2a: 27 files, 6 clauses checked, 23 of 23 verdicts agree
-PDF_A-2b: 986 files, 19 clauses checked, 179 of 213 verdicts agree
+PDF_A-2b: 986 files, 20 clauses checked, 215 of 244 verdicts agree
 PDF_A-2u: 22 files, 2 clauses checked, 18 of 21 verdicts agree
-PDF_A-3b: 12 files, 1 clauses checked, 0 of 0 verdicts agree
-PDF_A-4: 485 files, 19 clauses checked, 262 of 316 verdicts agree
+PDF_A-3b: 12 files, 0 clauses checked, 0 of 0 verdicts agree
+PDF_A-4: 485 files, 19 clauses checked, 265 of 316 verdicts agree
 PDF_A-4e: 19 files, 2 clauses checked, 4 of 4 verdicts agree
 PDF_A-4f: 11 files, 2 clauses checked, 2 of 2 verdicts agree
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf
@@ -51,10 +51,6 @@ missed 6.2.3 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF 
 missed 6.2.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-a.pdf
 missed 6.2.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-c.pdf
 missed 6.2.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t05-fail-a.pdf
-missed 6.2.4.3 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t03-fail-c.pdf
-missed 6.2.4.3 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t03-fail-d.pdf
-missed 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t03-fail-c.pdf
-missed 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t03-fail-d.pdf
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t01-fail-f.pdf
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t01-fail-g.pdf
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t02-fail-c.pdf
@@ -72,11 +68,7 @@ missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF te
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t07-fail-f.pdf
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t07-fail-g.pdf
 missed 6.3.1 | verapdf-corpus/PDF_A-4/6.3 Annotations/6.3.1 Annotation types/veraPDF test suite 6-3-1-t01-fail-f.pdf
-missed 6.5.1 | verapdf-corpus/PDF_A-2b/6.5 Action/6.5.1 General/veraPDF test suite 6-5-1-t01-fail-e.pdf
-missed 6.5.1 | verapdf-corpus/PDF_A-2b/6.5 Action/6.5.1 General/veraPDF test suite 6-5-1-t01-fail-g.pdf
-missed 6.5.1 | verapdf-corpus/PDF_A-2b/6.5 Action/6.5.1 General/veraPDF test suite 6-5-1-t01-fail-k.pdf
 missed 6.5.2 | verapdf-corpus/PDF_A-2b/6.5 Action/6.5.2 Trigger events/veraPDF test suite 6-5-2-t01-fail-a.pdf
-missed 6.6.1 | verapdf-corpus/PDF_A-4/6.6 Action/6.6.1 General/veraPDF test suite 6-6-1-t01-fail-m.pdf
 missed 6.6.3 | verapdf-corpus/PDF_A-4/6.6 Action/6.6.3 Trigger events/veraPDF test suite 6-6-3-t01-fail-c.pdf
 reported 6.2.10.4.1 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.4 Embedding/6.2.10.4.1 General/veraPDF test suite 6-2-10-4-1-t01-pass-a.pdf
 reported 6.2.10.5 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.5 Font metrics/veraPDF test suite 6-2-10-5-t01-pass-a.pdf
@@ -117,8 +109,6 @@ reported on a compliant file 6.2.4.3-2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2
 reported on a compliant file 6.2.4.3-2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-pass-g.pdf
 reported on a compliant file 6.2.4.3-2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-pass-h.pdf
 reported on a compliant file 6.2.4.3-2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-pass-e.pdf
-reported on a compliant file 6.2.4.3-4 | verapdf-corpus/PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-b.pdf
-reported on a compliant file 6.2.4.3-4 | verapdf-corpus/PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-f.pdf
 reported on a compliant file 6.2.4.3-4 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t01-pass-c.pdf
 reported on a compliant file 6.2.4.3-4 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t01-pass-d.pdf
 reported on a compliant file 6.3.1-1 | verapdf-corpus/PDF_A-4/6.3 Annotations/6.3.3 Annotation appearances/veraPDF test suite 6-3-3-t01-pass-d.pdf
