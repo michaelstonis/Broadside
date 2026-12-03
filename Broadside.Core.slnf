@@ -45,6 +45,7 @@
       "tests/Broadside.Globalization.Tests/Broadside.Globalization.Tests.csproj",
       "tests/ConformanceCheck.Tests/ConformanceCheck.Tests.csproj",
       "tests/DocSnippets.Tests/DocSnippets.Tests.csproj",
+      "samples/Broadside.Viewer.Collaboration.Sample/Broadside.Viewer.Collaboration.Sample.csproj",
       "samples/guides/AccessibilityConformance/AccessibilityConformance.csproj",
       "samples/guides/Editing/Editing.csproj",
       "samples/guides/ExtractingText/ExtractingText.csproj",
