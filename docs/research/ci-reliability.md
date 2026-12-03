@@ -20,7 +20,7 @@ fixes have merged.
    | Infrastructure: downloads, emulators, runners | 22 | 7% |
 
    On top of those, 67 benchmark `gate` jobs were red only because a newer push had canceled their run (fixed in #871).
-3. **Top causes**, in failed jobs: allocation-baseline updates for intended changes (56); ADR numbers in XML docs and pages (24);
+3. **Top causes**, in failed jobs: allocation-baseline updates for intended changes (56); decision-record numbers in XML docs and pages (24);
    the 67 canceled-run gate jobs; size-probe baselines (20); corpus-wide bench totals and new corpus cases (15 on their own, 39 with
    other findings); `dotnet format` not run (11); the Blazor size budget (10); `WebGLBackendTests` (9); the MAUI app stopped on a
    just-booted emulator (7); the veraPDF corpus snapshot (7); the diagnostics table (7); conformance citations (7).
@@ -59,7 +59,7 @@ Failed executions (not counting cancellations) over executions that reached succ
 
 | Workflow / job | Failed | Rate | Main causes |
 |---|---:|---:|---|
-| Docs / `build` | 38 / 284 | 13.4% | ADR references (24), the diagnostics table (7), API reference errors of one PR (3) |
+| Docs / `build` | 38 / 284 | 13.4% | decision-record references (24), the diagnostics table (7), API reference errors of one PR (3) |
 | MAUI Android / `smoke (API 35)` | 13 / 102 | 12.7% | the app stopped a few seconds after launch on a just-booted emulator (7), adb transport (3), UI tests (2) |
 | CI / `build-test (ubuntu-latest)` | 29 / 271 | 10.7% | build errors, `SvgRenderDiffTests` screenshots (5), qpdf download (5) |
 | CI / `build-test (macos-latest)` | 26 / 269 | 9.7% | `RasterExportAllocationTests` broken on the base for a day (21), `DeferredDecodeCancellationTests` |
@@ -83,7 +83,7 @@ WebKit` (2).
 | Cause | Jobs | Where |
 |---|---:|---|
 | Allocation baseline not updated for an intended change | 56 | bench gate |
-| ADR number in an XML doc, README or page | 24 | Docs (`check-adr-refs.sh`) |
+| Decision-record number in an XML doc, README or page | 24 | Docs (`check-adr-refs.sh`) |
 | Size probes grew past 1% | 20 | `size-probes` |
 | Corpus-wide total or a new corpus file's `OpenAndWalk` case, and nothing else | 15 | bench gate |
 | `dotnet format` not run | 11 | `format` |
@@ -210,6 +210,10 @@ check counts as passing.
 | this PR | a pre-push checklist in the `picking-up-an-issue` skill: format, `check-adr-refs.sh`, the diagnostics table, `ConformanceCheck --citations`, the PR title, and which CI-recorded figures the change moves | up to 53 process failures, when followed |
 
 Every job already had `timeout-minutes`.
+
+This report's own pull request (#875) is one more example: its first Docs run failed `check-adr-refs.sh`, because three lines of
+this report named that check's subject in the words the check looks for. The check had passed locally, run before the report's last
+edits; the checklist above is meant to run on what is pushed.
 
 ### Proposal: the veraPDF corpus snapshot (needs the owner's OK)
 
