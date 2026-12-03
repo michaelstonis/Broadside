@@ -1,5 +1,5 @@
-﻿PDF/A-1B: 206 files, 91 written as 1b
-PDF/A-1A: 206 files, 1 written as 1a
+﻿PDF/A-1B: 209 files, 93 written as 1b
+PDF/A-1A: 209 files, 1 written as 1a
 PDF/A-1B | 6.2.10-1 | veraPDF fail on a file Broadside wrote | inline-image-ei-in-data.pdf | #823
 PDF/A-1B | 6.3.4-1 | veraPDF fail on a file Broadside wrote | text-type1-hex-eexec.pdf | #822
 PDF/A-1B | 6.3.4-1 | veraPDF fail on a file Broadside wrote | text-type1-pfb.pdf | #822

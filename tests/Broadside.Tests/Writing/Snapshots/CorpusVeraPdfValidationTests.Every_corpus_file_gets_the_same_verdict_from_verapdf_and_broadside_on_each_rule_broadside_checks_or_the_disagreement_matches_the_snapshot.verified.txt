@@ -1,8 +1,8 @@
-﻿PDF/A-2B: 206 files, 199 validated by both, 823 failed rules compared, 29 disagree
+﻿PDF/A-2B: 209 files, 202 validated by both, 839 failed rules compared, 29 disagree
 PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 206 files, 199 validated by both, 972 failed rules compared, 30 disagree
-PDF/UA-1: 206 files, 199 validated by both, 1096 failed rules compared, 27 disagree
-PDF/UA-2: 206 files, 199 validated by both, 1252 failed rules compared, 25 disagree
+PDF/A-4: 209 files, 202 validated by both, 984 failed rules compared, 30 disagree
+PDF/UA-1: 209 files, 202 validated by both, 1119 failed rules compared, 27 disagree
+PDF/UA-2: 209 files, 202 validated by both, 1274 failed rules compared, 25 disagree
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
@@ -80,9 +80,6 @@ PDF/UA-1 | 7.1-3 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justif
 PDF/UA-1 | 7.1-3 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified: veraPDF finds no content in the RunLengthDecode stream that qpdf and poppler decode, so none to be untagged
 PDF/UA-1 | 7.1-9 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: veraPDF does not read the plaintext metadata stream of an EncryptMetadata false file, which has dc:title as x-default
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | encrypted-crypt-filters.pdf | justified: veraPDF does not read the plaintext metadata stream of an EncryptMetadata false file, which has dc:title as x-default
-PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | form-calculated.pdf | #821
-PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | xfa-hybrid.pdf | #821
-PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | xfa-single-stream.pdf | #821
 PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #822
 PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-filling.pdf | #822
 PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-xfa.pdf | #822
