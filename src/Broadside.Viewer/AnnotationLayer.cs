@@ -145,6 +145,12 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     internal event Action? HistoryRestored;
 
     /// <summary>
+    /// Gets or sets how many <see cref="AnnotationSyncSession"/>s are attached: while any is, the annotations the layer adds or edits
+    /// get a generated name (<c>NM</c>) when they have none, inside the recorded step, so a peer can address them (#700).
+    /// </summary>
+    internal int SyncSessions { get; set; }
+
+    /// <summary>
     /// Gets or sets the accessibility bridge built over this layer (<c>new AccessibilityBridge(session, layer)</c>), so the layer keeps
     /// it current: a value or annotation edit rebuilds the page's accessible nodes, and the layer's keyboard focus moves the bridge's.
     /// </summary>
@@ -869,6 +875,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         {
             CosSnapshot? before = CapturePage(page);
             annotation = create(page);
+            NameForSync(annotation);
             RecordPage(Session.Text("history.addAnnotation"), before, page, AreaOf(annotation, annotation.Rect), annotation.Dictionary);
         }
 
@@ -968,6 +975,11 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         {
             CosSnapshot? before = CapturePage(page);
             added = change(page);
+            if (added is not null)
+            {
+                NameForSync(added);
+            }
+
             RecordPage(stepName, before, page, area, added is null ? [] : [added.Dictionary]);
         }
 
@@ -1213,7 +1225,33 @@ public sealed class AnnotationLayer : IAccessibleElementSource
 
     private bool Records => _history is { IsRestoring: false };
 
-    private CosSnapshot? CapturePage(PdfPage page) => Records ? StateEditStep.CapturePage(Session.Document, page) : null;
+    private CosSnapshot? CapturePage(PdfPage page)
+    {
+        if (!Records)
+        {
+            return null;
+        }
+
+        if (SyncSessions > 0)
+        {
+            // Name the page's unnamed annotations first, so the step's state before the edit already holds the names.
+            foreach (PdfAnnotation annotation in page.Annotations)
+            {
+                NameForSync(annotation);
+            }
+        }
+
+        return StateEditStep.CapturePage(Session.Document, page);
+    }
+
+    /// <summary>Gives an annotation a peer can be sent a generated name (<c>NM</c>) while a sync session is attached (#700).</summary>
+    private void NameForSync(PdfAnnotation annotation)
+    {
+        if (SyncSessions > 0 && annotation.Name is null && AnnotationSyncSession.IsSynced(annotation.Dictionary))
+        {
+            annotation.Name = Guid.NewGuid().ToString("D");
+        }
+    }
 
     private CosSnapshot? CaptureFields(params PdfTerminalField[] fields) => Records ? StateEditStep.CaptureFields(Session.Document, fields) : null;
 
