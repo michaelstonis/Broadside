@@ -85,4 +85,34 @@ public enum PdfAConformance
     /// 6.6.1-1, 6.7.3-3); ISO 32000-2 §13.6 and §13.7.
     /// </remarks>
     PdfA4e = 9,
+
+    /// <summary>
+    /// PDF/A-1b (ISO 19005-1:2005, level B, basic): reliable visual reproduction on the PDF 1.4 base, the strictest part. The file
+    /// has a <c>%PDF-1.4</c> header and a classic cross-reference table (no cross-reference or object streams), every font program
+    /// embedded (a subset with its <c>CIDSet</c> or <c>CharSet</c>), an output intent with an ICC version 2 profile, and XMP metadata
+    /// that agrees with the document information dictionary, uncompressed. It forbids transparency (soft masks, constant alpha below
+    /// 1, blend modes other than Normal, transparency groups), JPEG 2000, 16-bit images, LZW, optional content, embedded files,
+    /// encryption and the actions PDF/A forbids. A save refuses what PDF/A-1 forbids rather than rewriting it: it does not flatten
+    /// transparency.
+    /// </summary>
+    /// <remarks>
+    /// ISO 19005-1 is not in the repository: the requirements are cited by the rule identifiers of veraPDF's PDF/A-1B validation
+    /// profile (rules 6.1.4-3, 6.1.10-1, 6.1.11-1, 6.1.11-2, 6.1.13-1, 6.2.2-1, 6.2.4-4, 6.3.4-1, 6.3.5-2, 6.3.5-3, 6.4-1 to 6.4-6,
+    /// 6.7.2-2, 6.7.3-1 to 6.7.3-8 and 6.7.11-1 to 6.7.11-3) and "PDF/A in a Nutshell"; ISO 19005-1 clause citations come with the
+    /// purchase of the standard (issue #828).
+    /// </remarks>
+    PdfA1b = 10,
+
+    /// <summary>
+    /// PDF/A-1a (ISO 19005-1:2005, level A, accessible): PDF/A-1b, and tagged logical structure. The catalog has a structure tree
+    /// and <c>MarkInfo</c> <c>Marked</c> true, every non-standard structure type is role-mapped to a standard one without a circular
+    /// mapping, every <c>Lang</c> is a language identifier, and every font maps its codes to Unicode (a <c>ToUnicode</c> CMap or a
+    /// predefined encoding). The checks Broadside makes beyond veraPDF's profile for <see cref="PdfA2a"/> apply too.
+    /// </summary>
+    /// <remarks>
+    /// ISO 19005-1 is not in the repository: the requirements are cited by the rule identifiers of veraPDF's PDF/A-1A validation
+    /// profile (rules 6.3.8-1, 6.8.2.2-1, 6.8.3.3-1, 6.8.3.4-1, 6.8.3.4-2 and 6.8.4-1) and "PDF/A in a Nutshell"; ISO 19005-1
+    /// clause citations come with the purchase of the standard (issue #828). ISO 32000-2 §14.8, §14.9.2.
+    /// </remarks>
+    PdfA1a = 11,
 }

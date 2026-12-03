@@ -1,5 +1,6 @@
 using System.Globalization;
 using Broadside.Diagnostics;
+using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Objects;
 using Broadside.Parsing;
@@ -49,9 +50,11 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Checks the version the save needs against the one the part is based on (veraPDF rule 6.1.2-1): PDF 1.7 for PDF/A-2 and PDF/A-3,
-    /// PDF 2.0 for PDF/A-4. A feature the save writes that needs a later version cannot conform. PDF/A-3's associated files are not
-    /// among them (see <see cref="AddArchivalFeatures"/>).
+    /// Checks the version the save needs against the one the part is based on (veraPDF rule 6.1.2-1): PDF 1.4 for PDF/A-1, PDF 1.7
+    /// for PDF/A-2 and PDF/A-3, PDF 2.0 for PDF/A-4. A feature the save writes that needs a later version cannot conform; nothing is
+    /// rewritten into an older equivalent. PDF/A-3's associated files are not among them (see <see cref="AddArchivalFeatures"/>).
+    /// PDF/A-1 (issue #672) names the rule of veraPDF's PDF/A-1 profile that forbids the feature where there is one
+    /// (<see cref="PdfA1VersionRule"/>).
     /// </summary>
     /// <returns>Whether the save still writes the conformance.</returns>
     /// <exception cref="DiagnosticException">In strict mode, when a feature needs a version later than the part's.</exception>
@@ -62,12 +65,24 @@ public sealed partial class PdfDocument
         bool conformant = true;
         foreach (VersionedFeature feature in later)
         {
-            ReportNonConformance(options, new PdfAViolation("6.1.2-1", string.Create(CultureInfo.InvariantCulture, $"{feature} needs PDF {feature.MinimumVersion}; PDF/A-{options.PdfAConformance.Part()} is based on PDF {based}"), null));
+            ReportNonConformance(options, new PdfAViolation(options.PdfAConformance.Part() == 1 ? PdfA1VersionRule(feature) : "6.1.2-1", string.Create(CultureInfo.InvariantCulture, $"{feature} needs PDF {feature.MinimumVersion}; PDF/A-{options.PdfAConformance.Part()} is based on PDF {based}"), null));
             conformant = false;
         }
 
         return conformant;
     }
+
+    /// <summary>
+    /// The rule of veraPDF's PDF/A-1 profile a feature later than PDF 1.4 breaks: cross-reference and object streams (6.1.4-3),
+    /// optional content (6.1.13-1), 16-bit images (6.2.4-4), JPEG 2000 (the filters of clause 6.1.10); any other feature breaks the
+    /// PDF 1.4 base (6.1.2-1). ISO 19005-1 clause citations come with the purchase of the standard (issue #828).
+    /// </summary>
+    private static string PdfA1VersionRule(VersionedFeature feature) =>
+        feature == VersionedFeatures.CrossReferenceStream || feature == VersionedFeatures.ObjectStreams ? "6.1.4-3"
+        : feature == VersionedFeatures.OptionalContent || feature == VersionedFeatures.VisibilityExpression ? "6.1.13-1"
+        : feature == VersionedFeatures.SixteenBitImages ? "6.2.4-4"
+        : feature == VersionedFeatures.JpxCompression ? "6.1.10-1"
+        : "6.1.2-1";
 
     private void ReportNonConformance(PdfSaveOptions options, PdfAViolation violation) =>
         _diagnostics.Report(
@@ -121,7 +136,8 @@ public sealed partial class PdfDocument
     /// <returns><see langword="true"/>: the document changed.</returns>
     private bool ApplyArchivalSave(PdfSaveOptions options, AccessibleSave accessible)
     {
-        AddPdfAOutputIntent();
+        PdfAConformance level = options.PdfAConformance;
+        AddPdfAOutputIntent(iccVersion2: level.Part() == 1);
         if (options.PdfAConformance.NeedsLogicalStructure() && StructureTree is not null && !MarkInfo.Marked)
         {
             // Level A (issue #650): a document with a structure tree is marked tagged (ISO 19005-2, veraPDF rule 6.7.2.2-1).
@@ -129,7 +145,14 @@ public sealed partial class PdfDocument
         }
 
         var writer = new DocumentMetadataWriter(this);
-        PdfAConformance level = options.PdfAConformance;
+        if (level.Part() == 1)
+        {
+            // PDF/A-1 (issue #672): each document information entry and its XMP property agree (veraPDF rules 6.7.3-1 to 6.7.3-8),
+            // the dictionary's value winning; the subsets the save embedded list their CIDs (6.3.5-3).
+            writer.AlignWithInformation();
+            WriteFontSubsetCidSets();
+        }
+
         if (accessible.Any)
         {
             // Issues #204, #205: the PDF/UA identification and WTPDF declarations go in the same packet, the pdfuaid schema described
@@ -154,7 +177,7 @@ public sealed partial class PdfDocument
         // extension schema; PDF/A-2 does not require the Info dictionary and the packet to agree, so Trapped stays in Info only.
         writer
             .SetProperty(XmpNamespaces.Pdf, "Trapped", null)
-            .Commit(Now(), createPacket: true, layout: PdfA2Version);
+            .Commit(Now(), createPacket: true, layout: level.BaseVersion());
         return true;
     }
 
@@ -185,6 +208,43 @@ public sealed partial class PdfDocument
             _ = Catalog.Remove(KnownNames.Version);
         }
     }
+
+    /// <summary>
+    /// Writes the <c>CIDSet</c> of every CIDFont subset (a <c>BaseFont</c> with a six-letter subset tag) of a PDF/A-1 save (veraPDF
+    /// PDF/A-1 rule 6.3.5-3, issue #672): those Broadside embedded from what they show, the others from the CIDs their program holds,
+    /// replacing a <c>CIDSet</c> they have. A subset whose program cannot be read is left as it is; the check step reported it.
+    /// </summary>
+    private void WriteFontSubsetCidSets()
+    {
+        HashSet<CosDictionary> own = _fontSubsets?.WriteCidSets(this) ?? new HashSet<CosDictionary>(ReferenceEqualityComparer.Instance);
+        var computed = new List<(CosDictionary Descriptor, byte[] Bits)>();
+        foreach (CosReference reference in EnumerateObjectReferences())
+        {
+            if (Resolve(reference) is not CosDictionary font || !FontNames.Type0.Equals(Resolve(font.GetValueOrDefault(FontNames.Subtype)))
+                || Resolve(font.GetValueOrDefault(CompositeFontNames.DescendantFonts)) is not CosArray { Count: > 0 } descendants
+                || Resolve(descendants[0]) is not CosDictionary descendant || own.Contains(descendant)
+                || Resolve(descendant.GetValueOrDefault(FontNames.BaseFont)) is not CosName { Value: { Length: > 7 } name }
+                || name[6] != '+' || name.AsSpan(0, 6).IndexOfAnyExceptInRange('A', 'Z') >= 0
+                || Resolve(descendant.GetValueOrDefault(FontNames.FontDescriptor)) is not CosDictionary descriptor
+                || GetFont(reference) is not PdfType0Font { DescendantFont: { } cidFont } || PdfA1CidSets.Compute(cidFont) is not { } bits)
+            {
+                continue;
+            }
+
+            computed.Add((descriptor, bits));
+        }
+
+        foreach ((CosDictionary descriptor, byte[] bits) in computed)
+        {
+            descriptor[FontNames.CidSet] = AddObject(new CosStream(new CosDictionary(), bits));
+        }
+    }
+
+    /// <summary>
+    /// Whether the file the document was read from has a cross-reference stream (ISO 32000-2 §7.5.8), which PDF/A-1 forbids (veraPDF
+    /// PDF/A-1 rule 6.1.4-3, issue #672); <see langword="false"/> for a new document.
+    /// </summary>
+    internal bool ReadsCrossReferenceStream => _loader.CrossReference.Sections.Any(section => section.Kind == XrefSectionKind.Stream);
 
     /// <summary>
     /// Converts the document to a PDF/A level (issue #229): changes what the level forbids that can be fixed, embeds the fonts it does
@@ -310,8 +370,12 @@ public sealed partial class PdfDocument
         }
     }
 
-    /// <summary>Adds the PDF/A output intent (ISO 32000-2 §14.11.5, Table 401) unless the catalog already has a <c>GTS_PDFA1</c> one with a profile.</summary>
-    private void AddPdfAOutputIntent()
+    /// <summary>
+    /// Adds the PDF/A output intent (ISO 32000-2 §14.11.5, Table 401) unless the catalog already has a <c>GTS_PDFA1</c> one with a
+    /// profile. PDF/A-1 (issue #672) needs an ICC profile below version 3 (veraPDF PDF/A-1 rule 6.2.2-1): <paramref name="iccVersion2"/>
+    /// writes Broadside's sRGB profile as ICC version 2.1 rather than 4.4.
+    /// </summary>
+    private void AddPdfAOutputIntent(bool iccVersion2 = false)
     {
         CosArray? intents = Resolve(Catalog.GetValueOrDefault(OutputIntentsCatalogKey)) as CosArray;
         if (intents is not null && intents.Any(item => Resolve(item) is CosDictionary intent
@@ -333,7 +397,7 @@ public sealed partial class PdfDocument
         };
         if (profile is null)
         {
-            var stream = new CosStream(new CosDictionary { [KnownNames.N] = new CosInteger(3) }, PdfIccBasedColorSpace.CreateSrgbProfileData());
+            var stream = new CosStream(new CosDictionary { [KnownNames.N] = new CosInteger(3) }, iccVersion2 ? SrgbProfile.CreateVersion2() : PdfIccBasedColorSpace.CreateSrgbProfileData());
             profile = AddObject(stream);
             dictionary[OutputConditionIdentifierKey] = Text("sRGB IEC61966-2.1");
             dictionary[RegistryNameKey] = Text("http://www.color.org");

@@ -45,8 +45,29 @@ internal static class PdfARules
         "6.2.4.2", "6.2.10.3.1", "6.2.10.3.3", "6.2.10.7", "6.7.2.1-5", "6.7.3-4", "6.7.3-6",
     ];
 
+    /// <summary>
+    /// The veraPDF rules of PDF/A-1 (issue #672) the checker does not check, or checks only in part, as for
+    /// <see cref="NotCheckedPart2"/>. ISO 19005-1 clause citations come with the purchase of the standard (issue #828).
+    /// </summary>
+    private static readonly string[] NotCheckedPart1 =
+    [
+        // File syntax the parser does not record.
+        "6.1.4-1", "6.1.4-2", "6.1.6-1", "6.1.8", "6.1.12",
+
+        // Colour, fonts and metadata the checker leaves to veraPDF: ICC profile internals, CMaps, font program internals, a Type 1
+        // subset's CharSet contents, the document information dictionary and the XMP packet agreeing as read (a save aligns them), and
+        // the XMP schemas and extension schemas.
+        "6.2.3.2-2", "6.3.2", "6.3.3.1", "6.3.3.3", "6.3.5-2", "6.3.7-3", "6.7.3", "6.7.8", "6.7.9-2", "6.7.9-3", "6.7.11-4",
+        "6.7.11-5", "6.7.11-6",
+    ];
+
     /// <summary>The veraPDF rules of <paramref name="conformance"/>'s profile the checker leaves to veraPDF (issue #533).</summary>
-    public static IReadOnlyList<string> NotChecked(PdfAConformance conformance) => conformance.Part() == 4 ? NotCheckedPart4 : NotCheckedPart2;
+    public static IReadOnlyList<string> NotChecked(PdfAConformance conformance) => conformance.Part() switch
+    {
+        1 => NotCheckedPart1,
+        4 => NotCheckedPart4,
+        _ => NotCheckedPart2,
+    };
 
     /// <summary>
     /// The level the file's XMP identification claims: <c>pdfaid:part</c> and <c>pdfaid:conformance</c> (none for PDF/A-4, F for

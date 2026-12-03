@@ -52,7 +52,7 @@ internal sealed partial class PdfAChecker
             return;
         }
 
-        if (_document.Language is { } catalogLanguage && catalogLanguage.Length > 0 && !TaggedPdfChecks.IsLanguageTag(catalogLanguage))
+        if (_document.Language is { } catalogLanguage && catalogLanguage.Length > 0 && !IsLanguage(catalogLanguage))
         {
             Report("6.7.4-1", $"the catalog's Lang '{catalogLanguage}' is not a language identifier");
         }
@@ -115,7 +115,7 @@ internal sealed partial class PdfAChecker
             }
         }
 
-        if (element.Language is { Length: > 0 } language && !TaggedPdfChecks.IsLanguageTag(language))
+        if (element.Language is { Length: > 0 } language && !IsLanguage(language))
         {
             Report("6.7.4-1", $"a structure element's Lang '{language}' is not a language identifier", reference);
         }
@@ -166,7 +166,7 @@ internal sealed partial class PdfAChecker
         public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
         {
             if (properties is not null && checker.Resolve(properties.GetValueOrDefault(Lang)) is CosString text
-                && text.DecodeText() is { Length: > 0 } language && !TaggedPdfChecks.IsLanguageTag(language))
+                && text.DecodeText() is { Length: > 0 } language && !checker.IsLanguage(language))
             {
                 checker.Report("6.7.4-1", $"a property list's Lang '{language}' is not a language identifier", state.Page);
             }
