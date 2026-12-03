@@ -64,6 +64,25 @@ dotnet run -c Release --project tests/Broadside.Fuzz -- --smoke <target> 60     
 dotnet run -c Release --project bench/Broadside.Benchmarks -- --filter '*' --job dry         # if you added a benchmark
 ```
 
+**Pre-push checklist.** Issue #839 measured why pull requests fail their first CI run: in one week, 4 in 10 red first runs of
+otherwise correct code were a check that runs in seconds locally. Run these before every push, and fix what they report:
+
+```sh
+dotnet format Broadside.Core.slnf --verify-no-changes            # and the projects outside the filter you touched (above)
+./check-adr-refs.sh                                              # no ADR number in XML docs, READMEs, site pages or docs/
+dotnet run --project tools/DiagnosticCatalogPage -- site/articles/diagnostics.md          # stale after adding a diagnostic code;
+                                                                 # --write regenerates it
+dotnet run --project tools/ConformanceCheck -- --root . --citations                       # rows, tests and clause citations
+                                                                 # (after the build above: it reads the XML docs)
+.github/scripts/check-pr-title.sh "feat(area): summary (#<n>)"   # the title you will give the PR
+```
+
+Then check the gates that need a CI-recorded figure, which cannot be checked locally, and say in the PR body which you expect to
+move: the allocation baseline (`bench/baselines/gate/allocations.json`; commit the `bench-gate-baseline` artifact's file when the
+change is intended), the Native AOT size probes (`bench/baselines/gate/sizes.json`) and the Blazor size budget. A new corpus file's
+`OpenAndWalk` case is a notice, not a failure. A new corpus file also changes the veraPDF corpus snapshot
+(`CorpusVeraPdfValidationTests`): take the received file from the `verapdf-received-snapshots` artifact.
+
 **Options guard.** Adding a `Use*` or `With*` member to any `*Options` type (or a new options type) needs no extra test: `HostedOptionsGuardTests` in `tests/Broadside.Rendering.Tests/Hosting/` finds it by reflection and proves it is reachable through `services.AddBroadside(...)`, that a value option (simple-typed arguments) changes a public property that binds from configuration, and that engine options keep non-bindable state (filters, loggers, clocks, handlers) out of public properties. If it fails, make the value option a bindable property; if the option is deliberately code-only, say so in `OptionsGuard.Exemptions` with the reason. Per-call options (save, render) must chain by returning the same instance, or be immutable.
 
 `Broadside.slnx` also holds the Android and CoreGraphics backends, which need their workloads; build the full solution with `-p:BroadsideBuildPlatformBackends=false` on a machine without them.
@@ -122,6 +141,7 @@ git worktree remove ../<n>-<slug> && git branch -D <n>-<slug>                 # 
 - [ ] Spec clauses read from `Specs/`; plan row, research report and conformance rows read
 - [ ] Code, tests, conformance rows, `PublicAPI.Unshipped.txt`, fuzz target and benchmark as the issue requires
 - [ ] `dotnet build -warnaserror`, `dotnet test`, `dotnet format --verify-no-changes` clean
+- [ ] Pre-push checklist run: `check-adr-refs.sh`, the diagnostics table, `ConformanceCheck --citations`, the PR title
 - [ ] Conventional Commit
 - [ ] PR body starts with `Closes #<n>` and ends with the Claude Code footer
 - [ ] Phase 0–1: self-merged when green; Phase 2+: owner review requested, not merged
