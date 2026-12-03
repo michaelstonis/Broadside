@@ -85,7 +85,7 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
                     if (veraPdfFails != ours.Reported.Contains(rule))
                     {
                         disagreements++;
-                        lines.Add($"{name} | {rule} | {(veraPdfFails ? "veraPDF fail, Broadside pass" : "veraPDF pass, Broadside fail")} | {file} | {Triage(name, rule)}");
+                        lines.Add($"{name} | {rule} | {(veraPdfFails ? "veraPDF fail, Broadside pass" : "veraPDF pass, Broadside fail")} | {file} | {Triage(name, rule, file)}");
                     }
                 }
             }
@@ -97,15 +97,39 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821).
-    /// A disagreement the snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated.
+    /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821);
+    /// or, for a PDF/A disagreement where Broadside's verdict stands, the reason (<see cref="Justified"/>). A disagreement the
+    /// snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated.
     /// </summary>
-    private static string Triage(string profile, string rule)
+    private static string Triage(string profile, string rule, string file)
     {
+        if (profile.StartsWith("PDF/A", StringComparison.Ordinal) && Justified.TryGetValue((rule, file), out string? reason))
+        {
+            return reason;
+        }
+
         bool font = rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)
             || rule.StartsWith("7.21.", StringComparison.Ordinal) || rule.StartsWith("8.4.5.", StringComparison.Ordinal);
         return font ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
     }
+
+    /// <summary>
+    /// The PDF/A disagreements triaged by issue #823 where Broadside's verdict stands, each with its reason: the rule, the file, and
+    /// why. Any other PDF/A disagreement outside the font rules is a bug of the checker, under #823.
+    /// </summary>
+    private static readonly Dictionary<(string Rule, string File), string> Justified = new()
+    {
+        [("6.2.2-1", "encrypted-aes-gcm.pdf")] = "justified: veraPDF does not decrypt AES-GCM (ISO/TS 32003) and reads the ciphertext as operators",
+        [("6.2.2-1", "inline-image-ei-in-data.pdf")] = "justified: veraPDF ends the unfiltered inline image at the first EI in its data; its length is W x H x BPC / 8 (ISO 32000-2 8.9.7)",
+        [("6.2.4.3-2", "pattern-tiling-uncolored.pdf")] = "justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check",
+        [("6.2.4.3-4", "encrypted-aes-gcm.pdf")] = "justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text",
+        [("6.2.4.3-4", "runlength-stream.pdf")] = "justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)",
+        [("6.3.3-4", "annotations-appearance.pdf")] = "justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != \"N\"), and this AP has D too",
+        [("6.2.4.3-4", "text-type3.pdf")] = "justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted",
+        [("6.2.9-1", "extgstate-params.pdf")] = "justified: BM [/BroadsideUnknown /Screen] names a blend mode ISO 32000-2 does not define; veraPDF's PDF/A-4 model skips the names of a BM array (its PDF/A-2 model fails them, 6.2.10-1)",
+        [("6.6.2.1-4", "encrypted-crypt-filters.pdf")] = "justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway",
+        [("6.7.2.1-4", "encrypted-crypt-filters.pdf")] = "justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway",
+    };
 
     /// <summary>Broadside's verdict on one file: the veraPDF rules it reports, and whether it checks a rule veraPDF fails.</summary>
     private sealed record Verdict(IReadOnlySet<string> Reported, Func<string, bool> Checks);

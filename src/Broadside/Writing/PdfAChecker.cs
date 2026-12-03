@@ -44,7 +44,7 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// widget's AA, JavaScript, an embedded file missing from <c>AF</c>). 6.1.2-1 is an incremental update of a file whose header is not
 /// <c>%PDF-2.n</c> (a full save writes 2.0); 6.2.5-3 is <c>HTO</c>; 6.6.3-1 an additional-actions dictionary of the catalog or a
 /// page with a trigger other than E, X, D, U, Fo and Bl; 6.9-3 any embedded file in a PDF/A-4 save (each must be PDF/A-1, -2 or -4,
-/// not verified); in a PDF/A-4f save 6.9-1, 6.9-2 (<c>F</c> and <c>UF</c>), 6.9-4 for each embedded file and 6.9-5 (the
+/// not verified); 6.9-1, 6.9-2 (<c>F</c> and <c>UF</c>) and 6.9-4 for each embedded file, and in a PDF/A-4f save 6.9-5 (the
 /// EmbeddedFiles tree). The document information dictionary (6.1.3-4, 6.1.3-5) and the catalog's version (6.1.12-1) are made
 /// conformant by the save.
 /// </para>
@@ -65,9 +65,16 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// normal appearance is a stream (6.3.3-3), XMP metadata of any object but the catalog (6.6.2.3.1-1, not verified: reported),
 /// optional content configurations (6.9-1 to 6.9-4), PDF/A-3's F and UF (6.8-2) and a document with no pages (6.1.1-1).
 /// </para>
-/// <para>ISO 19005-2 §6.1.2, §6.1.3, §6.1.7, §6.1.10, §6.2.2, §6.2.3, §6.2.4.3, §6.2.5, §6.2.8, §6.2.9, §6.2.10, §6.2.11, §6.3, §6.4, §6.5, §6.7, §6.8, §6.9, §6.10 and §6.11.</para>
+/// <para>
+/// Issue #823 settled the disagreements with veraPDF on the hand-written corpus: a spot colorant of a DeviceN colour space without a
+/// <c>Colorants</c> entry (6.2.4.4-1), any annotation but a button widget whose normal appearance is not a stream (6.3.3-4), a
+/// field's AA (6.4.1-2) and the actions of a widget's A and of every AA dictionary (6.5.1-1, 6.5.1-2), a property list name of
+/// <c>BDC</c> and <c>DP</c> (6.2.2-2), and in PDF/A-4 a name neither the content's nor its page's resources define (6.2.2-3).
+/// The colour of soft-mask images and groups and of d1 Type 3 glyphs is not checked (6.2.4.3): it is never painted.
+/// </para>
+/// <para>ISO 19005-2 §6.1.2, §6.1.3, §6.1.7, §6.1.10, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.8, §6.2.9, §6.2.10, §6.2.11, §6.3, §6.4, §6.5, §6.7, §6.8, §6.9, §6.10 and §6.11.</para>
 /// <para>ISO 19005-3 §6.1.2, §6.2.11, §6.7 and §6.8.</para>
-/// <para>ISO 19005-4 §6.1.2, §6.1.3, §6.1.6, §6.1.9, §6.2.3, §6.2.4.3, §6.2.5, §6.2.7, §6.2.8, §6.2.9, §6.2.10, §6.3, §6.4, §6.6, §6.9, §6.10, §6.11, §6.12 and Annex B.</para>
+/// <para>ISO 19005-4 §6.1.2, §6.1.3, §6.1.6, §6.1.9, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.7, §6.2.8, §6.2.9, §6.2.10, §6.3, §6.4, §6.6, §6.9, §6.10, §6.11, §6.12 and Annex B.</para>
 /// </remarks>
 internal sealed partial class PdfAChecker
 {
@@ -98,6 +105,7 @@ internal sealed partial class PdfAChecker
     private static readonly CosName BM = new("BM");
     private static readonly CosName CharProcs = new("CharProcs");
     private static readonly CosName ColorSpace = new("ColorSpace");
+    private static readonly CosName Colorants = new("Colorants");
     private static readonly CosName CS = new("CS");
     private static readonly CosName DescendantFonts = new("DescendantFonts");
     private static readonly CosName DestOutputProfile = new("DestOutputProfile");
@@ -229,6 +237,15 @@ internal sealed partial class PdfAChecker
     private readonly OperandArena _arena = new();
     private string? _outputSpace = "RGB ";
 
+    /// <summary>
+    /// How deep the check is inside soft-mask groups and d1 Type 3 glyphs, whose colour operators set no colour that is painted (6.2.4.3
+    /// does not apply).
+    /// </summary>
+    private int _softMask;
+
+    /// <summary>The resource dictionary of the page being checked, which a form or Type 3 glyph without its own may inherit (6.2.2-2).</summary>
+    private CosDictionary? _pageResources;
+
     private PdfAChecker(PdfDocument document, PdfAConformance conformance)
     {
         _document = document;
@@ -325,6 +342,8 @@ internal sealed partial class PdfAChecker
         {
             return;
         }
+
+        CheckActions(owner);
 
         if (_conformance.Part() != 4)
         {
@@ -578,7 +597,6 @@ internal sealed partial class PdfAChecker
             if (_conformance == PdfAConformance.PdfA4)
             {
                 Report("6.9-3", $"the embedded file {name}, which PDF/A-4 allows only when it is PDF/A-1, -2 or -4 itself (not verified; PDF/A-4f allows any)", reference);
-                continue;
             }
 
             if (_conformance.Part() >= 3 && (Resolve(specification.GetValueOrDefault(F)) is not CosString || Resolve(specification.GetValueOrDefault(FileAndLayerNames.UF)) is not CosString))
@@ -624,10 +642,19 @@ internal sealed partial class PdfAChecker
                 continue;
             }
 
-            if (_conformance.Part() == 4 ? field.ContainsKey(A) && NameOf(field, Subtype) == "Widget" : field.ContainsKey(A) || field.ContainsKey(AA))
+            bool widget = NameOf(field, Subtype) == "Widget";
+            if (field.ContainsKey(A) && widget)
             {
-                Report(NameOf(field, Subtype) == "Widget" ? "6.4.1-1" : "6.4.1-2", "a form field has an A or AA (actions) entry", item as CosReference);
+                Report("6.4.1-1", "a form field has an A or AA (actions) entry", item as CosReference);
             }
+
+            // A field's AA (merged with its widget or not), and an A on a field that is not a widget, which only a widget may have.
+            if (_conformance.Part() != 4 && (field.ContainsKey(AA) || (field.ContainsKey(A) && !widget)))
+            {
+                Report("6.4.1-2", "a form field has an A or AA (actions) entry", item as CosReference);
+            }
+
+            CheckActions(field);
 
             if (Resolve(field.GetValueOrDefault(KnownNames.Kids)) is CosArray kids)
             {
@@ -657,6 +684,26 @@ internal sealed partial class PdfAChecker
 
                 pending.Push(item.GetValueOrDefault(First));
                 current = item.GetValueOrDefault(Next);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks each action of <paramref name="owner"/>'s additional-actions dictionary (<c>AA</c>) as an action (6.5.1-1, 6.5.1-2):
+    /// veraPDF checks every action an object can trigger, whatever rule forbids the AA entry itself.
+    /// </summary>
+    private void CheckActions(CosDictionary owner)
+    {
+        if (Dictionary(owner, AA) is not { } actions)
+        {
+            return;
+        }
+
+        foreach ((CosName _, CosObject value) in actions)
+        {
+            if (Resolve(value) is CosDictionary action)
+            {
+                CheckAction(action, value as CosReference);
             }
         }
     }
@@ -714,6 +761,7 @@ internal sealed partial class PdfAChecker
             Report("6.10-2", "a page has a PresSteps entry", page.Reference);
         }
 
+        _pageResources = page.Resources;
         CheckContent(dictionary.GetValueOrDefault(KnownNames.Contents), page.Resources);
         if (!dictionary.ContainsKey(KnownNames.Resources) && page.Resources is not null && dictionary.ContainsKey(KnownNames.Contents))
         {
@@ -737,6 +785,10 @@ internal sealed partial class PdfAChecker
         }
 
         CheckPageTransparency(page);
+        if (_asRead)
+        {
+            CheckInitialGray(page);
+        }
     }
 
     private void CheckAnnotation(CosDictionary annotation, CosReference? reference)
@@ -789,9 +841,15 @@ internal sealed partial class PdfAChecker
                 Report("6.3.3-2", $"a {subtype} annotation's appearance dictionary has entries other than N", reference);
             }
 
-            if (subtype == "Widget" && FieldType(annotation) == "Btn" && Resolve(appearances.GetValueOrDefault(N)) is CosStream)
+            bool button = subtype == "Widget" && FieldType(annotation) == "Btn";
+            if (button && Resolve(appearances.GetValueOrDefault(N)) is CosStream)
             {
                 Report("6.3.3-3", "a button widget's normal appearance is a stream, not a dictionary of appearance states", reference);
+            }
+
+            if (!button && appearances.ContainsKey(N) && Resolve(appearances.GetValueOrDefault(N)) is not CosStream)
+            {
+                Report("6.3.3-4", $"a {subtype} annotation's normal appearance is not a stream", reference);
             }
 
             foreach ((CosName _, CosObject appearance) in appearances)
@@ -821,11 +879,11 @@ internal sealed partial class PdfAChecker
             {
                 Report("6.4.1-1", "a widget annotation has an A (action) entry", reference);
             }
-            else
-            {
-                CheckAction(action, annotation.GetValueOrDefault(A) as CosReference);
-            }
+
+            CheckAction(action, annotation.GetValueOrDefault(A) as CosReference);
         }
+
+        CheckActions(annotation);
 
         if (subtype == "Widget" && annotation.ContainsKey(AA) && _conformance.Part() != 4)
         {
@@ -931,11 +989,17 @@ internal sealed partial class PdfAChecker
         bool unicode = _conformance.NeedsUnicode();
         (PdfFont Font, string Name)? font = null;
         HashSet<byte>? shownCodes = null;
+        int softMask = _softMask;
         while (reader.Next(out ReadOperator op))
         {
             ContentOperands operands = _arena.Operands;
             switch (op.Code)
             {
+                case ContentOperatorCode.SetGlyphWidthAndBoundingBox:
+                    // A d1 glyph paints in the colour of the text that shows it, and its own colour operators are ignored (ISO 32000-2
+                    // §9.6.4, Table 111): they use no colour space, as veraPDF does not check them (6.2.4.3).
+                    _softMask++;
+                    break;
                 case ContentOperatorCode.SetFont when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
                     string fontName = System.Text.Encoding.ASCII.GetString(operands[0].Bytes);
                     CosObject? fontObject = FindResource(resources, Font, fontName);
@@ -976,6 +1040,10 @@ internal sealed partial class PdfAChecker
                 case ContentOperatorCode.PaintShading when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
                     _ = FindResource(resources, Shading, System.Text.Encoding.ASCII.GetString(operands[0].Bytes));
                     break;
+                case ContentOperatorCode.BeginMarkedContentWithProperties or ContentOperatorCode.MarkPointWithProperties
+                    when operands.Count > 1 && operands[1].Kind == ContentOperandKind.Name:
+                    _ = FindResource(resources, FileAndLayerNames.Properties, System.Text.Encoding.ASCII.GetString(operands[1].Bytes));
+                    break;
                 case ContentOperatorCode.SetFillRgb or ContentOperatorCode.SetStrokeRgb:
                     CheckDeviceSpace("DeviceRGB");
                     break;
@@ -998,6 +1066,7 @@ internal sealed partial class PdfAChecker
 
         _arena.Trim();
         _resources = outer;
+        _softMask = softMask;
     }
 
     /// <summary>
@@ -1008,12 +1077,22 @@ internal sealed partial class PdfAChecker
     /// The resource a content stream names, reporting veraPDF rule 6.2.2-2 when its resource dictionary has none of that name (the
     /// stream relies on resources it does not have, such as a form XObject's on its page's).
     /// </summary>
+    /// <remarks>
+    /// veraPDF tells the two cases apart in PDF/A-4: a name the page's resource dictionary defines is inherited (6.2.2-2, the deprecated
+    /// lookup of ISO 32000-1 §7.8.3 for a form or Type 3 glyph without its own resources), any other is undefined (6.2.2-3). PDF/A-2 has
+    /// only the first rule, under which both are reported.
+    /// </remarks>
     private CosObject? FindResource(CosDictionary? resources, CosName category, string name)
     {
-        CosObject? value = resources is null ? null : Dictionary(resources, category)?.GetValueOrDefault(new CosName(name));
+        var key = new CosName(name);
+        CosObject? value = resources is null ? null : Dictionary(resources, category)?.GetValueOrDefault(key);
         if (value is null || Resolve(value) is CosNull)
         {
-            Report("6.2.2-2", $"a content stream names the {category.Value} resource {name}, which its resource dictionary does not have");
+            bool inherited = _pageResources is not null && !ReferenceEquals(resources, _pageResources)
+                && Dictionary(_pageResources, category)?.GetValueOrDefault(key) is { } found && Resolve(found) is not CosNull;
+            Report(inherited || _conformance.Part() != 4 ? "6.2.2-2" : "6.2.2-3", inherited
+                ? $"a content stream names the {category.Value} resource {name}, which only its page's resource dictionary has"
+                : $"a content stream names the {category.Value} resource {name}, which its resource dictionary does not have");
         }
 
         return value;
@@ -1038,6 +1117,10 @@ internal sealed partial class PdfAChecker
             if (Resolve(reference) is CosStream data)
             {
                 CheckStream(data);
+                if (_asRead)
+                {
+                    CheckStreamEnd(data, reference);
+                }
             }
 
             if (dictionary is not null && !ReferenceEquals(dictionary, _document.Catalog) && dictionary.ContainsKey(Metadata))
@@ -1275,6 +1358,7 @@ internal sealed partial class PdfAChecker
             {
                 "RGB" => "DeviceRGB",
                 "CMYK" => "DeviceCMYK",
+                "G" => "DeviceGray",
                 string other => other,
             });
         }
@@ -1298,7 +1382,7 @@ internal sealed partial class PdfAChecker
 
     private void CheckDeviceSpace(string name)
     {
-        if (HasDefaultSpace(name))
+        if (_softMask > 0 || HasDefaultSpace(name))
         {
             return;
         }
@@ -1333,12 +1417,38 @@ internal sealed partial class PdfAChecker
                         CheckColorSpace(array[1]);
                         break;
                     case "Separation" when array.Count > 2:
+                        CheckColorSpace(array[2]);
+                        break;
                     case "DeviceN" when array.Count > 2:
+                        CheckColorants(array);
                         CheckColorSpace(array[2]);
                         break;
                 }
 
                 break;
+        }
+    }
+
+    /// <summary>
+    /// A DeviceN or NChannel colour space's attributes have a <c>Colorants</c> entry for each spot colorant it names: each but the
+    /// process colorants Cyan, Magenta, Yellow and Black, and None (veraPDF rule 6.2.4.4-1; ISO 32000-2 §8.6.6.5, Table 72).
+    /// </summary>
+    private void CheckColorants(CosArray deviceN)
+    {
+        if (Resolve(deviceN[1]) is not CosArray names)
+        {
+            return;
+        }
+
+        CosDictionary? attributes = deviceN.Count > 4 ? Resolve(deviceN[4]) as CosDictionary : null;
+        CosDictionary? colorants = attributes is null ? null : Dictionary(attributes, Colorants);
+        foreach (CosObject item in names)
+        {
+            if (Resolve(item) is CosName { Value: not ("Cyan" or "Magenta" or "Yellow" or "Black" or "None") } spot && colorants?.ContainsKey(spot) != true)
+            {
+                Report("6.2.4.4-1", $"a DeviceN colour space names the spot colorant {spot.Value}, which its Colorants dictionary does not define");
+                return;
+            }
         }
     }
 
@@ -1466,7 +1576,7 @@ internal sealed partial class PdfAChecker
         }
     }
 
-    private void CheckImage(CosStream image)
+    private void CheckImage(CosStream image, bool softMask = false)
     {
         if (!_visited.Add(image))
         {
@@ -1496,10 +1606,15 @@ internal sealed partial class PdfAChecker
             Report("6.2.8-3", "an image is interpolated");
         }
 
-        CheckColorSpace(dictionary.GetValueOrDefault(ColorSpace));
+        if (!softMask)
+        {
+            CheckColorSpace(dictionary.GetValueOrDefault(ColorSpace));
+        }
+
         if (Resolve(dictionary.GetValueOrDefault(SMask)) is CosStream mask)
         {
-            CheckImage(mask);
+            // A soft-mask image's DeviceGray (ISO 32000-2 §11.6.5.3) gives shape or opacity, not colour: veraPDF does not check it.
+            CheckImage(mask, softMask: true);
         }
     }
 
@@ -1572,7 +1687,11 @@ internal sealed partial class PdfAChecker
 
         if (Dictionary(state, SMask) is { } mask && Resolve(mask.GetValueOrDefault(G)) is CosStream group)
         {
+            // A soft mask's group computes shape or opacity (ISO 32000-2 §11.6.5.2): its colour is never painted, so its device colour
+            // needs no output intent (6.2.4.3), as veraPDF does not check it.
+            _softMask++;
             CheckForm(group);
+            _softMask--;
         }
     }
 

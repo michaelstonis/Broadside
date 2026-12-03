@@ -1,12 +1,8 @@
-﻿PDF/A-2B: 209 files, 202 validated by both, 837 failed rules compared, 123 disagree
+﻿PDF/A-2B: 206 files, 199 validated by both, 823 failed rules compared, 29 disagree
 PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 209 files, 202 validated by both, 985 failed rules compared, 130 disagree
-PDF/UA-1: 209 files, 202 validated by both, 1699 failed rules compared, 1001 disagree
-PDF/UA-2: 209 files, 202 validated by both, 1666 failed rules compared, 780 disagree
-PDF/A-2B | 6.1.7.1-1 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
-PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-flate-hints.pdf | #823
-PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
-PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized.pdf | #823
+PDF/A-4: 206 files, 199 validated by both, 972 failed rules compared, 30 disagree
+PDF/UA-1: 206 files, 199 validated by both, 1667 failed rules compared, 982 disagree
+PDF/UA-2: 206 files, 199 validated by both, 1638 failed rules compared, 768 disagree
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
@@ -28,104 +24,14 @@ PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-type3-recursive.pdf 
 PDF/A-2B | 6.2.11.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | #822
 PDF/A-2B | 6.2.11.8-1 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
 PDF/A-2B | 6.2.11.8-1 | veraPDF pass, Broadside fail | text-cidcff-predefined-cmap.pdf | #822
-PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | #823
-PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
-PDF/A-2B | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | acroform-xfa.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | ascii85-stream.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | asciihex-stream.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | ccitt-inline.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-new.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-old.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-original.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-revised.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | duplicate-font-subsets.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-aes-128.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-aes-256.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-empty-owner-password.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac-sha3.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac-tampered.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-owner-key-variant.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-128.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-40-r3.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-40.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-wrapper.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | filter-chain.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | flate-stream.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | form-calculated.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | form-xobject-nested.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | inline-image.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | jbig2-generic-mmr.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-headings-lists.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-tables.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-three-column.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-two-column-tagged.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-two-column-untagged.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-type3-shows.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized-flate-hints.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | lzw-stream.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | marked-content.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | measure-viewport.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content-pages.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content-type3.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | page-tree-inherited.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | redact-pii.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | tagged-structure.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-embedded-cmap.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-nonembedded.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-glyph-names.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-lines-rotated.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-nonembedded-substitute.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-opentype-cff-embedded.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-replace.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-rotated.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-alias.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-differences.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-widths.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-winansi-quirks.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-zapfdingbats.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-replacements.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-spanning-image.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-spanning.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-composite.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-embedded.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-macroman.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-bad-lengths.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-embedded.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-symbolic-noencoding.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type3-recursive.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF fail, Broadside pass | wrong-stream-length.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | image-smask-matte.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | image-smask.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | #823
-PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | transparency-soft-masks.pdf | #823
-PDF/A-2B | 6.2.4.4-1 | veraPDF fail, Broadside pass | overprint.pdf | #823
-PDF/A-2B | 6.4.1-2 | veraPDF fail, Broadside pass | acroform-fields.pdf | #823
-PDF/A-2B | 6.4.1-2 | veraPDF fail, Broadside pass | actions-all.pdf | #823
-PDF/A-2B | 6.4.1-2 | veraPDF fail, Broadside pass | form-calculated.pdf | #823
-PDF/A-2B | 6.5.1-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #823
-PDF/A-2B | 6.5.1-1 | veraPDF fail, Broadside pass | form-calculated.pdf | #823
-PDF/A-2B | 6.6.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | #823
+PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | justified: veraPDF does not decrypt AES-GCM (ISO/TS 32003) and reads the ciphertext as operators
+PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | justified: veraPDF ends the unfiltered inline image at the first EI in its data; its length is W x H x BPC / 8 (ISO 32000-2 8.9.7)
+PDF/A-2B | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check
+PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text
+PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)
+PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted
+PDF/A-2B | 6.3.3-4 | veraPDF pass, Broadside fail | annotations-appearance.pdf | justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != "N"), and this AP has D too
+PDF/A-2B | 6.6.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway
 PDF/A-2B | veraPDF could not validate | broken-xref-offsets.pdf
 PDF/A-2B | veraPDF could not validate | encrypted-embedded-file-open.pdf
 PDF/A-2B | veraPDF could not validate | encrypted-rc4-length-missing.pdf
@@ -133,11 +39,6 @@ PDF/A-2B | veraPDF could not validate | no-xref.pdf
 PDF/A-2B | veraPDF could not validate | startxref-wrong.pdf
 PDF/A-2B | veraPDF could not validate | xref-line-malformed.pdf
 PDF/A-2B | veraPDF could not validate | xrefstm-offset-wrong.pdf
-PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | #823
-PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | #823
-PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | hybrid-xref.pdf | #823
-PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | info-dictionary.pdf | #823
-PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | metadata-xmp.pdf | #823
 PDF/A-4 | 6.2.10.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
 PDF/A-4 | 6.2.10.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
 PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
@@ -159,110 +60,15 @@ PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-type3-recursive.pdf |
 PDF/A-4 | 6.2.10.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | #822
 PDF/A-4 | 6.2.10.9-1 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
 PDF/A-4 | 6.2.10.9-1 | veraPDF pass, Broadside fail | text-cidcff-predefined-cmap.pdf | #822
-PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | #823
-PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
-PDF/A-4 | 6.2.2-2 | veraPDF fail, Broadside pass | optional-content-type3.pdf | #823
-PDF/A-4 | 6.2.2-2 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #823
-PDF/A-4 | 6.2.2-3 | veraPDF fail, Broadside pass | form-xobject-nested.pdf | #823
-PDF/A-4 | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | acroform-xfa.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | ascii85-stream.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | asciihex-stream.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | ccitt-inline.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-new.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-old.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-original.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | compare-revised.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | duplicate-font-subsets.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-aes-128.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-aes-256.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-empty-owner-password.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac-sha3.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac-tampered.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-mac.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-owner-key-variant.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-128.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-40-r3.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-rc4-40.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | encrypted-wrapper.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | filter-chain.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | flate-stream.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | form-calculated.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | form-xobject-nested.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | inline-image.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | jbig2-generic-mmr.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-headings-lists.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-tables.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-three-column.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-two-column-tagged.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-two-column-untagged.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | layout-type3-shows.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized-flate-hints.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | linearized.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | lzw-stream.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | marked-content.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | measure-viewport.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content-pages.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content-type3.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | optional-content.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | page-tree-inherited.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | redact-pii.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | tagged-structure.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-embedded-cmap.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cid-nonembedded.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-glyph-names.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-lines-rotated.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-nonembedded-substitute.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-opentype-cff-embedded.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-replace.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-rotated.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-alias.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-differences.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-widths.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-winansi-quirks.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14-zapfdingbats.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-standard14.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-replacements.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-spanning-image.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tagged-spanning.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-composite.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-embedded.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-macroman.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-bad-lengths.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-embedded.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type1-symbolic-noencoding.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | text-type3-recursive.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF fail, Broadside pass | wrong-stream-length.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | image-smask-matte.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | image-smask.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | #823
-PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | transparency-soft-masks.pdf | #823
-PDF/A-4 | 6.2.4.4-1 | veraPDF fail, Broadside pass | overprint.pdf | #823
-PDF/A-4 | 6.2.9-1 | veraPDF pass, Broadside fail | extgstate-params.pdf | #823
-PDF/A-4 | 6.3.3-4 | veraPDF fail, Broadside pass | annotations-malformed.pdf | #823
-PDF/A-4 | 6.3.3-4 | veraPDF fail, Broadside pass | annotations-subtypes.pdf | #823
-PDF/A-4 | 6.6.1-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #823
-PDF/A-4 | 6.7.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | #823
-PDF/A-4 | 6.9-4 | veraPDF fail, Broadside pass | collection-folders-nested.pdf | #823
-PDF/A-4 | 6.9-4 | veraPDF fail, Broadside pass | collection-portfolio.pdf | #823
-PDF/A-4 | 6.9-4 | veraPDF fail, Broadside pass | embedded-files.pdf | #823
-PDF/A-4 | 6.9-4 | veraPDF fail, Broadside pass | object-metadata.pdf | #823
+PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | justified: veraPDF does not decrypt AES-GCM (ISO/TS 32003) and reads the ciphertext as operators
+PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | justified: veraPDF ends the unfiltered inline image at the first EI in its data; its length is W x H x BPC / 8 (ISO 32000-2 8.9.7)
+PDF/A-4 | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check
+PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text
+PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)
+PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted
+PDF/A-4 | 6.2.9-1 | veraPDF pass, Broadside fail | extgstate-params.pdf | justified: BM [/BroadsideUnknown /Screen] names a blend mode ISO 32000-2 does not define; veraPDF's PDF/A-4 model skips the names of a BM array (its PDF/A-2 model fails them, 6.2.10-1)
+PDF/A-4 | 6.3.3-4 | veraPDF pass, Broadside fail | annotations-appearance.pdf | justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != "N"), and this AP has D too
+PDF/A-4 | 6.7.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway
 PDF/A-4 | veraPDF could not validate | broken-xref-offsets.pdf
 PDF/A-4 | veraPDF could not validate | encrypted-embedded-file-open.pdf
 PDF/A-4 | veraPDF could not validate | encrypted-rc4-length-missing.pdf

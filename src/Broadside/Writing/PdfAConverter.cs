@@ -1033,6 +1033,16 @@ internal sealed class PdfAConverter
                 annotation[AS] = state;
                 Changed("button widgets' single normal appearance streams are made appearance states (rule 6.3.3-3)");
             }
+            else if (!(subtype == "Widget" && FieldType(annotation) == "Btn") && Resolve(appearances.GetValueOrDefault(N)) is CosDictionary states
+                && (Resolve(annotation.GetValueOrDefault(AS)) is CosName current && states.GetValueOrDefault(current) is { } shown && Resolve(shown) is CosStream
+                    ? shown
+                    : states.Select(entry => entry.Value).FirstOrDefault(value => Resolve(value) is CosStream)) is { } chosen)
+            {
+                // Any other annotation's normal appearance is one stream (rule 6.3.3-4): the state AS names, or the first.
+                appearances[N] = chosen;
+                _ = Remove(annotation, AS, "the appearance state (AS) of an annotation whose normal appearance is made one stream is removed (rule 6.3.3-4)");
+                Changed("normal appearance dictionaries of annotations other than buttons are made the stream of their current state (rule 6.3.3-4)");
+            }
 
             foreach ((CosName _, CosObject appearance) in appearances)
             {
