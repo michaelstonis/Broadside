@@ -24,7 +24,7 @@ internal static class UnicodeMappingRules
     /// <summary>Whether the first code of <paramref name="text"/> shows the .notdef glyph by its simple font's encoding (not a guessed one).</summary>
     public static bool ShowsNotdefByName(PdfFont font, ReadOnlySpan<byte> text) =>
         font is PdfSimpleFont simple && !text.IsEmpty
-        && simple.Metrics.Names[text[0]] == GlyphNameTable.NotDef && !simple.Metrics.GuessedNames[text[0]];
+        && simple.Metrics.Names[text[0]] == GlyphNameTable.NotDef && !simple.Metrics.IsNameGuessed(text[0]);
 
     /// <summary>
     /// Whether a code that <see cref="PdfFont.ReadUnicode(ReadOnlySpan{byte}, Span{char}, out UnicodeSource)"/> mapped through
@@ -44,7 +44,7 @@ internal static class UnicodeMappingRules
 
         SimpleFontMetrics metrics = simple.Metrics;
         string name = metrics.Names[text[0]];
-        return !metrics.GuessedNames[text[0]] && (AdobeGlyphList.TryGetUnicode(name, zapfDingbats: false, out _) || SymbolNames.Contains(name));
+        return !metrics.IsNameGuessed(text[0]) && (AdobeGlyphList.TryGetUnicode(name, zapfDingbats: false, out _) || SymbolNames.Contains(name));
     }
 
     private static FrozenSet<string> BuildSymbolNames()
