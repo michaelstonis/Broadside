@@ -18,6 +18,8 @@ internal sealed class FrameRenderer : IDisposable
     private readonly SolidBrush _ink = new(Color.Black);
     private readonly Pen _pen = new(Color.Black);
     private readonly ImageAttributes _tiles = new();
+    private Font? _readoutFont;
+    private float _readoutScale;
 
     public FrameRenderer()
     {
@@ -101,6 +103,9 @@ internal sealed class FrameRenderer : IDisposable
                     _ink.Color = ThemeColors.ToColor(argb);
                     FillQuad(graphics, _ink, item);
                     break;
+                case ViewerFrame.ItemKind.Readout when item.Image is string text:
+                    DrawReadout(graphics, colors, text, item.Destination.X, item.Destination.Y, item.A.X);
+                    break;
                 case ViewerFrame.ItemKind.Chrome:
                     _pen.Color = colors.AccentFrame.Color;
                     _pen.Width = (float)item.A.X;
@@ -124,9 +129,43 @@ internal sealed class FrameRenderer : IDisposable
 
     public void Dispose()
     {
+        _readoutFont?.Dispose();
         _ink.Dispose();
         _pen.Dispose();
         _tiles.Dispose();
+    }
+
+    /// <summary>A measurement's reading in a rounded box of the chrome color, below and right of the pointer (#667).</summary>
+    private void DrawReadout(System.Drawing.Graphics graphics, ThemeColors colors, string text, double x, double y, double ratio)
+    {
+        float scale = (float)(ratio > 0 ? ratio : 1);
+        if (_readoutFont is null || _readoutScale != scale)
+        {
+            _readoutFont?.Dispose();
+            _readoutFont = new Font("Segoe UI", 12 * scale, GraphicsUnit.Pixel);
+            _readoutScale = scale;
+        }
+
+        SizeF size = graphics.MeasureString(text, _readoutFont);
+        float pad = 4 * scale;
+        float left = (float)x + (12 * scale);
+        float top = (float)y + (12 * scale);
+        var box = new RectangleF(left, top, size.Width + (2 * pad), size.Height + (2 * pad));
+        using var path = new GraphicsPath();
+        float radius = 3 * scale;
+        path.AddArc(box.Left, box.Top, 2 * radius, 2 * radius, 180, 90);
+        path.AddArc(box.Right - (2 * radius), box.Top, 2 * radius, 2 * radius, 270, 90);
+        path.AddArc(box.Right - (2 * radius), box.Bottom - (2 * radius), 2 * radius, 2 * radius, 0, 90);
+        path.AddArc(box.Left, box.Bottom - (2 * radius), 2 * radius, 2 * radius, 90, 90);
+        path.CloseFigure();
+        SmoothingMode smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.FillPath(colors.Chrome, path);
+        _pen.Color = colors.ChromeText.Color;
+        _pen.Width = scale;
+        graphics.DrawPath(_pen, path);
+        graphics.SmoothingMode = smoothing;
+        graphics.DrawString(text, _readoutFont, colors.ChromeText, left + pad, top + pad);
     }
 
     private void FillQuad(System.Drawing.Graphics graphics, Brush brush, in ViewerFrame.Item item)

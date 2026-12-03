@@ -75,6 +75,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
 
         // Control's constructor installed the Windows Forms synchronization context the controller wakes the UI thread through.
         Controller = new ViewerController(this, FrameRenderer.CreateImage);
+        Controller.CalibrationPrompt = AskForCalibrationAsync;
         _reflowHost = new ReflowList(this); // the reading mode (#693), hidden until it shows
         Controls.Add(_reflowHost);
         InitializeSigning();

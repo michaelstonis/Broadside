@@ -18,7 +18,9 @@ public sealed partial class PdfView
 
     /// <summary>
     /// Raised before a digital signature is made from the signature dialog: supply the signer (<see cref="CertificateRequestedEventArgs.Signer"/>),
-    /// such as a <see cref="PdfCertificateSigner"/> for a certificate the app let the user pick. The view never reads a certificate store.
+    /// such as a <see cref="PdfCertificateSigner"/> for a certificate the app let the user pick. The view never reads a certificate store. When
+    /// the user created a digital ID in the dialog (<see cref="ViewerOptions.DigitalIdCreation"/>), the signer is already a
+    /// <see cref="PdfCertificateSigner"/> over it, which the handler may replace, or clear to cancel.
     /// </summary>
     /// <remarks>ISO 32000-2 §12.8.1.</remarks>
     [Category("Action")]
@@ -43,11 +45,18 @@ public sealed partial class PdfView
             return;
         }
 
-        using var dialog = new SignatureDialog(new SignatureDialogModel(signing, placement));
+        using var dialog = new SignatureDialog(new SignatureDialogModel(signing, placement) { CanCreateDigitalId = Options?.DigitalIdCreation == true })
+        {
+            ViewTheme = ActiveTheme,
+        };
         dialog.ShowDialog(FindForm());
         if (dialog.Result != SignatureDialogResult.Canceled)
         {
             _ = CompleteSignatureAsync(dialog.Model, dialog.Result == SignatureDialogResult.Digital);
+        }
+        else
+        {
+            dialog.Model.ReleaseDigitalId();
         }
     }
 
@@ -97,7 +106,7 @@ public sealed partial class PdfView
                 return;
             }
 
-            var request = new CertificateRequestedEventArgs(model.CreateRequest());
+            CertificateRequestedEventArgs request = model.CreateCertificateRequest();
             CertificateRequested?.Invoke(this, request);
             if ((request.PendingSigner is { } pending ? await pending.ConfigureAwait(true) : request.Signer) is { } signer)
             {
@@ -109,6 +118,10 @@ public sealed partial class PdfView
 #pragma warning restore CA1031
         {
             Error?.Invoke(this, new PdfViewErrorEventArgs(exception));
+        }
+        finally
+        {
+            model.ReleaseDigitalId();
         }
     }
 
