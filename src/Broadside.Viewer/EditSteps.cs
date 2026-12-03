@@ -39,6 +39,9 @@ internal sealed class CosSnapshot
     /// <summary>Gets the live containers, in capture order.</summary>
     public IEnumerable<CosObject> Containers => _states.Select(static state => state.Live);
 
+    /// <summary>Gets each live container with its captured copy, in capture order.</summary>
+    public IEnumerable<(CosObject Live, CosObject Copy)> States => _states;
+
     /// <summary>The part of the snapshot whose containers no longer match it: what an edit made since the capture changed (a data import, #663).</summary>
     public CosSnapshot Changed() => new([.. _states.Where(static state => !CosObject.DeepEquals(state.Live, state.Copy))]);
 
@@ -171,6 +174,12 @@ internal sealed class StateEditStep : IEditStep
 
     /// <summary>Gets what a later step must edit to merge into this one (a field's dictionary), or <see langword="null"/>.</summary>
     public object? MergeKey { get; }
+
+    /// <summary>Gets the pages the step draws on: those whose annotations an <see cref="AnnotationSyncSession"/> compares (#700).</summary>
+    public IEnumerable<PdfPage> Pages => _areas.Select(static area => area.Page);
+
+    /// <summary>The state the containers had before the step was applied in that direction: before the edit, or after it for an undo.</summary>
+    public CosSnapshot StateBefore(bool undo) => undo ? _after : _before;
 
     public IReadOnlyList<PageInvalidation> Undo(PdfDocument document) => Apply(document, _after, _before);
 

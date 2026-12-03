@@ -74,6 +74,12 @@ public sealed class EditHistory
     /// <summary>Raised after a step was undone or redone, with what to draw again (an <see cref="AnnotationLayer"/> listens).</summary>
     internal event Action<IReadOnlyList<PageInvalidation>>? Restored;
 
+    /// <summary>
+    /// Raised after a step changed the document: recorded (the outermost group's step once the group ends), undone (the flag is
+    /// <see langword="true"/>) or redone. An <see cref="AnnotationSyncSession"/> publishes the annotation changes it made (#700).
+    /// </summary>
+    internal event Action<IEditStep, bool>? Applied;
+
     /// <summary>Gets the session.</summary>
     public DocumentSession Session { get; }
 
@@ -204,6 +210,7 @@ public sealed class EditHistory
 
         Push(step);
         Changed?.Invoke(this, EventArgs.Empty);
+        Applied?.Invoke(step, false);
     }
 
     /// <summary>Marks the current state as saved: <see cref="IsModified"/> is <see langword="false"/> until a step is recorded, undone or redone.</summary>
@@ -333,6 +340,7 @@ public sealed class EditHistory
         (undo ? _redo : _undo).Add(step);
         Restored?.Invoke(invalidations);
         Changed?.Invoke(this, EventArgs.Empty);
+        Applied?.Invoke(step, undo);
         return true;
     }
 
@@ -357,8 +365,10 @@ public sealed class EditHistory
         _groupName = null;
         if (steps.Count > 0 && !Session.IsClosed)
         {
-            Push(new GroupEditStep(name, steps));
+            var group = new GroupEditStep(name, steps);
+            Push(group);
             Changed?.Invoke(this, EventArgs.Empty);
+            Applied?.Invoke(group, false);
         }
     }
 

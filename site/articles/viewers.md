@@ -282,6 +282,28 @@ Every view also implements `IDocumentDataFiles`: `ImportDataAsync` picks an `.xf
 toolbar.Options = new ViewerToolbarOptions().WithItems([.. ViewerCommandIds.All, .. ViewerCommandIds.File, .. ViewerCommandIds.Data]);
 ```
 
+## Live review (annotation sync)
+
+Several people can review one document live, each in their own viewer. Broadside runs no server for this and opens no connection: `AnnotationSyncSession` publishes each annotation edit as an `AnnotationChange` through an `IAnnotationSync` your app implements over its own transport (SignalR, a WebSocket, a REST API it polls), and applies the changes the other viewers send:
+
+```csharp
+sealed class HubSync(HubConnection hub, string documentId) : IAnnotationSync
+{
+    public async ValueTask PublishAsync(AnnotationChange change, CancellationToken token) =>
+        await hub.InvokeAsync("Publish", documentId, change, token);
+}
+
+var sync = new AnnotationSyncSession(view.Annotations!, new HubSync(hub, documentId));   // on the UI thread
+hub.On<AnnotationChange>("Change", change => sync.ApplyAsync(change));
+sync.Conflict += (_, e) => ShowNotice($"{e.Remote.Author} also edited this comment ({e.Resolution})");
+```
+
+A change names its annotation (`NM`) and carries it as an XFDF fragment, with its page, the document's page count, its author, a timestamp, a sequence number and the publishing session's `Id`. It holds only strings and numbers, so System.Text.Json and SignalR's JSON protocol carry it as is. Every step of the view's undo history that touches annotations is published: an add, an edit, a move, a delete, a reply, a data import, and an undo or a redo of any of them. While a sync session is attached, an annotation the viewer adds or edits without a name gets a GUID name. The markup annotations XFDF carries are synced (notes, free text, shapes, lines, text markup, carets, stamps and ink, with their pop-ups and replies). Form field values, page changes and content edits are not, and appearance streams are generated again on each side.
+
+`ApplyAsync` can be called from the transport's thread. It runs the change on the thread the sync session was created on, inside the session's edit gate, replacing the annotation of the same name in place, and redraws only that page's annotation overlay. A peer's change never enters the local undo history, so Ctrl+Z never undoes someone else's edit. Each annotation keeps the later version, by timestamp, then sequence, then origin. When a peer changes an annotation that has a local change not yet published, or a later one, `Conflict` reports which version was kept. When a peer removes the annotation the user has selected or focused, the layer lets go of it and `Conflict` fires with no local change, so the shell can close its editor. `ApplyAsync` returns `Applied`, `Ignored` (the session's own change sent back, an older version, or a removal of an annotation that is not there) or `Rejected` with diagnostics. A fragment that is not well-formed, that holds another annotation or page, or that comes from a document with another page count is rejected, and nothing of it is applied. A publish that throws raises `PublishFailed`, and the next change is still sent.
+
+The app owns authentication, storage, catch-up for a viewer that joins late, presence and permissions. Conflicts are resolved per annotation, not per property: two people editing one comment at the same moment keep only the later edit. A local edit that a peer's change overlapped (for example, one on a page where a peer has since added an annotation) can no longer be undone; the history drops it with a `ViewerEditHistoryRestoreFailed` warning. [`samples/Broadside.Viewer.Collaboration.Sample`](https://github.com/michaelstonis/Broadside/tree/main/samples/Broadside.Viewer.Collaboration.Sample) is a complete ASP.NET Core SignalR hub and client; SignalR stays in the sample and is never a dependency of a Broadside package.
+
 ## Annotation tools
 
 Every view has `Tools`, an `AnnotationTools` over its annotation layer and text selection. Set `Active` and the next pointer gesture draws instead of panning or selecting: `Ink` and `Highlighter` draw freehand strokes, `Line`, `Arrow`, `Rectangle` and `Ellipse` follow a rubber band from press to release, `Polygon` and `PolyLine` take a vertex per tap and finish on a double tap or Enter, `Highlight`, `Underline`, `StrikeOut` and `Squiggly` mark the selected text (at once when text is already selected, otherwise the text you drag over), `Note`, `FreeText` and `Stamp` are placed with a tap, and `Eraser` removes what it touches. A pen's eraser end (or barrel button, where the platform reports one) erases whatever the tool. Escape abandons the gesture in progress.
