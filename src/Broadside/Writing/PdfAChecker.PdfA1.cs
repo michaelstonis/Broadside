@@ -28,7 +28,6 @@ internal sealed partial class PdfAChecker
     private static readonly CosName C = new("C");
     private static readonly CosName IC = new("IC");
     private static readonly CosName BitsPerComponent = new("BitsPerComponent");
-    private static readonly CosName ImageMask = new("ImageMask");
     private static readonly CosName FontFile3 = new("FontFile3");
 
     private const string PdfAExtensionNamespace = "http://www.aiim.org/pdfa/ns/extension/";
