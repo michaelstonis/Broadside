@@ -1,4 +1,6 @@
-namespace Broadside.Layout;
+using Broadside.Layout;
+
+namespace Broadside.AI;
 
 /// <summary>A model's answer to a question about a document, with the chunks it cites.</summary>
 /// <param name="Text">The answer as the model wrote it, its citations as excerpt numbers in square brackets (<c>[2]</c>).</param>

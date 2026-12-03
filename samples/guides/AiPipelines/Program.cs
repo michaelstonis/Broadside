@@ -1,5 +1,6 @@
 using System.ClientModel;
 using Broadside;
+using Broadside.AI;
 using Broadside.Layout;
 using Broadside.Samples;
 using Microsoft.Extensions.AI;

@@ -2,9 +2,10 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Broadside.Layout;
 using Microsoft.Extensions.AI;
 
-namespace Broadside.Layout;
+namespace Broadside.AI;
 
 /// <summary>
 /// The prompts and the glue behind <see cref="PdfDocumentAIExtensions"/> (issue #673): map-reduce summaries, ranked excerpts with

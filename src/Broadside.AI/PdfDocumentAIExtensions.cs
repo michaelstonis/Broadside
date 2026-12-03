@@ -1,7 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using Broadside.Layout;
 using Microsoft.Extensions.AI;
 
-namespace Broadside.Layout;
+namespace Broadside.AI;
 
 /// <summary>
 /// Summarizes a <see cref="PdfDocument"/>, answers questions about it with page citations, and embeds its chunks, through a chat client

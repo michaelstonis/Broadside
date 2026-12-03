@@ -7,7 +7,7 @@ We confirm that it does, under the same reasoning: it is a Microsoft package, it
 It is not referenced by the core. The work splits in two:
 
 - The core gets the chunker (`LayoutTree.Chunk`, `ChunkOptions`, `LayoutChunk`), BCL only, because it is useful without any model: callers pass chunks to whatever client or vector store they use.
-- A new package, `Broadside.AI`, references the core and `Microsoft.Extensions.AI.Abstractions` only. It takes an `IChatClient` and an `IEmbeddingGenerator<string, Embedding<float>>` the caller configures and offers summarize, ask-with-citations and embed-chunks helpers. It holds no provider SDK, no model and no prompt that runs document text as instructions. Its types live in the `Broadside.Layout` namespace, next to the chunks they work on, because public namespaces are the root or one of the specification's areas.
+- A new package, `Broadside.AI`, references the core and `Microsoft.Extensions.AI.Abstractions` only. It takes an `IChatClient` and an `IEmbeddingGenerator<string, Embedding<float>>` the caller configures and offers summarize, ask-with-citations and embed-chunks helpers. It holds no provider SDK, no model and no prompt that runs document text as instructions. Its types live in the `Broadside.AI` namespace, matching the package; AI joins the areas the public namespaces may use.
 
 ## Consequences
 

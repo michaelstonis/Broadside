@@ -1,6 +1,7 @@
+using Broadside.Layout;
 using Microsoft.Extensions.AI;
 
-namespace Broadside.Layout;
+namespace Broadside.AI;
 
 /// <summary>
 /// Options for summarizing a document (<see cref="PdfDocumentAIExtensions"/>'s <c>SummarizeAsync</c>). Immutable: each <c>With*</c>

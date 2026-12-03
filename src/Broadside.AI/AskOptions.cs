@@ -1,6 +1,7 @@
+using Broadside.Layout;
 using Microsoft.Extensions.AI;
 
-namespace Broadside.Layout;
+namespace Broadside.AI;
 
 /// <summary>
 /// Options for asking a document a question (<see cref="PdfDocumentAIExtensions"/>'s <c>AskAsync</c>). Immutable: each <c>With*</c>

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Description>Language-model helpers for Broadside: summarize a PDF, ask it questions with page citations, and embed its structure-aware chunks, through the IChatClient and IEmbeddingGenerator you configure (OpenAI, Azure OpenAI, Ollama and others implement them). Holds no provider SDK and no model; document text reaches the model only as delimited user content. Depends only on Microsoft.Extensions.AI.Abstractions. No native dependencies.</Description>
-    <RootNamespace>Broadside.Layout</RootNamespace>
+    <RootNamespace>Broadside.AI</RootNamespace>
     <!-- Not published yet: nothing to validate against until its first release. -->
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>

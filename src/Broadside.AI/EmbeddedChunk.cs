@@ -1,6 +1,7 @@
+using Broadside.Layout;
 using Microsoft.Extensions.AI;
 
-namespace Broadside.Layout;
+namespace Broadside.AI;
 
 /// <summary>A chunk of a document with its embedding.</summary>
 /// <param name="Chunk">The chunk.</param>
