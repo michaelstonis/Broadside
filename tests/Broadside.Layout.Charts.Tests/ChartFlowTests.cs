@@ -51,8 +51,8 @@ public sealed class ChartFlowTests
         Assert.Equal(["Column", "Column", "Column", "Row", "Row", "Row", "Row"], headers.Select(static header => Assert.Single(header.Attributes.OfType<PdfTableAttributes>()).Scope));
         PdfStructureElement[] cells = [.. Descendants(elements[table]).Where(static element => element.StructureType?.Value == "TD")];
         Assert.Equal(["120", "80", "135", "-20", "150", "95", "170", "110"], cells.Select(cell => Text(page, cell)));
-        // The table's caption (the chart's title) sits between the figure and the table.
-        Assert.Contains(elements[(figure + 1)..table], static element => element.StructureType?.Value == "Caption");
+        // No caption between them: it would belong to the figure (a figure holds at most one Caption, ISO/TS 32005 Table 5).
+        Assert.DoesNotContain(elements[(figure + 1)..table], static element => element.StructureType?.Value == "Caption");
 
     }
 
@@ -65,7 +65,12 @@ public sealed class ChartFlowTests
             .WithPdfUAConformance(PdfUAConformance.PdfUA2)
             .Content(Report));
 
-        Saved(pdf);
+        using PdfDocument reopened = Reopen(pdf);
+
+        // A captioned chart followed by its data table keeps exactly one Caption, its own.
+        Assert.All(
+            Elements(reopened).Where(static element => element.StructureType?.Value == "Figure"),
+            static figure => Assert.True(figure.Children.OfType<PdfStructureElement>().Count(static child => child.StructureType?.Value == "Caption") <= 1));
 
         Assert.DoesNotContain(pdf.Diagnostics, static diagnostic => diagnostic.Severity != DiagnosticSeverity.Information);
     }

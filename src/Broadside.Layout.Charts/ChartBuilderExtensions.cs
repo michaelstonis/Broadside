@@ -44,7 +44,7 @@ public static class ChartBuilderExtensions
         /// <param name="data">The categories and series; copied, so later changes do not reach the chart.</param>
         /// <param name="width">The width of the chart.</param>
         /// <param name="height">The height of the chart.</param>
-        /// <param name="title">What the chart shows, such as <c>Revenue by quarter</c>: the start of its alternate text and the data table's caption.</param>
+        /// <param name="title">What the chart shows, such as <c>Revenue by quarter</c>: the start of its alternate text.</param>
         /// <param name="style">The colors, legend, value labels, number format and font; null for the defaults in the theme's body font.</param>
         /// <param name="includeDataTable">Whether a table of the data follows the chart.</param>
         /// <returns>The chart's builder: give it a visible caption with <see cref="DrawingElement.Caption"/>.</returns>
@@ -72,7 +72,7 @@ public static class ChartBuilderExtensions
             if (includeDataTable)
             {
                 chart.KeepWithNext();
-                AddTable(container, snapshot, title.Trim(), drawn);
+                AddTable(container, snapshot, drawn);
             }
 
             return chart;
@@ -83,7 +83,11 @@ public static class ChartBuilderExtensions
     private static PdfCanvasFont FontOf(PdfDocument document, FontFamily family) =>
         Fonts.GetValue(document, static _ => new ConcurrentDictionary<FontFamily, PdfCanvasFont>()).GetOrAdd(family, static (key, owner) => key.Embed(owner), document);
 
-    private static void AddTable(ContainerBuilder container, ChartSnapshot snapshot, string title, ChartStyle style)
+    /// <remarks>
+    /// The table has no caption of its own: a caption between the figure and the table would be read as the figure's. The figure's
+    /// alternate text and caption name what the table holds.
+    /// </remarks>
+    private static void AddTable(ContainerBuilder container, ChartSnapshot snapshot, ChartStyle style)
     {
         container.Table(table =>
         {
@@ -106,6 +110,6 @@ public static class ChartBuilderExtensions
                     }
                 });
             }
-        }).Caption(title);
+        });
     }
 }

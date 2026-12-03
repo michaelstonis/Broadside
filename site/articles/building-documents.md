@@ -213,8 +213,8 @@ c.Chart(ChartKind.Donut, costs, 100.Mm, 70.Mm, "Costs by kind");
   categories name the points.
 - In tagged output a chart is a `Figure` whose alternate text is generated from the title and the data, such as "Column chart, Revenue
   by quarter: North: Q1 120, Q2 135, ...". Values past 600 characters are counted instead of listed. With `includeDataTable: true` a
-  table of the data follows the chart, captioned with its title, with the series names as column headers and the categories as row
-  headers, so a screen reader can move through it cell by cell. Charts pass PDF/UA-2.
+  table of the data follows the chart, with the series names as column headers and the categories as row headers, so a screen
+  reader can move through it cell by cell. Charts pass PDF/UA-2.
 - The default palette keeps 3:1 contrast against white and stays distinguishable under the common color-vision deficiencies. Color is
   never the only cue: filled series are hatched in different patterns, and lines and points differ by dash pattern and marker shape.
 - Axes take "nice" ticks (1, 2 or 5 times a power of ten) and include zero for bars, columns and areas; negative values extend below
