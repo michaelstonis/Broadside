@@ -1,8 +1,8 @@
-﻿PDF/A-2B: 206 files, 199 validated by both, 821 failed rules compared, 120 disagree
+﻿PDF/A-2B: 207 files, 200 validated by both, 824 failed rules compared, 120 disagree
 PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 206 files, 199 validated by both, 973 failed rules compared, 129 disagree
-PDF/UA-1: 206 files, 199 validated by both, 1667 failed rules compared, 982 disagree
-PDF/UA-2: 206 files, 199 validated by both, 1638 failed rules compared, 768 disagree
+PDF/A-4: 207 files, 200 validated by both, 977 failed rules compared, 129 disagree
+PDF/UA-1: 207 files, 200 validated by both, 1675 failed rules compared, 987 disagree
+PDF/UA-2: 207 files, 200 validated by both, 1646 failed rules compared, 772 disagree
 PDF/A-2B | 6.1.7.1-1 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
 PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-flate-hints.pdf | #823
 PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
@@ -399,6 +399,7 @@ PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | redact-mixed.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | redact-pii.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | rendering-intents.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #821
+PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | scan-color-text.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | separation-special.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | shading-mesh-truncated.pdf | #821
 PDF/UA-1 | 5-1 | veraPDF pass, Broadside fail | shading-radial-cases.pdf | #821
@@ -593,6 +594,7 @@ PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | redact-mixed.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | redact-pii.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | rendering-intents.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | runlength-stream.pdf | #821
+PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | scan-color-text.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | separation-special.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | shading-mesh-truncated.pdf | #821
 PDF/UA-1 | 6.2-1 | veraPDF fail, Broadside pass | shading-radial-cases.pdf | #821
@@ -749,6 +751,7 @@ PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | pdfa4e-3d.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | redact-mixed.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | redact-pii.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | rendering-intents.pdf | #821
+PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | scan-color-text.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | separation-special.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | shading-mesh-truncated.pdf | #821
 PDF/UA-1 | 7.1-3 | veraPDF fail, Broadside pass | shading-radial-cases.pdf | #821
@@ -936,6 +939,7 @@ PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | redact-mixed.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | redact-pii.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | rendering-intents.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | runlength-stream.pdf | #821
+PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | scan-color-text.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | separation-special.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | shading-mesh-truncated.pdf | #821
 PDF/UA-1 | 7.1-9 | veraPDF pass, Broadside fail | shading-radial-cases.pdf | #821
@@ -1170,6 +1174,7 @@ PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | redact-mixed.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | redact-pii.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | rendering-intents.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | runlength-stream.pdf | #821
+PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | scan-color-text.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | separation-special.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | shading-mesh-truncated.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | shading-radial-cases.pdf | #821
@@ -1388,6 +1393,7 @@ PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | redact-mixed.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | redact-pii.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | rendering-intents.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #821
+PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | scan-color-text.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | separation-special.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | shading-mesh-truncated.pdf | #821
 PDF/UA-2 | 5-1 | veraPDF pass, Broadside fail | shading-radial-cases.pdf | #821
@@ -1584,6 +1590,7 @@ PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | redact-mixed.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | redact-pii.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | rendering-intents.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | runlength-stream.pdf | #821
+PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | scan-color-text.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | separation-special.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | shading-mesh-truncated.pdf | #821
 PDF/UA-2 | 6.2-1 | veraPDF fail, Broadside pass | shading-radial-cases.pdf | #821
@@ -1775,6 +1782,7 @@ PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | redact-mixed.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | redact-pii.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | rendering-intents.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #821
+PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | scan-color-text.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | separation-special.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | shading-mesh-truncated.pdf | #821
 PDF/UA-2 | 8.11.1-1 | veraPDF pass, Broadside fail | shading-radial-cases.pdf | #821
@@ -1935,6 +1943,7 @@ PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | pdfa4e-3d.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | redact-mixed.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | redact-pii.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | rendering-intents.pdf | #821
+PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | scan-color-text.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | separation-special.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | shading-mesh-truncated.pdf | #821
 PDF/UA-2 | 8.2.2-1 | veraPDF fail, Broadside pass | shading-radial-cases.pdf | #821
