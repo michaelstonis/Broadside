@@ -165,7 +165,7 @@ public sealed class PdfCompareView : UserControl
 
     /// <summary>Gets or sets how strongly the revision shows in overlay mode, from 0 to 1. Default 1.</summary>
     [Category("Appearance")]
-    [DefaultValue(1.0)]
+    [DefaultValue(typeof(double), "1")] // not a double literal: the API docs extractor cannot serialize one
     public double OverlayOpacity
     {
         get => _overlayRenderer?.Opacity ?? _opacity.Value / 100.0;
