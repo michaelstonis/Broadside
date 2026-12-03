@@ -35,19 +35,43 @@ public sealed class SvgRenderDiffTests(SvgBrowser browser)
                 ViewportSize = new ViewportSize { Width = size.Width, Height = size.Height },
                 DeviceScaleFactor = 1,
             });
-            IPage tab = await context.NewPageAsync();
-            await tab.GotoAsync(new Uri(path).AbsoluteUri);
-            byte[] png = await tab.ScreenshotAsync(new PageScreenshotOptions
-            {
-                Type = ScreenshotType.Png,
-                Clip = new Clip { X = 0, Y = 0, Width = size.Width, Height = size.Height },
-            });
+            byte[] png = await ScreenshotAsync(context, new Uri(path), size);
             using var stream = new MemoryStream(png);
             GoldenCorpus.AssertMatchesReference("svg", fileName, page, GoldenImage.FromPng(stream));
         }
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// The page drawn in a fresh tab. Headless Chromium on a shared runner sometimes answers a screenshot with "Unable to capture
+    /// screenshot" (no frame composited yet, issue #839), and the same page then captures in a new tab, so that error alone is
+    /// retried, twice.
+    /// </summary>
+    private static async Task<byte[]> ScreenshotAsync(IBrowserContext context, Uri file, PixelSize size)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            IPage tab = await context.NewPageAsync();
+            try
+            {
+                await tab.GotoAsync(file.AbsoluteUri);
+                return await tab.ScreenshotAsync(new PageScreenshotOptions
+                {
+                    Type = ScreenshotType.Png,
+                    Clip = new Clip { X = 0, Y = 0, Width = size.Width, Height = size.Height },
+                });
+            }
+            catch (PlaywrightException exception) when (attempt < 3 && exception.Message.Contains("Unable to capture screenshot", StringComparison.Ordinal))
+            {
+                TestContext.Current.TestOutputHelper?.WriteLine($"Attempt {attempt}: {exception.Message}");
+            }
+            finally
+            {
+                await tab.CloseAsync();
+            }
         }
     }
 }
