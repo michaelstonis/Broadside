@@ -20,6 +20,12 @@ internal static partial class NativeMethods
     public const uint PEN_FLAG_INVERTED = 0x2;
     public const uint PEN_FLAG_ERASER = 0x4;
 
+    /// <summary>Marks a window's whole client area for repainting (<c>InvalidateRect</c> with no rectangle), without erasing it.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InvalidateRect(nint window, nint rectangle, [MarshalAs(UnmanagedType.Bool)] bool erase);
+
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
