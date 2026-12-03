@@ -114,6 +114,7 @@ public sealed class ContentEditingViewTests
         PdfView view = host.View;
         ContentEditing editing = view.ContentEditing!;
         editing.IsEditing = true;
+        await editing.ReadPageAsync(0, TestContext.Current.CancellationToken);
         await host.SettleAsync();
         var asked = new List<SignedDocumentEditingEventArgs>();
         view.SignedDocumentEditing += (_, e) =>
