@@ -23,6 +23,17 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>The levels every corpus file is validated against.</summary>
     private static readonly PdfAConformance[] PdfALevels = [PdfAConformance.PdfA2b, PdfAConformance.PdfA4];
 
+    /// <summary>
+    /// The corpus files veraPDF reads differently from Broadside, qpdf and poppler, so that its PDF/UA verdicts on them are not
+    /// Broadside's to match (issue #821): the profile prefix each reason holds for, and the reason.
+    /// </summary>
+    private static readonly Dictionary<string, (string Profile, string Reason)[]> VeraPdfReadsDifferently = new(StringComparer.Ordinal)
+    {
+        ["encrypted-aes-gcm.pdf"] = [("PDF/UA", "justified: veraPDF does not decrypt AES-256-GCM (ISO/TS 32003), so it sees no page content to be untagged")],
+        ["encrypted-crypt-filters.pdf"] = [("PDF/UA", "justified: veraPDF does not read the plaintext metadata stream of an EncryptMetadata false file, which has dc:title as x-default")],
+        ["runlength-stream.pdf"] = [("PDF/UA", "justified: veraPDF finds no content in the RunLengthDecode stream that qpdf and poppler decode, so none to be untagged")],
+    };
+
     [Fact]
     public async Task Every_corpus_file_gets_the_same_verdict_from_verapdf_and_broadside_on_each_rule_broadside_checks_or_the_disagreement_matches_the_snapshot()
     {
@@ -99,19 +110,27 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>
     /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821);
     /// or, for a PDF/A disagreement where Broadside's verdict stands, the reason (<see cref="Justified"/>). A disagreement the
-    /// snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated.
+    /// snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated. A PDF/UA
+    /// disagreement found to be veraPDF's, not Broadside's, carries its reason instead (<see cref="VeraPdfReadsDifferently"/>).
     /// </summary>
     private static string Triage(string profile, string rule, string file)
     {
-        if (profile.StartsWith("PDF/A", StringComparison.Ordinal) && Justified.TryGetValue((rule, file), out string? reason))
+        if (VeraPdfReadsDifferently.TryGetValue(file, out (string Profile, string Reason)[]? reasons)
+            && reasons.FirstOrDefault(reason => profile.StartsWith(reason.Profile, StringComparison.Ordinal) && !IsFontRule(rule)) is { Reason: { } justified })
         {
-            return reason;
+            return justified;
         }
 
-        bool font = rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)
-            || rule.StartsWith("7.21.", StringComparison.Ordinal) || rule.StartsWith("8.4.5.", StringComparison.Ordinal);
-        return font ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
+        if (profile.StartsWith("PDF/A", StringComparison.Ordinal) && Justified.TryGetValue((rule, file), out string? pdfAReason))
+        {
+            return pdfAReason;
+        }
+
+        return IsFontRule(rule) ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
     }
+
+    private static bool IsFontRule(string rule) => rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)
+        || rule.StartsWith("7.21.", StringComparison.Ordinal) || rule.StartsWith("8.4.5.", StringComparison.Ordinal);
 
     /// <summary>
     /// The PDF/A disagreements triaged by issue #823 where Broadside's verdict stands, each with its reason: the rule, the file, and
