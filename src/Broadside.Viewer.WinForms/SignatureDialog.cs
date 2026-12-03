@@ -405,7 +405,8 @@ public sealed class SignatureDialog : Form
         // The pad's units are device-independent; the control is in device pixels.
         private double PadScale => DeviceDpi > 0 ? DeviceDpi / 96.0 : 1;
 
-        protected override Size DefaultSize => new((int)Math.Ceiling(_pad.Width) + 2, (int)Math.Ceiling(_pad.Height) + 2);
+        // The base constructor asks before the pad is set.
+        protected override Size DefaultSize => _pad is null ? new Size(402, 152) : new((int)Math.Ceiling(_pad.Width) + 2, (int)Math.Ceiling(_pad.Height) + 2);
 
         protected override void OnHandleCreated(EventArgs e)
         {
