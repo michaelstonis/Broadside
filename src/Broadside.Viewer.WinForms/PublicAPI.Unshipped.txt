@@ -122,6 +122,7 @@ Broadside.Viewer.WinForms.PdfView.GoToPage(int pageIndex) -> void
 Broadside.Viewer.WinForms.PdfView.ImportDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.DataImportResult?>!
 Broadside.Viewer.WinForms.PdfView.LayoutOptions.get -> Broadside.Viewer.PageLayoutOptions?
 Broadside.Viewer.WinForms.PdfView.LayoutOptions.set -> void
+Broadside.Viewer.WinForms.PdfView.MeasureTools.get -> Broadside.Viewer.MeasureTools?
 Broadside.Viewer.WinForms.PdfView.NextPage() -> void
 Broadside.Viewer.WinForms.PdfView.OpenFileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Broadside.Viewer.WinForms.PdfView.Options.get -> Broadside.Viewer.ViewerOptions?
