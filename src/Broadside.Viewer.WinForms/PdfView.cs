@@ -748,7 +748,15 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
         }
     }
 
-    void IViewerHost.RequestPaint() => Invalidate();
+    void IViewerHost.RequestPaint()
+    {
+        // Every frame asks for a paint: InvalidateRect itself, since Control.Invalidate allocates the event arguments of its Invalidated
+        // event each time (a settled frame allocates nothing, #833).
+        if (IsHandleCreated)
+        {
+            NativeMethods.InvalidateRect(Handle, 0, erase: false);
+        }
+    }
 
     void IViewerHost.StateChanged(PdfViewState state)
     {
