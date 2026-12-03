@@ -8,7 +8,7 @@
     thread; a host can pick another backend through ViewerOptions.UseBackend.
   -->
   <PropertyGroup>
-    <Description>Windows Forms viewer for Broadside: a PdfView control on the shared viewer core, with a toolbar, side panels (thumbnails, outline, search, attachments, layers, comments) and open, save and password flows. Tiles render off the UI thread with the fully managed software rasterizer and are painted double-buffered; mouse, touch, pen and keyboard input, text selection, links, form fields, find-in-document, smart dark mode and accessibility (pages, their text in reading order, and the tagged structure). Depends on Windows Forms only.</Description>
+    <Description>Windows Forms viewer for Broadside: a PdfView control on the shared viewer core, with a toolbar, side panels (thumbnails, outline, search, attachments, layers, comments), open, save and password flows, a reading mode, signing, redaction and annotation and form data exchange (XFDF and FDF). Tiles render off the UI thread with the fully managed software rasterizer and are painted double-buffered; mouse, touch, pen and keyboard input, text selection, links, form fields, find-in-document, smart dark mode and accessibility (pages, their text in reading order, and the tagged structure). Depends on Windows Forms only.</Description>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
