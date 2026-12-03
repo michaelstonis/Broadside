@@ -123,13 +123,13 @@ internal static class SrgbProfile
     /// <summary>The sRGB curve of IEC 61966-2-1 as a version 2 curveType of 1024 samples (ICC.1:2001-04 §6.5.3).</summary>
     private static byte[] SampledCurve()
     {
-        const int Count = 1024;
-        byte[] curve = new byte[12 + (2 * Count)];
+        const int samples = 1024;
+        byte[] curve = new byte[12 + (2 * samples)];
         "curv"u8.CopyTo(curve);
-        BinaryPrimitives.WriteUInt32BigEndian(curve.AsSpan(8), Count);
-        for (int i = 0; i < Count; i++)
+        BinaryPrimitives.WriteUInt32BigEndian(curve.AsSpan(8), samples);
+        for (int i = 0; i < samples; i++)
         {
-            double encoded = i / (double)(Count - 1);
+            double encoded = i / (double)(samples - 1);
             double linear = encoded <= 0.04045 ? encoded / 12.92 : Math.Pow((encoded + 0.055) / 1.055, 2.4);
             BinaryPrimitives.WriteUInt16BigEndian(curve.AsSpan(12 + (2 * i)), (ushort)Math.Round(linear * 65535));
         }
