@@ -250,4 +250,39 @@ public sealed class AllocationGateTests
         Assert.True(report.Passed);
         Assert.Empty(report.Failures);
     }
+
+    [Fact]
+    public void A_new_corpus_case_is_a_notice_with_its_baseline_line_not_a_failure()
+    {
+        // `[BenchmarkCategory("corpus-case")]` (OpenAndWalk, one case per corpus file, issue #839): a corpus file added since the
+        // baseline was recorded has no entry yet. Every pull request that added one used to fail the gate once.
+        const string newFile = "Broadside.Benchmarks.OpenAndWalkBenchmarks.OpenAndWalk(File: \"new-file.pdf\")";
+        using var tree = new ResultsTree();
+        tree.AddAllocation("shard-0/allocations/head", "allocations", ResultsTree.Lexer, 0)
+            .AddAllocation("shard-0/allocations/head", "allocations", newFile, 4096)
+            .AddCorpusCase("shard-0/allocations/head", "allocations", newFile);
+        string baseline = tree.WriteBaseline((ResultsTree.Lexer, 0));
+
+        GateReport report = BenchmarkGate.Run(baseline, tree.Root);
+
+        Assert.True(report.Passed);
+        GateFinding finding = Assert.Single(report.Findings);
+        Assert.Equal(FindingKind.NewCorpusCase, finding.Kind);
+        Assert.Equal(4096, finding.Measured);
+        Assert.Contains("+    \"Broadside.Benchmarks.OpenAndWalkBenchmarks.OpenAndWalk(File: \\\"new-file.pdf\\\")\": 4096,", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_recorded_corpus_case_is_compared_exactly()
+    {
+        const string file = "Broadside.Benchmarks.OpenAndWalkBenchmarks.OpenAndWalk(File: \"empty-page.pdf\")";
+        using var tree = new ResultsTree();
+        tree.AddAllocation("shard-0/allocations/head", "allocations", file, 4104)
+            .AddCorpusCase("shard-0/allocations/head", "allocations", file);
+        string baseline = tree.WriteBaseline((file, 4096));
+
+        GateReport report = BenchmarkGate.Run(baseline, tree.Root);
+
+        Assert.Equal(FindingKind.AllocationChanged, Assert.Single(report.Failures).Kind);
+    }
 }

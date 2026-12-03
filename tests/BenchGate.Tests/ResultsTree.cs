@@ -91,7 +91,12 @@ internal sealed class ResultsTree : IDisposable
     }
 
     /// <summary>Lists <paramref name="fullName"/> under <c>NotGated</c> in <c>&lt;directory&gt;/&lt;file&gt;.json</c>, as <c>--gate-allocations</c> does for a case in the <c>NoAllocationGate</c> category.</summary>
-    public ResultsTree AddNotGated(string directory, string file, string fullName)
+    public ResultsTree AddNotGated(string directory, string file, string fullName) => AddName(directory, file, "NotGated", fullName);
+
+    /// <summary>Lists <paramref name="fullName"/> under <c>CorpusCases</c> in <c>&lt;directory&gt;/&lt;file&gt;.json</c>, as <c>--gate-allocations</c> does for a case in the <c>CorpusCase</c> category.</summary>
+    public ResultsTree AddCorpusCase(string directory, string file, string fullName) => AddName(directory, file, "CorpusCases", fullName);
+
+    private ResultsTree AddName(string directory, string file, string property, string fullName)
     {
         string folder = Path.Combine(Root, directory);
         Directory.CreateDirectory(folder);
@@ -99,9 +104,9 @@ internal sealed class ResultsTree : IDisposable
         JsonObject document = File.Exists(path)
             ? JsonNode.Parse(File.ReadAllText(path))!.AsObject()
             : new JsonObject { ["Unit"] = "bytes per call", ["Benchmarks"] = new JsonObject() };
-        if (document["NotGated"] is not JsonArray names)
+        if (document[property] is not JsonArray names)
         {
-            document["NotGated"] = names = [];
+            document[property] = names = [];
         }
 
         names.Add(fullName);

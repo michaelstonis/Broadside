@@ -114,6 +114,11 @@ public sealed class GateResults
                     allocations.NotGated.Add(name);
                 }
 
+                foreach (string name in ReadNames(file, "CorpusCases"))
+                {
+                    allocations.CorpusCases.Add(name);
+                }
+
                 foreach ((string name, long bytes) in ReadAllocations(file))
                 {
                     Dictionary<string, List<long>> side = isHeadAllocation ? allocations.Head : allocations.Base;
@@ -239,12 +244,15 @@ public sealed class GateResults
     /// Reads the cases a <c>--gate-allocations</c> file lists under <c>NotGated</c>: the ones carrying the
     /// <c>NoAllocationGate</c> benchmark category, which the exact allocation comparison leaves out.
     /// </summary>
-    public static IReadOnlyList<string> ReadNotGated(string path)
+    public static IReadOnlyList<string> ReadNotGated(string path) => ReadNames(path, "NotGated");
+
+    /// <summary>The names a <c>--gate-allocations</c> file lists under <paramref name="property"/> (<c>NotGated</c>, <c>CorpusCases</c>).</summary>
+    public static IReadOnlyList<string> ReadNames(string path, string property)
     {
         using FileStream stream = File.OpenRead(path);
         using JsonDocument document = JsonDocument.Parse(stream);
         if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("NotGated", out JsonElement names)
+            || !document.RootElement.TryGetProperty(property, out JsonElement names)
             || names.ValueKind != JsonValueKind.Array)
         {
             return [];
@@ -352,4 +360,10 @@ public sealed class AllocationPass
     /// side. They have no figure and no baseline entry, and their time is still compared.
     /// </summary>
     public HashSet<string> NotGated { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The cases of a method with one case per corpus file (<c>[BenchmarkCategory("corpus-case")]</c>), from either side. One with
+    /// no baseline entry is a new corpus file's case: a notice, not a failure.
+    /// </summary>
+    public HashSet<string> CorpusCases { get; } = new(StringComparer.Ordinal);
 }
