@@ -16,6 +16,34 @@ Broadside.Viewer.WinForms.PdfAttachmentsPanel.PdfAttachmentsPanel() -> void
 Broadside.Viewer.WinForms.PdfAttachmentsPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
 Broadside.Viewer.WinForms.PdfAttachmentsPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
 Broadside.Viewer.WinForms.PdfAttachmentsPanel.Viewer.set -> void
+Broadside.Viewer.WinForms.PdfCompareView
+Broadside.Viewer.WinForms.PdfCompareView.CompareAsync(Broadside.Viewer.DocumentSession! original, Broadside.Viewer.DocumentSession! revised, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.WinForms.PdfCompareView.CompareFilesAsync(string! originalPath, string! revisedPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.WinForms.PdfCompareView.CompareOptions.get -> Broadside.Viewer.CompareOptions?
+Broadside.Viewer.WinForms.PdfCompareView.CompareOptions.set -> void
+Broadside.Viewer.WinForms.PdfCompareView.Comparison.get -> Broadside.Viewer.DocumentComparison?
+Broadside.Viewer.WinForms.PdfCompareView.ComparisonChanged -> System.EventHandler?
+Broadside.Viewer.WinForms.PdfCompareView.CurrentChange.get -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.WinForms.PdfCompareView.GoTo(Broadside.Viewer.CompareChange? change) -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.WinForms.PdfCompareView.Mode.get -> Broadside.Viewer.CompareMode
+Broadside.Viewer.WinForms.PdfCompareView.Mode.set -> void
+Broadside.Viewer.WinForms.PdfCompareView.NextChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.WinForms.PdfCompareView.Options.get -> Broadside.Viewer.ViewerOptions?
+Broadside.Viewer.WinForms.PdfCompareView.Options.set -> void
+Broadside.Viewer.WinForms.PdfCompareView.OriginalView.get -> Broadside.Viewer.WinForms.PdfView!
+Broadside.Viewer.WinForms.PdfCompareView.OverlayImage.get -> System.Drawing.Image?
+Broadside.Viewer.WinForms.PdfCompareView.OverlayOpacity.get -> double
+Broadside.Viewer.WinForms.PdfCompareView.OverlayOpacity.set -> void
+Broadside.Viewer.WinForms.PdfCompareView.PdfCompareView() -> void
+Broadside.Viewer.WinForms.PdfCompareView.PreviousChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.WinForms.PdfCompareView.RevisedView.get -> Broadside.Viewer.WinForms.PdfView!
+Broadside.Viewer.WinForms.PdfCompareView.Sync.get -> Broadside.Viewer.CompareViewSync?
+Broadside.Viewer.WinForms.PdfFormDesignerPane
+Broadside.Viewer.WinForms.PdfFormDesignerPane.Apply() -> bool
+Broadside.Viewer.WinForms.PdfFormDesignerPane.PdfFormDesignerPane() -> void
+Broadside.Viewer.WinForms.PdfFormDesignerPane.Shown.get -> Broadside.Viewer.FormFieldProperties?
+Broadside.Viewer.WinForms.PdfFormDesignerPane.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.WinForms.PdfFormDesignerPane.Viewer.set -> void
 Broadside.Viewer.WinForms.PdfLayersPanel
 Broadside.Viewer.WinForms.PdfLayersPanel.PdfLayersPanel() -> void
 Broadside.Viewer.WinForms.PdfLayersPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
@@ -27,6 +55,16 @@ Broadside.Viewer.WinForms.PdfOutlinePanel.Sidebar.get -> Broadside.Viewer.Viewer
 Broadside.Viewer.WinForms.PdfOutlinePanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
 Broadside.Viewer.WinForms.PdfOutlinePanel.Viewer.set -> void
 Broadside.Viewer.WinForms.PdfOutlinePanel.VisibleCount.get -> int
+Broadside.Viewer.WinForms.PdfPageOrganizer
+Broadside.Viewer.WinForms.PdfPageOrganizer.DeleteSelected() -> bool
+Broadside.Viewer.WinForms.PdfPageOrganizer.InsertBlank(int atIndex) -> int
+Broadside.Viewer.WinForms.PdfPageOrganizer.InsertFromFileAsync(int atIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.WinForms.PdfPageOrganizer.OpenRequested -> System.EventHandler<Broadside.Viewer.PageOpenRequestedEventArgs!>?
+Broadside.Viewer.WinForms.PdfPageOrganizer.Organizer.get -> Broadside.Viewer.PageOrganizer?
+Broadside.Viewer.WinForms.PdfPageOrganizer.PdfPageOrganizer() -> void
+Broadside.Viewer.WinForms.PdfPageOrganizer.RotateSelected(int quarterTurns) -> bool
+Broadside.Viewer.WinForms.PdfPageOrganizer.Viewer.get -> Broadside.Viewer.WinForms.PdfView?
+Broadside.Viewer.WinForms.PdfPageOrganizer.Viewer.set -> void
 Broadside.Viewer.WinForms.PdfSearchPanel
 Broadside.Viewer.WinForms.PdfSearchPanel.PdfSearchPanel() -> void
 Broadside.Viewer.WinForms.PdfSearchPanel.ResultCount.get -> int
@@ -148,3 +186,4 @@ Broadside.Viewer.WinForms.SignatureDialogResult
 Broadside.Viewer.WinForms.SignatureDialogResult.Canceled = 0 -> Broadside.Viewer.WinForms.SignatureDialogResult
 Broadside.Viewer.WinForms.SignatureDialogResult.Digital = 2 -> Broadside.Viewer.WinForms.SignatureDialogResult
 Broadside.Viewer.WinForms.SignatureDialogResult.Electronic = 1 -> Broadside.Viewer.WinForms.SignatureDialogResult
+const Broadside.Viewer.WinForms.PdfCompareView.NarrowWidth = 640 -> double
