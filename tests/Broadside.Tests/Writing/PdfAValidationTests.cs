@@ -266,14 +266,28 @@ public sealed class PdfAValidationTests
     public void A_file_claiming_a_level_broadside_cannot_check_throws_naming_it()
     {
         using PdfDocument document = PdfDocument.Open(Written(PdfAConformance.PdfA2b));
-        byte[] packet = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(document.Metadata!.Data.Span).Replace("<pdfaid:part>2</pdfaid:part>", "<pdfaid:part>1</pdfaid:part>", StringComparison.Ordinal));
+        byte[] packet = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(document.Metadata!.Data.Span).Replace("<pdfaid:part>2</pdfaid:part>", "<pdfaid:part>5</pdfaid:part>", StringComparison.Ordinal));
         document.Catalog[new CosName("Metadata")] = document.AddObject(new CosStream(
             new CosDictionary { [KnownNames.Type] = new CosName("Metadata"), [new CosName("Subtype")] = new CosName("XML") },
             packet));
 
         NotSupportedException thrown = Assert.Throws<NotSupportedException>(() => document.ValidatePdfA());
 
-        Assert.Contains("PDF/A-1b", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("PDF/A-5b", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_broadside_saved_as_pdf_a_1b_validates_at_the_level_it_claims()
+    {
+        using PdfDocument original = PdfDocument.Create();
+        PdfA2u3bConformanceTests.DrawRgbSquare(original);
+        using PdfDocument document = PdfDocument.Open(PdfA2u3bConformanceTests.Save(original, PdfAConformance.PdfA1b));
+
+        PdfAValidation validation = document.ValidatePdfA();
+
+        Assert.Equal(PdfAConformance.PdfA1b, validation.Conformance);
+        Assert.True(validation.IsConformant);
+        Assert.Contains("6.7.3", validation.RulesNotChecked);
     }
 
     [Fact]

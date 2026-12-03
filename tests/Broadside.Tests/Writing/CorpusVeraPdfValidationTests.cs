@@ -16,7 +16,7 @@ namespace Broadside.Tests.Writing;
 /// either validator shows as a snapshot diff; each one is triaged in the pull request that changes it (fixed, or an issue filed in
 /// the Feature parity milestone). Runs in CI's <c>verapdf</c> job; skips locally when veraPDF is not installed.
 /// </summary>
-/// <remarks>ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
+/// <remarks>ISO 19005-1, ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
 [Trait("Category", "VeraPdf")]
 public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
 {
@@ -40,6 +40,92 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
         string snapshot = Compare();
         output.WriteLine(snapshot);
         await Verify(snapshot);
+    }
+
+    /// <summary>
+    /// PDF/A-1 (issue #672): every corpus file Broadside writes as PDF/A-1b or PDF/A-1a, that is, a lenient save that identifies the
+    /// level, is validated by veraPDF's PDF/A-1B or PDF/A-1A profile and by Broadside's own validation of the written file. The
+    /// snapshot holds how many files each level writes and every rule either fails on such a file, triaged: the font program checks
+    /// veraPDF makes and Broadside does not yet (#822, the same files and checks as PDF/A-2B's disagreements) and veraPDF's reading of
+    /// an inline image whose data holds <c>EI</c> (#823). A new failure changes the snapshot. ISO 19005-1 clause citations come with
+    /// the purchase of the standard (issue #828).
+    /// </summary>
+    [Fact]
+    public async Task Every_corpus_file_broadside_writes_as_pdf_a_1_is_validated_by_verapdf_and_broadside_and_the_failures_match_the_snapshot()
+    {
+        (string summary, List<string> failures) = ValidateWrittenPdfA1();
+        string snapshot = summary + string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        output.WriteLine(snapshot);
+        await Verify(snapshot);
+    }
+
+    /// <summary>Writes every corpus file as PDF/A-1b and PDF/A-1a, then validates what is written with veraPDF and Broadside.</summary>
+    private static (string Summary, List<string> Failures) ValidateWrittenPdfA1()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"broadside-pdfa1-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var summary = new StringBuilder();
+            var failures = new List<string>();
+            foreach (PdfAConformance level in (PdfAConformance[])[PdfAConformance.PdfA1b, PdfAConformance.PdfA1a])
+            {
+                var written = new Dictionary<string, string>(StringComparer.Ordinal);
+                string[] files = [.. Corpus.WellFormedFileNames, .. Corpus.MalformedFileNames];
+                foreach (string file in files)
+                {
+                    if (WriteAsPdfA(file, level) is { } bytes)
+                    {
+                        string path = Path.GetFullPath(Path.Combine(directory, $"{Flavour(level)}-{file}"));
+                        File.WriteAllBytes(path, bytes);
+                        written.Add(path, file);
+                    }
+                }
+
+                IReadOnlyDictionary<string, IReadOnlySet<string>?> veraPdf = VeraPdf.FailedRuleIdsByFile([.. written.Keys.Order(StringComparer.Ordinal)], Flavour(level));
+                foreach ((string path, string file) in written.OrderBy(entry => entry.Value, StringComparer.Ordinal))
+                {
+                    if (!veraPdf.TryGetValue(path, out IReadOnlySet<string>? failed) || failed is null)
+                    {
+                        failures.Add($"{Profile(level)} | veraPDF could not validate | {file} | #823");
+                        continue;
+                    }
+
+                    failures.AddRange(failed.Order(StringComparer.Ordinal).Select(rule => $"{Profile(level)} | {rule} | veraPDF fail on a file Broadside wrote | {file} | {(rule.StartsWith("6.3.", StringComparison.Ordinal) ? "#822" : "#823")}"));
+                    using PdfDocument reopened = PdfDocument.Open(File.ReadAllBytes(path));
+                    failures.AddRange(reopened.ValidatePdfA(level).Violations.Select(violation => $"{Profile(level)} | {violation.Rule} | Broadside fail on a file it wrote | {file} | {violation.Message}"));
+                }
+
+                summary.Append(CultureInfo.InvariantCulture, $"{Profile(level)}: {files.Length} files, {written.Count} written as {level.ToString()["PdfA".Length..]}\n");
+            }
+
+            return (summary.ToString(), failures);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Saves a corpus file as <paramref name="level"/> in lenient mode: the file's bytes when the save identifies the level, or
+    /// <see langword="null"/> when the document cannot conform (the save reported why) or cannot be opened or saved.
+    /// </summary>
+    private static byte[]? WriteAsPdfA(string file, PdfAConformance level)
+    {
+        try
+        {
+            using PdfDocument document = PdfDocument.Open(Corpus.Bytes(file));
+            using var stream = new MemoryStream();
+            document.Save(stream, new PdfSaveOptions().WithPdfAConformance(level));
+            return document.Diagnostics.Any(diagnostic => diagnostic.Code == Diagnostics.SavingDiagnostics.PdfANotIdentified.Name) ? null : stream.ToArray();
+        }
+#pragma warning disable CA1031 // A corpus file that cannot be opened or saved is not one Broadside writes as PDF/A-1.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
     }
 
     /// <summary>Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ.</summary>
@@ -206,6 +292,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>The veraPDF flavour of a level: <c>2b</c>, <c>4</c>, <c>4f</c>, ...</summary>
     private static string Flavour(PdfAConformance level) => level switch
     {
+        PdfAConformance.PdfA1a => "1a",
+        PdfAConformance.PdfA1b => "1b",
         PdfAConformance.PdfA2a => "2a",
         PdfAConformance.PdfA2b => "2b",
         PdfAConformance.PdfA2u => "2u",

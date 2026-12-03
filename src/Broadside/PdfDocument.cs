@@ -1561,14 +1561,15 @@ public sealed partial class PdfDocument : IDisposable
         // incremental update's catalog Version below changes it. A raise to 2.0 moves the deprecated Info entries to the XMP packet
         // (§14.3.3); it only moves metadata the document has, so it adds no versioned feature and the version decided stands. A
         // full save under a ceiling below 2.0 (PDF/A-2, PDF/UA-1, MaximumVersion, #687) lays a 2.0 document's metadata out for it.
-        bool basedOnPdf17 = accessible.Conformance == PdfUAConformance.PdfUA1 || (archival && options.PdfAConformance.BaseVersion() == PdfA2Version);
-        PdfVersion? ceiling = LowestCeiling(options.MaximumVersion, basedOnPdf17 ? PdfA2Version : null);
+        // PDF/A-1 (#672) is based on PDF 1.4, PDF/A-2 and -3 on 1.7: the part's base is the save's ceiling, as MaximumVersion is.
+        PdfVersion? archivalCeiling = archival && options.PdfAConformance.Part() != 4 ? options.PdfAConformance.BaseVersion() : null;
+        PdfVersion? ceiling = LowestCeiling(LowestCeiling(options.MaximumVersion, archivalCeiling), accessible.Conformance == PdfUAConformance.PdfUA1 ? PdfA2Version : null);
         PdfVersion written = !options.IncrementalUpdate && ceiling is { } latest && planned.Needed > latest ? latest : planned.Needed;
         changed |= LayOutMetadataFor(Version, written);
 
         // Issue #201: what a conformant PDF/A save adds, an output intent and the identified XMP packet, PDF 1.4 features the check
-        // step already counted (VersionedFeatures.PdfAOutput); the file is written as PDF 1.7, PDF/A-2's base, or as PDF 2.0 for
-        // PDF/A-4 (#203, VersionedFeatures.PdfA4Output).
+        // step already counted (VersionedFeatures.PdfAOutput); the file is written as PDF 1.7, PDF/A-2's base, as PDF 1.4 for
+        // PDF/A-1 (#672), or as PDF 2.0 for PDF/A-4 (#203, VersionedFeatures.PdfA4Output).
         if (archival)
         {
             changed |= ApplyArchivalSave(options, accessible);

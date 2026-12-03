@@ -106,7 +106,12 @@ internal sealed partial class PdfAChecker
     /// <summary>Reports a rule the read mode adds, under the identifier of the level's profile: <paramref name="pdfA4Rule"/> for PDF/A-4 (none: not a PDF/A-4 rule).</summary>
     private void ReportAsRead(string pdfA2Rule, string? pdfA4Rule, string message, CosReference? reference = null)
     {
-        string? rule = _conformance.Part() == 4 ? pdfA4Rule : pdfA2Rule;
+        string? rule = _conformance.Part() switch
+        {
+            4 => pdfA4Rule,
+            1 => PdfA1Rule(pdfA2Rule),
+            _ => pdfA2Rule,
+        };
         if (rule is not null)
         {
             Report(rule, message, reference, renumber: false);
@@ -138,6 +143,11 @@ internal sealed partial class PdfAChecker
             CheckPdfA4Information();
         }
 
+        if (_conformance.Part() == 1 && _document.ReadsCrossReferenceStream)
+        {
+            Report("6.1.4-3", "the file has a cross-reference stream, which PDF/A-1 forbids", renumber: false);
+        }
+
         CheckMetadataAsRead();
     }
 
@@ -150,11 +160,13 @@ internal sealed partial class PdfAChecker
         int lineEnd = start.IndexOfAny((byte)'\r', (byte)'\n');
         ReadOnlySpan<byte> header = lineEnd < 0 ? start : start[..lineEnd];
         bool part4 = _conformance.Part() == 4;
-        bool valid = header.Length == 8 && header.StartsWith(part4 ? "%PDF-2."u8 : "%PDF-1."u8)
-            && header[7] is >= (byte)'0' and <= (byte)'9' && (part4 || header[7] <= (byte)'7');
+        // PDF/A-1's profile checks the form of the header only (veraPDF PDF/A-1 rule 6.1.2-1: %PDF-m.n); a save writes %PDF-1.4.
+        bool part1 = _conformance.Part() == 1;
+        bool valid = header.Length == 8 && (part1 ? header.StartsWith("%PDF-"u8) && header[5] is >= (byte)'0' and <= (byte)'9' && header[6] == '.' : header.StartsWith(part4 ? "%PDF-2."u8 : "%PDF-1."u8))
+            && header[7] is >= (byte)'0' and <= (byte)'9' && (part4 || part1 || header[7] <= (byte)'7');
         if (!valid)
         {
-            Report("6.1.2-1", $"the file does not begin at byte 0 with a {(part4 ? "%PDF-2.n" : "%PDF-1.n header, n at most 7,")} header followed by an end-of-line marker", renumber: false);
+            Report("6.1.2-1", $"the file does not begin at byte 0 with a {(part4 ? "%PDF-2.n" : part1 ? "%PDF-m.n" : "%PDF-1.n header, n at most 7,")} header followed by an end-of-line marker", renumber: false);
         }
 
         int comment = lineEnd < 0 ? -1 : lineEnd + (start[lineEnd] == '\r' && lineEnd + 1 < start.Length && start[lineEnd + 1] == '\n' ? 2 : 1);
@@ -214,6 +226,12 @@ internal sealed partial class PdfAChecker
         }
 
         CosReference? reference = _document.Catalog.GetValueOrDefault(Metadata) as CosReference;
+        if (_conformance.Part() == 1 && _document.Resolve(_document.Catalog.GetValueOrDefault(Metadata)) is CosStream { Dictionary: { } metadataDictionary }
+            && metadataDictionary.ContainsKey(Filters.FilterNames.Filter))
+        {
+            Report("6.7.2-2", "the catalog's metadata stream has a Filter, which PDF/A-1 forbids", reference, renumber: false);
+        }
+
         ReadOnlySpan<byte> data;
         try
         {
@@ -304,14 +322,20 @@ internal sealed partial class PdfAChecker
             }
 
             pdfA++;
+            if (_conformance.Part() == 1 && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is not CosStream)
+            {
+                Report("6.2.2-1", "a PDF/A output intent has no destination profile (DestOutputProfile), which PDF/A-1 needs", item as CosReference, renumber: false);
+            }
+
             if (_outputSpace is null && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream profile)
             {
                 ReadOnlySpan<byte> data = _document.DecodeStream(profile).Span;
                 _outputSpace = data.Length >= 20 ? Encoding.ASCII.GetString(data[16..20]) : string.Empty;
                 string deviceClass = data.Length >= 16 ? Encoding.ASCII.GetString(data[12..16]) : string.Empty;
-                if (deviceClass is not ("prtr" or "mntr") || _outputSpace is not ("RGB " or "CMYK" or "GRAY") || data.Length < 9 || data[8] >= 5)
+                int below = _conformance.Part() == 1 ? 3 : 5;
+                if (deviceClass is not ("prtr" or "mntr") || _outputSpace is not ("RGB " or "CMYK" or "GRAY") || data.Length < 9 || data[8] >= below)
                 {
-                    Report("6.2.3-1", $"the output intent's destination profile is not an output or monitor profile of RGB, CMYK or gray below ICC version 5 (class '{deviceClass}', space '{_outputSpace}')", intent.GetValueOrDefault(DestOutputProfile) as CosReference, renumber: false);
+                    ReportAsRead("6.2.3-1", "6.2.3-1", string.Create(CultureInfo.InvariantCulture, $"the output intent's destination profile is not an output or monitor profile of RGB, CMYK or gray below ICC version {below} (class '{deviceClass}', space '{_outputSpace}')"), intent.GetValueOrDefault(DestOutputProfile) as CosReference);
                 }
             }
         }

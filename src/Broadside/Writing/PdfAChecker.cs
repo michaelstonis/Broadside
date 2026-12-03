@@ -78,7 +78,6 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// </remarks>
 internal sealed partial class PdfAChecker
 {
-    private static readonly PdfVersion Pdf17 = new(1, 7);
     private static readonly CosName A = new("A");
     private static readonly CosName AA = new("AA");
     private static readonly CosName AF = new("AF");
@@ -149,6 +148,7 @@ internal sealed partial class PdfAChecker
     private static readonly CosName StructTreeRoot = new("StructTreeRoot");
     private static readonly CosName Subtype = new("Subtype");
     private static readonly CosName Subtype2 = new("Subtype2");
+    private static readonly CosName PS = new("PS");
     private static readonly CosName TR = new("TR");
     private static readonly CosName TR2 = new("TR2");
     private static readonly CosName XFA = new("XFA");
@@ -314,6 +314,15 @@ internal sealed partial class PdfAChecker
 
             rule = renumbered;
         }
+        else if (renumber && _conformance.Part() == 1)
+        {
+            if (PdfA1Rule(rule) is not { } pdfA1)
+            {
+                return;
+            }
+
+            rule = pdfA1;
+        }
 
         if (_reported.Add((rule, message)))
         {
@@ -383,9 +392,15 @@ internal sealed partial class PdfAChecker
                 Report("6.1.2-1", string.Create(CultureInfo.InvariantCulture, $"an incremental update keeps the file's PDF {header} header; a PDF/A-4 file has a %PDF-2.n header"));
             }
         }
-        else if (options.IncrementalUpdate ? _document.Version > Pdf17 : CatalogVersion() > Pdf17)
+        else if (options.IncrementalUpdate ? _document.Version > _conformance.BaseVersion() : CatalogVersion() > _conformance.BaseVersion())
         {
-            Report("6.1.2-1", string.Create(CultureInfo.InvariantCulture, $"the document is PDF {_document.Version}; PDF/A-{_conformance.Part()} is based on PDF 1.7"));
+            Report("6.1.2-1", string.Create(CultureInfo.InvariantCulture, $"the document is PDF {_document.Version}; PDF/A-{_conformance.Part()} is based on PDF {_conformance.BaseVersion()}"));
+        }
+
+        if (_conformance.Part() == 1 && options.IncrementalUpdate && _document.ReadsCrossReferenceStream)
+        {
+            // An update appends a section of the file's own kind; a full save writes a classic table (#672).
+            Report("6.1.4-3", "an incremental update of a file with a cross-reference stream appends another, which PDF/A-1 forbids", renumber: false);
         }
     }
 
@@ -425,6 +440,11 @@ internal sealed partial class PdfAChecker
         {
             ReadOnlySpan<byte> data = _document.DecodeStream(profiles[0]).Span;
             _outputSpace = data.Length >= 20 ? System.Text.Encoding.ASCII.GetString(data[16..20]) : string.Empty;
+            if (_conformance.Part() == 1 && (data.Length < 9 || data[8] >= 3))
+            {
+                // The save shares the destination profile the file has (6.2.2-2) rather than adding its version 2 sRGB one.
+                Report("6.2.2-1", string.Create(CultureInfo.InvariantCulture, $"the output intents' destination profile is ICC version {(data.Length < 9 ? 0 : data[8])}; PDF/A-1 needs one below version 3"), renumber: false);
+            }
         }
     }
 
@@ -432,6 +452,10 @@ internal sealed partial class PdfAChecker
     {
         CosDictionary catalog = _document.Catalog;
         CheckAdditionalActions(catalog, "6.5.2-1", "the catalog", reference: null);
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Catalog();
+        }
 
         if (catalog.ContainsKey(Requirements))
         {
@@ -494,7 +518,9 @@ internal sealed partial class PdfAChecker
                 }
                 else
                 {
-                    Report("6.8-5", "the document embeds files, which PDF/A-2 allows only when each is PDF/A-1 or PDF/A-2 itself (not verified; PDF/A-3 allows any)");
+                    Report("6.8-5", _conformance.Part() == 1
+                        ? "the document embeds files (an EmbeddedFiles name tree), which PDF/A-1 forbids"
+                        : "the document embeds files, which PDF/A-2 allows only when each is PDF/A-1 or PDF/A-2 itself (not verified; PDF/A-3 allows any)");
                 }
             }
         }
@@ -763,6 +789,11 @@ internal sealed partial class PdfAChecker
 
         _pageResources = page.Resources;
         CheckContent(dictionary.GetValueOrDefault(KnownNames.Contents), page.Resources);
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Group(dictionary, "a page", page.Reference);
+        }
+
         if (!dictionary.ContainsKey(KnownNames.Resources) && page.Resources is not null && dictionary.ContainsKey(KnownNames.Contents))
         {
             // veraPDF wants the page's own Resources entry, not one inherited from the page tree (issue #229).
@@ -801,6 +832,10 @@ internal sealed partial class PdfAChecker
             {
                 AddEmbeddedFile(Dictionary(annotation, FS), annotation.GetValueOrDefault(FS) as CosReference);
             }
+        }
+        else if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Annotation(annotation, subtype, reference);
         }
         else if (subtype == "FileAttachment" && Dictionary(annotation, FS) is { } file && Dictionary(file, FileAndLayerNames.EF) is not null)
         {
@@ -885,7 +920,7 @@ internal sealed partial class PdfAChecker
 
         CheckActions(annotation);
 
-        if (subtype == "Widget" && annotation.ContainsKey(AA) && _conformance.Part() != 4)
+        if (subtype == "Widget" && annotation.ContainsKey(AA) && _conformance.Part() is 2 or 3)
         {
             Report("6.4.1-1", "a widget annotation has an AA (additional actions) entry", reference);
         }
@@ -935,6 +970,11 @@ internal sealed partial class PdfAChecker
         {
             // Abbreviations are inline images' only (ISO 32000-1 §8.9.7): a stream naming one uses a filter Table 6 does not list.
             Report("6.1.7.2-1", $"a stream uses the filter {((CosName)Resolve(other)).Value}, which ISO 32000-1 Table 6 does not list");
+        }
+
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Filters(stream);
         }
     }
 
@@ -1123,6 +1163,11 @@ internal sealed partial class PdfAChecker
                 }
             }
 
+            if (_conformance.Part() == 1)
+            {
+                CheckPdfA1Limits(Resolve(reference), reference);
+            }
+
             if (dictionary is not null && !ReferenceEquals(dictionary, _document.Catalog) && dictionary.ContainsKey(Metadata))
             {
                 Report("6.6.2.3.1-1", "an object other than the catalog (a page, an image, a form XObject) has its own XMP metadata, whose properties are not verified to use the schemas PDF/A predefines", reference);
@@ -1136,7 +1181,8 @@ internal sealed partial class PdfAChecker
     /// </summary>
     private void CheckOptionalContent()
     {
-        if (Dictionary(_document.Catalog, FileAndLayerNames.OCProperties) is not { } properties)
+        // PDF/A-1 forbids optional content altogether (6.1.13-1, CheckPdfA1Catalog).
+        if (_conformance.Part() == 1 || Dictionary(_document.Catalog, FileAndLayerNames.OCProperties) is not { } properties)
         {
             return;
         }
@@ -1293,6 +1339,11 @@ internal sealed partial class PdfAChecker
 
     private void CheckUnicode(PdfFont font, string resourceName, ReadOnlySpan<byte> text)
     {
+        if (_conformance.Part() == 1 && IsPdfA1UnicodeExempt(font))
+        {
+            return;
+        }
+
         Span<char> buffer = stackalloc char[FontUnicode.MaxLength];
         while (!text.IsEmpty)
         {
@@ -1415,6 +1466,9 @@ internal sealed partial class PdfAChecker
                 {
                     case "Indexed" or "I" or "Pattern" when array.Count > 1:
                         CheckColorSpace(array[1]);
+                        break;
+                    case "ICCBased" when _conformance.Part() == 1:
+                        CheckPdfA1IccProfile(array);
                         break;
                     case "Separation" when array.Count > 2:
                         CheckColorSpace(array[2]);
@@ -1559,6 +1613,11 @@ internal sealed partial class PdfAChecker
             Report("6.2.11.3.2-1", $"the CIDFont of {name} has no CIDToGIDMap stream or Identity", value as CosReference);
         }
 
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Font(value, font, described, descriptor, name);
+        }
+
         if (descriptor.ContainsKey(CharSet))
         {
             Report("6.2.11.4.2-1", $"the font {name}'s descriptor has a CharSet, which is not verified to list every glyph of the program", value as CosReference);
@@ -1589,6 +1648,11 @@ internal sealed partial class PdfAChecker
         if (_conformance.AllowsAssociatedFiles())
         {
             AddAssociatedFiles(dictionary);
+        }
+
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1Image(dictionary);
         }
 
         if (dictionary.ContainsKey(Alternate))
@@ -1626,7 +1690,28 @@ internal sealed partial class PdfAChecker
         }
 
         CosDictionary dictionary = form.Dictionary;
-        if (dictionary.ContainsKey(OPI) || NameOf(dictionary, Subtype2) == "PS")
+        if (_conformance.Part() == 1)
+        {
+            // PDF/A-1 forbids a form's OPI (6.2.4-2) and PostScript (6.2.5-1) in two rules, a soft mask (6.4-2) and a transparency
+            // group (6.4-3).
+            if (dictionary.ContainsKey(OPI))
+            {
+                Report("6.2.4-2", "a form XObject has an OPI entry", renumber: false);
+            }
+
+            if (NameOf(dictionary, Subtype2) == "PS" || dictionary.ContainsKey(PS))
+            {
+                Report("6.2.5-1", "a form XObject has a PS entry or Subtype2 PS", renumber: false);
+            }
+
+            if (dictionary.ContainsKey(SMask))
+            {
+                Report("6.4-2", "a form XObject has a soft mask (SMask), which PDF/A-1 forbids; Broadside does not flatten transparency", renumber: false);
+            }
+
+            CheckPdfA1Group(dictionary, "a form XObject", reference: null);
+        }
+        else if (dictionary.ContainsKey(OPI) || NameOf(dictionary, Subtype2) == "PS")
         {
             Report("6.2.9-1", "a form XObject has an OPI entry or Subtype2 PS");
         }
@@ -1655,6 +1740,11 @@ internal sealed partial class PdfAChecker
         }
 
         _transparency |= IsTransparent(state);
+        if (_conformance.Part() == 1)
+        {
+            CheckPdfA1GraphicsState(state, reference);
+        }
+
         if (state.ContainsKey(TR))
         {
             Report("6.2.5-1", "a graphics state has a TR (transfer function) entry", reference);
