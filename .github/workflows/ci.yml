@@ -168,11 +168,21 @@ jobs:
         timeout-minutes: 20
         run: dotnet workload install macos ios maccatalyst android
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        if: runner.os == 'Linux' && env.PROJECTS != ''
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-qpdf-${{ runner.os }}-12.4.2
+
       - name: Install qpdf and poppler-utils (Linux)
         # Written files are checked with qpdf --check and pdfinfo (issue #44); the tests skip where the tools are missing.
         # The linearized writer follows qpdf 12's object placement and the tests require qpdf 12 or later (Ubuntu's package is 11.9,
         # whose linearization check disagrees with qpdf 12's own output), so qpdf comes from its pinned, checksummed release build.
         if: runner.os == 'Linux' && env.PROJECTS != ''
+        timeout-minutes: 15
         env:
           QPDF_VERSION: 12.4.2
           QPDF_SHA256: db367d897829f22c4198ce1094143c9d467bd6ee7dfabc44ba6f02056b24f8b1
@@ -187,9 +197,9 @@ jobs:
           if [ "$installed" != true ]; then
             echo "::warning title=poppler-utils::poppler-utils could not be installed; the pdfinfo checks are skipped on this run."
           fi
-          curl -fsSL -o "$RUNNER_TEMP/qpdf.zip" "https://github.com/qpdf/qpdf/releases/download/v${QPDF_VERSION}/qpdf-${QPDF_VERSION}-bin-linux-x86_64.zip"
-          echo "${QPDF_SHA256}  $RUNNER_TEMP/qpdf.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/qpdf.zip" -d "$RUNNER_TEMP/qpdf"
+          zip="$HOME/.cache/broadside-tools/qpdf-${QPDF_VERSION}.zip"
+          .github/scripts/download.sh "https://github.com/qpdf/qpdf/releases/download/v${QPDF_VERSION}/qpdf-${QPDF_VERSION}-bin-linux-x86_64.zip" "$zip" "${QPDF_SHA256}"
+          unzip -q "$zip" -d "$RUNNER_TEMP/qpdf"
           QPDF_BIN="$(dirname "$(find "$RUNNER_TEMP/qpdf" -type f -name qpdf -perm -u+x | head -n 1)")"
           echo "$QPDF_BIN" >> "$GITHUB_PATH"
           "$QPDF_BIN/qpdf" --version
@@ -265,7 +275,8 @@ jobs:
           BROADSIDE_BROWSERS_REQUIRED: chromium
           PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: |
-          pwsh artifacts/bin/Broadside.Rendering.Tests/release/playwright.ps1 install chromium
+          # A stalled browser download is killed after 4 minutes and started again, three times in all (issue #839).
+          .github/scripts/retry.sh 3 240 pwsh artifacts/bin/Broadside.Rendering.Tests/release/playwright.ps1 install chromium
           dotnet test --project tests/Broadside.Rendering.Tests -c Release --no-build -- \
             --filter-class Broadside.Rendering.Tests.SvgRenderDiffTests
 
@@ -522,16 +533,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-verapdf-${{ runner.os }}-1.28.2
+
       - name: Install veraPDF
         # The greenfield (PDF/A and PDF/UA) command-line validator, installed headless by its IzPack installer from the pinned,
         # checksummed release archive.
         env:
           VERAPDF_VERSION: 1.28.2
           VERAPDF_SHA256: d1693a5f0bf0997180f6d97e8a5568b0cf39e27eee338d439c8adb58435c1e89
+        timeout-minutes: 15
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/verapdf.zip" "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip"
-          echo "${VERAPDF_SHA256}  $RUNNER_TEMP/verapdf.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/verapdf.zip" -d "$RUNNER_TEMP/verapdf-installer"
+          zip="$HOME/.cache/broadside-tools/verapdf-${VERAPDF_VERSION}.zip"
+          .github/scripts/download.sh "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip" "$zip" "${VERAPDF_SHA256}"
+          unzip -q "$zip" -d "$RUNNER_TEMP/verapdf-installer"
           cat > "$RUNNER_TEMP/auto-install.xml" <<EOF
           <?xml version="1.0" encoding="UTF-8" standalone="no"?>
           <AutomatedInstallation langpack="eng">
@@ -624,16 +644,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-mustang-${{ runner.os }}-2.26.0
+
       - name: Download Mustang
         # The command-line validator from the project's GitHub release, checked against the digest GitHub records for the asset.
         env:
           MUSTANG_VERSION: 2.26.0
           MUSTANG_SHA256: 42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736
+        timeout-minutes: 15
         run: |
-          mkdir -p "$RUNNER_TEMP/mustang"
-          jar="$RUNNER_TEMP/mustang/Mustang-CLI-${MUSTANG_VERSION}.jar"
-          curl -fsSL -o "$jar" "https://github.com/ZUGFeRD/mustangproject/releases/download/core-${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar"
-          echo "${MUSTANG_SHA256}  $jar" | sha256sum -c -
+          jar="$HOME/.cache/broadside-tools/Mustang-CLI-${MUSTANG_VERSION}.jar"
+          .github/scripts/download.sh "https://github.com/ZUGFeRD/mustangproject/releases/download/core-${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar" "$jar" "${MUSTANG_SHA256}"
           echo "BROADSIDE_MUSTANG_JAR=$jar" >> "$GITHUB_ENV"
 
       - name: Build the tests
