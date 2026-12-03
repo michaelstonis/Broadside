@@ -7117,6 +7117,59 @@ def gen_image_oversampled() -> bytes:
     ], binary=True)
 
 
+def gen_scan_color_text() -> bytes:
+    """8.9.5 image XObject and 8.9.4 placement (issue #695): a 4 x 3 inch page that one 400 x 300 DeviceRGB 8-bit image (Flate,
+    no predictor) covers exactly, 100 pixels per inch, as a color scan of a printed form: lines of dark blue "words" of
+    3-pixel strokes on a cream background shaded toward the bottom right, with +-1 noise from a fixed linear congruential
+    generator. The input of mixed raster content compression (PdfPage.CompressScannedImages), which splits it into a text
+    mask (7.4.6 CCITTFaxDecode, 8.9.6.3 explicit masking) and two JPEG color layers (7.4.8)."""
+    width, height = 400, 300
+    text = bytearray(width * height)
+    state = 977
+    top = 16
+    while top + 12 < height - 12:
+        x = 16
+        while x + 40 < width - 16:
+            state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+            letters = 2 + (state >> 16) % 6
+            letter = 0
+            while letter < letters and x + 9 < width - 16:
+                state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                shape = (state >> 16) % 4
+                bars = [(x, top, 3, 12)]
+                if shape in (0, 2):
+                    bars.append((x + 6, top, 3, 12))
+                if shape in (1, 2):
+                    bars.append((x, top, 9, 3))
+                if shape in (0, 3):
+                    bars.append((x, top + 9, 9, 3))
+                for left, upper, w, h in bars:
+                    for y in range(upper, upper + h):
+                        text[y * width + left:y * width + left + w] = b"\x01" * w
+                x += 12
+                letter += 1
+            x += 9
+        top += 24
+    samples = bytearray(width * height * 3)
+    state = 12345
+    for y in range(height):
+        for x in range(width):
+            shade = x * 12 // width + y * 12 // height
+            state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
+            jitter = (state >> 24) % 3 - 1
+            colour = (28, 40, 92) if text[y * width + x] else (244 - shade, 236 - shade, 212 - shade)
+            at = (y * width + x) * 3
+            samples[at:at + 3] = bytes(max(0, min(255, c + jitter)) for c in colour)
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(mediabox=b"[0 0 288 216]", contents=4, resources=False, extra=b" /Resources << /XObject << /Im0 5 0 R >> >>")),
+        (4, stream(b"", b"q 288 0 0 216 0 0 cm /Im0 Do Q")),
+        (5, stream(b"/Type /XObject /Subtype /Image /Width 400 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                   b"/Filter /FlateDecode", flate(bytes(samples)))),
+    ], binary=True)
+
+
 def gen_jpx_lossless() -> bytes:
     """7.4.9 JPXDecode: a 17 x 13 8-bit RGB image in a JP2 file (enumerated sRGB), coded losslessly: RCT, two levels of the
     5/3 wavelet, one tile, one layer, LRCP. The dictionary's ColorSpace DeviceRGB wins over the file's colour box and its
@@ -8658,6 +8711,7 @@ FILES = {
     "image-decode-inverted.pdf": gen_image_decode_inverted,
     "image-alternates.pdf": gen_image_alternates,
     "image-oversampled.pdf": gen_image_oversampled,
+    "scan-color-text.pdf": gen_scan_color_text,
     "compare-old.pdf": gen_compare_old,
     "compare-new.pdf": gen_compare_new,
     "compare-original.pdf": gen_compare_original,
