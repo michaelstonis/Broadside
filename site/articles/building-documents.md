@@ -188,6 +188,51 @@ canvas.DrawBarcode(Barcode.Code128("INV-2026-0042"), new PdfRectangle(400, 720, 
 
 On a bare canvas the human-readable text needs a font from `WithFont`; without one, only the bars are drawn.
 
+## Charts
+
+Add the `Broadside.Layout.Charts` package for bar, column, line, area, pie, donut and scatter charts. They are vector drawings, so
+they print sharp at any resolution, and each describes itself to a screen reader from its data, which a chart pasted in as a PNG
+cannot do.
+
+```csharp
+var revenue = new ChartData(["Q1", "Q2", "Q3", "Q4"]) { CategoryTitle = "Quarter" }
+    .AddSeries("North", [120, 135, 150, 170])
+    .AddSeries("South", [80, -20, 95, 110]);
+
+c.Chart(ChartKind.Column, revenue, 160.Mm, 90.Mm, "Revenue by quarter", includeDataTable: true)
+    .Caption("Figure 1. Revenue by quarter and region.");
+c.Chart(ChartKind.Line, revenue, 160.Mm, 90.Mm, "Revenue trend",
+    new ChartStyle().WithValues(true).WithNumberFormat("C0"));
+
+var costs = new ChartData(["Rent", "Staff", "Travel", "Other"]).AddSeries("Costs", [500, 1450, 120, 50]);
+c.Chart(ChartKind.Donut, costs, 100.Mm, 70.Mm, "Costs by kind");
+```
+
+- The kinds are `Bar` and `Column` (grouped), `StackedBar` and `StackedColumn`, `Line`, `Area` (stacked, so no series hides another),
+  `Pie`, `Donut` and `Scatter`. A scatter chart reads its first series as the x values and plots each later series against them; its
+  categories name the points.
+- In tagged output a chart is a `Figure` whose alternate text is generated from the title and the data, such as "Column chart, Revenue
+  by quarter: North: Q1 120, Q2 135, ...". Values past 600 characters are counted instead of listed. With `includeDataTable: true` a
+  table of the data follows the chart, captioned with its title, with the series names as column headers and the categories as row
+  headers, so a screen reader can move through it cell by cell. Charts pass PDF/UA-2.
+- The default palette keeps 3:1 contrast against white and stays distinguishable under the common color-vision deficiencies. Color is
+  never the only cue: filled series are hatched in different patterns, and lines and points differ by dash pattern and marker shape.
+- Axes take "nice" ticks (1, 2 or 5 times a power of ten) and include zero for bars, columns and areas; negative values extend below
+  or to the left of the zero line. Category labels too wide for their column turn 45 degrees, and labels too long for the space are
+  shortened with an ellipsis. Value labels (`WithValues(true)`) that would overlap are left out; the alternate text and the data
+  table still carry every value.
+- `ChartStyle` sets the palette, the legend, value labels, the number format and culture, the font (the theme's body font by default)
+  and the text size (8 points). Invalid data throws when the chart is added: no series, NaN or infinite values, a series whose length
+  differs from the categories, or a pie or donut with negative values, all zeros or more than one series.
+
+Outside the builder, draw on any canvas with a font of its document; tag it yourself on a tagged page.
+
+```csharp
+PdfCanvasFont font = FontFamily.Standard(Standard14Family.Helvetica).Embed(document);
+using PdfCanvas canvas = page.CreateCanvas();
+canvas.DrawChart(ChartKind.Pie, costs, new PdfRectangle(50, 450, 350, 650), new ChartStyle().WithFont(font));
+```
+
 ## Hyphenation
 
 Justified text and narrow columns look gappy without hyphenation, and a long compound word can overflow a table cell. Add the

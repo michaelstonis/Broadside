@@ -19,6 +19,7 @@ internal static class ShippingPackages
         "Broadside.Fonts.Standard14",
         "Broadside.Layout",
         "Broadside.Layout.Hyphenation",
+        "Broadside.Layout.Charts",
         "Broadside.Signatures.TrustedLists",
         "Broadside.Viewer",
         "Broadside.Viewer.Avalonia",
@@ -45,11 +46,11 @@ internal static class ShippingPackages
     public static IEnumerable<string> All => Reflected.Concat(Platform);
 
     /// <summary>
-    /// Packages added since the last release (#675: Broadside.Layout.Hyphenation and #677: Broadside.Signatures.TrustedLists are new in
-    /// 1.1): their whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their <c>PublicAPI.Shipped.txt</c> holds no member until
+    /// Packages added since the last release (#675: Broadside.Layout.Hyphenation, #677: Broadside.Signatures.TrustedLists and #689: Broadside.Layout.Charts are new
+    /// in 1.1): their whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their <c>PublicAPI.Shipped.txt</c> holds no member until
     /// the release moves it there.
     /// </summary>
-    public static readonly string[] Unreleased = ["Broadside.Layout.Hyphenation", "Broadside.Signatures.TrustedLists"];
+    public static readonly string[] Unreleased = ["Broadside.Layout.Hyphenation", "Broadside.Signatures.TrustedLists", "Broadside.Layout.Charts"];
 
     private static readonly Lazy<Assembly[]> LoadedAssemblies = new(() => [.. Reflected.Select(name => Assembly.Load(new AssemblyName(name)))]);
 

@@ -76,8 +76,8 @@ job_projects() {
   case "$1" in
     aot) echo '^tests/Broadside\.Rendering\.AotSmoke/' ;;
     size_probes) echo '^(bench/SizeProbes/|tools/BenchGate/)' ;;
-    verapdf) echo '^(tests/Broadside\.Tests|tests/Broadside\.Fonts\.Standard14\.Tests|tests/Broadside\.Layout\.Tests|tools/CorpusFetcher|samples/guides)/' ;;
-    conformance) echo '^(src/(Broadside|Broadside\.Fonts\.Cmaps|Broadside\.Fonts\.Standard14|Broadside\.Layout|Broadside\.Rendering)|tools/ConformanceCheck)/' ;;
+    verapdf) echo '^(tests/Broadside\.Tests|tests/Broadside\.Fonts\.Standard14\.Tests|tests/Broadside\.Layout\.Tests|tests/Broadside\.Layout\.Charts\.Tests|tools/CorpusFetcher|samples/guides)/' ;;
+    conformance) echo '^(src/(Broadside|Broadside\.Fonts\.Cmaps|Broadside\.Fonts\.Standard14|Broadside\.Layout|Broadside\.Layout\.Charts|Broadside\.Rendering)|tools/ConformanceCheck)/' ;;
     fuzz) echo '^tests/Broadside\.Fuzz/' ;;
     bench) echo '^bench/(Broadside\.Benchmarks|Broadside\.Benchmarks\.Realistic)/' ;;
     blazor) echo '^(samples/Broadside\.Viewer\.Blazor\.Sample|tests/Broadside\.Viewer\.Blazor\.BrowserTests)/' ;;
