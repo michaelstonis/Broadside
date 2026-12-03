@@ -1,33 +1,18 @@
-﻿PDF/A-2B: 206 files, 199 validated by both, 821 failed rules compared, 120 disagree
+﻿PDF/A-2B: 206 files, 199 validated by both, 821 failed rules compared, 105 disagree
 PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 206 files, 199 validated by both, 973 failed rules compared, 129 disagree
-PDF/UA-1: 206 files, 199 validated by both, 1667 failed rules compared, 982 disagree
-PDF/UA-2: 206 files, 199 validated by both, 1638 failed rules compared, 768 disagree
+PDF/A-4: 206 files, 199 validated by both, 973 failed rules compared, 114 disagree
+PDF/UA-1: 206 files, 199 validated by both, 1666 failed rules compared, 969 disagree
+PDF/UA-2: 206 files, 199 validated by both, 1637 failed rules compared, 756 disagree
 PDF/A-2B | 6.1.7.1-1 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
 PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-flate-hints.pdf | #823
 PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized-xref-stream.pdf | #823
 PDF/A-2B | 6.1.7.1-2 | veraPDF fail, Broadside pass | linearized.pdf | #823
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #822
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-truetype-composite.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #822
-PDF/A-2B | 6.2.11.4.1-2 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cid-embedded-cmap.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-type3-recursive.pdf | #822
-PDF/A-2B | 6.2.11.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | #822
-PDF/A-2B | 6.2.11.8-1 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
-PDF/A-2B | 6.2.11.8-1 | veraPDF pass, Broadside fail | text-cidcff-predefined-cmap.pdf | #822
+PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
+PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | justified (#822): form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used
+PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified (#822): the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it
+PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | justified (#822): veraPDF reads the CID-keyed CFF's widths 391 times too large (195500 for 500); the charstrings give 500 and 1000 (nominalWidthX plus the charstring width, Font DICT FontMatrix 0.001), as W and DW do
+PDF/A-2B | 6.2.11.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | justified (#822): code 57 selects a composite glyph with USE_MY_METRICS, whose advance is its component's, 300 (OpenType glyf); veraPDF compares the hmtx advance, 600, the Widths value
+PDF/A-2B | 6.2.11.5-1 | veraPDF pass, Broadside fail | text-truetype-symbolic.pdf | justified (#822): code 68 has no glyph (rule 4.1-2, both report it); Broadside compares the Widths value with glyph 0, drawn in its place, as veraPDF does for a CID without a glyph; veraPDF compares no width for it
 PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | #823
 PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
 PDF/A-2B | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | #823
@@ -135,27 +120,12 @@ PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf |
 PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | hybrid-xref.pdf | #823
 PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | info-dictionary.pdf | #823
 PDF/A-4 | 6.1.3-5 | veraPDF fail, Broadside pass | metadata-xmp.pdf | #823
-PDF/A-4 | 6.2.10.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/A-4 | 6.2.10.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
-PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #822
-PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-truetype-composite.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #822
-PDF/A-4 | 6.2.10.4.1-2 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-cid-embedded-cmap.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-cid-identity-h.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-cid-identity-v.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-tounicode-bf.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-truetype-loca-long.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-type3-recursive.pdf | #822
-PDF/A-4 | 6.2.10.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | #822
-PDF/A-4 | 6.2.10.9-1 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
-PDF/A-4 | 6.2.10.9-1 | veraPDF pass, Broadside fail | text-cidcff-predefined-cmap.pdf | #822
+PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
+PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | justified (#822): form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used
+PDF/A-4 | 6.2.10.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified (#822): the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it
+PDF/A-4 | 6.2.10.5-1 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | justified (#822): veraPDF reads the CID-keyed CFF's widths 391 times too large (195500 for 500); the charstrings give 500 and 1000 (nominalWidthX plus the charstring width, Font DICT FontMatrix 0.001), as W and DW do
+PDF/A-4 | 6.2.10.5-1 | veraPDF pass, Broadside fail | text-truetype-composite.pdf | justified (#822): code 57 selects a composite glyph with USE_MY_METRICS, whose advance is its component's, 300 (OpenType glyf); veraPDF compares the hmtx advance, 600, the Widths value
+PDF/A-4 | 6.2.10.5-1 | veraPDF pass, Broadside fail | text-truetype-symbolic.pdf | justified (#822): code 68 has no glyph (rule 4.1-2, both report it); Broadside compares the Widths value with glyph 0, drawn in its place, as veraPDF does for a CID without a glyph; veraPDF compares no width for it
 PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | encrypted-aes-gcm.pdf | #823
 PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf | #823
 PDF/A-4 | 6.2.2-2 | veraPDF fail, Broadside pass | optional-content-type3.pdf | #823
@@ -1225,29 +1195,16 @@ PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | wrong-stream-length.pdf | #82
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | xref-comment.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | xref-entry-beyond-size.pdf | #821
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | xref-stream.pdf | #821
-PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-filling.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | acroform-xfa.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #822
-PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #822
-PDF/UA-1 | 7.21.6-2 | veraPDF fail, Broadside pass | text-truetype-macroman.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | acroform-filling.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-glyph-names.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-standard14-zapfdingbats.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-type1-symbolic-noencoding.pdf | #822
-PDF/UA-1 | 7.21.7-1 | veraPDF pass, Broadside fail | text-standard14-macroman.pdf | #822
-PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | #822
-PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | #822
-PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
+PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
+PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | justified (#822): form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used
+PDF/UA-1 | 7.21.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified (#822): the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it
+PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | justified (#822): the unembedded Symbol's Differences has no BaseEncoding, so 0x61 is alpha from Symbol's built-in encoding (ISO 32000-2 Annex D.5, Table 112), which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it
+PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | justified (#822): F1 is the unembedded Symbol without Encoding: its built-in encoding (ISO 32000-2 Annex D.5) names alpha, beta, gamma and Euro, which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it and maps nothing
+PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | justified (#822): follows from the embedding rule, which both report: veraPDF reads no program from the hexadecimal eexec FontFile, so no built-in encoding; Broadside decodes it, and its encoding names Adobe Glyph List glyphs
+PDF/UA-1 | 7.21.7-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | justified (#822): follows from the embedding rule, which both report: veraPDF reads no program from the PFB-wrapped FontFile, so no built-in encoding; Broadside unwraps it, and its encoding names Adobe Glyph List glyphs
+PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | justified (#822): page 2's CFF subset over minimal_cff() shows 0x61, which selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000
+PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | justified (#822): 0x61 selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000
+PDF/UA-1 | 7.21.7-2 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | justified (#822): 0xAD is not in MacRomanEncoding, so it shows .notdef, which both report under the .notdef rule; the font has no ToUnicode CMap (exempt by its encoding) to hold a U+0000, which veraPDF gives .notdef
 PDF/UA-1 | veraPDF could not validate | broken-xref-offsets.pdf
 PDF/UA-1 | veraPDF could not validate | encrypted-embedded-file-open.pdf
 PDF/UA-1 | veraPDF could not validate | encrypted-rc4-length-missing.pdf
@@ -1991,28 +1948,16 @@ PDF/UA-2 | 8.2.5.20-1 | veraPDF fail, Broadside pass | annotations-malformed.pdf
 PDF/UA-2 | 8.2.5.20-1 | veraPDF fail, Broadside pass | annotations-subtypes.pdf | #821
 PDF/UA-2 | 8.2.5.26-5 | veraPDF pass, Broadside fail | layout-tagged.pdf | #821
 PDF/UA-2 | 8.2.5.26-5 | veraPDF pass, Broadside fail | tagged-structure.pdf | #821
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF fail, Broadside pass | acroform-filling.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF fail, Broadside pass | acroform-xfa.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #822
-PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | acroform-fields.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | acroform-filling.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-glyph-names.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-standard14-zapfdingbats.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-truetype-symbolic.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-type1-symbolic-noencoding.pdf | #822
-PDF/UA-2 | 8.4.5.8-1 | veraPDF pass, Broadside fail | text-standard14-macroman.pdf | #822
-PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | #822
-PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | #822
-PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | #822
+PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
+PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | justified (#822): form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used
+PDF/UA-2 | 8.4.5.5.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified (#822): the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it
+PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-standard14-symbol-differences.pdf | justified (#822): the unembedded Symbol's Differences has no BaseEncoding, so 0x61 is alpha from Symbol's built-in encoding (ISO 32000-2 Annex D.5, Table 112), which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it
+PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-standard14-symbol.pdf | justified (#822): F1 is the unembedded Symbol without Encoding: its built-in encoding (ISO 32000-2 Annex D.5) names alpha, beta, gamma and Euro, which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it and maps nothing
+PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | justified (#822): follows from the embedding rule, which both report: veraPDF reads no program from the hexadecimal eexec FontFile, so no built-in encoding; Broadside decodes it, and its encoding names Adobe Glyph List glyphs
+PDF/UA-2 | 8.4.5.8-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | justified (#822): follows from the embedding rule, which both report: veraPDF reads no program from the PFB-wrapped FontFile, so no built-in encoding; Broadside unwraps it, and its encoding names Adobe Glyph List glyphs
+PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | duplicate-simple-font-subsets.pdf | justified (#822): page 2's CFF subset over minimal_cff() shows 0x61, which selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000
+PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | text-cff-embedded.pdf | justified (#822): 0x61 selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000
+PDF/UA-2 | 8.4.5.8-2 | veraPDF fail, Broadside pass | text-standard14-macroman.pdf | justified (#822): 0xAD is not in MacRomanEncoding, so it shows .notdef, which both report under the .notdef rule; the font has no ToUnicode CMap (exempt by its encoding) to hold a U+0000, which veraPDF gives .notdef
 PDF/UA-2 | 8.9.2.3-1 | veraPDF fail, Broadside pass | annotations-appearance.pdf | #821
 PDF/UA-2 | 8.9.2.3-1 | veraPDF fail, Broadside pass | annotations-malformed.pdf | #821
 PDF/UA-2 | 8.9.2.3-1 | veraPDF fail, Broadside pass | annotations-nozoom.pdf | #821

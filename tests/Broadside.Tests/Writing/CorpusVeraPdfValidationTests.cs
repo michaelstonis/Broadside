@@ -63,6 +63,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
             "follows from the embedding rule, which both report: veraPDF reads no program from the hexadecimal eexec FontFile, so no built-in encoding; Broadside decodes it, and its encoding names Adobe Glyph List glyphs"),
         ("text-cff-embedded.pdf", GlyphUnicodeValue,
             "0x61 selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000"),
+        ("duplicate-simple-font-subsets.pdf", GlyphUnicodeValue,
+            "page 2's CFF subset over minimal_cff() shows 0x61, which selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000"),
         ("text-standard14-macroman.pdf", GlyphUnicodeValue,
             "0xAD is not in MacRomanEncoding, so it shows .notdef, which both report under the .notdef rule; the font has no ToUnicode CMap (exempt by its encoding) to hold a U+0000, which veraPDF gives .notdef"),
     ];
