@@ -19,6 +19,7 @@
     <ProjectReference Include="../../src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" />
     <ProjectReference Include="../../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
     <ProjectReference Include="../../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
+    <ProjectReference Include="../../src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" />
     <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
   </ItemGroup>
 
