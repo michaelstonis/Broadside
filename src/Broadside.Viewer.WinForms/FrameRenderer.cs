@@ -209,10 +209,12 @@ internal sealed class TileImage
     public System.Drawing.Bitmap Image { get; }
 }
 
-/// <summary>A theme's colors as GDI+ brushes, made once per theme.</summary>
+/// <summary>A theme's colors as GDI+ brushes, made once per theme and UI thread.</summary>
 internal sealed class ThemeColors
 {
-    private static readonly ConditionalWeakTable<ViewerTheme, ThemeColors> Cache = [];
+    // GDI+ brushes may be used by one thread at a time: each UI thread (an app may run forms on several) has its own.
+    [ThreadStatic]
+    private static ConditionalWeakTable<ViewerTheme, ThemeColors>? _cache;
 
     private ThemeColors(ViewerTheme theme)
     {
@@ -255,7 +257,7 @@ internal sealed class ThemeColors
     /// <summary>A selected annotation's frame: the accent, a little translucent.</summary>
     public SolidBrush AccentFrame { get; }
 
-    public static ThemeColors For(ViewerTheme theme) => Cache.GetValue(theme, static theme => new ThemeColors(theme));
+    public static ThemeColors For(ViewerTheme theme) => (_cache ??= []).GetValue(theme, static theme => new ThemeColors(theme));
 
     public static Color ToColor(uint argb) => Color.FromArgb(unchecked((int)argb));
 
