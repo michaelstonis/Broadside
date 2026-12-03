@@ -1,4 +1,4 @@
-﻿262 files compared, 232 agree, 30 disagree; 172 files test rules Broadside does not check
+﻿262 files compared, 233 agree, 29 disagree; 172 files test rules Broadside does not check
 PDF/UA-1 | 7.18.1-2 | veraPDF pass, Broadside fail | PDF_UA-1/7.18 Annotations/7.18.1 General/7.18.1-t02-pass-a.pdf
 PDF/UA-1 | 7.18.1-2 | veraPDF pass, Broadside fail | PDF_UA-1/7.18 Annotations/7.18.1 General/7.18.1-t02-pass-b.pdf
 PDF/UA-1 | 7.18.1-2 | veraPDF pass, Broadside fail | PDF_UA-1/7.18 Annotations/7.18.1 General/7.18.1-t02-pass-c.pdf
@@ -18,7 +18,6 @@ PDF/UA-1 | 7.2-29 | veraPDF fail, Broadside pass | PDF_UA-1/7.2 Text/7.2-t29-fai
 PDF/UA-1 | 7.2-29 | veraPDF fail, Broadside pass | PDF_UA-1/7.2 Text/7.2-t29-fail-n.pdf
 PDF/UA-1 | 7.2-29 | veraPDF fail, Broadside pass | PDF_UA-1/7.2 Text/7.2-t29-fail-p.pdf
 PDF/UA-1 | 7.2-33 | veraPDF pass, Broadside fail | PDF_UA-1/7.2 Text/7.2-t33-pass-b.pdf
-PDF/UA-1 | 7.21.6-2 | veraPDF fail, Broadside pass | PDF_UA-1/7.21 Fonts/7.21.6 Character encodings/7.21.6-t02-fail-d.pdf
 PDF/UA-1 | 7.21.7-1 | veraPDF pass, Broadside fail | PDF_UA-1/7.21 Fonts/7.21.7 Unicode character maps/7.21.7-t01-pass-a.pdf
 PDF/UA-1 | 7.9-1 | veraPDF fail, Broadside pass | PDF_UA-1/7.9 Notes and references/7.9-t01-fail-b.pdf
 PDF/UA-2 | 5-3 | veraPDF fail, Broadside pass | PDF_UA-2/5 Version identification/5-t03-fail-a.pdf

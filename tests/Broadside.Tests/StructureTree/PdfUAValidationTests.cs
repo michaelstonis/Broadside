@@ -213,7 +213,7 @@ public sealed class PdfUAValidationTests
         PdfUAValidation part2 = document.ValidatePdfUA(PdfUAConformance.PdfUA2);
 
         Assert.Equal(MatterhornProtocol.NotChecked, part1.RulesNotChecked);
-        Assert.Equal(45, part1.RulesNotChecked.Count);
+        Assert.Equal(43, part1.RulesNotChecked.Count);
         Assert.All(part1.RulesNotChecked, index =>
         {
             string clause = MatterhornProtocol.Conditions.Single(condition => condition.Index == index).Clause;

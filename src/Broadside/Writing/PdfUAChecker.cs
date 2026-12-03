@@ -47,11 +47,13 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private static readonly CosName Subtype = new("Subtype");
     private static readonly CosName Table = new("Table");
     private static readonly CosName Annots = new("Annots");
+    private static readonly CosName AP = new("AP");
     private static readonly CosName DescendantFonts = new("DescendantFonts");
     private static readonly CosName FontDescriptor = new("FontDescriptor");
     private static readonly CosName BaseFont = new("BaseFont");
     private static readonly CosName[] FontFiles = [new("FontFile"), new("FontFile2"), new("FontFile3")];
     private static readonly CosName EncodingKey = new("Encoding");
+    private static readonly CosName Differences = new("Differences");
     private static readonly CosName BaseEncoding = new("BaseEncoding");
     private static readonly CosName FlagsKey = new("Flags");
 
@@ -149,6 +151,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private readonly HashSet<string> _noteIds = new(StringComparer.Ordinal);
     private PdfStructureTreeRoot? _root;
     private TaggedContentWalker? _walker;
+    private TaggedContentWalker? _appearanceWalker;
     private int _headingLevel;
     private bool _usesH;
     private bool _usesHn;
@@ -539,6 +542,51 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
                 }
             }
         }
+
+        CheckAppearanceFonts(page);
+    }
+
+    /// <summary>
+    /// The fonts the page's annotations' appearance streams use, embedded and mapped to Unicode as the page content's must be (7.21.4.1-1,
+    /// 7.21.6-2, 7.21.7-1, 7.21.7-2): ISO 14289-1 §7.21.4.1 counts a font used when any content stream references one of its glyphs, and
+    /// an appearance stream is a form XObject's content stream (ISO 32000-2 §12.5.5). Only the font checks walk them: their marked
+    /// content is the annotation's, which 7.18 checks.
+    /// </summary>
+    private void CheckAppearanceFonts(PdfPage page)
+    {
+        if (Resolve(page.Dictionary.GetValueOrDefault(Annots)) is not CosArray annotations)
+        {
+            return;
+        }
+
+        _appearanceWalker ??= new TaggedContentWalker(_document, null, new FontVisitor(this));
+        foreach (CosObject item in annotations)
+        {
+            if (Resolve(item) is not CosDictionary annotation || Resolve(annotation.GetValueOrDefault(AP)) is not CosDictionary appearances)
+            {
+                continue;
+            }
+
+            foreach ((CosName _, CosObject appearance) in appearances)
+            {
+                switch (Resolve(appearance))
+                {
+                    case CosStream stream:
+                        _appearanceWalker.WalkForm(stream);
+                        break;
+                    case CosDictionary states:
+                        foreach ((CosName _, CosObject state) in states)
+                        {
+                            if (Resolve(state) is CosStream stateStream)
+                            {
+                                _appearanceWalker.WalkForm(stateStream);
+                            }
+                        }
+
+                        break;
+                }
+            }
+        }
     }
 
     private void CheckAnnotation(CosDictionary annotation, CosReference? reference)
@@ -659,9 +707,9 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         }
 
         CosDictionary? descriptor = Dictionary(described, FontDescriptor);
-        if (descriptor is null || !FontFiles.Any(key => Resolve(descriptor.GetValueOrDefault(key)) is CosStream))
+        if (!EmbeddedFontFile.IsEmbedded(_document, descriptor, out string? problem))
         {
-            Report("7.21.4.1-1", $"the font {NameOf(font, BaseFont) ?? "(unnamed)"} is not embedded", value as CosReference);
+            Report("7.21.4.1-1", $"the font {NameOf(font, BaseFont) ?? "(unnamed)"} {problem}", value as CosReference);
         }
         else if (_part == 1 && subtype == "TrueType" && Resolve(descriptor.GetValueOrDefault(FontFiles[1])) is CosStream
             && !(Resolve(descriptor.GetValueOrDefault(FlagsKey)) is CosInteger { Value: var flags } && (flags & 4) != 0))
@@ -680,6 +728,20 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
                 string checkpoint = entry switch { CosName => "31-021", CosDictionary when encoding is not null => "31-021", CosDictionary => "31-020", _ => "31-019" };
                 Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has no MacRomanEncoding or WinAnsiEncoding encoding", value as CosReference, checkpoint);
             }
+            else if (entry is CosDictionary encodingDictionary && Resolve(encodingDictionary.GetValueOrDefault(Differences)) is CosArray differences)
+            {
+                // Differences only with names the Adobe Glyph List lists (Matterhorn 31-022) and a (3,1) cmap in the program (31-023).
+                string? unlisted = differences.Select(Resolve).OfType<CosName>().Select(name => name.Value)
+                    .FirstOrDefault(name => !AdobeGlyphList.TryGetUnicode(name, zapfDingbats: false, out _));
+                if (unlisted is not null)
+                {
+                    Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has a Differences array naming /{unlisted}, which the Adobe Glyph List does not list", value as CosReference, "31-022");
+                }
+                else if (_document.GetFont(value)?.Program is { } program && !program.CharacterMaps.Any(map => map is { PlatformId: 3, EncodingId: 1 }))
+                {
+                    Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has a Differences array, but its program has no (3,1) cmap subtable", value as CosReference, "31-023");
+                }
+            }
         }
     }
 
@@ -694,7 +756,11 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         {
             ShownGlyph glyph = font.ReadShownGlyph(text);
             int written = font.ReadUnicode(text, buffer, out UnicodeSource source);
-            if (source is UnicodeSource.Unmapped or UnicodeSource.FontProgram)
+            if (source != UnicodeSource.ToUnicode && UnicodeMappingRules.ShowsNotdefByName(font, text))
+            {
+                // A reference to the .notdef glyph (7.21.8), not a glyph without Unicode.
+            }
+            else if (!UnicodeMappingRules.CountsAsMapped(font, text, source))
             {
                 Report("7.21.7-1", string.Create(CultureInfo.InvariantCulture, $"the font {resourceName}{Named(font)} maps the character code {glyph.Code} to no Unicode value"), font.Reference);
             }
@@ -839,6 +905,23 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
                 Report(rule, $"the structure was repaired on reading ({diagnostic.Code}): {diagnostic.Message}", diagnostic.ObjectReference);
             }
         }
+    }
+
+    /// <summary>Forwards only the font checks of a walk (<see cref="CheckAppearanceFonts"/>).</summary>
+    private sealed class FontVisitor(PdfUAChecker checker) : ITaggedContentVisitor
+    {
+        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
+        {
+        }
+
+        public void Painted(TaggedContentState state)
+        {
+        }
+
+        public void FontSet(CosObject font) => checker.CheckFontEmbedded(font);
+
+        public void TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state) =>
+            checker.CheckUnicode(font, resourceName, text);
     }
 }
 

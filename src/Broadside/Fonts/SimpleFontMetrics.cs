@@ -20,11 +20,12 @@ internal sealed class SimpleFontMetrics
     private readonly PdfDocument _document;
     private readonly int _objectsVersion;
 
-    private SimpleFontMetrics(string[] names, double[] widths, Standard14Font? standard14, List<CosObject> sources, PdfDocument document, int objectsVersion)
+    private SimpleFontMetrics(string[] names, bool[] guessedNames, double[] widths, Standard14Font? standard14, List<CosObject> sources, PdfDocument document, int objectsVersion)
     {
         _document = document;
         _objectsVersion = objectsVersion;
         Names = names;
+        GuessedNames = guessedNames;
         Widths = widths;
         Standard14 = standard14;
         SynthesizedDescriptor = standard14 is { } font ? new PdfFontDescriptor(font) : null;
@@ -34,6 +35,13 @@ internal sealed class SimpleFontMetrics
 
     /// <summary>Gets the glyph name of each code; <c>.notdef</c> where the encoding gives none.</summary>
     public string[] Names { get; }
+
+    /// <summary>
+    /// Gets, for each code, whether its glyph name is StandardEncoding's standing in for a built-in encoding nobody knows (a symbolic
+    /// font that is not embedded, or an embedded program whose encoding is not read): a guess, which PDF/A and PDF/UA do not take as
+    /// the glyph's name (issue #822).
+    /// </summary>
+    public bool[] GuessedNames { get; }
 
     /// <summary>Gets the width of each code, in glyph space units.</summary>
     public double[] Widths { get; }
@@ -92,6 +100,7 @@ internal sealed class SimpleFontMetrics
         private readonly List<CosObject> _sources = [font.Dictionary];
         private readonly int _objectsVersion = font.Document.ObjectsVersion;
         private readonly string?[] _names = new string?[256];
+        private readonly bool[] _guessed = new bool[256];
         private readonly double[] _widths = new double[256];
         private CosDictionary? _descriptor;
         private bool _embedded;
@@ -113,7 +122,7 @@ internal sealed class SimpleFontMetrics
 
             ReadWidths(names);
             CheckStandard14Entries();
-            return new SimpleFontMetrics(names, _widths, _standard14, _sources, font.Document, _objectsVersion);
+            return new SimpleFontMetrics(names, _guessed, _widths, _standard14, _sources, font.Document, _objectsVersion);
         }
 
         /// <summary>The font descriptor (§9.8): present, a dictionary, well-formed; whether it embeds a program; its flags.</summary>
@@ -367,6 +376,7 @@ internal sealed class SimpleFontMetrics
                     DiagnosticSeverity.Information,
                     "The embedded font program's built-in encoding is not read; StandardEncoding stands in for it.");
                 Apply(BuiltInEncoding.Standard);
+                Array.Fill(_guessed, true);
                 return;
             }
 
@@ -382,6 +392,9 @@ internal sealed class SimpleFontMetrics
                     FontDiagnostics.FontBuiltInEncodingUnavailable,
                     DiagnosticSeverity.Information,
                     "A symbolic font that is not embedded has no known built-in encoding (ISO 32000-2 §9.6.5.1); StandardEncoding stands in for it.");
+                Apply(BuiltInEncoding.Standard);
+                Array.Fill(_guessed, true);
+                return;
             }
 
             Apply(BuiltInEncoding.Standard);
@@ -428,6 +441,7 @@ internal sealed class SimpleFontMetrics
                         {
                             // The empty name (a lone slash) can name no glyph: the code shows .notdef.
                             _names[code] = name.Bytes.IsEmpty ? null : name.Value;
+                            _guessed[code] = false;
                         }
                         else
                         {

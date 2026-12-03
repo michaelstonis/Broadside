@@ -139,14 +139,14 @@ internal static class MatterhornProtocol
 
     /// <summary>
     /// The machine conditions a validation checks in full. 10-001 and 17-003 (character codes mapped to Unicode) are the check of
-    /// 31-027; 31-019 and 31-020 are reported under rule 7.21.6-2 with 31-021.
+    /// 31-027; 31-019, 31-020, 31-022 and 31-023 are reported under rule 7.21.6-2 with 31-021.
     /// </summary>
     public static readonly IReadOnlySet<string> Checked = new HashSet<string>(StringComparer.Ordinal)
     {
         "01-003", "01-004", "01-005", "01-007", "02-001", "02-004", "06-001", "06-002", "06-003", "07-001", "07-002", "09-004", "09-005",
         "09-006", "10-001", "11-006", "13-004", "14-002", "14-003", "14-006", "14-007", "15-003", "17-003", "19-003", "19-004", "25-001",
         "28-002", "28-004", "28-005", "28-007", "28-008", "28-009", "28-010", "28-011", "28-012", "31-009", "31-019", "31-020", "31-021",
-        "31-027", "31-028", "31-029",
+        "31-022", "31-023", "31-027", "31-028", "31-029",
     };
 
     /// <summary>The machine conditions not checked yet (issue #527), in protocol order.</summary>
