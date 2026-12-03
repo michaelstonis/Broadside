@@ -48,7 +48,7 @@ public sealed partial class PdfView : IReflowViewer
     /// scale): 1 by default, 0.5 to 4. In the reading mode the zoom commands change it.
     /// </summary>
     [Category("Appearance")]
-    [DefaultValue(1.0)]
+    [DefaultValue(typeof(double), "1")] // not a double literal: the API docs extractor cannot serialize one
     public double ReflowTextScale
     {
         get => _reflowTextScale;
