@@ -3,6 +3,7 @@
     "path": "../../Broadside.slnx",
     "projects": [
       "samples/guides/AccessibilityConformance/AccessibilityConformance.csproj",
+      "samples/guides/AiPipelines/AiPipelines.csproj",
       "samples/guides/Editing/Editing.csproj",
       "samples/guides/ExtractingText/ExtractingText.csproj",
       "samples/guides/GettingStarted/GettingStarted.csproj",

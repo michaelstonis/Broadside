@@ -24,6 +24,7 @@
     <Project Path="samples/Broadside.Viewer.Wpf.Sample/Broadside.Viewer.Wpf.Sample.csproj" />
     <Project Path="samples/documents/generator/Broadside.SampleDocuments.csproj" />
     <Project Path="samples/guides/AccessibilityConformance/AccessibilityConformance.csproj" />
+    <Project Path="samples/guides/AiPipelines/AiPipelines.csproj" />
     <Project Path="samples/guides/Editing/Editing.csproj" />
     <Project Path="samples/guides/ExtractingText/ExtractingText.csproj" />
     <Project Path="samples/guides/GettingStarted/GettingStarted.csproj" />
@@ -49,6 +50,7 @@
     <File Path="CONTEXT.md" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Broadside.AI/Broadside.AI.csproj" />
     <Project Path="src/Broadside.Fonts.Cmaps/Broadside.Fonts.Cmaps.csproj" />
     <Project Path="src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
     <Project Path="src/Broadside.Layout/Broadside.Layout.csproj" />
@@ -72,6 +74,7 @@
     <Project Path="src/Broadside/Broadside.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Broadside.AI.Tests/Broadside.AI.Tests.csproj" />
     <Project Path="tests/Broadside.ApiGuard.Tests/Broadside.ApiGuard.Tests.csproj" />
     <Project Path="tests/Broadside.Fonts.Cmaps.Tests/Broadside.Fonts.Cmaps.Tests.csproj" />
     <Project Path="tests/Broadside.Fonts.Standard14.Tests/Broadside.Fonts.Standard14.Tests.csproj" />

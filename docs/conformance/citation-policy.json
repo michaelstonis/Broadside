@@ -49,6 +49,7 @@
     { "name": "Broadside.Layout.Hyphenation", "checked": true },
     { "name": "Broadside.Signatures.TrustedLists", "checked": true },
     { "name": "Broadside.Signatures.EuTrust", "checked": true },
+    { "name": "Broadside.AI", "checked": false, "reason": "Language-model helpers over Microsoft.Extensions.AI: no specification governs them; the chunks they use cite their clauses in the core (LayoutTree.Chunk)." },
     { "name": "Broadside.Rendering", "checked": true },
     { "name": "Broadside.Rendering.Android", "checked": false, "reason": "Rendering backend: draws display lists through Android Canvas; the clauses are cited where the display list is produced." },
     { "name": "Broadside.Rendering.CoreGraphics", "checked": false, "reason": "Rendering backend: draws display lists through CoreGraphics; the clauses are cited where the display list is produced." },
