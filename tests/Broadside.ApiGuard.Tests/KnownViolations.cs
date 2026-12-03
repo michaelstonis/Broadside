@@ -62,6 +62,7 @@ internal static class KnownViolations
         {
             ["Broadside.Viewer.Maui.PdfView.ImportDataAsync(" + ViewImportData] = ImportData,
             ["Broadside.Viewer.Uno.PdfView.ImportDataAsync(" + ViewImportData] = ImportData,
+            ["Broadside.Viewer.WinForms.PdfView.ImportDataAsync(" + ViewImportData] = ImportData,
             ["Broadside.Viewer.WinUI.PdfView.ImportDataAsync(" + ViewImportData] = ImportData,
             ["Broadside.Viewer.Wpf.PdfView.ImportDataAsync(" + ViewImportData] = ImportData,
         },
