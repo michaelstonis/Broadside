@@ -60,6 +60,11 @@ internal sealed partial class PdfAChecker
     /// The PDF/A-1 profile's identifier for each PDF/A-2 rule this checker reports, where the two differ; <see langword="null"/> where
     /// PDF/A-1 has no such rule, because PDF 1.4 does not have the feature or the PDF/A-1 profile does not check it.
     /// </summary>
+    /// <remarks>
+    /// veraPDF PDF/A-1 profile §6.1.2, §6.1.3, §6.1.4, §6.1.7, §6.1.10, §6.1.11, §6.1.12, §6.1.13, §6.2.2, §6.2.3, §6.2.4, §6.2.5,
+    /// §6.2.6, §6.2.7, §6.2.8, §6.3.2, §6.3.3, §6.3.4, §6.3.5, §6.3.6, §6.3.7, §6.3.8, §6.4, §6.5.2, §6.5.3, §6.6.1, §6.6.2, §6.7.2,
+    /// §6.7.5, §6.7.9, §6.7.11, §6.8 and §6.9 (the clause numbers of ISO 19005-1, which is not in the repository: issue #828).
+    /// </remarks>
     private static readonly Dictionary<string, string?> PdfA1Rules = new(StringComparer.Ordinal)
     {
         ["6.1.7.1-1"] = "6.1.7-1",

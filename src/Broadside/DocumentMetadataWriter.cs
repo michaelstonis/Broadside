@@ -115,6 +115,7 @@ internal sealed class DocumentMetadataWriter
     /// dictionary's value winning, unless the edit sets it: PDF/A-1 requires the two to be equivalent (veraPDF PDF/A-1 rules 6.7.3-1 to 6.7.3-8,
     /// issue #672), where PDF/A-2 does not.
     /// </summary>
+    /// <remarks>veraPDF PDF/A-1 profile §6.7.3.</remarks>
     public DocumentMetadataWriter AlignWithInformation()
     {
         (CosDictionary? info, CosReference? reference) = ReadInfo();

@@ -168,7 +168,7 @@ public sealed class PdfA1ConformanceTests
     }
 
     [Fact]
-    public void A_file_validated_as_pdf_a_1b_reports_transparency_and_a_cross_reference_stream_by_pdf_a_1_rules()
+    public void A_file_validated_as_pdf_a_1b_reports_a_transparency_group_by_its_pdf_a_1_rule()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("transparency-groups.pdf"));
 
@@ -176,6 +176,69 @@ public sealed class PdfA1ConformanceTests
 
         Assert.Contains("6.4-3", rules);
         Assert.DoesNotContain(rules, rule => rule.StartsWith("6.2.10-", StringComparison.Ordinal) || rule.StartsWith("6.9-", StringComparison.Ordinal));
+    }
+
+    public static TheoryData<string, PdfAConformance, string> RenumberedRules => new()
+    {
+        { "file attachment annotation", PdfAConformance.PdfA1b, "6.5.2-1" },
+        { "polygon annotation", PdfAConformance.PdfA1b, "6.5.2-1" },
+        { "annotation opacity", PdfAConformance.PdfA1b, "6.5.3-1" },
+        { "hidden annotation", PdfAConformance.PdfA1b, "6.5.3-2" },
+        { "JavaScript open action", PdfAConformance.PdfA1b, "6.6.1-1" },
+        { "GoToE open action", PdfAConformance.PdfA1b, "6.6.1-1" },
+        { "catalog additional actions", PdfAConformance.PdfA1b, "6.6.2-3" },
+        { "NeedAppearances", PdfAConformance.PdfA1b, "6.9-1" },
+        { "language with digits", PdfAConformance.PdfA1a, "6.8.4-1" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RenumberedRules))]
+    public void A_rule_pdf_a_1_shares_with_pdf_a_2_is_reported_by_its_pdf_a_1_identifier(string violation, PdfAConformance conformance, string rule)
+    {
+        using PdfDocument document = PdfALevelAConformanceTests.TaggedDocument();
+        CosDictionary catalog = document.Catalog;
+        var annotation = new CosDictionary
+        {
+            [new CosName("Type")] = new CosName("Annot"),
+            [new CosName("Subtype")] = new CosName("Square"),
+            [new CosName("Rect")] = new CosArray([new CosInteger(0), new CosInteger(0), new CosInteger(10), new CosInteger(10)]),
+            [new CosName("F")] = new CosInteger(4),
+            [new CosName("AP")] = new CosDictionary { [new CosName("N")] = Form(document) },
+        };
+        switch (violation)
+        {
+            case "file attachment annotation":
+                annotation[new CosName("Subtype")] = new CosName("FileAttachment");
+                break;
+            case "polygon annotation":
+                annotation[new CosName("Subtype")] = new CosName("Polygon");
+                break;
+            case "annotation opacity":
+                annotation[new CosName("CA")] = new CosReal(0.5);
+                break;
+            case "hidden annotation":
+                annotation[new CosName("F")] = new CosInteger(4 | 2);
+                break;
+            case "JavaScript open action":
+                catalog[new CosName("OpenAction")] = new CosDictionary { [new CosName("S")] = new CosName("JavaScript"), [new CosName("JS")] = new CosString("app.alert(1)"u8.ToArray()) };
+                break;
+            case "GoToE open action":
+                catalog[new CosName("OpenAction")] = new CosDictionary { [new CosName("S")] = new CosName("GoToE"), [new CosName("D")] = new CosName("Top") };
+                break;
+            case "catalog additional actions":
+                catalog[new CosName("AA")] = new CosDictionary();
+                break;
+            case "NeedAppearances":
+                catalog[new CosName("AcroForm")] = new CosDictionary { [new CosName("Fields")] = new CosArray(), [new CosName("NeedAppearances")] = CosBoolean.True };
+                break;
+            default:
+                catalog[new CosName("Lang")] = new CosString("en-12"u8.ToArray());
+                break;
+        }
+
+        document.Pages[0].Dictionary[new CosName("Annots")] = new CosArray([document.AddObject(annotation)]);
+
+        Assert.Contains(rule, Rules(document, conformance));
     }
 
     [Fact]

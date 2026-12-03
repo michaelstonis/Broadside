@@ -530,6 +530,7 @@ internal sealed class SharedFontSubset
     /// #672). A font embedded whole, whose name has no subset tag, needs none.
     /// </summary>
     /// <returns>The CIDFont dictionary, when the subset is intact; <see langword="null"/> otherwise.</returns>
+    /// <remarks>veraPDF PDF/A-1 profile §6.3.5.</remarks>
     public CosDictionary? WriteCidSet(PdfDocument document)
     {
         if (!IsIntact(document))

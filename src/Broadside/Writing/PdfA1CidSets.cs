@@ -7,7 +7,7 @@ namespace Broadside.Writing;
 /// CID, high-order bit first, with a bit set for exactly the CIDs the embedded program holds (CID 0, the <c>.notdef</c> glyph, always).
 /// ISO 19005-1 clause citations come with the purchase of the standard (issue #828).
 /// </summary>
-/// <remarks>ISO 32000-2 §9.8.3.1, Table 122 (<c>CIDSet</c>, deprecated in PDF 2.0).</remarks>
+/// <remarks>veraPDF PDF/A-1 profile §6.3.5; ISO 32000-2 §9.8.3.1, Table 122 (<c>CIDSet</c>, deprecated in PDF 2.0).</remarks>
 internal static class PdfA1CidSets
 {
     /// <summary>The CIDs a CIDFont can have: 0 to 65535 (veraPDF PDF/A-1 rule 6.1.12-10).</summary>

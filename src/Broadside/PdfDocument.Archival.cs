@@ -89,7 +89,9 @@ public sealed partial class PdfDocument
             SavingDiagnostics.PdfANonConformant,
             DiagnosticSeverity.Warning,
             PdfAChecker.IsVeraPdfRule(violation.Rule)
-                ? $"The file cannot conform to {options.PdfAConformance.Describe()}: {violation.Message} (veraPDF rule {violation.Rule}, ISO 19005-{options.PdfAConformance.Part()} clause {violation.Rule[..violation.Rule.LastIndexOf('-')]})."
+                ? options.PdfAConformance.Part() == 1
+                    ? $"The file cannot conform to {options.PdfAConformance.Describe()}: {violation.Message} (veraPDF rule {violation.Rule}, clause {violation.Rule[..violation.Rule.LastIndexOf('-')]} of veraPDF's PDF/A-1 profile)."
+                    : $"The file cannot conform to {options.PdfAConformance.Describe()}: {violation.Message} (veraPDF rule {violation.Rule}, ISO 19005-{options.PdfAConformance.Part()} clause {violation.Rule[..violation.Rule.LastIndexOf('-')]})."
                 : $"The file cannot conform to {options.PdfAConformance.Describe()}: {violation.Message} (rule {violation.Rule}, a level A check Broadside makes beyond veraPDF's profile, {violation.Rule[..violation.Rule.LastIndexOf('-')]}).",
             objectReference: violation.Reference);
 
@@ -134,6 +136,13 @@ public sealed partial class PdfDocument
     /// <param name="options">The save's options.</param>
     /// <param name="accessible">What the save writes of PDF/UA and WTPDF, whose identification and declarations this packet carries.</param>
     /// <returns><see langword="true"/>: the document changed.</returns>
+    /// <remarks>
+    /// A PDF/A-1 save (issue #672) is limited to PDF 1.4 with a classic cross-reference table, writes an ICC version 2 output intent,
+    /// makes the document information dictionary and the packet agree, writes the CIDSet of font subsets and identifies part 1, level B
+    /// or A; what PDF/A-1 forbids, transparency and optional content among it, is refused by the check step: veraPDF PDF/A-1 profile
+    /// §6.1.2, §6.1.4, §6.1.13, §6.2.2, §6.3.5, §6.4, §6.7.2, §6.7.3, §6.7.11 and §6.8 (ISO 19005-1 is not in the repository: issue
+    /// #828).
+    /// </remarks>
     private bool ApplyArchivalSave(PdfSaveOptions options, AccessibleSave accessible)
     {
         PdfAConformance level = options.PdfAConformance;

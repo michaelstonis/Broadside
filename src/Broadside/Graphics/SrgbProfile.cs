@@ -36,6 +36,7 @@ internal static class SrgbProfile
     public static byte[] Create() => Build(version2: false);
 
     /// <summary>Writes the profile as ICC version 2.1, for PDF/A-1 (veraPDF PDF/A-1 rule 6.2.2-1).</summary>
+    /// <remarks>veraPDF PDF/A-1 profile §6.2.2.</remarks>
     /// <returns>A new array holding the profile.</returns>
     public static byte[] CreateVersion2() => Build(version2: true);
 

@@ -1264,6 +1264,12 @@ internal sealed partial class PdfAConverter
     }
 
     /// <summary>Records that PDF/A-1's ban on transparency (rules 6.4-1 to 6.4-6) is not met: Broadside does not flatten transparency.</summary>
+    /// <remarks>
+    /// A PDF/A-1 conversion (issue #672) removes the annotation types, actions and additional actions PDF/A-1 forbids, keeps
+    /// CharSet and CIDSet, rewrites Broadside's own sRGB output profile as ICC version 2, and reports embedded files, optional
+    /// content and transparency as not converted: veraPDF PDF/A-1 profile §6.1.11, §6.1.13, §6.2.2, §6.3.4, §6.4, §6.5.2, §6.5.3,
+    /// §6.6.1, §6.6.2 and §6.9 (ISO 19005-1 is not in the repository: issue #828).
+    /// </remarks>
     private void NotFlattened(string what)
     {
         if (_level.Part() == 1)

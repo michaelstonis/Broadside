@@ -163,12 +163,16 @@ The levels `PdfAConformance` offers:
 
 | Level | Standard | Adds to the level before it |
 |---|---|---|
+| `PdfA1b` | ISO 19005-1, level B | The strictest part, on the PDF 1.4 base: a `%PDF-1.4` file with a classic cross-reference table, an ICC version 2 output intent, metadata whose document information dictionary and XMP packet agree, and font subsets that list their glyphs (`CIDSet`). It forbids transparency, JPEG 2000, 16-bit images, LZW, optional content and attached files. |
+| `PdfA1a` | ISO 19005-1, level A | Tagged logical structure as for `PdfA2a`, with `Lang` values of letters only and every font mapped to Unicode. |
 | `PdfA2b`, `PdfA3b` | ISO 19005-2, -3, level B | Reliable visual reproduction: fonts embedded, an output intent, XMP identification, no encryption, JavaScript or forbidden actions, an appearance for every annotation. PDF/A-3 allows attached files of any kind as associated files. |
 | `PdfA2u`, `PdfA3u` | level U | Every glyph shown maps to Unicode, so the text can be searched and extracted. |
 | `PdfA2a`, `PdfA3a` | level A | Tagged logical structure: a structure tree with `Marked` true, structure types standard or role-mapped to one, well-formed `Lang` values, and `ActualText` for Private Use Area glyphs. The save also checks, beyond veraPDF's profile, that the content is tagged or an artifact, that its language is known, and that figures, formulas and forms have alternate text. |
 | `PdfA4` | ISO 19005-4 | PDF 2.0 based: no document information dictionary, `pdfaid:rev` 2020, no conformance letter. |
 | `PdfA4f` | ISO 19005-4, F | Attached files of any kind, in an `EmbeddedFiles` tree. |
 | `PdfA4e` | ISO 19005-4, E (Annex B) | 3D and RichMedia annotations, kept as stored (Broadside does not render them), with U3D or PRC 3D streams; attached files of any kind. |
+
+PDF/A-1 is for archives that still require it; PDF/A-2b keeps everything PDF/A-1b does and allows more, so prefer it when the recipient accepts it. A PDF/A-1 save refuses what PDF/A-1 forbids rather than rewriting it: transparency is not flattened, optional content is not removed and JPEG 2000 images are not re-encoded, so such a document reports `PdfANonConformant` with the rule that forbids it, and `ConvertToPdfA(PdfAConformance.PdfA1b)` lists it under `NotConverted`. The rules are those of veraPDF's open PDF/A-1 validation profile, cited by its rule identifiers: ISO 19005-1 itself is not yet in Broadside's specification set.
 
 A flow document with tagging on (the default) is already level A, so it saves as `PdfA2a` or `PdfA3a` once it has a language. `ConvertToPdfA(PdfAConformance.PdfA2a)` tags an untagged document with `AutoTag` first; replace the placeholder alternate text of the figures it finds. Level A is an archival level, not an accessibility claim: veraPDF checks only a few structure rules for it. Use PDF/UA (`WithPdfUAConformance`), which can be combined with PDF/A-2a or -3a, when the file must be accessible.
 
