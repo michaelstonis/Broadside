@@ -250,4 +250,34 @@ public sealed class AllocationGateTests
         Assert.True(report.Passed);
         Assert.Empty(report.Failures);
     }
+
+    [Fact]
+    public void An_accepting_run_reports_allocation_changes_as_notices_with_their_baseline_lines()
+    {
+        // The accept-baselines label (issue #839): changed, new and removed cases are accepted; the re-recorded baseline carries them.
+        using var tree = new ResultsTree();
+        tree.AddAllocation("shard-0/allocations/head", "allocations", ResultsTree.Lexer, 72)
+            .AddAllocation("shard-0/allocations/head", "allocations", ResultsTree.Flate, 16);
+        string baseline = tree.WriteBaseline((ResultsTree.Lexer, 64), ("Broadside.Benchmarks.Gone.Method", 8));
+
+        GateReport report = BenchmarkGate.Run(baseline, tree.Root, GateOptions.Default with { AcceptAllocations = true });
+
+        Assert.True(report.Passed);
+        Assert.Equal(3, report.Findings.Count);
+        Assert.All(report.Findings, static finding => Assert.Equal(FindingKind.AllocationAccepted, finding.Kind));
+        Assert.Contains("Baseline update", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_accepting_run_still_fails_a_figure_that_varies_between_processes()
+    {
+        using var tree = new ResultsTree();
+        tree.AddAllocation("shard-0/allocations/head", "allocations", ResultsTree.Lexer, 64)
+            .AddAllocation("shard-1/allocations/head", "allocations", ResultsTree.Lexer, 72);
+        string baseline = tree.WriteBaseline((ResultsTree.Lexer, 64));
+
+        GateReport report = BenchmarkGate.Run(baseline, tree.Root, GateOptions.Default with { AcceptAllocations = true });
+
+        Assert.Equal(FindingKind.AllocationChanged, Assert.Single(report.Failures).Kind);
+    }
 }

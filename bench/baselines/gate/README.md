@@ -188,6 +188,13 @@ Not allowed: a case that is small and merely not yet deterministic (fix the libr
 inconvenient to re-record. A deterministic case, however large, stays gated. Keep the small deterministic twin of an opted-out case
 in the gate (for the document builder, `Hello` and `HelloFlow`) so the allocation behavior it shares is still locked.
 
+### The accept-baselines label
+
+Issue #839. On a pull request whose `accept-baselines` label the owner applied, or on an integration branch's pull request, the
+gate accepts allocation changes (`--accept-allocations true`): they are notices, and the `accept-allocations` job commits the
+re-recorded file to the branch. Who may apply the label, and what else it covers: `.github/workflows/README.md`, "Accepting
+CI-recorded figures". Implementer agents never apply it.
+
 ## The time rule
 
 For each case, with B the base commit's measured iterations and P the pull request's, pooled over both rounds, the case fails

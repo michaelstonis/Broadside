@@ -44,7 +44,12 @@ jobs:
     name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read # the accept-baselines label
+      issues: read # who applied it
     outputs:
+      accept: ${{ steps.accept.outputs.accept }}
       full: ${{ steps.plan.outputs.full }}
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
@@ -71,7 +76,9 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
 
       - name: Test the decision
-        run: .github/scripts/test-ci-plan.sh
+        run: |
+          .github/scripts/test-ci-plan.sh
+          .github/scripts/test-accept-baselines.sh
 
       - name: Test the pull request checks
         # pr-checks.yml's title and DCO scripts (issue #264).
@@ -96,6 +103,18 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           DOTNET_AFFECTED: ${{ runner.temp }}/dotnet-affected/dotnet-affected
         run: .github/scripts/ci-plan.sh
+
+      - name: Decide whether the run accepts its recorded figures
+        id: accept
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+        # The accept-baselines label, honored only on integration/* branches or when the repository owner applied it (#839).
+        run: .github/scripts/accept-baselines.sh
 
   # Builds and tests in Release on every OS, and (on Linux) packs the core packages. A full run builds all of Broadside.slnx and
   # tests Broadside.Core.slnf on every OS, as below. A narrowed pull request (issue #587) builds on each OS only the affected
@@ -479,6 +498,9 @@ jobs:
         run: bench/size-probes.sh --out artifacts/size-probes/sizes.json
 
       - name: Compare with the baseline
+        # Under the accept-baselines label (#839) a probe that grew, is new or is gone does not fail the job: accept-sizes commits
+        # the measured sizes.
+        continue-on-error: ${{ needs.plan.outputs.accept == 'true' }}
         shell: bash
         run: >
           dotnet run --project tools/BenchGate -c Release --
@@ -492,6 +514,44 @@ jobs:
           name: size-probes-${{ runner.os }}
           path: artifacts/size-probes/sizes.json
           if-no-files-found: ignore
+
+  # The accept-baselines label (issue #839; .github/workflows/README.md, "Accepting CI-recorded figures"): when `plan` honored it,
+  # merges every size-probes leg's measured sizes into bench/baselines/gate/sizes.json (each runtime's probes replaced, as
+  # `BenchGate sizes --record` does) and commits the file to the pull request's branch. Runs no code from the pull request (jq and
+  # git), and only for a branch of this repository.
+  accept-sizes:
+    name: accept-sizes
+    needs: [plan, size-probes]
+    if: >-
+      !cancelled() && needs.plan.outputs.accept == 'true' && needs.size-probes.result == 'success'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the pull request's branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Download the measured sizes
+        uses: actions/download-artifact@v7
+        with:
+          pattern: size-probes-*
+          path: ${{ runner.temp }}/sizes
+
+      - name: Commit them
+        shell: bash
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          baseline=bench/baselines/gate/sizes.json
+          for measured in "${RUNNER_TEMP}"/sizes/*/sizes.json; do
+            jq -S --indent 2 --slurpfile m "${measured}" '.Probes += $m[0].Probes' "${baseline}" > "${RUNNER_TEMP}/merged.json"
+            mv "${RUNNER_TEMP}/merged.json" "${baseline}"
+          done
+          .github/scripts/commit-recorded.sh "${BRANCH}" "${baseline}" "bench(sizes): record the size probes (accept-baselines)"
 
   # Validates the files Broadside writes in a PDF/A mode with veraPDF, the PDF Association's reference validator (issue #201; spec
   # story 42; PDF/A-4 and 4f, #203): every test in the VeraPdf trait saves a document as PDF/A and asserts that veraPDF reports no failed rule, and one
@@ -1173,7 +1233,7 @@ jobs:
   # skipped because the pull request does not affect it. A single required check for branch protection, whatever the plan skips.
   ci:
     name: ci
-    needs: [plan, build-test, aot-smoke, size-probes, verapdf, mustang, api-surface, conformance-map, format, fuzz-build, fuzz-smoke, bench-dry, blazor-wasm, uno, maui, winui, avalonia]
+    needs: [plan, build-test, aot-smoke, size-probes, accept-sizes, verapdf, mustang, api-surface, conformance-map, format, fuzz-build, fuzz-smoke, bench-dry, blazor-wasm, uno, maui, winui, avalonia]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
