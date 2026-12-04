@@ -72,6 +72,14 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// <c>BDC</c> and <c>DP</c> (6.2.2-2), and in PDF/A-4 a name neither the content's nor its page's resources define (6.2.2-3).
 /// The colour of soft-mask images and groups and of d1 Type 3 glyphs is not checked (6.2.4.3): it is never painted.
 /// </para>
+/// <para>
+/// Issue #869 made the color rules (6.2.4.3-2 to -4, 6.2.4.4-1) follow what the content paints, as veraPDF checks them: the forms
+/// and images a page, form or annotation appearance paints with <c>Do</c>, the shadings it paints with <c>sh</c>, the patterns it
+/// paints with <c>scn</c> or <c>SCN</c>, the color spaces it sets with <c>cs</c> or <c>CS</c> or names in an inline image, and the
+/// glyphs of the Type 3 fonts it shows. A resource nothing paints is not checked for them. The rules on a resource's own entries
+/// apply to every resource, used or not: fonts (6.2.11), images (6.2.8), forms and PostScript XObjects (6.2.9), graphics states
+/// (6.2.5, 6.2.10), streams (6.1.7), and for PDF/A-1 ICC profile versions; so do the names a form's content uses (6.2.2).
+/// </para>
 /// <para>ISO 19005-2 §6.1.2, §6.1.3, §6.1.7, §6.1.10, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.8, §6.2.9, §6.2.10, §6.2.11, §6.3, §6.4, §6.5, §6.7, §6.8, §6.9, §6.10 and §6.11.</para>
 /// <para>ISO 19005-3 §6.1.2, §6.2.11, §6.7 and §6.8.</para>
 /// <para>ISO 19005-4 §6.1.2, §6.1.3, §6.1.6, §6.1.9, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.7, §6.2.8, §6.2.9, §6.2.10, §6.3, §6.4, §6.6, §6.9, §6.10, §6.11, §6.12 and Annex B.</para>
@@ -242,6 +250,19 @@ internal sealed partial class PdfAChecker
     /// does not apply).
     /// </summary>
     private int _softMask;
+
+    /// <summary>
+    /// How deep the check is inside a resource dictionary walked for the rules that apply to a resource whether it is used or not
+    /// (see <see cref="CheckResources"/>). The color rules (6.2.4.3-2 to -4, 6.2.4.4-1) apply only to what is painted, as veraPDF
+    /// checks them, so they are not reported there.
+    /// </summary>
+    private int _unpainted;
+
+    /// <summary>The content streams, forms and color space arrays already checked as painted.</summary>
+    private readonly HashSet<CosObject> _painted = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether the content being checked is painted: not a soft mask, a d1 glyph or a resource no content paints.</summary>
+    private bool Paints => _softMask == 0 && _unpainted == 0;
 
     /// <summary>The resource dictionary of the page being checked, which a form or Type 3 glyph without its own may inherit (6.2.2-2).</summary>
     private CosDictionary? _pageResources;
@@ -1005,12 +1026,17 @@ internal sealed partial class PdfAChecker
     /// </summary>
     private void ScanContent(CosStream stream, CosDictionary? resources)
     {
-        if (!_visited.Add(stream))
+        // A stream read for the resource rules is read again when content paints it, for the color rules.
+        if (Paints ? !_painted.Add(stream) : _visited.Contains(stream))
         {
             return;
         }
 
-        CheckStream(stream);
+        if (_visited.Add(stream))
+        {
+            CheckStream(stream);
+        }
+
         ReadOnlyMemory<byte> data;
         try
         {
@@ -1029,6 +1055,8 @@ internal sealed partial class PdfAChecker
         bool unicode = _conformance.NeedsUnicode();
         (PdfFont Font, string Name)? font = null;
         HashSet<byte>? shownCodes = null;
+        CosDictionary? type3 = null;
+        List<CosObject>? painted = null;
         int softMask = _softMask;
         while (reader.Next(out ReadOperator op))
         {
@@ -1045,9 +1073,11 @@ internal sealed partial class PdfAChecker
                     CosObject? fontObject = FindResource(resources, Font, fontName);
                     font = _document.GetFont(fontObject) is { } shown ? (shown, fontName) : null;
                     shownCodes = font?.Font is PdfSimpleFont simple ? ShownCodes(simple) : null;
+                    type3 = Resolve(fontObject) is CosDictionary fontDictionary && NameOf(fontDictionary, Subtype) == "Type3" ? fontDictionary : null;
                     break;
                 case ContentOperatorCode.ShowText or ContentOperatorCode.NextLineShowText or ContentOperatorCode.NextLineShowTextWithSpacing
                     when font is { } current && operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.String:
+                    PaintGlyphs(type3, ref painted);
                     shownCodes?.UnionWith(operands[operands.Count - 1].Bytes.ToArray());
                     CheckCompositeGlyphs(current.Font, current.Name, operands[operands.Count - 1].Bytes);
                     if (unicode)
@@ -1057,6 +1087,7 @@ internal sealed partial class PdfAChecker
 
                     break;
                 case ContentOperatorCode.ShowTextAdjusted when font is { } current && operands.Count > 0 && operands[0].Kind == ContentOperandKind.Array:
+                    PaintGlyphs(type3, ref painted);
                     foreach (ContentOperand item in operands[0].Items)
                     {
                         if (item.Kind == ContentOperandKind.String)
@@ -1072,13 +1103,13 @@ internal sealed partial class PdfAChecker
 
                     break;
                 case ContentOperatorCode.PaintXObject when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
-                    _ = FindResource(resources, XObject, System.Text.Encoding.ASCII.GetString(operands[0].Bytes));
+                    PaintXObject(FindResource(resources, XObject, System.Text.Encoding.ASCII.GetString(operands[0].Bytes)), ref painted);
                     break;
                 case ContentOperatorCode.SetGraphicsStateParameters when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
                     _ = FindResource(resources, ExtGState, System.Text.Encoding.ASCII.GetString(operands[0].Bytes));
                     break;
                 case ContentOperatorCode.PaintShading when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
-                    _ = FindResource(resources, Shading, System.Text.Encoding.ASCII.GetString(operands[0].Bytes));
+                    PaintShading(FindResource(resources, Shading, System.Text.Encoding.ASCII.GetString(operands[0].Bytes)));
                     break;
                 case ContentOperatorCode.BeginMarkedContentWithProperties or ContentOperatorCode.MarkPointWithProperties
                     when operands.Count > 1 && operands[1].Kind == ContentOperandKind.Name:
@@ -1094,7 +1125,11 @@ internal sealed partial class PdfAChecker
                     CheckDeviceSpace("DeviceGray");
                     break;
                 case ContentOperatorCode.SetFillColorSpace or ContentOperatorCode.SetStrokeColorSpace when operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.Name:
-                    CheckDeviceSpace(System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes));
+                    PaintColorSpace(System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes));
+                    break;
+                case ContentOperatorCode.SetFillColorExtended or ContentOperatorCode.SetStrokeColorExtended
+                    when Paints && operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.Name:
+                    PaintPattern(Lookup(Pattern, System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes)), ref painted);
                     break;
                 case ContentOperatorCode.BeginInlineImage when operands.Count > 0 && operands[0].ToCosObject() is CosDictionary inline:
                     CheckInlineImage(inline);
@@ -1105,8 +1140,127 @@ internal sealed partial class PdfAChecker
         }
 
         _arena.Trim();
-        _resources = outer;
         _softMask = softMask;
+
+        // The forms, tiling patterns and Type 3 glyphs the content paints are read once it is done, as they share its operand arena.
+        foreach (CosObject item in painted ?? [])
+        {
+            switch (item)
+            {
+                case CosStream form:
+                    CheckForm(form);
+                    break;
+                case CosDictionary type3Font:
+                    CosDictionary? glyphResources = Dictionary(type3Font, KnownNames.Resources);
+                    if (Dictionary(type3Font, CharProcs) is { } procedures)
+                    {
+                        foreach ((CosName _, CosObject procedure) in procedures)
+                        {
+                            if (Resolve(procedure) is CosStream glyph)
+                            {
+                                ScanContent(glyph, glyphResources);
+                            }
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        _resources = outer;
+    }
+
+    /// <summary>
+    /// The resource named <paramref name="name"/> of the content being read, or of its page's resources when the content's own lack
+    /// it. No rule is reported: <see cref="FindResource"/> reports the names a content stream lacks.
+    /// </summary>
+    private CosObject? Lookup(CosName category, string name)
+    {
+        var key = new CosName(name);
+        CosObject? value = _resources is null ? null : Dictionary(_resources, category)?.GetValueOrDefault(key);
+        return value is null && _pageResources is not null ? Dictionary(_pageResources, category)?.GetValueOrDefault(key) : value;
+    }
+
+    /// <summary>Queues the glyphs of a Type 3 font the content shows, read for the color rules once the content is done.</summary>
+    private void PaintGlyphs(CosDictionary? type3, ref List<CosObject>? painted)
+    {
+        if (type3 is not null && Paints && _painted.Add(type3))
+        {
+            (painted ??= []).Add(type3);
+        }
+    }
+
+    /// <summary>
+    /// Checks the color of an XObject the content paints (6.2.4.3): an image's color space, unless it is a stencil mask painted in
+    /// the fill color (ISO 32000-2 §8.9.6.2), or, once the content is done, a form's content.
+    /// </summary>
+    private void PaintXObject(CosObject? value, ref List<CosObject>? painted)
+    {
+        if (!Paints || Resolve(value) is not CosStream xobject)
+        {
+            return;
+        }
+
+        switch (NameOf(xobject.Dictionary, Subtype))
+        {
+            case "Image" when Resolve(xobject.Dictionary.GetValueOrDefault(ImageMask)) is not CosBoolean { Value: true }:
+                CheckColorSpace(xobject.Dictionary.GetValueOrDefault(ColorSpace));
+                break;
+            case "Form" when !_painted.Contains(xobject) && painted?.Contains(xobject) != true:
+                (painted ??= []).Add(xobject);
+                break;
+        }
+    }
+
+    /// <summary>Checks the color space of a shading the content paints with <c>sh</c> or through a shading pattern (6.2.4.3).</summary>
+    private void PaintShading(CosObject? value)
+    {
+        if (!Paints)
+        {
+            return;
+        }
+
+        CosDictionary? shading = Resolve(value) switch
+        {
+            CosDictionary dictionary => dictionary,
+            CosStream stream => stream.Dictionary,
+            _ => null,
+        };
+        if (shading is not null)
+        {
+            CheckColorSpace(shading.GetValueOrDefault(ColorSpace));
+        }
+    }
+
+    /// <summary>
+    /// Checks a pattern the content paints with (6.2.4.3): a shading pattern's shading, or, once the content is done, a tiling
+    /// pattern's content.
+    /// </summary>
+    private void PaintPattern(CosObject? value, ref List<CosObject>? painted)
+    {
+        switch (Resolve(value))
+        {
+            case CosStream tiling when Resolve(tiling.Dictionary.GetValueOrDefault(PatternType)) is CosInteger { Value: 1 }
+                && !_painted.Contains(tiling) && painted?.Contains(tiling) != true:
+                (painted ??= []).Add(tiling);
+                break;
+            case CosDictionary shadingPattern:
+                PaintShading(shadingPattern.GetValueOrDefault(Shading));
+                break;
+        }
+    }
+
+    /// <summary>Checks the color space a <c>cs</c> or <c>CS</c> operator or an inline image names: a device family, or a <c>ColorSpace</c> resource.</summary>
+    private void PaintColorSpace(string name)
+    {
+        if (name is "DeviceRGB" or "DeviceCMYK" or "DeviceGray")
+        {
+            CheckDeviceSpace(name);
+        }
+        else if (Paints && name != "Pattern")
+        {
+            CheckColorSpace(Lookup(ColorSpace, name));
+        }
     }
 
     /// <summary>
@@ -1405,7 +1559,7 @@ internal sealed partial class PdfAChecker
         CosObject? space = inline.GetValueOrDefault(CS) ?? inline.GetValueOrDefault(ColorSpace);
         if (space is CosName name)
         {
-            CheckDeviceSpace(name.Value switch
+            PaintColorSpace(name.Value switch
             {
                 "RGB" => "DeviceRGB",
                 "CMYK" => "DeviceCMYK",
@@ -1433,7 +1587,7 @@ internal sealed partial class PdfAChecker
 
     private void CheckDeviceSpace(string name)
     {
-        if (_softMask > 0 || HasDefaultSpace(name))
+        if (!Paints || HasDefaultSpace(name))
         {
             return;
         }
@@ -1460,7 +1614,7 @@ internal sealed partial class PdfAChecker
             case CosName name:
                 CheckDeviceSpace(name.Value);
                 break;
-            case CosArray { Count: > 0 } array when _visited.Add(array):
+            case CosArray { Count: > 0 } array when (Paints ? _painted : _visited).Add(array):
                 string family = (Resolve(array[0]) as CosName)?.Value ?? string.Empty;
                 switch (family)
                 {
@@ -1489,7 +1643,7 @@ internal sealed partial class PdfAChecker
     /// </summary>
     private void CheckColorants(CosArray deviceN)
     {
-        if (Resolve(deviceN[1]) is not CosArray names)
+        if (!Paints || Resolve(deviceN[1]) is not CosArray names)
         {
             return;
         }
@@ -1515,6 +1669,7 @@ internal sealed partial class PdfAChecker
 
         CosDictionary? outer = _resources;
         _resources = resources;
+        _unpainted++;
         foreach (CosObject font in Values(resources, Font))
         {
             CheckFont(font);
@@ -1562,6 +1717,7 @@ internal sealed partial class PdfAChecker
             CheckShading(shading);
         }
 
+        _unpainted--;
         _resources = outer;
     }
 
@@ -1684,7 +1840,7 @@ internal sealed partial class PdfAChecker
 
     private void CheckForm(CosStream form)
     {
-        if (_visited.Contains(form))
+        if (Paints ? _painted.Contains(form) : _visited.Contains(form))
         {
             return;
         }

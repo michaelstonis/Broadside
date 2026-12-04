@@ -367,6 +367,8 @@ public sealed class PdfAValidationTests
     [InlineData("inline-image.pdf", PdfAConformance.PdfA4, "6.2.4.3-4", true)]
     [InlineData("image-smask.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", false)] // A soft-mask image's DeviceGray is no colour.
     [InlineData("transparency-soft-masks.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", false)] // Nor a soft-mask group's.
+    [InlineData("text-type3.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", false)] // Form 16 paints 0 g but is never painted (#869).
+    [InlineData("text-type3.pdf", PdfAConformance.PdfA4, "6.2.4.3-4", false)]
     [InlineData("overprint.pdf", PdfAConformance.PdfA2b, "6.2.4.4-1", true)] // DeviceN [/Magenta /BroadsideGreen] without Colorants.
     [InlineData("acroform-fields.pdf", PdfAConformance.PdfA2b, "6.4.1-2", true)] // A text field merged with its widget has an AA.
     [InlineData("acroform-fields.pdf", PdfAConformance.PdfA2b, "6.5.1-1", true)] // The widget's ResetForm, the field's JavaScript.
@@ -385,6 +387,51 @@ public sealed class PdfAValidationTests
         bool reported = document.ValidatePdfA(conformance).Violations.Any(violation => violation.Rule == rule);
 
         Assert.Equal(fails, reported);
+    }
+
+    /// <summary>
+    /// The color rules follow what the page paints (issue #869): DeviceRGB, which no output intent covers here, is reported (6.2.4.3-2)
+    /// only in a form, image, shading, pattern, color space or Type 3 glyph the content paints, not in one its resources merely hold.
+    /// </summary>
+    [Theory]
+    [InlineData("/XObject << /Fm0 5 0 R >>", "", false)] // A form in the resources, never painted.
+    [InlineData("/XObject << /Fm0 5 0 R >>", "/Fm0 Do", true)]
+    [InlineData("/XObject << /Fm1 6 0 R >>", "/Fm1 Do", false)] // Form 6 holds form 5 but does not paint it.
+    [InlineData("/XObject << /Fm1 7 0 R >>", "/Fm1 Do", true)] // Form 7 paints form 5.
+    [InlineData("/XObject << /Im0 8 0 R >>", "", false)]
+    [InlineData("/XObject << /Im0 8 0 R >>", "/Im0 Do", true)]
+    [InlineData("/Shading << /Sh0 9 0 R >>", "", false)]
+    [InlineData("/Shading << /Sh0 9 0 R >>", "/Sh0 sh", true)]
+    [InlineData("/Pattern << /P0 10 0 R >>", "", false)]
+    [InlineData("/Pattern << /P0 10 0 R >>", "/Pattern cs /P0 scn 0 0 10 10 re f", true)] // A tiling pattern's content.
+    [InlineData("/Pattern << /P1 11 0 R >>", "/Pattern cs /P1 scn 0 0 10 10 re f", true)] // A shading pattern's shading.
+    [InlineData("/ColorSpace << /CS0 14 0 R >>", "", false)]
+    [InlineData("/ColorSpace << /CS0 14 0 R >>", "/CS0 cs 0 sc 0 0 10 10 re f", true)]
+    [InlineData("/ColorSpace << /CS0 14 0 R >>", "BI /W 1 /H 1 /CS /CS0 /BPC 8 ID \0 EI", true)]
+    [InlineData("/Font << /T3 12 0 R >>", "", false)]
+    [InlineData("/Font << /T3 12 0 R >>", "BT /T3 12 Tf (a) Tj ET", true)] // Glyph a is d0: its color is painted.
+    public void Device_color_is_reported_only_where_the_page_paints_it(string resources, string content, bool reported)
+    {
+        const string RedSquare = "1 0 0 rg 0 0 10 10 re f";
+        byte[] file = Content.ContentPdf.BuildWith(
+            resources,
+            content,
+            Content.ContentPdf.Stream(RedSquare, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+            Content.ContentPdf.Stream(string.Empty, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Fm0 5 0 R >> >>"),
+            Content.ContentPdf.Stream("/Fm0 Do", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Fm0 5 0 R >> >>"),
+            Content.ContentPdf.Stream("\0\0\0", "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8"),
+            "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 1 1] /N 1 >> >>",
+            Content.ContentPdf.Stream(RedSquare, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"),
+            "<< /Type /Pattern /PatternType 2 /Shading 9 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 10 10] /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 13 0 R >> "
+                + "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [10] >>",
+            Content.ContentPdf.Stream("10 0 d0 " + RedSquare),
+            "[/Indexed /DeviceRGB 0 <000000>]");
+        using PdfDocument document = PdfDocument.Open(file);
+
+        IReadOnlyList<PdfARuleViolation> violations = document.ValidatePdfA(PdfAConformance.PdfA2b).Violations;
+
+        Assert.Equal(reported, violations.Any(violation => violation.Rule == "6.2.4.3-2"));
     }
 
     private static string ClauseOf<TViolation>(TViolation violation)

@@ -1,10 +1,10 @@
 ﻿PDF_A-1a: 34 files, 6 clauses checked, 29 of 29 verdicts agree
-PDF_A-1b: 569 files, 17 clauses checked, 75 of 81 verdicts agree
+PDF_A-1b: 569 files, 17 clauses checked, 76 of 81 verdicts agree
 PDF_A-2a: 27 files, 6 clauses checked, 23 of 23 verdicts agree
-PDF_A-2b: 986 files, 20 clauses checked, 215 of 244 verdicts agree
+PDF_A-2b: 986 files, 20 clauses checked, 216 of 244 verdicts agree
 PDF_A-2u: 22 files, 2 clauses checked, 18 of 21 verdicts agree
 PDF_A-3b: 12 files, 0 clauses checked, 0 of 0 verdicts agree
-PDF_A-4: 485 files, 19 clauses checked, 265 of 316 verdicts agree
+PDF_A-4: 485 files, 19 clauses checked, 266 of 316 verdicts agree
 PDF_A-4e: 19 files, 2 clauses checked, 4 of 4 verdicts agree
 PDF_A-4f: 11 files, 2 clauses checked, 2 of 2 verdicts agree
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf
@@ -80,9 +80,6 @@ reported 6.2.11.4.2 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4
 reported 6.2.11.7.2 | verapdf-corpus/PDF_A-2u/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.2 Level A and Level U conformance/veraPDF test suite 6-2-11-7-2-t01-pass-h.pdf
 reported 6.2.11.7.2 | verapdf-corpus/PDF_A-2u/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.2 Level A and Level U conformance/veraPDF test suite 6-2-11-7-2-t01-pass-i.pdf
 reported 6.2.11.7.2 | verapdf-corpus/PDF_A-2u/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.2 Level A and Level U conformance/veraPDF test suite 6-2-11-7-2-t01-pass-j.pdf
-reported 6.2.3.3 | verapdf-corpus/PDF_A-1b/6.2 Graphics/6.2.3.3 Uncalibrated color space/veraPDF test suite 6-2-3-3-t03-pass-a.pdf
-reported 6.2.4.3 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-b.pdf
-reported 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-b.pdf
 reported 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t04-pass-a.pdf
 reported 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t04-pass-b.pdf
 reported 6.2.4.3 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t04-pass-c.pdf
