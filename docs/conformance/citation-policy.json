@@ -29,6 +29,7 @@
     { "map": "iso-ts-32005.md", "name": "ISO/TS 32005", "document": "ISO/TS 32005(?::2023)?" },
     { "map": "iso-14289-1.md", "name": "ISO 14289-1", "document": "ISO 14289-1(?::2014)?" },
     { "map": "iso-14289-2.md", "name": "ISO 14289-2", "document": "ISO 14289-2(?::2024)?" },
+    { "map": "iso-19005-1.md", "name": "veraPDF PDF/A-1 profile", "document": "veraPDF PDF/A-1 profile" },
     { "map": "iso-19005-2.md", "name": "ISO 19005-2", "document": "ISO 19005-2(?::2011)?" },
     { "map": "iso-19005-3.md", "name": "ISO 19005-3", "document": "ISO 19005-3(?::2012)?" },
     { "map": "iso-19005-4.md", "name": "ISO 19005-4", "document": "ISO 19005-4(?::2020)?" },

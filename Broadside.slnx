@@ -20,6 +20,7 @@
     <Project Path="samples/Broadside.FullTextSearchSample/Broadside.FullTextSearchSample.csproj" />
     <Project Path="samples/Broadside.Viewer.Avalonia.Sample/Broadside.Viewer.Avalonia.Sample.csproj" />
     <Project Path="samples/Broadside.Viewer.Blazor.Sample/Broadside.Viewer.Blazor.Sample.csproj" />
+    <Project Path="samples/Broadside.Viewer.Collaboration.Sample/Broadside.Viewer.Collaboration.Sample.csproj" />
     <Project Path="samples/Broadside.Viewer.WinForms.ElementHost.Sample/Broadside.Viewer.WinForms.ElementHost.Sample.csproj" />
     <Project Path="samples/Broadside.Viewer.WinForms.Sample/Broadside.Viewer.WinForms.Sample.csproj" />
     <Project Path="samples/Broadside.Viewer.Wpf.Sample/Broadside.Viewer.Wpf.Sample.csproj" />

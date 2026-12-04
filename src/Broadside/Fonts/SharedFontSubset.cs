@@ -524,6 +524,38 @@ internal sealed class SharedFontSubset
         return true;
     }
 
+    /// <summary>
+    /// Writes the <c>CIDSet</c> of the subset, CID 0 and every glyph the font shows (a CID is the glyph's id in the original program,
+    /// and the subset keeps exactly those glyphs), which PDF/A-1 requires of a CIDFont subset (veraPDF PDF/A-1 rule 6.3.5-3, issue
+    /// #672). A font embedded whole, whose name has no subset tag, needs none.
+    /// </summary>
+    /// <returns>The CIDFont dictionary, when the subset is intact; <see langword="null"/> otherwise.</returns>
+    /// <remarks>veraPDF PDF/A-1 profile §6.3.5.</remarks>
+    public CosDictionary? WriteCidSet(PdfDocument document)
+    {
+        if (!IsIntact(document))
+        {
+            return null;
+        }
+
+        var cidFont = (CosDictionary)document.Resolve(_cidFont);
+        if (_subsettable)
+        {
+            var descriptor = (CosDictionary)document.Resolve(_descriptor);
+            byte[] bits = Writing.PdfA1CidSets.FromCids(_widths.Keys);
+            if (document.Resolve(descriptor.GetValueOrDefault(FontNames.CidSet)) is CosStream existing)
+            {
+                SetData(existing, bits);
+            }
+            else
+            {
+                descriptor[FontNames.CidSet] = document.AddObject(new CosStream(new CosDictionary(), bits));
+            }
+        }
+
+        return cidFont;
+    }
+
     private EmbeddedProgram Source => new(_outlines, _sfnt, _data);
 
     /// <summary>Subsets a program to <paramref name="glyphs"/>: a TrueType program, or the CFF program of an OpenType or bare CFF one.</summary>
@@ -779,6 +811,22 @@ internal sealed class SharedFontSubsets
 
     /// <summary>Records <paramref name="subset"/> as the program's shared subset.</summary>
     public void Add(FontResolution resolution, SharedFontSubset subset) => _subsets[(resolution.Data, resolution.FaceIndex)] = subset;
+
+    /// <summary>Writes the <c>CIDSet</c> of every subset (<see cref="SharedFontSubset.WriteCidSet"/>), for a PDF/A-1 save.</summary>
+    /// <returns>The CIDFont dictionaries of the intact subsets.</returns>
+    public HashSet<CosDictionary> WriteCidSets(PdfDocument document)
+    {
+        var written = new HashSet<CosDictionary>(ReferenceEqualityComparer.Instance);
+        foreach (SharedFontSubset subset in _subsets.Values)
+        {
+            if (subset.WriteCidSet(document) is { } cidFont)
+            {
+                written.Add(cidFont);
+            }
+        }
+
+        return written;
+    }
 
     /// <summary>Subsets every font that grew since its program was last subset (<see cref="SharedFontSubset.Complete"/>).</summary>
     /// <returns>Whether any program stream changed.</returns>

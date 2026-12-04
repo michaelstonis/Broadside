@@ -39,7 +39,7 @@ namespace Broadside.Writing;
 /// <para>ISO 19005-3 §6.8.</para>
 /// <para>ISO 19005-4 §6.2.10, §6.10 and Annex B (PDF/A-4e keeps 3D and RichMedia annotations, issue #650).</para>
 /// </remarks>
-internal sealed class PdfAConverter
+internal sealed partial class PdfAConverter
 {
     private static readonly CosName A = new("A");
     private static readonly CosName AA = new("AA");
@@ -63,6 +63,7 @@ internal sealed class PdfAConverter
     private static readonly CosName CharProcs = new("CharProcs");
     private static readonly CosName D = new("D");
     private static readonly CosName DecodeParms = new("DecodeParms");
+    private static readonly CosName DestOutputProfile = new("DestOutputProfile");
     private static readonly CosName DestOutputProfileRef = new("DestOutputProfileRef");
     private static readonly CosName DR = new("DR");
     private static readonly CosName EmbeddedFiles = new("EmbeddedFiles");
@@ -104,6 +105,9 @@ internal sealed class PdfAConverter
     private static readonly CosName TR2 = new("TR2");
     private static readonly CosName XFA = new("XFA");
     private static readonly CosName XObject = new("XObject");
+    private static readonly CosName Group = new("Group");
+    private static readonly CosName StrokeAlpha = new("CA");
+    private static readonly CosName FillAlpha = new("ca");
 
     /// <summary>The annotation types PDF/A keeps (veraPDF rule 6.3.1-1; the same list as the check step's).</summary>
     private static readonly HashSet<string> AnnotationTypes =
@@ -113,6 +117,16 @@ internal sealed class PdfAConverter
     ];
 
     private static readonly HashSet<string> ActionTypes = ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"];
+
+    /// <summary>The annotation types PDF/A-1 keeps (veraPDF PDF/A-1 rule 6.5.2-1; the check step's list, issue #672).</summary>
+    private static readonly HashSet<string> PdfA1AnnotationTypes =
+    [
+        "Text", "Link", "FreeText", "Line", "Square", "Circle", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Ink", "Popup",
+        "Widget", "PrinterMark", "TrapNet",
+    ];
+
+    /// <summary>The action types PDF/A-1 keeps (veraPDF PDF/A-1 rule 6.6.1-1): no GoToE, which PDF 1.4 does not define.</summary>
+    private static readonly HashSet<string> PdfA1ActionTypes = ["GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm"];
     private static readonly HashSet<string> PdfA4ActionTypes = ["JavaScript", "GoToDp", "RichMediaExecute"];
 
     /// <summary>What PDF/A-4e keeps that PDF/A-4 removes (ISO 19005-4 Annex B; veraPDF PDF/A-4E rules 6.3.1-1 and 6.6.1-1, issue #650).</summary>
@@ -387,6 +401,12 @@ internal sealed class PdfAConverter
             return;
         }
 
+        if (_level.Part() == 1)
+        {
+            NotFixed("optional content (OCProperties) is kept, which PDF/A-1 forbids (rule 6.1.13-1): removing it can show content its configuration hides; remove it yourself if that is intended");
+            return;
+        }
+
         CosObject[] groups = Resolve(properties.GetValueOrDefault(OCGs)) is CosArray all ? [.. all.Where(group => Resolve(group) is CosDictionary)] : [];
         var configurations = new List<CosDictionary>();
         if (Dictionary(properties, D) is { } defaults)
@@ -492,8 +512,12 @@ internal sealed class PdfAConverter
                     continue;
                 }
 
-                _ = Remove(descriptor, CharSet, "font descriptors' CharSet entries are removed (rule 6.2.11.4.2-1)");
-                _ = Remove(descriptor, CIDSet, "font descriptors' CIDSet streams are removed (rule 6.2.11.4.2-2)");
+                if (_level.Part() != 1)
+                {
+                    // PDF/A-1 requires them of subsets (rules 6.3.5-2, 6.3.5-3): its save writes each CIDFont subset's CIDSet.
+                    _ = Remove(descriptor, CharSet, "font descriptors' CharSet entries are removed (rule 6.2.11.4.2-1)");
+                    _ = Remove(descriptor, CIDSet, "font descriptors' CIDSet streams are removed (rule 6.2.11.4.2-2)");
+                }
                 if (_document.GetFont(value) is PdfSimpleFont simple && simple.IsEmbedded)
                 {
                     ConvertEmbeddedWidths(simple, font);
@@ -606,8 +630,26 @@ internal sealed class PdfAConverter
         NotFixed($"the symbolic TrueType font {font.BaseFont} keeps its Encoding: without it its codes would select other glyphs (rule 6.2.11.6-3)");
     }
 
+    /// <summary>A number's value, or <see langword="null"/> when <paramref name="value"/> is not a number.</summary>
+    private double? Number(CosObject? value) => Resolve(value) switch
+    {
+        CosInteger integer => integer.Value,
+        CosReal real => real.Value,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The text of a change or of what was not fixed, its rules cited by the level's profile: PDF/A-1 numbers its rules differently
+    /// from PDF/A-2 (<see cref="PdfAChecker.PdfA1Rule"/>), so a PDF/A-2 rule PDF/A-1 renumbers is cited by its PDF/A-1 identifier.
+    /// </summary>
+    private string Cited(string what) => _level.Part() != 1 ? what : RuleIdentifier().Replace(what, match => PdfAChecker.PdfA1Rule(match.Value) ?? match.Value);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b\d+(\.\d+)+-\d+\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex RuleIdentifier();
+
     private void Changed(string what)
     {
+        what = Cited(what);
         if (_noted.Add(what))
         {
             _changes.Add(what);
@@ -616,6 +658,7 @@ internal sealed class PdfAConverter
 
     private void NotFixed(string what)
     {
+        what = Cited(what);
         if (_noted.Add(what))
         {
             _unfixed.Add(what);
@@ -686,6 +729,16 @@ internal sealed class PdfAConverter
                 if (Resolve(item) is CosDictionary intent)
                 {
                     _ = Remove(intent, DestOutputProfileRef, "an output intent's DestOutputProfileRef is removed (rule 6.2.3-3)");
+                    if (_level.Part() == 1 && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream profile
+                        && _document.DecodeStream(profile).Span.SequenceEqual(Graphics.SrgbProfile.Create()))
+                    {
+                        // Broadside's own sRGB profile, as a PDF/A-2 save writes it (ICC 4.4): the same colorimetry as ICC 2.1, which
+                        // PDF/A-1 needs (rule 6.2.2-1).
+                        _ = profile.Dictionary.Remove(Filters.FilterNames.Filter);
+                        _ = profile.Dictionary.Remove(DecodeParms);
+                        profile.EncodedData = Graphics.SrgbProfile.CreateVersion2();
+                        Changed("the output intent's sRGB profile, Broadside's ICC version 4 one, is written as ICC version 2 (rule 6.2.2-1)");
+                    }
                 }
             }
         }
@@ -743,7 +796,7 @@ internal sealed class PdfAConverter
 
     private bool IsAllowed(CosDictionary action) =>
         NameOf(action, S) is { } type
-        && (ActionTypes.Contains(type) || (_level.Part() == 4 && PdfA4ActionTypes.Contains(type))
+        && ((_level.Part() == 1 ? PdfA1ActionTypes : ActionTypes).Contains(type) || (_level.Part() == 4 && PdfA4ActionTypes.Contains(type))
             || (_level.AllowsEngineeringContent() && EngineeringActionTypes.Contains(type)))
         && (type != "Named" || (NameOf(action, N) is { } named && NamedActions.Contains(named)));
 
@@ -822,6 +875,12 @@ internal sealed class PdfAConverter
     /// </summary>
     private void ConvertEmbeddedFiles()
     {
+        if (_level.Part() == 1)
+        {
+            NotFixed("embedded files are kept, which PDF/A-1 forbids (rules 6.1.11-1, 6.1.11-2); remove them, or convert to PDF/A-3 or PDF/A-4f to keep them as associated files");
+            return;
+        }
+
         if (!_level.AllowsAnyEmbeddedFile())
         {
             NotFixed($"embedded files are kept, which {_level.Describe()} allows only when each is a PDF/A file itself (not verified); convert to PDF/A-3 or PDF/A-4f to keep them as associated files");
@@ -929,6 +988,11 @@ internal sealed class PdfAConverter
         ConvertAdditionalActions(dictionary, "a page", "6.5.2-2");
         _ = Remove(dictionary, PresSteps, "a page's presentation steps (PresSteps) are removed (rule 6.10-2)");
         _ = Remove(dictionary, Metadata, ObjectMetadataRemoved);
+        if (Dictionary(dictionary, Group) is { } group && NameOf(group, S) == "Transparency")
+        {
+            NotFlattened("pages' transparency groups (rule 6.4-3)");
+        }
+
         CosDictionary? resources = page.Resources;
         if (resources is not null && !dictionary.ContainsKey(KnownNames.Resources))
         {
@@ -986,7 +1050,9 @@ internal sealed class PdfAConverter
     private bool ConvertAnnotation(CosDictionary annotation)
     {
         string subtype = NameOf(annotation, Subtype) ?? "typeless";
-        if (!AnnotationTypes.Contains(subtype) && !(_level.AllowsEngineeringContent() && EngineeringAnnotationTypes.Contains(subtype)))
+        if (_level.Part() == 1
+            ? !PdfA1AnnotationTypes.Contains(subtype)
+            : !AnnotationTypes.Contains(subtype) && !(_level.AllowsEngineeringContent() && EngineeringAnnotationTypes.Contains(subtype)))
         {
             Changed($"a {subtype} annotation (multimedia, 3D or a type ISO 32000-1 does not define) is removed with its content (rule 6.3.1-1)");
             return false;
@@ -1032,6 +1098,16 @@ internal sealed class PdfAConverter
                 appearances[N] = new CosDictionary { [state] = single };
                 annotation[AS] = state;
                 Changed("button widgets' single normal appearance streams are made appearance states (rule 6.3.3-3)");
+            }
+            else if (!(subtype == "Widget" && FieldType(annotation) == "Btn") && Resolve(appearances.GetValueOrDefault(N)) is CosDictionary states
+                && (Resolve(annotation.GetValueOrDefault(AS)) is CosName current && states.GetValueOrDefault(current) is { } shown && Resolve(shown) is CosStream
+                    ? shown
+                    : states.Select(entry => entry.Value).FirstOrDefault(value => Resolve(value) is CosStream)) is { } chosen)
+            {
+                // Any other annotation's normal appearance is one stream (rule 6.3.3-4): the state AS names, or the first.
+                appearances[N] = chosen;
+                _ = Remove(annotation, AS, "the appearance state (AS) of an annotation whose normal appearance is made one stream is removed (rule 6.3.3-4)");
+                Changed("normal appearance dictionaries of annotations other than buttons are made the stream of their current state (rule 6.3.3-4)");
             }
 
             foreach ((CosName _, CosObject appearance) in appearances)
@@ -1192,7 +1268,23 @@ internal sealed class PdfAConverter
 
         if (Resolve(dictionary.GetValueOrDefault(SMask)) is CosStream mask)
         {
+            NotFlattened("images' soft masks (SMask; rule 6.4-2)");
             ConvertImage(mask);
+        }
+    }
+
+    /// <summary>Records that PDF/A-1's ban on transparency (rules 6.4-1 to 6.4-6) is not met: Broadside does not flatten transparency.</summary>
+    /// <remarks>
+    /// A PDF/A-1 conversion (issue #672) removes the annotation types, actions and additional actions PDF/A-1 forbids, keeps
+    /// CharSet and CIDSet, rewrites Broadside's own sRGB output profile as ICC version 2, and reports embedded files, optional
+    /// content and transparency as not converted: veraPDF PDF/A-1 profile §6.1.11, §6.1.13, §6.2.2, §6.3.4, §6.4, §6.5.2, §6.5.3,
+    /// §6.6.1, §6.6.2 and §6.9 (ISO 19005-1 is not in the repository: issue #828).
+    /// </remarks>
+    private void NotFlattened(string what)
+    {
+        if (_level.Part() == 1)
+        {
+            NotFixed($"transparency is kept, which PDF/A-1 forbids: {what}; Broadside does not flatten transparency");
         }
     }
 
@@ -1215,6 +1307,11 @@ internal sealed class PdfAConverter
         }
 
         _ = Remove(dictionary, Ref, "reference XObjects' links to external pages (Ref) are removed; their own content draws (rule 6.2.9-2)");
+        if (Dictionary(dictionary, Group) is { } group && NameOf(group, S) == "Transparency")
+        {
+            NotFlattened("form XObjects' transparency groups (rule 6.4-3)");
+        }
+
         CosDictionary? resources = Dictionary(dictionary, KnownNames.Resources);
         if (resources is null && inherited is not null)
         {
@@ -1261,6 +1358,25 @@ internal sealed class PdfAConverter
                 state[BM] = first ?? Normal;
                 Changed("blend modes ISO 32000-1 does not define are dropped from a graphics state's BM array (rule 6.2.10-1)");
                 break;
+        }
+
+        if (_level.Part() == 1)
+        {
+            if (state.ContainsKey(SMask) && NameOf(state, SMask) != "None")
+            {
+                NotFlattened("graphics states' soft masks (rule 6.4-1)");
+            }
+
+            if (Resolve(state.GetValueOrDefault(BM)) is CosName { Value: not ("Normal" or "Compatible") } or CosArray)
+            {
+                NotFlattened("graphics states' blend modes other than Normal (rule 6.4-4)");
+            }
+
+            if (Resolve(state.GetValueOrDefault(StrokeAlpha)) is CosInteger or CosReal && Number(state.GetValueOrDefault(StrokeAlpha)) != 1
+                || Resolve(state.GetValueOrDefault(FillAlpha)) is CosInteger or CosReal && Number(state.GetValueOrDefault(FillAlpha)) != 1)
+            {
+                NotFlattened("graphics states' constant alpha below 1 (CA, ca; rules 6.4-5, 6.4-6)");
+            }
         }
 
         if (Dictionary(state, SMask) is { } mask && Resolve(mask.GetValueOrDefault(G)) is CosStream group)

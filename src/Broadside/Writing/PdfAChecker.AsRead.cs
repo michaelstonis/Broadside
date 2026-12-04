@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Broadside.Content;
 using Broadside.Diagnostics;
 using Broadside.Objects;
 
@@ -46,6 +47,8 @@ internal sealed partial class PdfAChecker
 
     private static readonly CosName Group = new("Group");
     private static readonly CosName SMaskInData = new("SMaskInData");
+    private static readonly CosName ImageMask = new("ImageMask");
+    private static readonly CosName ImageMaskAbbreviation = new("IM");
     private static readonly CosName FillAlpha = new("ca");
     private static readonly CosName StrokeAlpha = new("CA");
 
@@ -103,7 +106,12 @@ internal sealed partial class PdfAChecker
     /// <summary>Reports a rule the read mode adds, under the identifier of the level's profile: <paramref name="pdfA4Rule"/> for PDF/A-4 (none: not a PDF/A-4 rule).</summary>
     private void ReportAsRead(string pdfA2Rule, string? pdfA4Rule, string message, CosReference? reference = null)
     {
-        string? rule = _conformance.Part() == 4 ? pdfA4Rule : pdfA2Rule;
+        string? rule = _conformance.Part() switch
+        {
+            4 => pdfA4Rule,
+            1 => PdfA1Rule(pdfA2Rule),
+            _ => pdfA2Rule,
+        };
         if (rule is not null)
         {
             Report(rule, message, reference, renumber: false);
@@ -135,6 +143,11 @@ internal sealed partial class PdfAChecker
             CheckPdfA4Information();
         }
 
+        if (_conformance.Part() == 1 && _document.ReadsCrossReferenceStream)
+        {
+            Report("6.1.4-3", "the file has a cross-reference stream, which PDF/A-1 forbids", renumber: false);
+        }
+
         CheckMetadataAsRead();
     }
 
@@ -147,11 +160,13 @@ internal sealed partial class PdfAChecker
         int lineEnd = start.IndexOfAny((byte)'\r', (byte)'\n');
         ReadOnlySpan<byte> header = lineEnd < 0 ? start : start[..lineEnd];
         bool part4 = _conformance.Part() == 4;
-        bool valid = header.Length == 8 && header.StartsWith(part4 ? "%PDF-2."u8 : "%PDF-1."u8)
-            && header[7] is >= (byte)'0' and <= (byte)'9' && (part4 || header[7] <= (byte)'7');
+        // PDF/A-1's profile checks the form of the header only (veraPDF PDF/A-1 rule 6.1.2-1: %PDF-m.n); a save writes %PDF-1.4.
+        bool part1 = _conformance.Part() == 1;
+        bool valid = header.Length == 8 && (part1 ? header.StartsWith("%PDF-"u8) && header[5] is >= (byte)'0' and <= (byte)'9' && header[6] == '.' : header.StartsWith(part4 ? "%PDF-2."u8 : "%PDF-1."u8))
+            && header[7] is >= (byte)'0' and <= (byte)'9' && (part4 || part1 || header[7] <= (byte)'7');
         if (!valid)
         {
-            Report("6.1.2-1", $"the file does not begin at byte 0 with a {(part4 ? "%PDF-2.n" : "%PDF-1.n header, n at most 7,")} header followed by an end-of-line marker", renumber: false);
+            Report("6.1.2-1", $"the file does not begin at byte 0 with a {(part4 ? "%PDF-2.n" : part1 ? "%PDF-m.n" : "%PDF-1.n header, n at most 7,")} header followed by an end-of-line marker", renumber: false);
         }
 
         int comment = lineEnd < 0 ? -1 : lineEnd + (start[lineEnd] == '\r' && lineEnd + 1 < start.Length && start[lineEnd + 1] == '\n' ? 2 : 1);
@@ -182,7 +197,9 @@ internal sealed partial class PdfAChecker
             {
                 Report("6.1.3-4", "the trailer has an Info (document information) entry, and the catalog has no PieceInfo", renumber: false);
             }
-            else if (Resolve(entry) is CosDictionary info && (info.Count != 1 || !info.ContainsKey(ModDate)))
+
+            // Its own rule, with or without PieceInfo: veraPDF reports both when both are broken.
+            if (Resolve(entry) is CosDictionary info && (info.Count != 1 || !info.ContainsKey(ModDate)))
             {
                 Report("6.1.3-5", "the document information dictionary holds entries other than ModDate", entry as CosReference, renumber: false);
             }
@@ -209,6 +226,12 @@ internal sealed partial class PdfAChecker
         }
 
         CosReference? reference = _document.Catalog.GetValueOrDefault(Metadata) as CosReference;
+        if (_conformance.Part() == 1 && _document.Resolve(_document.Catalog.GetValueOrDefault(Metadata)) is CosStream { Dictionary: { } metadataDictionary }
+            && metadataDictionary.ContainsKey(Filters.FilterNames.Filter))
+        {
+            Report("6.7.2-2", "the catalog's metadata stream has a Filter, which PDF/A-1 forbids", reference, renumber: false);
+        }
+
         ReadOnlySpan<byte> data;
         try
         {
@@ -299,14 +322,20 @@ internal sealed partial class PdfAChecker
             }
 
             pdfA++;
+            if (_conformance.Part() == 1 && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is not CosStream)
+            {
+                Report("6.2.2-1", "a PDF/A output intent has no destination profile (DestOutputProfile), which PDF/A-1 needs", item as CosReference, renumber: false);
+            }
+
             if (_outputSpace is null && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream profile)
             {
                 ReadOnlySpan<byte> data = _document.DecodeStream(profile).Span;
                 _outputSpace = data.Length >= 20 ? Encoding.ASCII.GetString(data[16..20]) : string.Empty;
                 string deviceClass = data.Length >= 16 ? Encoding.ASCII.GetString(data[12..16]) : string.Empty;
-                if (deviceClass is not ("prtr" or "mntr") || _outputSpace is not ("RGB " or "CMYK" or "GRAY") || data.Length < 9 || data[8] >= 5)
+                int below = _conformance.Part() == 1 ? 3 : 5;
+                if (deviceClass is not ("prtr" or "mntr") || _outputSpace is not ("RGB " or "CMYK" or "GRAY") || data.Length < 9 || data[8] >= below)
                 {
-                    Report("6.2.3-1", $"the output intent's destination profile is not an output or monitor profile of RGB, CMYK or gray below ICC version 5 (class '{deviceClass}', space '{_outputSpace}')", intent.GetValueOrDefault(DestOutputProfile) as CosReference, renumber: false);
+                    ReportAsRead("6.2.3-1", "6.2.3-1", string.Create(CultureInfo.InvariantCulture, $"the output intent's destination profile is not an output or monitor profile of RGB, CMYK or gray below ICC version {below} (class '{deviceClass}', space '{_outputSpace}')"), intent.GetValueOrDefault(DestOutputProfile) as CosReference);
                 }
             }
         }
@@ -379,6 +408,191 @@ internal sealed partial class PdfAChecker
                     Report(RepairRule(code), $"the parser repaired or ignored a deviation from ISO 32000-2: {diagnostic.Message} ({code.Name})", diagnostic.ObjectReference, renumber: false);
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// As read only, in a file without a PDF/A output intent: whether the page's content or an annotation's normal appearance paints
+    /// with the initial colour, DeviceGray in the initial graphics state (ISO 32000-2 §8.4.1, Table 51), before any colour operator
+    /// sets one (veraPDF rule 6.2.4.3-4). Each form the content paints is followed with the colour state it inherits; an appearance
+    /// stream starts from the initial graphics state (§12.5.5). A save adds the output intent.
+    /// </summary>
+    private void CheckInitialGray(PdfPage page)
+    {
+        if (_outputSpace is not null || _violations.Exists(violation => violation.Rule == "6.2.4.3-4"))
+        {
+            return;
+        }
+
+        var pending = new Stack<(CosStream Content, CosDictionary? Resources, bool Fill, bool Stroke)>();
+        CosObject contents = Resolve(page.Dictionary.GetValueOrDefault(KnownNames.Contents));
+        foreach (CosObject part in contents as CosArray ?? [contents])
+        {
+            if (Resolve(part) is CosStream content)
+            {
+                pending.Push((content, page.Resources, true, true));
+            }
+        }
+
+        foreach (CosObject item in Resolve(page.Dictionary.GetValueOrDefault(Annots)) as CosArray ?? [])
+        {
+            if (Resolve(item) is CosDictionary annotation && Dictionary(annotation, AP) is { } appearances)
+            {
+                switch (Resolve(appearances.GetValueOrDefault(N)))
+                {
+                    case CosStream appearance:
+                        pending.Push((appearance, Dictionary(appearance.Dictionary, KnownNames.Resources), true, true));
+                        break;
+                    case CosDictionary states:
+                        foreach ((CosName _, CosObject state) in states)
+                        {
+                            if (Resolve(state) is CosStream appearance)
+                            {
+                                pending.Push((appearance, Dictionary(appearance.Dictionary, KnownNames.Resources), true, true));
+                            }
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        var seen = new HashSet<(CosStream, bool, bool)>(InitialGrayComparer.Instance);
+        while (pending.Count > 0)
+        {
+            (CosStream content, CosDictionary? resources, bool fill, bool stroke) = pending.Pop();
+            if (seen.Add((content, fill, stroke)) && PaintsInitialGray(content, resources, fill, stroke, pending))
+            {
+                Report("6.2.4.3-4", "content paints with the initial colour, DeviceGray, before setting one, and the file has no PDF/A output intent", page.Reference);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="content"/> paints with the initial colour while the fill (<paramref name="fill"/>) or stroke
+    /// (<paramref name="stroke"/>) colour is still DeviceGray, unless its resources set a device-independent <c>DefaultGray</c>;
+    /// each form it paints in that state is pushed to <paramref name="pending"/> with the state.
+    /// </summary>
+    private bool PaintsInitialGray(CosStream content, CosDictionary? resources, bool fill, bool stroke, Stack<(CosStream, CosDictionary?, bool, bool)> pending)
+    {
+        CosDictionary? outer = _resources;
+        _resources = resources;
+        bool covered = HasDefaultSpace("DeviceGray");
+        _resources = outer;
+        if (covered)
+        {
+            return false;
+        }
+
+        ReadOnlyMemory<byte> data;
+        try
+        {
+            data = _document.DecodeStream(content);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
+        }
+
+        _arena.Clear();
+        _arena.Overflowed = false;
+        var reader = new ContentReader(data.Span, _arena);
+        var saved = new Stack<(bool Fill, bool Stroke, int Mode)>();
+        int mode = 0;
+        bool paints = false;
+        while (!paints && reader.Next(out ReadOperator op))
+        {
+            ContentOperands operands = _arena.Operands;
+            switch (op.Code)
+            {
+                case ContentOperatorCode.SaveState:
+                    saved.Push((fill, stroke, mode));
+                    break;
+                case ContentOperatorCode.RestoreState when saved.Count > 0:
+                    (fill, stroke, mode) = saved.Pop();
+                    break;
+                case ContentOperatorCode.SetFillGray or ContentOperatorCode.SetFillRgb or ContentOperatorCode.SetFillCmyk or ContentOperatorCode.SetFillColorSpace:
+                    fill = false;
+                    break;
+                case ContentOperatorCode.SetStrokeGray or ContentOperatorCode.SetStrokeRgb or ContentOperatorCode.SetStrokeCmyk or ContentOperatorCode.SetStrokeColorSpace:
+                    stroke = false;
+                    break;
+                case ContentOperatorCode.SetTextRenderingMode when operands.Count > 0:
+                    mode = (int)operands[0].Number;
+                    break;
+                case ContentOperatorCode.Fill or ContentOperatorCode.FillObsolete or ContentOperatorCode.FillEvenOdd:
+                    paints = fill;
+                    break;
+                case ContentOperatorCode.Stroke or ContentOperatorCode.CloseAndStroke:
+                    paints = stroke;
+                    break;
+                case ContentOperatorCode.FillAndStroke or ContentOperatorCode.FillEvenOddAndStroke or ContentOperatorCode.CloseFillAndStroke
+                    or ContentOperatorCode.CloseFillEvenOddAndStroke:
+                    paints = fill || stroke;
+                    break;
+                case ContentOperatorCode.ShowText or ContentOperatorCode.ShowTextAdjusted or ContentOperatorCode.NextLineShowText
+                    or ContentOperatorCode.NextLineShowTextWithSpacing:
+                    // Rendering modes 0, 2, 4 and 6 fill the glyphs, 1, 2, 5 and 6 stroke them (§9.3.6, Table 104).
+                    paints = (fill && mode is 0 or 2 or 4 or 6) || (stroke && mode is 1 or 2 or 5 or 6);
+                    break;
+                case ContentOperatorCode.BeginInlineImage when fill && operands.Count > 0 && operands[0].ToCosObject() is CosDictionary inline:
+                    // An image mask paints with the fill colour (§8.9.6.2).
+                    paints = (inline.GetValueOrDefault(ImageMaskAbbreviation) ?? inline.GetValueOrDefault(ImageMask)) is CosBoolean { Value: true };
+                    break;
+                case ContentOperatorCode.PaintXObject when (fill || stroke) && operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
+                    CosDictionary? lookup = resources ?? _pageResources;
+                    if (lookup is not null && Dictionary(lookup, XObject)?.GetValueOrDefault(new CosName(System.Text.Encoding.ASCII.GetString(operands[0].Bytes))) is { } entry
+                        && Resolve(entry) is CosStream xobject)
+                    {
+                        if (NameOf(xobject.Dictionary, Subtype) == "Form")
+                        {
+                            pending.Push((xobject, Dictionary(xobject.Dictionary, KnownNames.Resources) ?? lookup, fill, stroke));
+                        }
+                        else
+                        {
+                            paints = fill && Resolve(xobject.Dictionary.GetValueOrDefault(ImageMask)) is CosBoolean { Value: true };
+                        }
+                    }
+
+                    break;
+            }
+
+            _arena.Clear();
+        }
+
+        _arena.Trim();
+        return paints;
+    }
+
+    /// <summary>Compares the colour states of <see cref="CheckInitialGray"/> by the content stream's identity.</summary>
+    private sealed class InitialGrayComparer : IEqualityComparer<(CosStream Content, bool Fill, bool Stroke)>
+    {
+        public static readonly InitialGrayComparer Instance = new();
+
+        public bool Equals((CosStream Content, bool Fill, bool Stroke) x, (CosStream Content, bool Fill, bool Stroke) y) =>
+            ReferenceEquals(x.Content, y.Content) && x.Fill == y.Fill && x.Stroke == y.Stroke;
+
+        public int GetHashCode((CosStream Content, bool Fill, bool Stroke) obj) =>
+            HashCode.Combine(ReferenceEqualityComparer.Instance.GetHashCode(obj.Content), obj.Fill, obj.Stroke);
+    }
+
+    /// <summary>
+    /// As read only: the end-of-line marker before <c>endstream</c>, outside the stream's <c>Length</c> (veraPDF rules 6.1.7.1-1 and
+    /// 6.1.7.1-2; ISO 19005-4 6.1.6.1-1). A <c>Length</c> that counts the marker is a wrong length, as veraPDF measures the data up
+    /// to the marker; no marker at all breaks the keyword rule. ISO 32000-2 §7.3.8.1 only recommends the marker, so the parser
+    /// records no diagnostic for it.
+    /// </summary>
+    private void CheckStreamEnd(CosStream stream, CosReference reference)
+    {
+        switch (stream.End)
+        {
+            case StreamEnd.LengthCountsEndOfLine:
+                ReportAsRead("6.1.7.1-1", "6.1.6.1-1", "a stream's Length counts the end-of-line marker before endstream", reference);
+                break;
+            case StreamEnd.NoEndOfLine:
+                ReportAsRead("6.1.7.1-2", null, "the endstream keyword is not preceded by an end-of-line marker", reference);
+                break;
         }
     }
 

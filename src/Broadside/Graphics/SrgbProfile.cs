@@ -17,6 +17,12 @@ namespace Broadside.Graphics;
 /// The colorants are the IEC 61966-2-1 primaries (the columns of its RGB to XYZ matrix, under D65) adapted to D50 by the Bradford
 /// transform, rounded to s15Fixed16Number as the tags store them. Deterministic: every byte follows from these definitions.
 /// </para>
+/// <para>
+/// <see cref="CreateVersion2"/> writes the same colorimetry as an ICC version 2.1 display profile (ICC.1:2001-04), for PDF/A-1,
+/// whose output intent profile must be below version 3 (veraPDF PDF/A-1 rule 6.2.2-1, issue #672): <c>desc</c> as a
+/// textDescriptionType, <c>cprt</c> as a textType, the curve as a 1024-entry curveType (version 2 has no parametric curves), the
+/// media white point D65 and no <c>chad</c> tag (version 4 introduced it).
+/// </para>
 /// <para>ISO 19005-2 §6.2.3.</para>
 /// <para>ISO 32000-2 §10.3.</para>
 /// </remarks>
@@ -27,24 +33,44 @@ internal static class SrgbProfile
 
     /// <summary>Writes the profile.</summary>
     /// <returns>A new array holding the profile.</returns>
-    public static byte[] Create()
+    public static byte[] Create() => Build(version2: false);
+
+    /// <summary>Writes the profile as ICC version 2.1, for PDF/A-1 (veraPDF PDF/A-1 rule 6.2.2-1).</summary>
+    /// <remarks>veraPDF PDF/A-1 profile §6.2.2.</remarks>
+    /// <returns>A new array holding the profile.</returns>
+    public static byte[] CreateVersion2() => Build(version2: true);
+
+    private static byte[] Build(bool version2)
     {
         double[] chad = ColorMath.Adapt(CieXyz.D65, CieXyz.D50);
         double[] colorants = ColorMath.Multiply(chad, SrgbToXyz);
-        byte[] curve = Parametric(3, 2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045);
-        (string Signature, byte[] Data)[] tags =
-        [
-            ("desc", Text("sRGB IEC61966-2.1 (Broadside)")),
-            ("cprt", Text("No copyright, use freely")),
-            ("wtpt", Xyz(CieXyz.D50.X, CieXyz.D50.Y, CieXyz.D50.Z)),
-            ("chad", [.. "sf32"u8, 0, 0, 0, 0, .. chad.SelectMany(Fixed)]),
-            ("rXYZ", Xyz(colorants[0], colorants[3], colorants[6])),
-            ("gXYZ", Xyz(colorants[1], colorants[4], colorants[7])),
-            ("bXYZ", Xyz(colorants[2], colorants[5], colorants[8])),
-            ("rTRC", curve),
-            ("gTRC", curve),
-            ("bTRC", curve),
-        ];
+        byte[] curve = version2 ? SampledCurve() : Parametric(3, 2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045);
+        (string Signature, byte[] Data)[] tags = version2
+            ?
+            [
+                ("desc", TextDescription("sRGB IEC61966-2.1 (Broadside)")),
+                ("cprt", PlainText("No copyright, use freely")),
+                ("wtpt", Xyz(CieXyz.D65.X, CieXyz.D65.Y, CieXyz.D65.Z)),
+                ("rXYZ", Xyz(colorants[0], colorants[3], colorants[6])),
+                ("gXYZ", Xyz(colorants[1], colorants[4], colorants[7])),
+                ("bXYZ", Xyz(colorants[2], colorants[5], colorants[8])),
+                ("rTRC", curve),
+                ("gTRC", curve),
+                ("bTRC", curve),
+            ]
+            :
+            [
+                ("desc", Text("sRGB IEC61966-2.1 (Broadside)")),
+                ("cprt", Text("No copyright, use freely")),
+                ("wtpt", Xyz(CieXyz.D50.X, CieXyz.D50.Y, CieXyz.D50.Z)),
+                ("chad", [.. "sf32"u8, 0, 0, 0, 0, .. chad.SelectMany(Fixed)]),
+                ("rXYZ", Xyz(colorants[0], colorants[3], colorants[6])),
+                ("gXYZ", Xyz(colorants[1], colorants[4], colorants[7])),
+                ("bXYZ", Xyz(colorants[2], colorants[5], colorants[8])),
+                ("rTRC", curve),
+                ("gTRC", curve),
+                ("bTRC", curve),
+            ];
 
         // The three TRC tags share one data element (§7.3.1 allows tags to share data).
         var offsets = new Dictionary<byte[], int>(ReferenceEqualityComparer.Instance);
@@ -69,8 +95,8 @@ internal static class SrgbProfile
         byte[] profile = new byte[start + data.Count];
         Span<byte> header = profile;
         BinaryPrimitives.WriteUInt32BigEndian(header, (uint)profile.Length);
-        header[8] = 4;
-        header[9] = 0x40;
+        header[8] = version2 ? (byte)2 : (byte)4;
+        header[9] = version2 ? (byte)0x10 : (byte)0x40;
         "mntr"u8.CopyTo(header[12..]);
         "RGB "u8.CopyTo(header[16..]);
         "XYZ "u8.CopyTo(header[20..]);
@@ -93,6 +119,33 @@ internal static class SrgbProfile
 
     private static byte[] Parametric(ushort function, params double[] parameters) =>
         [.. "para"u8, 0, 0, 0, 0, (byte)(function >> 8), (byte)function, 0, 0, .. parameters.SelectMany(Fixed)];
+
+    /// <summary>The sRGB curve of IEC 61966-2-1 as a version 2 curveType of 1024 samples (ICC.1:2001-04 §6.5.3).</summary>
+    private static byte[] SampledCurve()
+    {
+        const int samples = 1024;
+        byte[] curve = new byte[12 + (2 * samples)];
+        "curv"u8.CopyTo(curve);
+        BinaryPrimitives.WriteUInt32BigEndian(curve.AsSpan(8), samples);
+        for (int i = 0; i < samples; i++)
+        {
+            double encoded = i / (double)(samples - 1);
+            double linear = encoded <= 0.04045 ? encoded / 12.92 : Math.Pow((encoded + 0.055) / 1.055, 2.4);
+            BinaryPrimitives.WriteUInt16BigEndian(curve.AsSpan(12 + (2 * i)), (ushort)Math.Round(linear * 65535));
+        }
+
+        return curve;
+    }
+
+    /// <summary>A version 2 textDescriptionType (ICC.1:2001-04 §6.5.17): the ASCII description, no Unicode or ScriptCode one.</summary>
+    private static byte[] TextDescription(string text)
+    {
+        byte[] ascii = Encoding.ASCII.GetBytes(text + "\0");
+        return [.. "desc"u8, 0, 0, 0, 0, .. UInt32(ascii.Length), .. ascii, .. UInt32(0), .. UInt32(0), 0, 0, 0, .. new byte[67]];
+    }
+
+    /// <summary>A version 2 textType (ICC.1:2001-04 §6.5.18): null-terminated ASCII.</summary>
+    private static byte[] PlainText(string text) => [.. "text"u8, 0, 0, 0, 0, .. Encoding.ASCII.GetBytes(text + "\0")];
 
     /// <summary>A multiLocalizedUnicodeType with one en-US record (§10.15).</summary>
     private static byte[] Text(string text)

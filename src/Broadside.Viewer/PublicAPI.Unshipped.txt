@@ -1284,3 +1284,59 @@ static Broadside.Viewer.DigitalIdDialogModel.KeyTypeText(Broadside.Signatures.Pd
 static Broadside.Viewer.DigitalIdDialogModel.KeyTypes.get -> System.Collections.Generic.IReadOnlyList<Broadside.Signatures.PdfDigitalIdKeyType>!
 Broadside.Viewer.FormFilling.RecalculatesOnCommit.get -> bool
 Broadside.Viewer.FormFilling.RecalculatesOnCommit.set -> void
+Broadside.Viewer.AnnotationChange
+Broadside.Viewer.AnnotationChange.AnnotationChange(string! AnnotationName, Broadside.Viewer.AnnotationChangeKind Kind, int PageIndex, string? Xfdf, string? Author, System.DateTimeOffset Timestamp, long Sequence, string! Origin, int PageCount) -> void
+Broadside.Viewer.AnnotationChange.AnnotationName.get -> string!
+Broadside.Viewer.AnnotationChange.AnnotationName.init -> void
+Broadside.Viewer.AnnotationChange.Author.get -> string?
+Broadside.Viewer.AnnotationChange.Author.init -> void
+Broadside.Viewer.AnnotationChange.Kind.get -> Broadside.Viewer.AnnotationChangeKind
+Broadside.Viewer.AnnotationChange.Kind.init -> void
+Broadside.Viewer.AnnotationChange.Origin.get -> string!
+Broadside.Viewer.AnnotationChange.Origin.init -> void
+Broadside.Viewer.AnnotationChange.PageCount.get -> int
+Broadside.Viewer.AnnotationChange.PageCount.init -> void
+Broadside.Viewer.AnnotationChange.PageIndex.get -> int
+Broadside.Viewer.AnnotationChange.PageIndex.init -> void
+Broadside.Viewer.AnnotationChange.Sequence.get -> long
+Broadside.Viewer.AnnotationChange.Sequence.init -> void
+Broadside.Viewer.AnnotationChange.Timestamp.get -> System.DateTimeOffset
+Broadside.Viewer.AnnotationChange.Timestamp.init -> void
+Broadside.Viewer.AnnotationChange.Xfdf.get -> string?
+Broadside.Viewer.AnnotationChange.Xfdf.init -> void
+Broadside.Viewer.AnnotationChangeKind
+Broadside.Viewer.AnnotationChangeKind.Added = 0 -> Broadside.Viewer.AnnotationChangeKind
+Broadside.Viewer.AnnotationChangeKind.Modified = 1 -> Broadside.Viewer.AnnotationChangeKind
+Broadside.Viewer.AnnotationChangeKind.Removed = 2 -> Broadside.Viewer.AnnotationChangeKind
+Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationConflictResolution.LocalKept = 1 -> Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationConflictResolution.RemoteApplied = 0 -> Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationPublishFailedEventArgs
+Broadside.Viewer.AnnotationPublishFailedEventArgs.Change.get -> Broadside.Viewer.AnnotationChange!
+Broadside.Viewer.AnnotationPublishFailedEventArgs.Exception.get -> System.Exception!
+Broadside.Viewer.AnnotationSyncConflictEventArgs
+Broadside.Viewer.AnnotationSyncConflictEventArgs.Local.get -> Broadside.Viewer.AnnotationChange?
+Broadside.Viewer.AnnotationSyncConflictEventArgs.Remote.get -> Broadside.Viewer.AnnotationChange!
+Broadside.Viewer.AnnotationSyncConflictEventArgs.Resolution.get -> Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationSyncResult
+Broadside.Viewer.AnnotationSyncResult.AnnotationSyncResult(Broadside.Viewer.AnnotationSyncStatus Status, System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Broadside.Viewer.AnnotationSyncResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>!
+Broadside.Viewer.AnnotationSyncResult.Diagnostics.init -> void
+Broadside.Viewer.AnnotationSyncResult.Status.get -> Broadside.Viewer.AnnotationSyncStatus
+Broadside.Viewer.AnnotationSyncResult.Status.init -> void
+Broadside.Viewer.AnnotationSyncSession
+Broadside.Viewer.AnnotationSyncSession.AnnotationSyncSession(Broadside.Viewer.AnnotationLayer! layer, Broadside.Viewer.IAnnotationSync! sync, Broadside.Viewer.EditHistory? history = null, System.TimeProvider? timeProvider = null) -> void
+Broadside.Viewer.AnnotationSyncSession.ApplyAsync(Broadside.Viewer.AnnotationChange! change, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.AnnotationSyncResult!>!
+Broadside.Viewer.AnnotationSyncSession.Conflict -> System.EventHandler<Broadside.Viewer.AnnotationSyncConflictEventArgs!>?
+Broadside.Viewer.AnnotationSyncSession.Dispose() -> void
+Broadside.Viewer.AnnotationSyncSession.History.get -> Broadside.Viewer.EditHistory!
+Broadside.Viewer.AnnotationSyncSession.Id.get -> string!
+Broadside.Viewer.AnnotationSyncSession.Layer.get -> Broadside.Viewer.AnnotationLayer!
+Broadside.Viewer.AnnotationSyncSession.PublishFailed -> System.EventHandler<Broadside.Viewer.AnnotationPublishFailedEventArgs!>?
+Broadside.Viewer.AnnotationSyncSession.Session.get -> Broadside.Viewer.DocumentSession!
+Broadside.Viewer.AnnotationSyncStatus
+Broadside.Viewer.AnnotationSyncStatus.Applied = 0 -> Broadside.Viewer.AnnotationSyncStatus
+Broadside.Viewer.AnnotationSyncStatus.Ignored = 1 -> Broadside.Viewer.AnnotationSyncStatus
+Broadside.Viewer.AnnotationSyncStatus.Rejected = 2 -> Broadside.Viewer.AnnotationSyncStatus
+Broadside.Viewer.IAnnotationSync
+Broadside.Viewer.IAnnotationSync.PublishAsync(Broadside.Viewer.AnnotationChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

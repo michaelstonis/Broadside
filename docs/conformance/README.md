@@ -18,6 +18,7 @@ One file per specification. One row per clause. Status is one of `not started`, 
 | [icc-1-2022.md](./icc-1-2022.md) | ICC.1:2022 colour profile format (reading, for ICCBased colour spaces) |
 | [iso-14289-1.md](./iso-14289-1.md) | ISO 14289-1:2014 PDF/UA-1 |
 | [iso-14289-2.md](./iso-14289-2.md) | ISO 14289-2:2024 PDF/UA-2 |
+| [iso-19005-1.md](./iso-19005-1.md) | ISO 19005-1:2005 PDF/A-1 output, cited by veraPDF PDF/A-1 profile rule identifiers until the standard is bought (#828) |
 | [iso-19005-2.md](./iso-19005-2.md) | ISO 19005-2:2011 PDF/A-2 output, cited by veraPDF rule identifiers (open decision 12) |
 | [iso-19005-3.md](./iso-19005-3.md) | ISO 19005-3:2012 PDF/A-3 output: what it changes from PDF/A-2, cited by veraPDF rule identifiers (open decision 12) |
 | [iso-19005-4.md](./iso-19005-4.md) | ISO 19005-4:2020 PDF/A-4 and PDF/A-4f output, based on PDF 2.0, cited by veraPDF rule identifiers (open decision 12) |

@@ -266,14 +266,28 @@ public sealed class PdfAValidationTests
     public void A_file_claiming_a_level_broadside_cannot_check_throws_naming_it()
     {
         using PdfDocument document = PdfDocument.Open(Written(PdfAConformance.PdfA2b));
-        byte[] packet = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(document.Metadata!.Data.Span).Replace("<pdfaid:part>2</pdfaid:part>", "<pdfaid:part>1</pdfaid:part>", StringComparison.Ordinal));
+        byte[] packet = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(document.Metadata!.Data.Span).Replace("<pdfaid:part>2</pdfaid:part>", "<pdfaid:part>5</pdfaid:part>", StringComparison.Ordinal));
         document.Catalog[new CosName("Metadata")] = document.AddObject(new CosStream(
             new CosDictionary { [KnownNames.Type] = new CosName("Metadata"), [new CosName("Subtype")] = new CosName("XML") },
             packet));
 
         NotSupportedException thrown = Assert.Throws<NotSupportedException>(() => document.ValidatePdfA());
 
-        Assert.Contains("PDF/A-1b", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("PDF/A-5b", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_broadside_saved_as_pdf_a_1b_validates_at_the_level_it_claims()
+    {
+        using PdfDocument original = PdfDocument.Create();
+        PdfA2u3bConformanceTests.DrawRgbSquare(original);
+        using PdfDocument document = PdfDocument.Open(PdfA2u3bConformanceTests.Save(original, PdfAConformance.PdfA1b));
+
+        PdfAValidation validation = document.ValidatePdfA();
+
+        Assert.Equal(PdfAConformance.PdfA1b, validation.Conformance);
+        Assert.True(validation.IsConformant);
+        Assert.Contains("6.7.3", validation.RulesNotChecked);
     }
 
     [Fact]
@@ -340,6 +354,37 @@ public sealed class PdfAValidationTests
         Assert.NotEmpty(validation.RulesNotChecked);
         Assert.Equal("6.2.4.3", ClauseOf(violation));
         Assert.Equal("ISO 32000-2 7.5.5", new PdfARuleViolation("ISO 32000-2 7.5.5-1", "repaired").Clause);
+    }
+
+    /// <summary>
+    /// The rules issue #823 fixed against veraPDF's verdicts on the hand-written corpus: each file breaks the rule (or, with
+    /// <c>false</c>, meets it) as veraPDF 1.28.2 finds.
+    /// </summary>
+    [Theory]
+    [InlineData("linearized.pdf", PdfAConformance.PdfA2b, "6.1.7.1-2", true)] // Tj ETendstream: no end-of-line marker.
+    [InlineData("linearized-xref-stream.pdf", PdfAConformance.PdfA2b, "6.1.7.1-1", true)] // The object stream's Length counts the marker.
+    [InlineData("flate-stream.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", true)] // Text in the initial colour, DeviceGray.
+    [InlineData("inline-image.pdf", PdfAConformance.PdfA4, "6.2.4.3-4", true)]
+    [InlineData("image-smask.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", false)] // A soft-mask image's DeviceGray is no colour.
+    [InlineData("transparency-soft-masks.pdf", PdfAConformance.PdfA2b, "6.2.4.3-4", false)] // Nor a soft-mask group's.
+    [InlineData("overprint.pdf", PdfAConformance.PdfA2b, "6.2.4.4-1", true)] // DeviceN [/Magenta /BroadsideGreen] without Colorants.
+    [InlineData("acroform-fields.pdf", PdfAConformance.PdfA2b, "6.4.1-2", true)] // A text field merged with its widget has an AA.
+    [InlineData("acroform-fields.pdf", PdfAConformance.PdfA2b, "6.5.1-1", true)] // The widget's ResetForm, the field's JavaScript.
+    [InlineData("acroform-fields.pdf", PdfAConformance.PdfA4, "6.6.1-1", true)] // The widget's ResetForm.
+    [InlineData("annotations-subtypes.pdf", PdfAConformance.PdfA4, "6.3.3-4", true)] // A TrapNet's normal appearance is a dictionary.
+    [InlineData("annotations-subtypes.pdf", PdfAConformance.PdfA2b, "6.3.3-4", true)]
+    [InlineData("embedded-files.pdf", PdfAConformance.PdfA4, "6.9-4", true)] // No AFRelationship.
+    [InlineData("info-dictionary.pdf", PdfAConformance.PdfA4, "6.1.3-5", true)] // Entries besides ModDate, without PieceInfo.
+    [InlineData("form-xobject-nested.pdf", PdfAConformance.PdfA4, "6.2.2-3", true)] // Form B's F1 is its parent form's, not the page's.
+    [InlineData("form-xobject-nested.pdf", PdfAConformance.PdfA4, "6.2.2-2", false)]
+    [InlineData("optional-content-type3.pdf", PdfAConformance.PdfA4, "6.2.2-2", true)] // The glyph's /OC /L is the page's.
+    public void A_corpus_file_gets_veraPDFs_verdict_on_the_rule(string file, PdfAConformance conformance, string rule, bool fails)
+    {
+        using PdfDocument document = PdfDocument.Open(Corpus.Bytes(file));
+
+        bool reported = document.ValidatePdfA(conformance).Violations.Any(violation => violation.Rule == rule);
+
+        Assert.Equal(fails, reported);
     }
 
     private static string ClauseOf<TViolation>(TViolation violation)

@@ -1259,3 +1259,5 @@ Broadside.Forms.PdfTextField.FormattedValue.get -> string?
 static Broadside.Diagnostics.FormDiagnostics.FormScriptNotRecognized.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.FormDiagnostics.FormScriptOperandMissing.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.FormDiagnostics.FormScriptResultNotStored.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfAConformance.PdfA1a = 11 -> Broadside.PdfAConformance
+Broadside.PdfAConformance.PdfA1b = 10 -> Broadside.PdfAConformance

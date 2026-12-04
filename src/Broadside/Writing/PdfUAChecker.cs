@@ -1,4 +1,5 @@
 using System.Globalization;
+using Broadside.Annotations;
 using Broadside.Content;
 using Broadside.Fonts;
 using Broadside.Objects;
@@ -111,10 +112,10 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         ["7.4.2-1"] = null,
         ["7.4.4-1"] = null,
         ["7.4.4-2"] = null,
-        ["7.5-1"] = "8.2.5.26-5",
+        ["7.5-1"] = null,
         ["7.9-1"] = null,
         ["7.9-2"] = null,
-        ["7.15-1"] = "8.10.1-3",
+        ["7.15-1"] = null,
         ["7.18.1-1"] = "8.9.2.3-1",
         ["7.18.1-2"] = null,
         ["7.18.2-1"] = "8.9.2.4.15-1",
@@ -138,6 +139,9 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private static readonly CosName ListNumbering = new("ListNumbering");
 
     private static readonly CosName Tabs = new("Tabs");
+    private static readonly CosName AcroForm = new("AcroForm");
+    private static readonly CosName Xfa = new("XFA");
+    private static readonly CosName Rect = new("Rect");
     private static readonly CosName DisplayDocTitle = new("DisplayDocTitle");
 
     private readonly PdfDocument _document;
@@ -183,8 +187,9 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     /// a save would write checked on the file's own values instead (<c>MarkInfo</c> <c>Marked</c>, 6.2-1; the metadata stream, 7.1-8;
     /// <c>dc:title</c> in it, never the information dictionary's <c>Title</c>, 7.1-9; <c>DisplayDocTitle</c>, 7.1-10; <c>Tabs</c>,
     /// 7.18.3-1), the PDF/UA identification when <paramref name="identification"/> (5-1 to 5-5), and every repair of the structure tree
-    /// made while reading it as a violation of the rule it breaks. An untagged document is one violation (7.1-11) and no walk of
-    /// marked content or annotations. A PDF/UA-1 finding names its Matterhorn checkpoint where the rule covers several; the caller looks up the rest.
+    /// made while reading it as a violation of the rule it breaks. Every rule is tested on what exists, as veraPDF does: an untagged
+    /// document fails 7.1-11 and also the rules on its content and annotations (7.1-3, 7.18.x), and the rules on the metadata's contents
+    /// (5-x, 7.1-9) are tested only when there is a metadata stream. A PDF/UA-1 finding names its Matterhorn checkpoint where the rule covers several; the caller looks up the rest.
     /// </summary>
     /// <param name="document">The document, as read: nothing is changed.</param>
     /// <param name="part">The part of ISO 14289: 1 or 2.</param>
@@ -228,7 +233,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     public static IReadOnlySet<string> RulesReported(int part) => part == 1
         ? MatterhornProtocol.CheckpointOfRule.Keys.ToHashSet(StringComparer.Ordinal)
         : PdfUA2Rules.Values.OfType<string>().Where(rule => !rule.StartsWith("Table 5.", StringComparison.Ordinal))
-            .Concat(["5-1", "5-2", "5-3", "5-4", "5-5", "6.2-1", "8.2.5.2-1", "8.2.5.2-2", "8.2.5.12-1", "8.2.5.14-1", "8.2.5.25-1"])
+            .Concat(["5-1", "5-2", "5-5", "6.2-1", "8.10.1-3", "8.2.5.2-1", "8.2.5.2-2", "8.2.5.12-1", "8.2.5.14-1", "8.2.5.25-1"])
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether <paramref name="language"/> is a well-formed language tag, as veraPDF's rule 7.2-29 tests it.</summary>
@@ -281,15 +286,24 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         }
 
         // A save writes the title it finds to dc:title; a file as read must have it there (ISO 14289-1 §7.1: a reader ignores Info).
-        if (string.IsNullOrWhiteSpace(_validate ? _document.Metadata?.Packet?.Title : _document.Properties.Title))
+        // A file with no metadata stream fails 7.1-8 alone: like veraPDF, dc:title is tested in a metadata stream that exists.
+        if (_validate
+            ? _document.Metadata is not null && string.IsNullOrWhiteSpace(_document.Metadata.Packet?.Title)
+            : string.IsNullOrWhiteSpace(_document.Properties.Title))
         {
             Report("7.1-9", "the document has no title (dc:title), which a viewer shows in its window");
         }
 
+        // ISO 14289-1 §7.2 asks that the language be determined, not that the catalog give it (structure elements can), so a PDF/UA-1
+        // file fails only when its metadata has x-default text and no catalog Lang resolves it (veraPDF rule 7.2-33, Matterhorn
+        // 11-006); a save writes dc:title as x-default. ISO 14289-2 §8.4.4 requires the catalog Lang outright (8.4.4-1).
         string? language = _document.Language;
         if (string.IsNullOrEmpty(language))
         {
-            Report("7.2-33", "the catalog has no Lang entry: the language of the metadata, and of text no structure element gives a language to, cannot be determined");
+            if (_part == 2 || !_validate || HasDefaultLanguageText(_document.Metadata?.Packet))
+            {
+                Report("7.2-33", "the catalog has no Lang entry: the language of the metadata's x-default text, and of text no structure element gives a language to, cannot be determined");
+            }
         }
         else if (!IsLanguageTag(language))
         {
@@ -300,7 +314,21 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         {
             Report("7.15-1", "the catalog's NeedsRendering is true (a dynamic XFA form)");
         }
+
+        // ISO 14289-2 §8.10.1: no XFA form at all, static or dynamic.
+        if (_part == 2 && Dictionary(_document.Catalog, AcroForm) is { } form && form.ContainsKey(Xfa))
+        {
+            Report("8.10.1-3", "the interactive form has an XFA entry: XFA forms shall not be present");
+        }
     }
+
+    /// <summary>
+    /// Whether the XMP metadata has a language alternative whose only item is <c>x-default</c> (veraPDF's XMPLangAlt <c>xDefault</c>,
+    /// rule 7.2-33): text in no declared language. An alternative that also has items in named languages declares them.
+    /// </summary>
+    private static bool HasDefaultLanguageText(XmpPacket? packet) => packet is not null && packet.Properties.Any(property =>
+        property is { Kind: XmpPropertyKind.Alternative, Items: [{ Language: { } language }] }
+        && string.Equals(language, "x-default", StringComparison.OrdinalIgnoreCase));
 
     private void CheckStructure()
     {
@@ -349,7 +377,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
         CosReference? reference = element.Reference;
         string? type = element.StandardType?.Name;
-        if (type is null)
+        if (_part == 1 ? !MapsToPdf17StandardType(element) : type is null)
         {
             Report("7.1-5", $"the structure type {element.StructureType?.Value ?? "(none)"} is not role-mapped to a standard type", reference);
         }
@@ -429,6 +457,28 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         {
             CheckElement(kid, type, seen);
         }
+    }
+
+    /// <summary>
+    /// Whether the element's type is, or the root's <c>RoleMap</c> maps it to, a standard type of ISO 32000-1 §14.8.4 (ISO 14289-1
+    /// §7.1, rule 7.1-5): PDF/UA-1 builds on PDF 1.7, which has no namespaces, no <c>RoleMapNS</c> and none of the PDF 2.0 types
+    /// (<c>FENote</c>, <c>Artifact</c>, ...), so the role map has to map those like any other non-standard type.
+    /// </summary>
+    private bool MapsToPdf17StandardType(PdfStructureElement element)
+    {
+        CosDictionary? roleMap = _root?.RoleMap;
+        string? type = element.StructureType?.Value;
+        for (int step = 0; type is not null && step < 64; step++)
+        {
+            if (StandardStructureTypes.IsPdf17(type))
+            {
+                return true;
+            }
+
+            type = roleMap is null ? null : (Resolve(roleMap.GetValueOrDefault(new CosName(type))) as CosName)?.Value;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -528,30 +578,39 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         _walker ??= new TaggedContentWalker(_document, _root, this);
         _walker.WalkPage(page);
 
-        // Validating an untagged document reports 7.1-11 once, not every annotation outside the structure tree it does not have.
-        if (!(_validate && _root is null) && Resolve(page.Dictionary.GetValueOrDefault(Annots)) is CosArray annotations)
+        // An untagged document fails the annotation rules too: none of its annotations is in a structure tree.
+        if (Resolve(page.Dictionary.GetValueOrDefault(Annots)) is CosArray annotations)
         {
+            PdfRectangle cropBox = page.CropBox;
             foreach (CosObject item in annotations)
             {
                 if (Resolve(item) is CosDictionary annotation)
                 {
-                    CheckAnnotation(annotation, item as CosReference);
+                    CheckAnnotation(annotation, item as CosReference, cropBox);
                 }
             }
         }
     }
 
-    private void CheckAnnotation(CosDictionary annotation, CosReference? reference)
+    private void CheckAnnotation(CosDictionary annotation, CosReference? reference, PdfRectangle cropBox)
     {
         string subtype = NameOf(annotation, Subtype) ?? string.Empty;
+
+        // ISO 14289-1 §7.18.1: the annotation rules do not apply to a hidden annotation or one whose rectangle is outside the crop box.
+        bool hidden = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flags && (flags.Value & 2) != 0;
+        bool exempt = hidden || (_part == 1 && AnnotationValues.ReadRectangle(_document, annotation.GetValueOrDefault(Rect)) is { } rect && IsOutside(rect, cropBox));
         if (subtype == "TrapNet")
         {
-            Report("7.18.2-1", "a TrapNet annotation", reference);
+            // ISO 14289-2 §8.9.2.4.15 forbids trap networks with no exception.
+            if (_part == 2 || !exempt)
+            {
+                Report("7.18.2-1", "a TrapNet annotation", reference);
+            }
+
             return;
         }
 
-        bool hidden = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flags && (flags.Value & 2) != 0;
-        if (hidden || subtype == "PrinterMark")
+        if (exempt || subtype == "PrinterMark")
         {
             return;
         }
@@ -562,7 +621,8 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         switch (subtype)
         {
             case "Widget":
-                if (parentType != "Form")
+                // ISO 14289-2 §8.9.2.2: an annotation outside the structure tree is an artifact, which §8.10.1 exempts from Form.
+                if (parentType != "Form" && (_part == 1 || (parent is not null && parentType != "Artifact")))
                 {
                     Report("7.18.4-1", "a widget annotation is not nested in a Form structure element", reference);
                 }
@@ -582,6 +642,12 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
                 if (Resolve(annotation.GetValueOrDefault(Contents)) is not CosString { Bytes.Length: > 0 })
                 {
                     Report("7.18.5-2", "a link annotation has no alternate description (Contents)", reference);
+                }
+
+                // ISO 14289-1 §7.18.1: any annotation without Contents has an alternate description (Matterhorn 28-004 excepts only Widget).
+                if (!described)
+                {
+                    Report("7.18.1-2", "a Link annotation has no alternate description (Contents, or Alt on its structure element)", reference);
                 }
 
                 break;
@@ -606,6 +672,10 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         }
     }
 
+    /// <summary>Whether an annotation's rectangle lies outside the crop box, touching edges included (ISO 14289-1 §7.18.1, as veraPDF tests it).</summary>
+    private static bool IsOutside(PdfRectangle rect, PdfRectangle cropBox) =>
+        cropBox.Bottom >= rect.Top || cropBox.Left >= rect.Right || cropBox.Top <= rect.Bottom || cropBox.Right <= rect.Left;
+
     /// <inheritdoc/>
     /// <remarks>Artifacts and tagged content not mixed (7.1-1, 7.1-2).</remarks>
     void ITaggedContentVisitor.MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
@@ -624,7 +694,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     /// <remarks>Real content tagged (7.1-3).</remarks>
     void ITaggedContentVisitor.Painted(TaggedContentState state)
     {
-        if (!state.Tagged && !state.Artifact && !(_validate && _root is null))
+        if (!state.Tagged && !state.Artifact)
         {
             Report("7.1-3", "content on a page is neither tagged (in the structure tree) nor marked as an Artifact", state.Page);
         }
@@ -711,12 +781,12 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
     /// <summary>
     /// What a save writes, checked on the file as read (validation only): <c>MarkInfo</c> <c>Marked</c> (veraPDF rule 6.2-1, both
-    /// parts; not for an untagged document, which 7.1-11 reports), the catalog's metadata stream (7.1-8, PDF/UA-2 8.11.1-2) and
+    /// parts, ISO 14289-1 §6.2 by way of ISO 32000-1 §14.7.1; an untagged document fails it as well as 7.1-11), the catalog's metadata stream (7.1-8, PDF/UA-2 8.11.1-2) and
     /// <c>DisplayDocTitle</c> true (7.1-10, PDF/UA-2 8.11.2-1; Matterhorn 07-001 when absent, 07-002 when false).
     /// </summary>
     private void CheckFileEntries()
     {
-        if (_document.StructureTree is not null && !_document.MarkInfo.Marked)
+        if (!_document.MarkInfo.Marked)
         {
             Report("6.2-1", "the catalog's MarkInfo does not have Marked true: the file does not say it is tagged");
         }
@@ -765,12 +835,19 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     /// <summary>
     /// The PDF/UA identification in the XMP metadata (validation only). PDF/UA-1 (ISO 14289-1 clause 5): <c>pdfuaid:part</c> present
     /// (veraPDF rule 5-1) and 1 (5-2), Matterhorn 06-002. PDF/UA-2 (ISO 14289-2 clause 5, Table 1): an identification (5-1),
-    /// <c>pdfuaid:part</c> 2 (5-2) and present (5-3), <c>pdfuaid:rev</c> present (5-4) and the four-digit year of an edition, 2024 or
-    /// later (5-5).
+    /// <c>pdfuaid:part</c> present and 2 (5-2), <c>pdfuaid:rev</c> present and the four-digit year of an edition, 2024 or later (5-5).
+    /// Tested only in a metadata stream that exists, as veraPDF does. veraPDF's 5-3 and 5-4 test the namespace prefixes, which the
+    /// XMP model does not keep, so they are not checked.
     /// </summary>
     private void CheckIdentification()
     {
-        XmpPacket? packet = _document.Metadata?.Packet;
+        // With no metadata stream there is no identification to test; 7.1-8 (PDF/UA-2 8.11.1-2) reports the stream.
+        if (_document.Metadata is null)
+        {
+            return;
+        }
+
+        XmpPacket? packet = _document.Metadata.Packet;
         string? part = packet?.GetText(XmpNamespaces.PdfUAIdentification, "part")?.Trim();
         if (_part == 1)
         {
@@ -795,7 +872,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
         if (part is null)
         {
-            Report("5-3", "the XMP metadata has no pdfuaid:part");
+            Report("5-2", "the XMP metadata has no pdfuaid:part, which is 2 for PDF/UA-2");
         }
         else if (part != "2")
         {
@@ -804,7 +881,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
         if (revision is null)
         {
-            Report("5-4", "the XMP metadata has no pdfuaid:rev");
+            Report("5-5", "the XMP metadata has no pdfuaid:rev, the four-digit year of an edition of ISO 14289-2");
         }
         else if (revision.Length != 4 || !int.TryParse(revision, NumberStyles.None, CultureInfo.InvariantCulture, out int year) || year < 2024)
         {

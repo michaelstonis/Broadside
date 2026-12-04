@@ -16,6 +16,8 @@ public sealed class SharedSourceTests
         "ReadingOrder.cs",
         "FileFlows.cs",
         "SidebarPanels.Core.cs",
+        "ReflowFlow.cs",
+        "DataFlows.cs",
     ];
 
     [Theory]

@@ -26,11 +26,13 @@ internal sealed partial class PdfAChecker
 
     /// <summary>Whether the level allows an annotation of the <paramref name="subtype"/> (rule 6.3.1-1).</summary>
     private bool IsAllowedAnnotation(string subtype) =>
-        AnnotationTypes.Contains(subtype) || (_conformance.AllowsEngineeringContent() && EngineeringAnnotationTypes.Contains(subtype));
+        _conformance.Part() == 1
+            ? PdfA1AnnotationTypes.Contains(subtype)
+            : AnnotationTypes.Contains(subtype) || (_conformance.AllowsEngineeringContent() && EngineeringAnnotationTypes.Contains(subtype));
 
     /// <summary>Whether the level allows an action of the <paramref name="type"/> (rules 6.5.1-1 and, for PDF/A-4, 6.6.1-1).</summary>
     private bool IsAllowedAction(string type) =>
-        ActionTypes.Contains(type)
+        (_conformance.Part() == 1 ? PdfA1ActionTypes : ActionTypes).Contains(type)
         || (_conformance.Part() == 4 && PdfA4ActionTypes.Contains(type))
         || (_conformance.AllowsEngineeringContent() && EngineeringActionTypes.Contains(type));
 

@@ -75,6 +75,11 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
 
         // Control's constructor installed the Windows Forms synchronization context the controller wakes the UI thread through.
         Controller = new ViewerController(this, FrameRenderer.CreateImage);
+        Controller.CalibrationPrompt = AskForCalibrationAsync;
+        _reflowHost = new ReflowList(this); // the reading mode (#693), hidden until it shows
+        Controls.Add(_reflowHost);
+        InitializeSigning();
+        InitializeContentEditing();
         PasswordPrompt = new DialogPrompt(this);
         _frames.Tick += (_, _) => OnFrameTick();
     }
@@ -263,21 +268,63 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
 
     /// <summary>Shows a page (zero-based).</summary>
     /// <param name="pageIndex">The page.</param>
-    public void GoToPage(int pageIndex) => Controller.GoToPage(pageIndex);
+    public void GoToPage(int pageIndex)
+    {
+        if (!ReflowGoToPage(pageIndex))
+        {
+            Controller.GoToPage(pageIndex);
+        }
+    }
 
     /// <summary>Shows the next page or spread.</summary>
-    public void NextPage() => Controller.NextPage();
+    public void NextPage()
+    {
+        if (Reflowing)
+        {
+            ReflowGoToPage(ReflowPage + 1);
+            return;
+        }
+
+        Controller.NextPage();
+    }
 
     /// <summary>Shows the previous page or spread.</summary>
-    public void PreviousPage() => Controller.PreviousPage();
+    public void PreviousPage()
+    {
+        if (Reflowing)
+        {
+            ReflowGoToPage(ReflowPage - 1);
+            return;
+        }
+
+        Controller.PreviousPage();
+    }
 
     /// <summary>Zooms to a fit mode or the actual size, animated.</summary>
     /// <param name="mode">The zoom mode.</param>
-    public void ZoomTo(ZoomMode mode) => Controller.ZoomTo(mode);
+    public void ZoomTo(ZoomMode mode)
+    {
+        if (Reflowing)
+        {
+            ReflowTextScale = 1; // the reading mode's text is as wide as the view at any size (#693)
+            return;
+        }
+
+        Controller.ZoomTo(mode);
+    }
 
     /// <summary>Zooms by a factor around the view's centre.</summary>
     /// <param name="factor">The factor (above 1 zooms in).</param>
-    public void ZoomBy(double factor) => Controller.ZoomBy(factor);
+    public void ZoomBy(double factor)
+    {
+        if (Reflowing)
+        {
+            ReflowTextScale *= factor; // the reading mode zooms its text (#693)
+            return;
+        }
+
+        Controller.ZoomBy(factor);
+    }
 
     /// <summary>Scrolls the view by a distance in device-independent units, as a wheel or touchpad scroll does (no animation).</summary>
     /// <param name="deltaX">The horizontal distance; positive scrolls right.</param>
@@ -318,7 +365,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     DocumentSession? IDocumentViewer.Session => CurrentSession;
 
     /// <inheritdoc/>
-    int IDocumentViewer.PageIndex => State.PageIndex;
+    int IDocumentViewer.PageIndex => Reflowing ? ReflowPage : State.PageIndex;
 
     /// <inheritdoc/>
     int IDocumentViewer.PageCount => State.PageCount;
@@ -365,6 +412,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
         }
 
         _publishedTheme = theme;
+        RestyleReflow(); // the reading mode's colors (#693)
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -380,6 +428,10 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
 
     /// <summary>Presses a key on the view, as the focused view receives it (tests).</summary>
     internal void KeyDownForTests(Keys keyData) => OnKeyDown(new KeyEventArgs(keyData));
+
+    /// <summary>Paints the current frame with a graphics of the view's size, as <see cref="OnPaint"/> does (tests).</summary>
+    internal void PaintFrame(System.Drawing.Graphics graphics) =>
+        _renderer.Draw(graphics, Controller.LatestFrame, ClientSize.Width, ClientSize.Height, ExplicitTheme);
 
     /// <summary>Paints the current frame into a bitmap of the view's size (tests).</summary>
     internal System.Drawing.Bitmap Snapshot()
@@ -402,6 +454,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
             _frames.Stop();
             _frames.Dispose();
             Controller.Dispose();
+            DisposeReflow();
             _renderer.Dispose();
             _editorFont?.Dispose();
         }
@@ -494,7 +547,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnKeyDown(e);
-        if (e.Handled || _editorView is not null)
+        if (Reflowing || e.Handled || _editorView is not null)
         {
             return;
         }
@@ -516,6 +569,11 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseDown(e);
+        if (Reflowing)
+        {
+            return; // the reading mode's own controls take the input (#693)
+        }
+
         Focus();
         if (e.Button != MouseButtons.Left)
         {
@@ -532,6 +590,11 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseMove(e);
+        if (Reflowing)
+        {
+            return;
+        }
+
         if (_mouseDown)
         {
             Controller.PointerMove(MousePointer, Dip(e.X), Dip(e.Y));
@@ -547,7 +610,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseUp(e);
-        if (e.Button != MouseButtons.Left || !_mouseDown)
+        if (Reflowing || e.Button != MouseButtons.Left || !_mouseDown)
         {
             return;
         }
@@ -573,6 +636,10 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseWheel(e);
+        if (Reflowing)
+        {
+            return;
+        }
 
         // Windows reports 120 per notch, positive away from the user (scroll up); a notch is three lines.
         Controller.Wheel(0, -e.Delta / 40.0, WheelDeltaMode.Line, KeyNames.Current(), Dip(e.X), Dip(e.Y));
@@ -587,14 +654,14 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     {
         switch (m.Msg)
         {
-            case NativeMethods.WM_MOUSEHWHEEL:
+            case NativeMethods.WM_MOUSEHWHEEL when !Reflowing:
                 // A tilt or horizontal swipe: positive to the right.
                 Point at = PointToClient(NativeMethods.ScreenPoint(m.LParam));
                 Controller.Wheel(NativeMethods.WheelDelta(m.WParam) / 40.0, 0, WheelDeltaMode.Line, KeyNames.Current(), Dip(at.X), Dip(at.Y));
                 m.Result = 0;
                 return;
             case NativeMethods.WM_POINTERDOWN or NativeMethods.WM_POINTERUPDATE or NativeMethods.WM_POINTERUP or NativeMethods.WM_POINTERCAPTURECHANGED
-                when OnPointer(m.Msg, m.WParam, m.LParam):
+                when !Reflowing && OnPointer(m.Msg, m.WParam, m.LParam):
                 m.Result = 0; // handled: Windows promotes nothing to mouse input
                 return;
         }
@@ -681,10 +748,19 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
         }
     }
 
-    void IViewerHost.RequestPaint() => Invalidate();
+    void IViewerHost.RequestPaint()
+    {
+        // Every frame asks for a paint: InvalidateRect itself, since Control.Invalidate allocates the event arguments of its Invalidated
+        // event each time (a settled frame allocates nothing, #833).
+        if (IsHandleCreated)
+        {
+            NativeMethods.InvalidateRect(Handle, 0, erase: false);
+        }
+    }
 
     void IViewerHost.StateChanged(PdfViewState state)
     {
+        FollowReflowSession(); // the reading mode follows a new document (#693)
         StateChanged?.Invoke(this, new PdfViewStateChangedEventArgs(state));
         _viewChanged?.Invoke(this, EventArgs.Empty);
     }

@@ -3,35 +3,35 @@
     "linux-x64": {
       "empty": 1147424,
       "extract-text": 7332272,
-      "fill-form": 8544240,
-      "open-metadata": 5284256,
-      "open-metadata-no-image-codecs": 4378480,
-      "render": 8710464,
-      "save": 7987048,
-      "sign": 8687944,
-      "trusted-list": 7518024
+      "fill-form": 8639280,
+      "open-metadata": 5292464,
+      "open-metadata-no-image-codecs": 4382576,
+      "render": 8714624,
+      "save": 8069672,
+      "sign": 8770584,
+      "trusted-list": 7559720
     },
     "osx-arm64": {
       "empty": 1102768,
       "extract-text": 6671896,
-      "fill-form": 7882208,
+      "fill-form": 7965056,
       "open-metadata": 4700504,
       "open-metadata-no-image-codecs": 3821600,
-      "render": 7899056,
-      "save": 7318320,
-      "sign": 8100544,
-      "trusted-list": 6815368
+      "render": 7899072,
+      "save": 7417616,
+      "sign": 8183312,
+      "trusted-list": 6865176
     },
     "win-x64": {
       "empty": 933376,
-      "extract-text": 6929408,
-      "fill-form": 8528384,
-      "open-metadata": 4703232,
-      "open-metadata-no-image-codecs": 3839488,
-      "render": 8363008,
-      "save": 7909376,
-      "sign": 8836608,
-      "trusted-list": 6616576
+      "extract-text": 6934016,
+      "fill-form": 8623104,
+      "open-metadata": 4707840,
+      "open-metadata-no-image-codecs": 3843584,
+      "render": 8368128,
+      "save": 7994880,
+      "sign": 8921088,
+      "trusted-list": 6666752
     }
   }
 }

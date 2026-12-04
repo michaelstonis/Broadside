@@ -138,20 +138,26 @@ public sealed class ContentEditingHandleTests
             e.PendingConfirmation = answer.Task;
         };
 
-        // The move is held while the warning is open; a second change is refused without asking again.
-        ContentItem image = Single(f, ContentItemKind.Image);
-        Assert.False(f.Editing.Move(image, 20, 0));
-        SignedDocumentEditingEventArgs warning = Assert.Single(asked);
-        Assert.Equal("Edit a signed document?", warning.Title);
-        Assert.Contains("invalidates the signatures", warning.Message, StringComparison.Ordinal);
-        Assert.Equal("Edit anyway", warning.ConfirmText);
-        Assert.False(f.Editing.Delete(Single(f, ContentItemKind.Path)));
-        Assert.Single(asked);
-        AssertNear(ImageArea, Single(f, ContentItemKind.Image).Bounds);
+        // The held change resumes on the context the warning was raised on, as it would on a UI thread. Without one it would
+        // resume on the thread pool, racing the test's reads of the page's items.
+        using (var ui = new QueuedContext())
+        {
+            // The move is held while the warning is open; a second change is refused without asking again.
+            ContentItem image = Single(f, ContentItemKind.Image);
+            Assert.False(f.Editing.Move(image, 20, 0));
+            SignedDocumentEditingEventArgs warning = Assert.Single(asked);
+            Assert.Equal("Edit a signed document?", warning.Title);
+            Assert.Contains("invalidates the signatures", warning.Message, StringComparison.Ordinal);
+            Assert.Equal("Edit anyway", warning.ConfirmText);
+            Assert.False(f.Editing.Delete(Single(f, ContentItemKind.Path)));
+            Assert.Single(asked);
+            AssertNear(ImageArea, Single(f, ContentItemKind.Image).Bounds);
 
-        // Confirmed: the held move is made, and later changes do not ask.
-        answer.SetResult(true);
-        await WaitAsync(() => Single(f, ContentItemKind.Image).Bounds.Left > ImageArea.Left + 1);
+            // Confirmed: the held move is made, and later changes do not ask.
+            answer.SetResult(true);
+            ui.RunNext(Token);
+        }
+
         AssertNear(new PdfRectangle(ImageArea.Left + 20, ImageArea.Bottom, ImageArea.Right + 20, ImageArea.Top), Single(f, ContentItemKind.Image).Bounds);
         Assert.True(f.Editing.Delete(Single(f, ContentItemKind.Path)));
         Assert.Single(asked);
@@ -282,14 +288,30 @@ public sealed class ContentEditingHandleTests
 
     private static ContentItem Single(Fixture f, ContentItemKind kind) => Assert.Single(f.Items, item => item.Kind == kind);
 
-    private static async Task WaitAsync(Func<bool> condition)
+    /// <summary>A UI thread stand-in: posts queue up until the test runs them, one at a time, on its own thread.</summary>
+    private sealed class QueuedContext : SynchronizationContext, IDisposable
     {
-        for (int i = 0; i < 200 && !condition(); i++)
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
+        private readonly SynchronizationContext? _previous = Current;
+
+        public QueuedContext() => SetSynchronizationContext(this);
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public override void Send(SendOrPostCallback d, object? state) => d(state);
+
+        /// <summary>Waits for the next post and runs it here.</summary>
+        public void RunNext(CancellationToken cancellationToken)
         {
-            await Task.Delay(10, Token);
+            (SendOrPostCallback callback, object? state) = _queue.Take(cancellationToken);
+            callback(state);
         }
 
-        Assert.True(condition());
+        public void Dispose()
+        {
+            SetSynchronizationContext(_previous);
+            _queue.Dispose();
+        }
     }
 
     private static void AssertNear(PdfRectangle expected, PdfRectangle actual)

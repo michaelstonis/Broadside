@@ -16,12 +16,23 @@ namespace Broadside.Tests.Writing;
 /// either validator shows as a snapshot diff; each one is triaged in the pull request that changes it (fixed, or an issue filed in
 /// the Feature parity milestone). Runs in CI's <c>verapdf</c> job; skips locally when veraPDF is not installed.
 /// </summary>
-/// <remarks>ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
+/// <remarks>ISO 19005-1, ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
 [Trait("Category", "VeraPdf")]
 public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
 {
     /// <summary>The levels every corpus file is validated against.</summary>
     private static readonly PdfAConformance[] PdfALevels = [PdfAConformance.PdfA2b, PdfAConformance.PdfA4];
+
+    /// <summary>
+    /// The corpus files veraPDF reads differently from Broadside, qpdf and poppler, so that its PDF/UA verdicts on them are not
+    /// Broadside's to match (issue #821): the profile prefix each reason holds for, and the reason.
+    /// </summary>
+    private static readonly Dictionary<string, (string Profile, string Reason)[]> VeraPdfReadsDifferently = new(StringComparer.Ordinal)
+    {
+        ["encrypted-aes-gcm.pdf"] = [("PDF/UA", "justified: veraPDF does not decrypt AES-256-GCM (ISO/TS 32003), so it sees no page content to be untagged")],
+        ["encrypted-crypt-filters.pdf"] = [("PDF/UA", "justified: veraPDF does not read the plaintext metadata stream of an EncryptMetadata false file, which has dc:title as x-default")],
+        ["runlength-stream.pdf"] = [("PDF/UA", "justified: veraPDF finds no content in the RunLengthDecode stream that qpdf and poppler decode, so none to be untagged")],
+    };
 
     [Fact]
     public async Task Every_corpus_file_gets_the_same_verdict_from_verapdf_and_broadside_on_each_rule_broadside_checks_or_the_disagreement_matches_the_snapshot()
@@ -29,6 +40,92 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
         string snapshot = Compare();
         output.WriteLine(snapshot);
         await Verify(snapshot);
+    }
+
+    /// <summary>
+    /// PDF/A-1 (issue #672): every corpus file Broadside writes as PDF/A-1b or PDF/A-1a, that is, a lenient save that identifies the
+    /// level, is validated by veraPDF's PDF/A-1B or PDF/A-1A profile and by Broadside's own validation of the written file. The
+    /// snapshot holds how many files each level writes and every rule either fails on such a file, triaged: the font program checks
+    /// veraPDF makes and Broadside does not yet (#822, the same files and checks as PDF/A-2B's disagreements) and veraPDF's reading of
+    /// an inline image whose data holds <c>EI</c> (#823). A new failure changes the snapshot. ISO 19005-1 clause citations come with
+    /// the purchase of the standard (issue #828).
+    /// </summary>
+    [Fact]
+    public async Task Every_corpus_file_broadside_writes_as_pdf_a_1_is_validated_by_verapdf_and_broadside_and_the_failures_match_the_snapshot()
+    {
+        (string summary, List<string> failures) = ValidateWrittenPdfA1();
+        string snapshot = summary + string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        output.WriteLine(snapshot);
+        await Verify(snapshot);
+    }
+
+    /// <summary>Writes every corpus file as PDF/A-1b and PDF/A-1a, then validates what is written with veraPDF and Broadside.</summary>
+    private static (string Summary, List<string> Failures) ValidateWrittenPdfA1()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"broadside-pdfa1-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var summary = new StringBuilder();
+            var failures = new List<string>();
+            foreach (PdfAConformance level in (PdfAConformance[])[PdfAConformance.PdfA1b, PdfAConformance.PdfA1a])
+            {
+                var written = new Dictionary<string, string>(StringComparer.Ordinal);
+                string[] files = [.. Corpus.WellFormedFileNames, .. Corpus.MalformedFileNames];
+                foreach (string file in files)
+                {
+                    if (WriteAsPdfA(file, level) is { } bytes)
+                    {
+                        string path = Path.GetFullPath(Path.Combine(directory, $"{Flavour(level)}-{file}"));
+                        File.WriteAllBytes(path, bytes);
+                        written.Add(path, file);
+                    }
+                }
+
+                IReadOnlyDictionary<string, IReadOnlySet<string>?> veraPdf = VeraPdf.FailedRuleIdsByFile([.. written.Keys.Order(StringComparer.Ordinal)], Flavour(level));
+                foreach ((string path, string file) in written.OrderBy(entry => entry.Value, StringComparer.Ordinal))
+                {
+                    if (!veraPdf.TryGetValue(path, out IReadOnlySet<string>? failed) || failed is null)
+                    {
+                        failures.Add($"{Profile(level)} | veraPDF could not validate | {file} | #823");
+                        continue;
+                    }
+
+                    failures.AddRange(failed.Order(StringComparer.Ordinal).Select(rule => $"{Profile(level)} | {rule} | veraPDF fail on a file Broadside wrote | {file} | {(rule.StartsWith("6.3.", StringComparison.Ordinal) ? "#822" : "#823")}"));
+                    using PdfDocument reopened = PdfDocument.Open(File.ReadAllBytes(path));
+                    failures.AddRange(reopened.ValidatePdfA(level).Violations.Select(violation => $"{Profile(level)} | {violation.Rule} | Broadside fail on a file it wrote | {file} | {violation.Message}"));
+                }
+
+                summary.Append(CultureInfo.InvariantCulture, $"{Profile(level)}: {files.Length} files, {written.Count} written as {level.ToString()["PdfA".Length..]}\n");
+            }
+
+            return (summary.ToString(), failures);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Saves a corpus file as <paramref name="level"/> in lenient mode: the file's bytes when the save identifies the level, or
+    /// <see langword="null"/> when the document cannot conform (the save reported why) or cannot be opened or saved.
+    /// </summary>
+    private static byte[]? WriteAsPdfA(string file, PdfAConformance level)
+    {
+        try
+        {
+            using PdfDocument document = PdfDocument.Open(Corpus.Bytes(file));
+            using var stream = new MemoryStream();
+            document.Save(stream, new PdfSaveOptions().WithPdfAConformance(level));
+            return document.Diagnostics.Any(diagnostic => diagnostic.Code == Diagnostics.SavingDiagnostics.PdfANotIdentified.Name) ? null : stream.ToArray();
+        }
+#pragma warning disable CA1031 // A corpus file that cannot be opened or saved is not one Broadside writes as PDF/A-1.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
     }
 
     /// <summary>Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ.</summary>
@@ -85,7 +182,7 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
                     if (veraPdfFails != ours.Reported.Contains(rule))
                     {
                         disagreements++;
-                        lines.Add($"{name} | {rule} | {(veraPdfFails ? "veraPDF fail, Broadside pass" : "veraPDF pass, Broadside fail")} | {file} | {Triage(name, rule)}");
+                        lines.Add($"{name} | {rule} | {(veraPdfFails ? "veraPDF fail, Broadside pass" : "veraPDF pass, Broadside fail")} | {file} | {Triage(name, rule, file)}");
                     }
                 }
             }
@@ -97,15 +194,47 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821).
-    /// A disagreement the snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated.
+    /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821);
+    /// or, for a PDF/A disagreement where Broadside's verdict stands, the reason (<see cref="Justified"/>). A disagreement the
+    /// snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated. A PDF/UA
+    /// disagreement found to be veraPDF's, not Broadside's, carries its reason instead (<see cref="VeraPdfReadsDifferently"/>).
     /// </summary>
-    private static string Triage(string profile, string rule)
+    private static string Triage(string profile, string rule, string file)
     {
-        bool font = rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)
-            || rule.StartsWith("7.21.", StringComparison.Ordinal) || rule.StartsWith("8.4.5.", StringComparison.Ordinal);
-        return font ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
+        if (VeraPdfReadsDifferently.TryGetValue(file, out (string Profile, string Reason)[]? reasons)
+            && reasons.FirstOrDefault(reason => profile.StartsWith(reason.Profile, StringComparison.Ordinal) && !IsFontRule(rule)) is { Reason: { } justified })
+        {
+            return justified;
+        }
+
+        if (profile.StartsWith("PDF/A", StringComparison.Ordinal) && Justified.TryGetValue((rule, file), out string? pdfAReason))
+        {
+            return pdfAReason;
+        }
+
+        return IsFontRule(rule) ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
     }
+
+    private static bool IsFontRule(string rule) => rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)
+        || rule.StartsWith("7.21.", StringComparison.Ordinal) || rule.StartsWith("8.4.5.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The PDF/A disagreements triaged by issue #823 where Broadside's verdict stands, each with its reason: the rule, the file, and
+    /// why. Any other PDF/A disagreement outside the font rules is a bug of the checker, under #823.
+    /// </summary>
+    private static readonly Dictionary<(string Rule, string File), string> Justified = new()
+    {
+        [("6.2.2-1", "encrypted-aes-gcm.pdf")] = "justified: veraPDF does not decrypt AES-GCM (ISO/TS 32003) and reads the ciphertext as operators",
+        [("6.2.2-1", "inline-image-ei-in-data.pdf")] = "justified: veraPDF ends the unfiltered inline image at the first EI in its data; its length is W x H x BPC / 8 (ISO 32000-2 8.9.7)",
+        [("6.2.4.3-2", "pattern-tiling-uncolored.pdf")] = "justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check",
+        [("6.2.4.3-4", "encrypted-aes-gcm.pdf")] = "justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text",
+        [("6.2.4.3-4", "runlength-stream.pdf")] = "justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)",
+        [("6.3.3-4", "annotations-appearance.pdf")] = "justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != \"N\"), and this AP has D too",
+        [("6.2.4.3-4", "text-type3.pdf")] = "justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted",
+        [("6.2.9-1", "extgstate-params.pdf")] = "justified: BM [/BroadsideUnknown /Screen] names a blend mode ISO 32000-2 does not define; veraPDF's PDF/A-4 model skips the names of a BM array (its PDF/A-2 model fails them, 6.2.10-1)",
+        [("6.6.2.1-4", "encrypted-crypt-filters.pdf")] = "justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway",
+        [("6.7.2.1-4", "encrypted-crypt-filters.pdf")] = "justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway",
+    };
 
     /// <summary>Broadside's verdict on one file: the veraPDF rules it reports, and whether it checks a rule veraPDF fails.</summary>
     private sealed record Verdict(IReadOnlySet<string> Reported, Func<string, bool> Checks);
@@ -163,6 +292,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>The veraPDF flavour of a level: <c>2b</c>, <c>4</c>, <c>4f</c>, ...</summary>
     private static string Flavour(PdfAConformance level) => level switch
     {
+        PdfAConformance.PdfA1a => "1a",
+        PdfAConformance.PdfA1b => "1b",
         PdfAConformance.PdfA2a => "2a",
         PdfAConformance.PdfA2b => "2b",
         PdfAConformance.PdfA2u => "2u",

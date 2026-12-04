@@ -60,7 +60,7 @@ public sealed class PdfUAValidationTests
 
         Assert.False(validation.IsClaimed);
         Assert.Equal(
-            [("5-1", "06-002"), ("6.2-1", null), ("7.1-8", "06-001"), ("7.1-10", "07-001"), ("7.1-9", "06-003"), ("7.18.3-1", "28-008")],
+            [("6.2-1", null), ("7.1-8", "06-001"), ("7.1-10", "07-001"), ("7.18.3-1", "28-008")],
             validation.Violations.Where(violation => violation.Rule is "5-1" or "6.2-1" or "7.1-8" or "7.1-9" or "7.1-10" or "7.18.3-1").Select(violation => (violation.Rule, violation.Checkpoint)));
         Assert.Equal(entries, document.Catalog.Count);
         Assert.Null(document.Metadata);
@@ -80,7 +80,7 @@ public sealed class PdfUAValidationTests
     }
 
     [Fact]
-    public void An_untagged_file_fails_once_as_not_tagged_with_no_walk_of_its_content()
+    public void An_untagged_file_fails_the_rules_on_its_content_and_annotations_as_well_as_7_1_11()
     {
         byte[] file = new TestPdf().Build(
             $"<< /Type /Catalog /Pages 2 0 R {Catalog} >>",
@@ -93,11 +93,84 @@ public sealed class PdfUAValidationTests
         using PdfDocument document = PdfDocument.Open(file);
 
         PdfUAValidation validation = document.ValidatePdfUA();
+        PdfUAValidation part2 = document.ValidatePdfUA(PdfUAConformance.PdfUA2);
 
-        PdfUARuleViolation untagged = Assert.Single(validation.Violations);
-        Assert.Equal("7.1-11", untagged.Rule);
-        Assert.Equal("01-005", untagged.Checkpoint);
+        // As veraPDF reports: MarkInfo Marked (6.2-1), the untagged content (7.1-3) and the annotation outside an Annot element with
+        // no Contents (7.18.1-1, 7.18.1-2), besides the missing structure tree.
+        Assert.Equal(["6.2-1", "7.1-11", "7.1-3", "7.18.1-1", "7.18.1-2"], validation.Violations.Select(violation => violation.Rule));
+        Assert.Equal("01-005", validation.Violations.Single(violation => violation.Rule == "7.1-11").Checkpoint);
         Assert.False(validation.IsConformant);
+        Assert.Contains(part2.Violations, violation => violation.Rule == "8.2.2-1");
+        Assert.Contains(part2.Violations, violation => violation.Rule == "8.9.2.3-1");
+    }
+
+    [Fact]
+    public void A_file_with_no_metadata_stream_fails_the_stream_rule_and_not_the_rules_on_its_contents()
+    {
+        using PdfDocument document = PdfDocument.Open(Tagged(catalogEntries: "/ViewerPreferences << /DisplayDocTitle true >>", metadata: null));
+
+        PdfUAValidation part1 = document.ValidatePdfUA(PdfUAConformance.PdfUA1);
+        PdfUAValidation part2 = document.ValidatePdfUA(PdfUAConformance.PdfUA2);
+
+        // No identification (5-1), title (7.1-9) or metadata language (7.2-33) to test without a stream, as in veraPDF; PDF/UA-2
+        // requires the catalog Lang whatever the metadata (ISO 14289-2 §8.4.4).
+        Assert.Equal(["7.1-8"], part1.Violations.Select(violation => violation.Rule));
+        string[] rules2 = [.. part2.Violations.Select(violation => violation.Rule)];
+        Assert.Contains("8.11.1-2", rules2);
+        Assert.Contains("8.4.4-1", rules2);
+        Assert.DoesNotContain("5-1", rules2);
+        Assert.DoesNotContain("8.11.1-1", rules2);
+    }
+
+    [Fact]
+    public void PDF_UA_1_maps_PDF_2_0_types_and_RoleMapNS_types_through_the_RoleMap_only()
+    {
+        const string ns20 = "<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>";
+        static byte[] Note(string rootEntries) => Tagged(
+            kids: "[9 0 R]",
+            extra: "<< /Type /StructElem /S /FENote /P 5 0 R /NS 10 0 R >>",
+            rootEntries: "/Namespaces [10 0 R] " + rootEntries,
+            more: [ns20]);
+        using PdfDocument unmapped = PdfDocument.Open(Note(string.Empty));
+        using PdfDocument mapped = PdfDocument.Open(Note("/RoleMap << /FENote /Note >>"));
+
+        // ISO 14289-1 §7.1 builds on ISO 32000-1, whose standard types do not include FENote; PDF/UA-2 has the PDF 2.0 namespace.
+        Assert.Contains(unmapped.ValidatePdfUA(PdfUAConformance.PdfUA1).Violations, violation => violation.Rule == "7.1-5");
+        Assert.DoesNotContain(unmapped.ValidatePdfUA(PdfUAConformance.PdfUA2).Violations, violation => violation.Rule == "8.2.4-1");
+        Assert.DoesNotContain(mapped.ValidatePdfUA(PdfUAConformance.PdfUA1).Violations, violation => violation.Rule == "7.1-5");
+    }
+
+    [Fact]
+    public void Annotations_follow_the_exemptions_and_extra_rules_of_each_part()
+    {
+        byte[] file = new TestPdf().Build(
+            $"<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> {Catalog} /AcroForm << /Fields [6 0 R] /XFA 8 0 R >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R 6 0 R 9 0 R] /Tabs /S >>",
+            Stream("/Artifact BMC 0 0 10 10 re f EMC"),
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /TU (Name) /Rect [20 20 80 40] >>",
+            Metadata(part: "2", revision: "2024"),
+            Stream("<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"/>"),
+            "<< /Type /Annot /Subtype /Square /Rect [700 900 710 910] >>");
+        using PdfDocument document = PdfDocument.Open(file);
+
+        string[] part1 = [.. document.ValidatePdfUA(PdfUAConformance.PdfUA1).Violations.Select(violation => violation.Rule)];
+        string[] part2 = [.. document.ValidatePdfUA(PdfUAConformance.PdfUA2).Violations.Select(violation => violation.Rule)];
+
+        // PDF/UA-1: a link without Contents fails 7.18.1-2 too (Matterhorn 28-004 excepts only widgets); the square outside the crop
+        // box is exempt (ISO 14289-1 §7.18.1); a widget outside a Form element fails 7.18.4-1.
+        Assert.Contains("7.18.1-2", part1);
+        Assert.Contains("7.18.5-2", part1);
+        Assert.Contains("7.18.4-1", part1);
+        Assert.DoesNotContain("7.18.1-1", part1);
+
+        // PDF/UA-2: a widget outside the structure tree is an artifact (ISO 14289-2 §8.9.2.2), so 8.10.1-1 passes; the square is not
+        // exempt (8.9.2.3-1); an XFA entry fails 8.10.1-3 even with no NeedsRendering.
+        Assert.DoesNotContain("8.10.1-1", part2);
+        Assert.Contains("8.9.2.3-1", part2);
+        Assert.Contains("8.2.5.20-1", part2);
+        Assert.Contains("8.10.1-3", part2);
     }
 
     [Fact]
@@ -143,8 +216,8 @@ public sealed class PdfUAValidationTests
     }
 
     [Theory]
-    [InlineData(null, "2024", "5-3")]
-    [InlineData("2", null, "5-4")]
+    [InlineData(null, "2024", "5-2")]
+    [InlineData("2", null, "5-5")]
     [InlineData("2", "2018", "5-5")]
     [InlineData("2", "2024a", "5-5")]
     [InlineData("3", "2024", "5-2")]
