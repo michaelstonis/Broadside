@@ -6,7 +6,7 @@ namespace Broadside.Tests.Text;
 
 /// <summary>
 /// Word segmentation allocates nothing per token (CLAUDE.md, "Code conventions", issue #856): finding the boundaries reads the text
-/// in place, and tokenizing allocates the tokens' strings and nothing more. <c>WordSegmentationBenchmarks</c> in
+/// in place, and each token is a view over the text, so tokenizing into a reused list allocates nothing. <c>WordSegmentationBenchmarks</c> in
 /// <c>bench/Broadside.Benchmarks</c> is the measuring half.
 /// </summary>
 [Collection(HeavyTestCollection.Name)]
@@ -36,11 +36,11 @@ public sealed class WordSegmenterAllocationTests
     }
 
     [Fact]
-    public void Tokenizing_allocates_the_token_strings_and_nothing_more()
+    public void Tokenizing_into_a_reused_list_allocates_nothing_as_each_token_is_a_view_over_the_text()
     {
         var tokens = new List<IndexToken>(4_096);
         WordSegmenter.Tokenize(Text, 0, tokens);
-        long strings = tokens.Sum(static token => StringBytes(token.Length));
+        int count = tokens.Count;
 
         long allocated = Allocations.Measure(() =>
         {
@@ -48,9 +48,8 @@ public sealed class WordSegmenterAllocationTests
             WordSegmenter.Tokenize(Text, 0, tokens);
         });
 
-        Assert.Equal(strings, allocated);
+        Assert.True(count > 2_000, $"Only {count} tokens.");
+        Assert.Equal(0, allocated);
+        Assert.True(tokens[0].Span.SequenceEqual("the"));
     }
-
-    /// <summary>The heap size of a string of <paramref name="length"/> UTF-16 code units on a 64-bit runtime.</summary>
-    private static long StringBytes(int length) => (22 + (2L * length) + 7) & ~7L;
 }

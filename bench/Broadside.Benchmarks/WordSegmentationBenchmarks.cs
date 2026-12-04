@@ -6,8 +6,8 @@ namespace Broadside.Benchmarks;
 /// <summary>
 /// Word boundaries of UAX #29 for index text (issues #694, #856): about 5,000 UTF-16 code units of normalized page text in Latin,
 /// Greek, Hebrew, Thai, Japanese and Chinese, with numbers, contractions, an emoji ZWJ sequence and flags. <see cref="Segment"/>
-/// finds every boundary and must allocate nothing (<c>Allocated</c> = <c>-</c>); <see cref="Tokenize"/> adds the tokens to a
-/// reused list, allocating their strings and nothing more.
+/// finds every boundary and <see cref="Tokenize"/> adds the tokens (views over the text) to a reused list; both must allocate
+/// nothing (<c>Allocated</c> = <c>-</c>).
 /// </summary>
 [MemoryDiagnoser]
 public class WordSegmentationBenchmarks

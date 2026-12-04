@@ -17,7 +17,7 @@ namespace Broadside.Text;
 /// letters, with the marks inside it, is one segment: an index finds a Thai word inside such a run by a prefix or n-gram query, as
 /// Lucene's standard tokenizer leaves it.
 /// </para>
-/// <para>Allocation-free: segmenting reads the text in place; only the tokens' strings are allocated.</para>
+/// <para>Allocation-free: segmenting reads the text in place and each token is a view over it (<see cref="IndexToken.Span"/>).</para>
 /// </remarks>
 internal static class WordSegmenter
 {
@@ -32,7 +32,7 @@ internal static class WordSegmenter
             int end = NextBoundary(text, start, tailorSouthEastAsian: true, out bool isWord);
             if (isWord)
             {
-                tokens.Add(new IndexToken(text[start..end], pageIndex, start, end - start));
+                tokens.Add(new IndexToken(text, pageIndex, start, end - start, view: true));
             }
 
             start = end;

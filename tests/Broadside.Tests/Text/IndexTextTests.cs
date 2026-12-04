@@ -91,6 +91,26 @@ public sealed class IndexTextTests
     }
 
     [Fact]
+    public void A_token_is_a_view_over_the_text_equal_to_a_token_made_from_its_word()
+    {
+        IndexToken token = PageIndexText.Tokenize("alpha beta")[1];
+
+        Assert.True(token.Span.SequenceEqual("beta"));
+        Assert.Equal("beta", token.Text);
+        Assert.Equal(new IndexToken("beta", -1, 6, 4), token);
+        Assert.Equal(new IndexToken("beta", -1, 6, 4).GetHashCode(), token.GetHashCode());
+        Assert.NotEqual(new IndexToken("beta", -1, 0, 4), token);
+        Assert.True(token != new IndexToken("bets", -1, 6, 4));
+        (string text, int page, int start, int length) = token;
+        Assert.Equal(("beta", -1, 6, 4), (text, page, start, length));
+        Assert.Equal("IndexToken { Text = beta, PageIndex = -1, Start = 6, Length = 4 }", token.ToString());
+
+        Assert.Equal(string.Empty, default(IndexToken).Text);
+        Assert.Throws<ArgumentException>(() => new IndexToken("beta", -1, 6, 3));
+        Assert.Throws<ArgumentNullException>(() => new IndexToken(null!, -1, 6, 4));
+    }
+
+    [Fact]
     public void Artifacts_are_left_out_unless_asked_for_and_an_empty_page_has_no_tokens()
     {
         string content = "BT /F1 12 Tf 72 700 Td (Body) Tj ET /Artifact BMC BT /F1 12 Tf 72 40 Td (Footer) Tj ET EMC";
