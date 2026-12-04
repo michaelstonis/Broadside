@@ -376,9 +376,9 @@ internal sealed class FlowStructure : IStructureSink
         }
 
         Node? parent = node.Parent;
-        if (parent is not null && node.Type == "Caption" && node.Owner is FlowBlock && parent.Children is [.., { Owner: ImageBlock or DrawingBlock or Table } captioned] && captioned.Type == ((FlowBlock)captioned.Owner!).StructureType)
+        if (parent is not null && node.Type == "Caption" && node.Owner is FlowBlock && CaptionedBefore(parent, node) is { } captioned)
         {
-            // A caption right after a figure or table belongs to it (§14.8.4.4, Table 368).
+            // A caption after the figure or table it belongs to goes into it (§14.8.4.4, Table 368).
             node.Parent = parent = captioned;
         }
 
@@ -432,7 +432,7 @@ internal sealed class FlowStructure : IStructureSink
                 break;
         }
 
-        if (node.Owner is ImageBlock or DrawingBlock or Table && node.Type == ((FlowBlock)node.Owner).StructureType && parent is not null)
+        if (parent is not null && IsCaptionable(node))
         {
             AdoptCaption(parent, node);
         }
@@ -490,11 +490,41 @@ internal sealed class FlowStructure : IStructureSink
         }
     }
 
+    /// <summary>The block a caption is declared on, or null when it was given none and binds by position.</summary>
+    private static FlowBlock? DeclaredOn(Node caption) => (caption.Owner as Paragraph)?.CaptionOf;
+
+    /// <summary>Whether <paramref name="node"/> is a figure or table element: the element of an image, drawing or table block of its own type.</summary>
+    private static bool IsCaptionable(Node node) => node.Owner is ImageBlock or DrawingBlock or Table && node.Type == ((FlowBlock)node.Owner).StructureType;
+
+    /// <summary>
+    /// The figure or table already in <paramref name="parent"/> that <paramref name="caption"/> belongs to: the block it was declared on, or, for a
+    /// caption declared on none, the figure or table right before it when that has no caption yet.
+    /// </summary>
+    private static Node? CaptionedBefore(Node parent, Node caption)
+    {
+        if (DeclaredOn(caption) is { } declared)
+        {
+            for (int index = parent.Children.Count - 1; index >= 0; index--)
+            {
+                if (parent.Children[index] is { } child && ReferenceEquals(child.Owner, declared) && IsCaptionable(child))
+                {
+                    return child;
+                }
+            }
+
+            // Declared on a block not drawn yet (a table's caption comes first): the block adopts it when it arrives.
+            return null;
+        }
+
+        return parent.Children is [.., var last] && IsCaptionable(last) && !last.Children.Exists(static child => child.Type == "Caption") ? last : null;
+    }
+
     /// <summary>Moves a caption that came right before a figure or table into it, as its first child (§14.8.4.4, Table 368).</summary>
     private static void AdoptCaption(Node parent, Node captioned)
     {
-        // The new element is the parent's last child; the caption would be the one before it.
-        if (parent.Children is not [.., { Type: "Caption", Owner: FlowBlock, Element: { Reference: { } reference } caption } node, _])
+        // The new element is the parent's last child; the caption would be the one before it, when it was declared on this block or on none.
+        if (parent.Children is not [.., { Type: "Caption", Owner: FlowBlock, Element: { Reference: { } reference } caption } node, _]
+            || (DeclaredOn(node) is { } declared && !ReferenceEquals(declared, captioned.Owner)))
         {
             return;
         }

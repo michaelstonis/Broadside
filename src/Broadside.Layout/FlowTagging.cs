@@ -29,7 +29,7 @@ public enum FlowStructureNamespace
 /// lists (<c>L</c> / <c>LI</c> / <c>Lbl</c> / <c>LBody</c>), tables (<c>Table</c> / <c>THead</c> / <c>TBody</c> / <c>TR</c> / <c>TH</c> /
 /// <c>TD</c> with <c>RowSpan</c>, <c>ColSpan</c>, <c>Scope</c> and <c>Headers</c>), figures with <c>Alt</c>, links (<c>Link</c> with the
 /// annotation's object reference) and inline spans that carry a language. A paragraph with the type <c>Caption</c> next to a figure or a table
-/// becomes that element's caption. A block or part that continues on the next page stays one element.
+/// becomes that element's caption; a figure or table takes one caption, so a caption after a captioned figure goes to the table after it. A block or part that continues on the next page stays one element.
 /// </para>
 /// <para>
 /// A structure type that is not standard in the chosen namespace is written in the default namespace and role-mapped (§14.8.6.2) to the type
