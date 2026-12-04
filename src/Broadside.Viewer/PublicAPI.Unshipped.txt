@@ -1343,3 +1343,6 @@ Broadside.Viewer.IAnnotationSync.PublishAsync(Broadside.Viewer.AnnotationChange!
 Broadside.Viewer.IDocumentViewer.TryGetPagePoint(double x, double y, out Broadside.Viewer.PagePoint point) -> bool
 Broadside.Viewer.IDocumentViewer.TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) -> bool
 Broadside.Viewer.IDocumentViewer.ViewportChanged -> System.EventHandler?
+Broadside.Viewer.AnnotationConflictResolution.HistoryStepDropped = 2 -> Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationSyncConflictEventArgs.DroppedStep.get -> Broadside.Viewer.IEditStep?
+Broadside.Viewer.AnnotationSyncConflictEventArgs.Reason.get -> string?

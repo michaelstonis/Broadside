@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Broadside.Annotations;
 using Broadside.Diagnostics;
+using Broadside.Graphics;
 using Broadside.Rendering;
 
 namespace Broadside.Viewer.Tests;
@@ -95,11 +96,16 @@ public sealed class AnnotationSyncSessionTests
         AnnotationChange later = await ada.Relay.NextAsync();
 
         Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(later, Token)).Status);
-        AnnotationSyncConflictEventArgs conflict = Assert.Single(conflicts);
+        Assert.Equal(2, conflicts.Count);
+        AnnotationSyncConflictEventArgs conflict = conflicts[0];
         Assert.Equal(AnnotationConflictResolution.RemoteApplied, conflict.Resolution);
         Assert.Same(later, conflict.Remote);
         Assert.Equal("ada-1", conflict.Local?.AnnotationName);
         Assert.Equal("Ada's", Find(grace, "ada-1")!.Contents);
+
+        // Grace's edit of the same annotation can no longer be undone: it is dropped and reported (#867).
+        Assert.Equal(AnnotationConflictResolution.HistoryStepDropped, conflicts[1].Resolution);
+        Assert.False(grace.History.CanUndo);
         grace.Relay.Release();
     }
 
@@ -252,6 +258,248 @@ public sealed class AnnotationSyncSessionTests
     [InlineData("<text inreplyto-page=\"4\" page=\"0\"><contents>see page = \"9\"</contents></text>", 0, "9")]
     public void The_page_check_reads_every_page_attribute(string xfdf, int pageIndex, string? other) =>
         Assert.Equal(other, AnnotationSyncSession.OtherPage(xfdf, pageIndex));
+
+    // ---- Undo and redo across a peer's changes (#867) ----
+
+    [Fact]
+    public async Task Concurrent_adds_on_one_page_stay_undoable_on_both_sides()
+    {
+        await using Peer ada = await Peer.OpenAsync(Commented());
+        await using Peer grace = await Peer.OpenAsync(Commented());
+        var conflicts = new List<AnnotationSyncConflictEventArgs>();
+        ada.Sync.Conflict += (_, e) => conflicts.Add(e);
+        grace.Sync.Conflict += (_, e) => conflicts.Add(e);
+
+        // Page 1 has no annotations: each side creates its Annots array, then gets the other's annotation into it.
+        ada.Layer.Add(1, page => page.AddSquareAnnotation(Box, new PdfAnnotationOptions().WithContents("Ada's")));
+        grace.Layer.Add(1, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Grace's")));
+        AnnotationChange fromAda = await ada.Relay.NextAsync();
+        AnnotationChange fromGrace = await grace.Relay.NextAsync();
+        Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(fromAda, Token)).Status);
+        AnnotationSyncResult applied = await ada.Sync.ApplyAsync(fromGrace, Token);
+        Assert.Equal(AnnotationSyncStatus.Applied, applied.Status);
+        Assert.Empty(applied.Diagnostics);
+
+        // Each undoes only its own add; the peer's annotation stays, and the removal reaches the peer.
+        Assert.True(ada.History.Undo());
+        Assert.Equal([fromGrace.AnnotationName], Names(ada, 1));
+        AnnotationChange adaRemoved = await ada.Relay.NextAsync();
+        Assert.Equal((AnnotationChangeKind.Removed, fromAda.AnnotationName), (adaRemoved.Kind, adaRemoved.AnnotationName));
+        Assert.True(grace.History.Undo());
+        Assert.Equal([fromAda.AnnotationName], Names(grace, 1));
+        AnnotationChange graceRemoved = await grace.Relay.NextAsync();
+        Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(adaRemoved, Token)).Status);
+        Assert.Equal(AnnotationSyncStatus.Applied, (await ada.Sync.ApplyAsync(graceRemoved, Token)).Status);
+        Assert.Empty(Names(ada, 1));
+        Assert.Empty(Names(grace, 1));
+
+        // And redoes it, over the peer's removal.
+        Assert.True(ada.History.Redo());
+        Assert.Equal([fromAda.AnnotationName], Names(ada, 1));
+        Assert.Equal((AnnotationChangeKind.Added, fromAda.AnnotationName), Kind(await ada.Relay.NextAsync()));
+        Assert.True(grace.History.Redo());
+        Assert.Equal([fromGrace.AnnotationName], Names(grace, 1));
+        Assert.Equal((AnnotationChangeKind.Added, fromGrace.AnnotationName), Kind(await grace.Relay.NextAsync()));
+        Assert.Empty(conflicts);
+    }
+
+    [Fact]
+    public async Task A_remote_modification_of_another_annotation_on_the_page_keeps_the_local_step()
+    {
+        await using Peer ada = await Peer.OpenAsync(Commented());
+        await using Peer grace = await Peer.OpenAsync(Commented());
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Grace's")));
+        string circle = (await grace.Relay.NextAsync()).AnnotationName;
+        Assert.True(grace.Layer.Move(Target(grace, circle), 10, 10));
+        _ = await grace.Relay.NextAsync();
+
+        Assert.True(ada.Layer.Edit(Target(ada, "ada-1"), annotation => annotation.Contents = "Ada's"));
+        AnnotationSyncResult result = await grace.Sync.ApplyAsync(await ada.Relay.NextAsync(), Token);
+        Assert.Equal(AnnotationSyncStatus.Applied, result.Status);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(2, grace.History.UndoCount);
+
+        Assert.True(grace.History.Undo()); // the move
+        Assert.True(grace.History.Undo()); // the add
+        Assert.Null(Find(grace, circle));
+        Assert.Equal("Ada's", Find(grace, "ada-1")!.Contents);
+        Assert.Equal((AnnotationChangeKind.Modified, circle), Kind(await grace.Relay.NextAsync()));
+        Assert.Equal((AnnotationChangeKind.Removed, circle), Kind(await grace.Relay.NextAsync()));
+        Assert.False(grace.Relay.TryNext(out _)); // Ada's annotation is not published back
+
+        Assert.True(grace.History.Redo());
+        Assert.True(grace.History.Redo());
+        Assert.NotNull(Find(grace, circle));
+        Assert.Equal("Ada's", Find(grace, "ada-1")!.Contents);
+        Assert.DoesNotContain(grace.Session.Document.Diagnostics, d => d.Code == EditHistory.RestoreFailedCode);
+    }
+
+    [Fact]
+    public async Task A_remote_removal_of_another_annotation_keeps_the_local_step()
+    {
+        await using Peer ada = await Peer.OpenAsync(Commented());
+        await using Peer grace = await Peer.OpenAsync(Commented());
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Grace's")));
+        string circle = (await grace.Relay.NextAsync()).AnnotationName;
+
+        Assert.True(ada.Layer.Remove(Target(ada, "ada-1")));
+        Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(await ada.Relay.NextAsync(), Token)).Status);
+        Assert.Equal([circle], Names(grace, 0));
+
+        Assert.True(grace.History.Undo());
+        Assert.Empty(Names(grace, 0)); // the removed annotation does not come back with the undo
+        Assert.True(grace.History.Redo());
+        Assert.Equal([circle], Names(grace, 0));
+    }
+
+    [Fact]
+    public async Task A_remote_change_to_the_same_annotation_drops_only_that_step_and_reports_it()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero));
+        await using Peer ada = await Peer.OpenAsync(Commented(), clock);
+        await using Peer grace = await Peer.OpenAsync(Commented(), clock);
+        var conflicts = new List<AnnotationSyncConflictEventArgs>();
+        grace.Sync.Conflict += (_, e) => conflicts.Add(e);
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Grace's")));
+        string circle = (await grace.Relay.NextAsync()).AnnotationName;
+        Assert.True(grace.Layer.Edit(Target(grace, "ada-1"), annotation => annotation.Contents = "Grace's edit"));
+        _ = await grace.Relay.NextAsync();
+        IEditStep edit = grace.History.LastStep!;
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(ada.Layer.Edit(Target(ada, "ada-1"), annotation => annotation.Contents = "Ada's edit"));
+        AnnotationChange later = await ada.Relay.NextAsync();
+        AnnotationSyncResult result = await grace.Sync.ApplyAsync(later, Token);
+
+        Assert.Equal(AnnotationSyncStatus.Applied, result.Status);
+        Diagnostic warning = Assert.Single(result.Diagnostics, d => d.Code == AnnotationSyncSession.StepDroppedCode);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        AnnotationSyncConflictEventArgs conflict = Assert.Single(conflicts);
+        Assert.Equal(AnnotationConflictResolution.HistoryStepDropped, conflict.Resolution);
+        Assert.Same(edit, conflict.DroppedStep);
+        Assert.Same(later, conflict.Remote);
+        Assert.Contains("ada-1", conflict.Reason, StringComparison.Ordinal);
+        Assert.Equal(1, grace.History.UndoCount);
+
+        // The add under it still undoes, and leaves the peer's version of the edited annotation.
+        Assert.True(grace.History.Undo());
+        Assert.Null(Find(grace, circle));
+        Assert.Equal("Ada's edit", Find(grace, "ada-1")!.Contents);
+        Assert.False(grace.History.CanUndo);
+    }
+
+    [Fact]
+    public async Task A_dropped_step_stays_in_effect_for_the_steps_under_it()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero));
+        await using Peer ada = await Peer.OpenAsync(Commented(), clock);
+        await using Peer grace = await Peer.OpenAsync(Commented(), clock);
+
+        // Grace adds a circle, then edits it, then edits Ada's comment; Ada removes the comment later.
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Draft")));
+        string circle = (await grace.Relay.NextAsync()).AnnotationName;
+        Assert.True(grace.Layer.Edit(Target(grace, "ada-1"), annotation => annotation.Contents = "Grace's edit"));
+        Assert.True(grace.Layer.Edit(Target(grace, circle), annotation => annotation.Contents = "Final"));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(ada.Layer.Remove(Target(ada, "ada-1")));
+
+        AnnotationSyncResult result = await grace.Sync.ApplyAsync(await ada.Relay.NextAsync(), Token);
+
+        Assert.Equal(AnnotationSyncStatus.Applied, result.Status);
+        Assert.Single(result.Diagnostics, d => d.Code == AnnotationSyncSession.StepDroppedCode);
+        Assert.Equal(2, grace.History.UndoCount);
+        Assert.True(grace.History.Undo());
+        Assert.Equal("Draft", Find(grace, circle)!.Contents);
+        Assert.True(grace.History.Undo());
+        Assert.Null(Find(grace, circle));
+        Assert.Null(Find(grace, "ada-1"));
+    }
+
+    [Fact]
+    public async Task Redo_steps_are_rebased_and_a_conflicting_one_is_dropped()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero));
+        await using Peer ada = await Peer.OpenAsync(Commented(), clock);
+        await using Peer grace = await Peer.OpenAsync(Commented(), clock);
+        var conflicts = new List<AnnotationSyncConflictEventArgs>();
+        grace.Sync.Conflict += (_, e) => conflicts.Add(e);
+
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions().WithContents("Grace's")));
+        string circle = (await grace.Relay.NextAsync()).AnnotationName;
+        Assert.True(grace.Layer.Edit(Target(grace, "ada-1"), annotation => annotation.Contents = "Grace's edit"));
+        Assert.True(grace.History.Undo());
+        Assert.True(grace.History.Undo());
+        Assert.Equal(2, grace.History.RedoCount);
+
+        // A peer's add on the page keeps the redo of Grace's add; its edit of the comment drops the redo of Grace's edit.
+        ada.Layer.Add(0, page => page.AddSquareAnnotation(Box, new PdfAnnotationOptions().WithContents("Ada's")));
+        AnnotationChange square = await ada.Relay.NextAsync();
+        Assert.Empty((await grace.Sync.ApplyAsync(square, Token)).Diagnostics);
+        Assert.Equal(2, grace.History.RedoCount);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(ada.Layer.Edit(Target(ada, "ada-1"), annotation => annotation.Contents = "Ada's edit"));
+        Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(await ada.Relay.NextAsync(), Token)).Status);
+
+        AnnotationSyncConflictEventArgs conflict = Assert.Single(conflicts);
+        Assert.Equal(AnnotationConflictResolution.HistoryStepDropped, conflict.Resolution);
+        Assert.Equal(1, grace.History.RedoCount);
+        Assert.True(grace.History.Redo());
+        Assert.Equal("Grace's", Find(grace, circle)!.Contents);
+        Assert.Equal("Ada's edit", Find(grace, "ada-1")!.Contents);
+        Assert.NotNull(Find(grace, square.AnnotationName));
+        Assert.False(grace.History.CanRedo);
+        Assert.True(grace.History.Undo());
+        Assert.Null(Find(grace, circle));
+        Assert.NotNull(Find(grace, square.AnnotationName));
+    }
+
+    [Fact]
+    public async Task A_group_step_is_rebased_whole()
+    {
+        await using Peer ada = await Peer.OpenAsync(Commented());
+        await using Peer grace = await Peer.OpenAsync(Commented());
+        using (grace.History.BeginGroup("Add two"))
+        {
+            grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions()));
+            grace.Layer.Add(0, page => page.AddSquareAnnotation(Box, new PdfAnnotationOptions()));
+        }
+
+        string[] names = [(await grace.Relay.NextAsync()).AnnotationName, (await grace.Relay.NextAsync()).AnnotationName];
+        ada.Layer.Add(0, page => page.AddInkAnnotation([[new PathPoint(80, 610), new PathPoint(120, 650)]], new PdfAnnotationOptions()));
+        AnnotationChange ink = await ada.Relay.NextAsync();
+        Assert.Empty((await grace.Sync.ApplyAsync(ink, Token)).Diagnostics);
+
+        Assert.True(grace.History.Undo());
+        Assert.Equal(["ada-1", ink.AnnotationName], Names(grace, 0));
+        Assert.True(grace.History.Redo());
+        Assert.Equal(["ada-1", .. names, ink.AnnotationName], Names(grace, 0));
+    }
+
+    [Fact]
+    public async Task A_dropped_saved_step_hands_the_saved_state_to_the_step_under_it()
+    {
+        var clock = new Clock(new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero));
+        await using Peer ada = await Peer.OpenAsync(Commented(), clock);
+        await using Peer grace = await Peer.OpenAsync(Commented(), clock);
+        Assert.True(grace.Layer.Edit(Target(grace, "ada-1"), annotation => annotation.Contents = "Grace's edit"));
+        grace.History.MarkSaved();
+        grace.Layer.Add(0, page => page.AddCircleAnnotation(Box, new PdfAnnotationOptions()));
+        Assert.True(grace.History.IsModified);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(ada.Layer.Edit(Target(ada, "ada-1"), annotation => annotation.Contents = "Ada's edit"));
+        Assert.Equal(AnnotationSyncStatus.Applied, (await grace.Sync.ApplyAsync(await ada.Relay.NextAsync(), Token)).Status);
+
+        // The saved edit is dropped and stays in effect: undoing the add brings back the saved state.
+        Assert.Equal(1, grace.History.UndoCount);
+        Assert.True(grace.History.Undo());
+        Assert.False(grace.History.IsModified);
+    }
+
+    private static (AnnotationChangeKind, string) Kind(AnnotationChange change) => (change.Kind, change.AnnotationName);
+
+    private static List<string?> Names(Peer peer, int pageIndex) =>
+        [.. peer.Session.Document.Pages[pageIndex].Annotations.Where(static a => a is not PdfPopupAnnotation).Select(static a => a.Name)];
 
     private static AnnotationTarget Target(Peer peer, string name) => peer.Layer.FindTarget(0, Find(peer, name)!.Dictionary)!.Value;
 
