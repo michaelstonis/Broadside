@@ -1,9 +1,4 @@
-﻿PDF/A-2B: 209 files, 202 validated by both, 839 failed rules compared, 29 disagree
-PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 209 files, 202 validated by both, 984 failed rules compared, 30 disagree
-PDF/UA-1: 209 files, 202 validated by both, 1119 failed rules compared, 27 disagree
-PDF/UA-2: 209 files, 202 validated by both, 1274 failed rules compared, 25 disagree
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
+﻿PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-hex-eexec.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF fail, Broadside pass | text-type1-pfb.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | #822
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | #822
