@@ -41,9 +41,12 @@ public sealed class PageIndexText
     public string Text { get; }
 
     /// <summary>
-    /// Gets the word tokens of <see cref="Text"/>, in order: the word segments of UAX #29 that hold a letter or a digit, and one
-    /// token per Han ideograph or Hiragana character (no dictionary segmentation). Empty for a page without text.
+    /// Gets the word tokens of <see cref="Text"/>, in order: the word segments of UAX #29 (Unicode 16.0.0, every rule) that hold a
+    /// letter, a digit or an ideograph, so each Han ideograph and Hiragana character is a token and emoji and flags are none. There is
+    /// no dictionary segmentation: a run of Thai, Lao, Myanmar or Khmer letters (scripts written without spaces) is one token.
+    /// Empty for a page without text.
     /// </summary>
+    /// <remarks>UAX #29 §4.1.1, with the run of Line_Break SA letters as its one tailoring.</remarks>
     public IReadOnlyList<IndexToken> Tokens { get; }
 
     /// <summary>Gets the quads that show a stretch of <see cref="Text"/>: a stored hit back to the geometry to highlight.</summary>

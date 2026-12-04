@@ -70,6 +70,7 @@
       "tests/BenchGate.Tests/BenchGate.Tests.csproj",
       "tools/ReleaseNotes/ReleaseNotes.csproj",
       "tools/HyphenationCompiler/HyphenationCompiler.csproj",
+      "tools/WordBreakData/WordBreakData.csproj",
       "tests/ReleaseNotes.Tests/ReleaseNotes.Tests.csproj",
       "tests/PackageCheck.Tests/PackageCheck.Tests.csproj"
     ]
