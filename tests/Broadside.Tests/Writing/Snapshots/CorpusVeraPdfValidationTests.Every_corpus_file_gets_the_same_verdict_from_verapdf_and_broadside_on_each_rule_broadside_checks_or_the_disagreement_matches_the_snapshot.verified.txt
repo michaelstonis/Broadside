@@ -9,7 +9,6 @@ PDF/A-2B | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf 
 PDF/A-2B | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check
 PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text
 PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)
-PDF/A-2B | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted
 PDF/A-2B | 6.3.3-4 | veraPDF pass, Broadside fail | annotations-appearance.pdf | justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != "N"), and this AP has D too
 PDF/A-2B | 6.6.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway
 PDF/A-2B | veraPDF could not validate | broken-xref-offsets.pdf
@@ -30,7 +29,6 @@ PDF/A-4 | 6.2.2-1 | veraPDF fail, Broadside pass | inline-image-ei-in-data.pdf |
 PDF/A-4 | 6.2.4.3-2 | veraPDF pass, Broadside fail | pattern-tiling-uncolored.pdf | justified: an uncoloured pattern's colour is in its underlying DeviceRGB space (ISO 32000-2 8.7.3.3), which veraPDF does not check
 PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decrypt AES-GCM (ISO/TS 32003) and sees no text
 PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified: the text paints in the initial DeviceGray; veraPDF does not decode this RunLengthDecode content (nor reports its Helvetica, 6.2.11.4.1-1)
-PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | text-type3.pdf | justified (conservative): Broadside checks every form XObject of a resource dictionary, painted or not; form 16 paints 0 g and is never painted
 PDF/A-4 | 6.2.9-1 | veraPDF pass, Broadside fail | extgstate-params.pdf | justified: BM [/BroadsideUnknown /Screen] names a blend mode ISO 32000-2 does not define; veraPDF's PDF/A-4 model skips the names of a BM array (its PDF/A-2 model fails them, 6.2.10-1)
 PDF/A-4 | 6.3.3-4 | veraPDF pass, Broadside fail | annotations-appearance.pdf | justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != "N"), and this AP has D too
 PDF/A-4 | 6.7.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway
