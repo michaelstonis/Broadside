@@ -37,14 +37,14 @@ public static class ChartBuilderExtensions
         /// <summary>
         /// Adds a chart (<c>Figure</c>) of <paramref name="width"/> by <paramref name="height"/> whose alternate text is generated from
         /// <paramref name="title"/> and the data, such as <c>Column chart, Revenue by quarter: Q1 120, Q2 135.</c> (values past 600
-        /// characters are counted instead of listed). With <paramref name="includeDataTable"/>, a table of the data follows it: a header row
-        /// of the category title and the series names, then one row per category headed by its name.
+        /// characters are counted instead of listed). With <paramref name="includeDataTable"/>, a table of the data follows it, captioned with
+        /// <paramref name="title"/>: a header row of the category title and the series names, then one row per category headed by its name.
         /// </summary>
         /// <param name="kind">The kind of chart.</param>
         /// <param name="data">The categories and series; copied, so later changes do not reach the chart.</param>
         /// <param name="width">The width of the chart.</param>
         /// <param name="height">The height of the chart.</param>
-        /// <param name="title">What the chart shows, such as <c>Revenue by quarter</c>: the start of its alternate text.</param>
+        /// <param name="title">What the chart shows, such as <c>Revenue by quarter</c>: the start of its alternate text and the data table's caption.</param>
         /// <param name="style">The colors, legend, value labels, number format and font; null for the defaults in the theme's body font.</param>
         /// <param name="includeDataTable">Whether a table of the data follows the chart.</param>
         /// <returns>The chart's builder: give it a visible caption with <see cref="DrawingElement.Caption"/>.</returns>
@@ -72,7 +72,7 @@ public static class ChartBuilderExtensions
             if (includeDataTable)
             {
                 chart.KeepWithNext();
-                AddTable(container, snapshot, drawn);
+                AddTable(container, snapshot, title.Trim(), drawn);
             }
 
             return chart;
@@ -84,10 +84,10 @@ public static class ChartBuilderExtensions
         Fonts.GetValue(document, static _ => new ConcurrentDictionary<FontFamily, PdfCanvasFont>()).GetOrAdd(family, static (key, owner) => key.Embed(owner), document);
 
     /// <remarks>
-    /// The table has no caption of its own: a caption between the figure and the table would be read as the figure's. The figure's
-    /// alternate text and caption name what the table holds.
+    /// The table is captioned with the chart's title. The caption is bound to the table it is declared on, so it becomes the table's
+    /// <c>Caption</c> and never a second one of a captioned chart before it (ISO 32000-2 §14.8.4.4, Table 368).
     /// </remarks>
-    private static void AddTable(ContainerBuilder container, ChartSnapshot snapshot, ChartStyle style)
+    private static void AddTable(ContainerBuilder container, ChartSnapshot snapshot, string title, ChartStyle style)
     {
         container.Table(table =>
         {
@@ -110,6 +110,6 @@ public static class ChartBuilderExtensions
                     }
                 });
             }
-        });
+        }).Caption(title);
     }
 }
