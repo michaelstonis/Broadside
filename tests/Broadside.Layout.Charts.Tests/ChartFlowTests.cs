@@ -51,9 +51,23 @@ public sealed class ChartFlowTests
         Assert.Equal(["Column", "Column", "Column", "Row", "Row", "Row", "Row"], headers.Select(static header => Assert.Single(header.Attributes.OfType<PdfTableAttributes>()).Scope));
         PdfStructureElement[] cells = [.. Descendants(elements[table]).Where(static element => element.StructureType?.Value == "TD")];
         Assert.Equal(["120", "80", "135", "-20", "150", "95", "170", "110"], cells.Select(cell => Text(page, cell)));
-        // No caption between them: it would belong to the figure (a figure holds at most one Caption, ISO/TS 32005 Table 5).
-        Assert.DoesNotContain(elements[(figure + 1)..table], static element => element.StructureType?.Value == "Caption");
+        // The table's caption (the chart's title) is the table's own, and the uncaptioned figure takes none (issue #887).
+        PdfStructureElement caption = Assert.Single(Captions(elements[table]));
+        Assert.Equal("Revenue by quarter", Text(page, caption));
+        Assert.Empty(Captions(elements[figure]));
+    }
 
+    [Fact]
+    public void A_captioned_chart_and_its_data_table_each_keep_their_own_caption()
+    {
+        using PdfDocument pdf = Build(c => c.Chart(ChartKind.Column, Revenue(), 300, 180, "Revenue by quarter", includeDataTable: true).Caption("Figure 1. Revenue by region."));
+        using PdfDocument reopened = Reopen(pdf);
+
+        TextPage page = reopened.Pages[0].ExtractText();
+        PdfStructureElement figure = Assert.Single(Elements(reopened), static element => element.StructureType?.Value == "Figure");
+        PdfStructureElement table = Assert.Single(Elements(reopened), static element => element.StructureType?.Value == "Table");
+        Assert.Equal("Figure 1. Revenue by region.", Text(page, Assert.Single(Captions(figure))));
+        Assert.Equal("Revenue by quarter", Text(page, Assert.Single(Captions(table))));
     }
 
     [Fact]
@@ -67,11 +81,7 @@ public sealed class ChartFlowTests
 
         using PdfDocument reopened = Reopen(pdf);
 
-        // A captioned chart followed by its data table keeps exactly one Caption, its own.
-        Assert.All(
-            Elements(reopened).Where(static element => element.StructureType?.Value == "Figure"),
-            static figure => Assert.True(figure.Children.OfType<PdfStructureElement>().Count(static child => child.StructureType?.Value == "Caption") <= 1));
-
+        AssertEachCaptionIsItsOwn(reopened);
         Assert.DoesNotContain(pdf.Diagnostics, static diagnostic => diagnostic.Severity != DiagnosticSeverity.Information);
     }
 
@@ -86,6 +96,10 @@ public sealed class ChartFlowTests
             .Content(Report));
 
         byte[] saved = Saved(pdf);
+        using (PdfDocument reopened = PdfDocument.Open(saved))
+        {
+            AssertEachCaptionIsItsOwn(reopened);
+        }
 
         Assert.DoesNotContain(pdf.Diagnostics, static diagnostic => diagnostic.Severity != DiagnosticSeverity.Information);
         Assert.Empty(VeraPdf.FailedRules(saved, "ua2"));
@@ -200,6 +214,26 @@ public sealed class ChartFlowTests
         var players = new ChartData(["Ann", "Bo", "Cy"]).AddSeries("Height", [160, 182, 175]).AddSeries("Weight", [55, 80, 71]);
         c.Chart(ChartKind.Scatter, players, 400, 200, "Weight by height", new ChartStyle().WithValues(true));
     }
+
+    /// <summary>
+    /// In <see cref="Report"/>, the one captioned chart holds exactly one Caption and each data table exactly one, the chart's title,
+    /// and no caption is left outside them (ISO 32000-2 §14.8.4.4, Table 368; a figure or table holds at most one Caption, ISO/TS 32005 Table 5).
+    /// </summary>
+    private static void AssertEachCaptionIsItsOwn(PdfDocument report)
+    {
+        PdfStructureElement[] elements = [.. Elements(report)];
+        PdfStructureElement[] figures = [.. elements.Where(static element => element.StructureType?.Value == "Figure")];
+        PdfStructureElement[] tables = [.. elements.Where(static element => element.StructureType?.Value == "Table")];
+        Assert.Equal(9, figures.Length);
+        Assert.Equal(3, tables.Length);
+        Assert.Equal([1, 0, 0, 0, 0, 0, 0, 0, 0], figures.Select(static figure => Captions(figure).Count()));
+        Assert.All(tables, static table => Assert.Single(Captions(table)));
+        Assert.Equal(4, elements.Count(static element => element.StructureType?.Value == "Caption"));
+    }
+
+    /// <summary>The <c>Caption</c> children of <paramref name="element"/>.</summary>
+    private static IEnumerable<PdfStructureElement> Captions(PdfStructureElement element) =>
+        element.Children.OfType<PdfStructureElement>().Where(static child => child.StructureType?.Value == "Caption");
 
     internal static PdfDocument Build(Action<ContainerBuilder> content) =>
         PdfDocument.Create(doc => doc.WithTitle("Charts").WithLanguage("en-US").Content(content));
