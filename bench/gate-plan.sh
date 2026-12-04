@@ -2,7 +2,11 @@
 # The benchmark gate's `plan` (issue #389; bench/baselines/gate/README.md, "When it runs"): which commits a run measures and
 # whether it compares times, and why. Run from the checkout the run measures (for a pull request, its merge commit).
 #
-# Reads the environment bench-gate.yml sets: EVENT (pull_request, schedule or workflow_dispatch), BASE_REF, PR, INPUT_BASE,
+# The light tier (issue #839): a pull request into a release/* or integration/* branch from a branch that is neither compares
+# times only when it is labelled perf; a hot path alone no longer does. The integration branch's pull request into release/*
+# compares them when it changes a hot path, as every pull request did before.
+#
+# Reads the environment bench-gate.yml sets: EVENT (pull_request, schedule or workflow_dispatch), BASE_REF, HEAD_REF, PR, INPUT_BASE,
 # INPUT_TIMING, HOT_PATHS, NIGHTLY_BRANCH, GITHUB_REPOSITORY; writes run, head, base, timing and reason to GITHUB_OUTPUT and a
 # paragraph to GITHUB_STEP_SUMMARY (both default to stdout). For tests, BENCH_PLAN_LABELS (newline-separated) and
 # BENCH_PLAN_CHANGED (newline-separated paths) replace the pull request's labels and diff, so neither gh nor a merge commit is
@@ -29,12 +33,20 @@ case "${EVENT}" in
       changed=$(git diff --name-only "${base}" "${head}")
     fi
     hot=$(grep -E "${HOT_PATHS}" <<< "${changed}" || true)
+    light=false
+    if [[ "${BASE_REF}" == release/* || "${BASE_REF}" == integration/* ]] \
+      && [[ "${HEAD_REF:-}" != integration/* && "${HEAD_REF:-}" != release/* ]]; then
+      light=true
+    fi
     if [ "${BASE_REF}" = main ]; then
       timing=true
       reason="the pull request is into main"
     elif grep -qx perf <<< "${labels}"; then
       timing=true
       reason="the pull request is labelled perf"
+    elif [ -n "${hot}" ] && [ "${light}" = true ]; then
+      timing=false
+      reason="the pull request changes a hot path but is on the light tier (into ${BASE_REF}): the integration merge compares times; add perf to compare them here"
     elif [ -n "${hot}" ]; then
       count=$(grep -c . <<< "${hot}")
       shown=$(head -n 3 <<< "${hot}" | paste -sd ' ' -)

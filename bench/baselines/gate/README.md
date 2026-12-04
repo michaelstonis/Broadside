@@ -40,7 +40,7 @@ on every run listed below. Same baseline file, same exactness as ever.
 
 | Trigger | Base the times are compared with |
 |---|---|
-| The pull request's diff touches a hot path: `src/Broadside/` `IO`, `Parsing`, `Objects`, `Content`, `Filters`, `Images`, `Fonts`, `Graphics`, `Rendering` or `Text`; `src/Broadside.Rendering`, `src/Broadside.Rendering.Skia`, `src/Broadside.Fonts.Cmaps`, `src/Broadside.Fonts.Standard14`; `global.json`, `Directory.Build.props`, `Directory.Packages.props` (`HOT_PATHS` in the workflow) | the pull request's base |
+| The pull request's diff touches a hot path: `src/Broadside/` `IO`, `Parsing`, `Objects`, `Content`, `Filters`, `Images`, `Fonts`, `Graphics`, `Rendering` or `Text`; `src/Broadside.Rendering`, `src/Broadside.Rendering.Skia`, `src/Broadside.Fonts.Cmaps`, `src/Broadside.Fonts.Standard14`; `global.json`, `Directory.Build.props`, `Directory.Packages.props` (`HOT_PATHS` in the workflow); **not** on the light tier (issue #839: a pull request into `release/*` or `integration/*` from a feature branch, which needs `perf`; the integration branch's own pull request into `release/*` still counts) | the pull request's base |
 | The pull request has the `perf` label | the pull request's base |
 | The pull request is into `main` (the integration branch's merge) | `main` |
 | Nightly, 02:17 UTC, on the integration branch (`NIGHTLY_BRANCH`, `spec/33-broadside-v1`) | the branch's tip when the previous nightly ran: each night measures what was merged that day. Nothing merged, no run. |

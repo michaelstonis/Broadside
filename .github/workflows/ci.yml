@@ -46,6 +46,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       full: ${{ steps.plan.outputs.full }}
+      light: ${{ steps.plan.outputs.light }}
+      size_probe_os: ${{ steps.plan.outputs.size_probe_os }}
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
       macos: ${{ steps.plan.outputs.macos }}
@@ -454,7 +456,7 @@ jobs:
   # sizes are an artifact, ready to record.
   size-probes:
     # One leg per desktop runtime of issue #272 (Native AOT cannot cross-compile between operating systems); each compares its own
-    # runtime identifier's probes with bench/baselines/gate/sizes.json.
+    # runtime identifier's probes with bench/baselines/gate/sizes.json. The light tier (#839) runs the Linux leg only.
     name: size-probes (${{ matrix.os }})
     needs: plan
     if: needs.plan.outputs.size_probes == 'true'
@@ -463,7 +465,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.size_probe_os) }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -818,22 +820,26 @@ jobs:
         shell: bash
         env:
           FULL: ${{ needs.plan.outputs.full }}
+          LIGHT: ${{ needs.plan.outputs.light }}
         run: |
           mapfile -t targets < <(dotnet artifacts/bin/Broadside.Fuzz/release/Broadside.Fuzz.dll --list)
           if [ "${#targets[@]}" -eq 0 ]; then
             echo "::error::--list returned no fuzz targets"
             exit 1
           fi
+          # The light tier (#839) gives the targets whose code did not change no time at all, even on a run that builds everything.
           changed=""
-          if [ "${FULL}" != true ]; then
+          if [ "${FULL}" != true ] || [ "${LIGHT}" = true ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
           fi
           harness=$(grep -E '^tests/Broadside\.Fuzz/' <<< "${changed}" || true)
+          rest=15
+          [ "${LIGHT}" = true ] && rest=0
           : > artifacts/fuzz-plan.txt
           full_targets=()
           for target in "${targets[@]}"; do
-            seconds=15
-            if [ "${FULL}" = true ] || [ -n "${harness}" ]; then
+            seconds="${rest}"
+            if { [ "${FULL}" = true ] && [ "${LIGHT}" != true ]; } || [ -n "${harness}" ]; then
               seconds=60
             else
               while read -r pattern expression; do
@@ -846,13 +852,17 @@ jobs:
               done < tests/Broadside.Fuzz/smoke-areas.txt
             fi
             [ "${seconds}" -eq 60 ] && full_targets+=("${target}")
-            echo "${target} ${seconds}" >> artifacts/fuzz-plan.txt
+            [ "${seconds}" -gt 0 ] && echo "${target} ${seconds}" >> artifacts/fuzz-plan.txt
           done
           {
             echo "## Fuzz smoke"
             echo
-            echo "${#targets[@]} targets; ${#full_targets[@]} for 60 s, the rest for 15 s."
-            if [ "${FULL}" != true ] && [ -z "${harness}" ] && [ "${#full_targets[@]}" -gt 0 ]; then
+            if [ "${LIGHT}" = true ]; then
+              echo "${#targets[@]} targets; light tier: ${#full_targets[@]} for 60 s (their code changed), the rest not run."
+            else
+              echo "${#targets[@]} targets; ${#full_targets[@]} for 60 s, the rest for 15 s."
+            fi
+            if [ -z "${harness}" ] && [ "${#full_targets[@]}" -gt 0 ] && { [ "${FULL}" != true ] || [ "${LIGHT}" = true ]; }; then
               echo
               echo "60 s (their code changed): ${full_targets[*]}"
             fi

@@ -99,6 +99,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
           PR: ${{ github.event.pull_request.number }}
           INPUT_BASE: ${{ inputs.base }}
           INPUT_TIMING: ${{ inputs.timing }}

@@ -40,6 +40,11 @@ jobs:
   # the GPU surface, and the app logs BROADSIDE_SMOKE_OK. #366 aborted here at startup while the Debug build ran.
   smoke:
     name: smoke (API ${{ matrix.api-level }})
+    # Not on the light tier (#839): a pull request into a release/* or integration/* branch from a feature branch. The integration
+    # branch's own pull request, pull requests into main, the schedule and the button run it.
+    if: >-
+      github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') || startsWith(github.head_ref, 'release/')
+      || !(startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'integration/'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
