@@ -3,7 +3,8 @@ namespace Broadside.Viewer.WinForms.Tests;
 /// <summary>
 /// Tests that run on their own, one at a time, after the parallel tests: those that count display-list builds in a document's cache.
 /// A cached list goes stale on any COS change in the process (the change epoch is process-wide), so a parallel test that edits or
-/// builds another document would make every list rebuild (#570).
+/// builds another document would make every list rebuild (#570); and the frame allocation test, which counts the UI thread's bytes
+/// while nothing else compiles or collects (#855).
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class HeavyTestCollection

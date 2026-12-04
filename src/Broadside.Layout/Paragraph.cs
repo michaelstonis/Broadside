@@ -183,6 +183,12 @@ public sealed class Paragraph : FlowBlock
     internal Paragraph? Origin { get; private init; }
 
     /// <summary>
+    /// The figure or table this paragraph (of type <c>Caption</c>) was declared on, or null to bind it by position: a caption becomes the
+    /// <c>Caption</c> child of this block only (ISO 32000-2 §14.8.4.4, Table 368).
+    /// </summary>
+    internal FlowBlock? CaptionOf { get; set; }
+
+    /// <summary>
     /// A copy of this paragraph with each <see cref="PageReference"/> replaced by a run of the page number <paramref name="references"/>
     /// found for it, and each <see cref="Footnote"/> by a raised run of its number linking to its note.
     /// </summary>
@@ -206,7 +212,7 @@ public sealed class Paragraph : FlowBlock
             };
         }
 
-        return new Paragraph(content, Style) { StructureType = StructureType, Language = Language, Id = Id, Origin = this };
+        return new Paragraph(content, Style) { StructureType = StructureType, Language = Language, Id = Id, Origin = this, CaptionOf = CaptionOf };
     }
 
     internal override void Validate(int index)

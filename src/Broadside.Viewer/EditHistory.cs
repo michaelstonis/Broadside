@@ -1,4 +1,5 @@
 using Broadside.Diagnostics;
+using Broadside.Objects;
 
 namespace Broadside.Viewer;
 
@@ -27,7 +28,9 @@ namespace Broadside.Viewer;
 /// it as an app-defined step if it should be. If such an edit changed what a recorded step restores, undoing that step fails: per
 /// the library's leniency rule <see cref="Undo"/> then returns <see langword="false"/>, reports a <see cref="Diagnostic"/> through
 /// <see cref="PdfDocument.ReportDiagnostic"/>, drops the step and clears the redo stack; it does not throw (except in strict mode,
-/// where reporting a warning throws). A step whose page is no longer in the document is dropped, with every older step. Closing the
+/// where reporting a warning throws). A peer's change an <see cref="AnnotationSyncSession"/> applies is not such an edit: the steps
+/// are rebased over it, and only those that changed the same annotation are dropped, through the sync session's
+/// <see cref="AnnotationSyncSession.Conflict"/>. A step whose page is no longer in the document is dropped, with every older step. Closing the
 /// session clears the history.
 /// </para>
 /// </remarks>
@@ -230,6 +233,117 @@ public sealed class EditHistory
         _savedTop = null;
         _savedLost = modified;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Rebases every step over a change made outside the history (a peer's annotation change, #867), so undo and redo still apply:
+    /// a step keeps what the change did to things it did not change. A step that changed what the change changed (the same annotation)
+    /// is dropped, and its effect stays as it is, so the steps under it are rebased over that too. <see cref="Changed"/> is raised
+    /// once when steps were dropped.
+    /// </summary>
+    /// <returns>Each dropped step, whether it was on the redo stack, and why.</returns>
+    internal IReadOnlyList<(IEditStep Step, bool Redo, string Reason)> Rebase(ForeignChange change)
+    {
+        var dropped = new List<(IEditStep, bool, string)>();
+        if (Session.IsClosed || _restoring)
+        {
+            return dropped;
+        }
+
+        Func<CosObject?, CosObject?> resolve = Session.Document.Resolve;
+
+        // The open group's steps lie above the undo stack and are rebased with it: a dropped one's effect reaches the steps under it.
+        List<IEditStep> applied = _group is { } group ? [.. _undo, .. group] : _undo;
+        List<int> undone = RebaseStack(applied, change, redo: false, resolve, dropped);
+        List<int> redone = RebaseStack(_redo, change, redo: true, resolve, dropped);
+        if (dropped.Count == 0)
+        {
+            return dropped;
+        }
+
+        // The saved state stays reachable when every dropped step lies under it on the undo stack (its effect stays, as it was then)
+        // or above it on the redo stack (it was never part of it). A dropped saved top hands over to the step under it.
+        int saved = _savedTop is null ? -1 : _undo.IndexOf(_savedTop);
+        int savedRedo = _savedTop is null ? -1 : _redo.IndexOf(_savedTop);
+        bool savedApplied = _savedTop is null || saved >= 0;
+        foreach (int index in undone)
+        {
+            if (index >= _undo.Count)
+            {
+                continue; // a step of the open group, above everything recorded
+            }
+
+            if (savedApplied && index > saved)
+            {
+                _savedLost = true;
+            }
+            else if (index == saved)
+            {
+                int below = index - 1;
+                while (below >= 0 && undone.Contains(below))
+                {
+                    below--;
+                }
+
+                _savedTop = below >= 0 ? _undo[below] : null;
+            }
+        }
+
+        if (savedRedo >= 0 && redone.Any(index => index >= savedRedo))
+        {
+            _savedLost = true;
+        }
+
+        if (_group is { } open)
+        {
+            int count = _undo.Count;
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                if (undone.Contains(count + i))
+                {
+                    open.RemoveAt(i);
+                }
+            }
+        }
+
+        foreach (int index in undone.Where(index => index < _undo.Count).OrderDescending())
+        {
+            _undo.RemoveAt(index);
+        }
+
+        foreach (int index in redone.OrderDescending())
+        {
+            _redo.RemoveAt(index);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return dropped;
+    }
+
+    /// <summary>
+    /// Rebases a stack's steps from the top down; returns the indexes of those that conflict. The effect of each one dropped is put in
+    /// front of the changes the steps under it are rebased over: it took effect before them (or, on the redo stack, is taken back).
+    /// </summary>
+    private static List<int> RebaseStack(
+        List<IEditStep> stack, ForeignChange change, bool redo, Func<CosObject?, CosObject?> resolve, List<(IEditStep, bool, string)> dropped)
+    {
+        var changes = new List<ForeignChange> { change };
+        var indexes = new List<int>();
+        for (int i = stack.Count - 1; i >= 0; i--)
+        {
+            IEditStep step = stack[i];
+            if (HistoryRebase.Prepare(step, changes, resolve, out string? reason) is { } commit)
+            {
+                commit();
+                continue;
+            }
+
+            indexes.Add(i);
+            dropped.Add((step, redo, reason ?? $"\"{step.Name}\" conflicts with a change made outside the edit history."));
+            changes.InsertRange(0, ForeignChange.Effect(step, applied: !redo, resolve));
+        }
+
+        return indexes;
     }
 
     private void Push(IEditStep step)

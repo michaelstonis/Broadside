@@ -125,5 +125,6 @@
     <Project Path="tools/PerfCompare/PerfCompare.csproj" />
     <Project Path="tools/ReleaseNotes/ReleaseNotes.csproj" />
     <Project Path="tools/RenderDiff/RenderDiff.csproj" />
+    <Project Path="tools/WordBreakData/WordBreakData.csproj" />
   </Folder>
 </Solution>

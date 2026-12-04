@@ -64,6 +64,10 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     private bool _disposed;
     private EventHandler? _viewChanged;
     private ViewerTheme? _publishedTheme;
+
+    // Whether Windows is in high contrast, read when the view is made and when the system colors change: every paint asks for the
+    // theme, and the query is a system call (and, before the JIT optimizes it, boxes its flags).
+    private bool _highContrast = SystemInformation.HighContrast;
     private PdfViewAccessibleObject? _accessible;
 
     /// <summary>Initializes a new instance of the <see cref="PdfView"/> class; set <see cref="Source"/> or <see cref="Session"/> to show a document.</summary>
@@ -412,7 +416,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     internal event EventHandler? ThemeChanged;
 
     /// <summary>Gets the theme the app chose: <see cref="ViewerOptions.Theme"/>, or the high-contrast theme while Windows is in high contrast.</summary>
-    internal ViewerTheme? ExplicitTheme => Options?.Theme ?? (SystemInformation.HighContrast ? ViewerTheme.HighContrast : null);
+    internal ViewerTheme? ExplicitTheme => Options?.Theme ?? (_highContrast ? ViewerTheme.HighContrast : null);
 
     /// <summary>Gets the theme in force: <see cref="ExplicitTheme"/>, or the light or dark theme by the color filter.</summary>
     internal ViewerTheme ActiveTheme => ViewerTheme.Resolve(ExplicitTheme, Controller.LatestFrame?.IsDark ?? (ColorFilter ?? CurrentSession?.ColorFilter) == Rendering.ColorFilter.DarkMode);
@@ -511,6 +515,7 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     protected override void OnSystemColorsChanged(EventArgs e)
     {
         base.OnSystemColorsChanged(e);
+        _highContrast = SystemInformation.HighContrast;
         Invalidate(); // high contrast turned on or off
         PublishTheme();
     }
