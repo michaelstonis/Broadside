@@ -1,15 +1,1 @@
 ﻿PDF/A-1B | 6.2.10-1 | veraPDF fail on a file Broadside wrote | inline-image-ei-in-data.pdf | #823
-PDF/A-1B | 6.3.4-1 | veraPDF fail on a file Broadside wrote | text-type1-hex-eexec.pdf | #822
-PDF/A-1B | 6.3.4-1 | veraPDF fail on a file Broadside wrote | text-type1-pfb.pdf | #822
-PDF/A-1B | 6.3.5-1 | veraPDF fail on a file Broadside wrote | text-cid-identity-h.pdf | #822
-PDF/A-1B | 6.3.5-1 | veraPDF fail on a file Broadside wrote | text-cid-identity-v.pdf | #822
-PDF/A-1B | 6.3.5-1 | veraPDF fail on a file Broadside wrote | text-tounicode-bf.pdf | #822
-PDF/A-1B | 6.3.5-1 | veraPDF fail on a file Broadside wrote | text-truetype-loca-long.pdf | #822
-PDF/A-1B | 6.3.5-1 | veraPDF fail on a file Broadside wrote | text-truetype-symbolic.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-cid-embedded-cmap.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-cid-identity-h.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-cid-identity-v.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-tounicode-bf.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-truetype-loca-long.pdf | #822
-PDF/A-1B | 6.3.6-1 | veraPDF fail on a file Broadside wrote | text-type3-recursive.pdf | #822
-PDF/A-1B | 6.3.7-3 | veraPDF fail on a file Broadside wrote | text-truetype-symbolic.pdf | #822
