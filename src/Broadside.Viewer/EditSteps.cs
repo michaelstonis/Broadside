@@ -36,6 +36,22 @@ internal sealed class CosSnapshot
     /// <summary>Gets whether the snapshot holds no container.</summary>
     public bool IsEmpty => _states.Length == 0;
 
+    /// <summary>Gets each live container with its captured copy, by container: what a rebase over a peer's change reads (#867).</summary>
+    public Dictionary<CosObject, CosObject> ToDictionary()
+    {
+        var copies = new Dictionary<CosObject, CosObject>(_states.Length, ReferenceEqualityComparer.Instance);
+        foreach ((CosObject live, CosObject copy) in _states)
+        {
+            copies[live] = copy;
+        }
+
+        return copies;
+    }
+
+    /// <summary>The same containers with some captured copies replaced: a step rebased over a peer's change (#867).</summary>
+    public CosSnapshot WithCopies(IReadOnlyDictionary<CosObject, CosObject> copies) =>
+        new([.. _states.Select(state => copies.TryGetValue(state.Live, out CosObject? copy) ? (state.Live, copy) : state)]);
+
     /// <summary>Gets the live containers, in capture order.</summary>
     public IEnumerable<CosObject> Containers => _states.Select(static state => state.Live);
 
@@ -94,7 +110,8 @@ internal sealed class CosSnapshot
         }
     }
 
-    private static CosObject Copy(CosObject value)
+    /// <summary>A deep copy of direct dictionaries and arrays; references, streams and scalars are kept as they are.</summary>
+    public static CosObject Copy(CosObject value)
     {
         switch (value)
         {
@@ -157,8 +174,8 @@ internal sealed class StateEditStep : IEditStep
 {
     private static readonly CosName Annots = new("Annots");
 
-    private readonly CosSnapshot _before;
     private readonly List<StepArea> _areas;
+    private CosSnapshot _before;
     private CosSnapshot _after;
 
     public StateEditStep(string name, CosSnapshot before, CosSnapshot after, IEnumerable<StepArea> areas, object? mergeKey = null)
@@ -181,7 +198,20 @@ internal sealed class StateEditStep : IEditStep
     /// <summary>The state the containers had before the step was applied in that direction: before the edit, or after it for an undo.</summary>
     public CosSnapshot StateBefore(bool undo) => undo ? _after : _before;
 
+    /// <summary>Gets the state of the containers before the edit.</summary>
+    public CosSnapshot Before => _before;
+
+    /// <summary>Gets the state of the containers after the edit.</summary>
+    public CosSnapshot After => _after;
+
     public IReadOnlyList<PageInvalidation> Undo(PdfDocument document) => Apply(document, _after, _before);
+
+    /// <summary>Replaces both states with their rebased versions (#867): the containers stay, their captured copies change.</summary>
+    public void Rebase(CosSnapshot before, CosSnapshot after)
+    {
+        _before = before;
+        _after = after;
+    }
 
     public IReadOnlyList<PageInvalidation> Redo(PdfDocument document) => Apply(document, _before, _after);
 

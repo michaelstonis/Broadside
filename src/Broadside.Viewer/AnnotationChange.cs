@@ -81,20 +81,30 @@ public enum AnnotationConflictResolution
 
     /// <summary>The local change was later and was kept; the peer's change was not applied.</summary>
     LocalKept,
+
+    /// <summary>
+    /// The peer's change was applied, and a local undo or redo step that changed the same annotation could no longer be applied: it
+    /// was dropped from the edit history (<see cref="AnnotationSyncConflictEventArgs.DroppedStep"/> and
+    /// <see cref="AnnotationSyncConflictEventArgs.Reason"/> say which and why). Steps that changed other annotations are kept.
+    /// </summary>
+    HistoryStepDropped,
 }
 
 /// <summary>
 /// A peer's change to an annotation this viewer changed too, and has not finished publishing or changed later: an app shows it, for
-/// example as a notice that someone else edited the same comment.
+/// example as a notice that someone else edited the same comment. Also a local undo or redo step such a change dropped from the history.
 /// </summary>
 /// <remarks>Not a spec feature: the later change wins, by timestamp, then sequence, then origin.</remarks>
 public sealed class AnnotationSyncConflictEventArgs : EventArgs
 {
-    internal AnnotationSyncConflictEventArgs(AnnotationChange remote, AnnotationChange? local, AnnotationConflictResolution resolution)
+    internal AnnotationSyncConflictEventArgs(
+        AnnotationChange remote, AnnotationChange? local, AnnotationConflictResolution resolution, IEditStep? droppedStep = null, string? reason = null)
     {
         Remote = remote;
         Local = local;
         Resolution = resolution;
+        DroppedStep = droppedStep;
+        Reason = reason;
     }
 
     /// <summary>Gets the peer's change.</summary>
@@ -108,6 +118,15 @@ public sealed class AnnotationSyncConflictEventArgs : EventArgs
 
     /// <summary>Gets which change was kept.</summary>
     public AnnotationConflictResolution Resolution { get; }
+
+    /// <summary>
+    /// Gets the local undo or redo step dropped from the edit history for <see cref="AnnotationConflictResolution.HistoryStepDropped"/>
+    /// (its <see cref="IEditStep.Name"/> is what a menu showed), or <see langword="null"/> for the other resolutions.
+    /// </summary>
+    public IEditStep? DroppedStep { get; }
+
+    /// <summary>Gets why <see cref="DroppedStep"/> was dropped, or <see langword="null"/> for the other resolutions.</summary>
+    public string? Reason { get; }
 }
 
 /// <summary>A local change <see cref="IAnnotationSync.PublishAsync"/> failed to send.</summary>

@@ -31,8 +31,10 @@ namespace Broadside.Viewer;
 /// </para>
 /// <para>
 /// A peer's change is applied in place, inside <see cref="DocumentSession.BeginEdit"/>, and is not recorded in the history: Ctrl+Z
-/// never undoes another user's edit. A local step whose annotations a peer changed since can no longer be undone; the history then
-/// drops it with a diagnostic, as for any change made outside it. Each annotation keeps the later version, by timestamp, then
+/// never undoes another user's edit. The local undo and redo steps are rebased over it, so a step that changed another annotation, even
+/// on the same page, still undoes and redoes only its own edit. A step that added, modified or removed the annotation the peer changed
+/// is dropped from the history: the result carries a warning and <see cref="Conflict"/> reports the step and why, with
+/// <see cref="AnnotationConflictResolution.HistoryStepDropped"/>. Each annotation keeps the later version, by timestamp, then
 /// sequence, then origin. A peer's change to an annotation with a local change not yet published, or with a later local change,
 /// raises <see cref="Conflict"/>. A malformed fragment, one that names another annotation or page, or a change from a document with
 /// another page count is rejected with diagnostics, and nothing of it is applied.
@@ -50,6 +52,9 @@ public sealed class AnnotationSyncSession : IDisposable
 
     /// <summary>The code of the diagnostic for the removal of an annotation the document does not have.</summary>
     internal const string NotFoundCode = "ViewerSyncAnnotationNotFound";
+
+    /// <summary>The code of the diagnostic for a local undo or redo step dropped because a peer changed what it changed.</summary>
+    internal const string StepDroppedCode = "ViewerSyncHistoryStepDropped";
 
     private static readonly CosName Annots = new("Annots");
     private static readonly CosName NameKey = new("NM");
@@ -105,7 +110,9 @@ public sealed class AnnotationSyncSession : IDisposable
     /// <summary>
     /// Raised on the UI thread when a peer changed an annotation this viewer changed too: the later change was kept
     /// (<see cref="AnnotationSyncConflictEventArgs.Resolution"/>). Also raised when a peer removed the annotation the local user has
-    /// selected or focused; the layer lets go of it, and a shell closes any editor it has open on it.
+    /// selected or focused; the layer lets go of it, and a shell closes any editor it has open on it. Raised as well for each local
+    /// undo or redo step a peer's change made impossible to apply, which was dropped from the history
+    /// (<see cref="AnnotationConflictResolution.HistoryStepDropped"/>).
     /// </summary>
     public event EventHandler<AnnotationSyncConflictEventArgs>? Conflict;
 
@@ -243,10 +250,11 @@ public sealed class AnnotationSyncSession : IDisposable
         }
 
         bool released = false;
+        ForeignChange? foreign = null;
         AnnotationSyncResult result = change.Kind switch
         {
-            AnnotationChangeKind.Added or AnnotationChangeKind.Modified => Import(change),
-            AnnotationChangeKind.Removed => Remove(change, out released),
+            AnnotationChangeKind.Added or AnnotationChangeKind.Modified => Import(change, out foreign),
+            AnnotationChangeKind.Removed => Remove(change, out released, out foreign),
             _ => Reject($"The change kind {change.Kind} is not one the session knows."),
         };
 
@@ -265,11 +273,37 @@ public sealed class AnnotationSyncSession : IDisposable
             Conflict?.Invoke(this, new AnnotationSyncConflictEventArgs(change, null, AnnotationConflictResolution.RemoteApplied));
         }
 
-        return result;
+        return foreign is null ? result : RebaseHistory(change, foreign, result);
     }
 
-    private AnnotationSyncResult Import(AnnotationChange change)
+    /// <summary>
+    /// Rebases the local undo and redo steps over a peer's change that was applied (#867): a step that changed another annotation
+    /// keeps working; one that changed the same annotation is dropped, with a warning and a <see cref="Conflict"/>.
+    /// </summary>
+    private AnnotationSyncResult RebaseHistory(AnnotationChange change, ForeignChange foreign, AnnotationSyncResult result)
     {
+        IReadOnlyList<(IEditStep Step, bool Redo, string Reason)> dropped = History.Rebase(foreign);
+        if (dropped.Count == 0)
+        {
+            return result;
+        }
+
+        var diagnostics = new List<Diagnostic>(result.Diagnostics);
+        foreach ((IEditStep step, bool redo, string reason) in dropped)
+        {
+            string message = $"A peer's change to annotation {change.AnnotationName} was applied, and the local {(redo ? "redo" : "undo")} step \"{step.Name}\" was dropped: {reason}";
+            diagnostics.Add(new Diagnostic(StepDroppedCode, DiagnosticSeverity.Warning, message));
+            Conflict?.Invoke(
+                this,
+                new AnnotationSyncConflictEventArgs(change, _lastLocal.GetValueOrDefault(change.AnnotationName), AnnotationConflictResolution.HistoryStepDropped, step, reason));
+        }
+
+        return result with { Diagnostics = diagnostics };
+    }
+
+    private AnnotationSyncResult Import(AnnotationChange change, out ForeignChange? foreign)
+    {
+        foreign = null;
         if (change.Xfdf is not { Length: > 0 } xfdf)
         {
             return Reject("The change has no XFDF fragment.");
@@ -313,6 +347,8 @@ public sealed class AnnotationSyncSession : IDisposable
                 before.Restore();
                 return new AnnotationSyncResult(AnnotationSyncStatus.Rejected, [.. diagnostics, Rejection(problem)]);
             }
+
+            foreign = ForeignChange.Between(before, StateEditStep.CapturePage(document, target), document.Resolve);
         }
 
         Redraw(change.PageIndex);
@@ -351,9 +387,10 @@ public sealed class AnnotationSyncSession : IDisposable
         return found == 1 ? null : $"The fragment holds {found} annotations named {change.AnnotationName}, not one.";
     }
 
-    private AnnotationSyncResult Remove(AnnotationChange change, out bool released)
+    private AnnotationSyncResult Remove(AnnotationChange change, out bool released, out ForeignChange? foreign)
     {
         released = false;
+        foreign = null;
         PdfPage page = Session.Document.Pages[change.PageIndex];
         PdfAnnotation? annotation = page.Annotations.FirstOrDefault(
             a => string.Equals(a.Name, change.AnnotationName, StringComparison.Ordinal) && IsSynced(a.Dictionary));
@@ -367,7 +404,10 @@ public sealed class AnnotationSyncSession : IDisposable
         released = Release(annotation.Dictionary);
         using (Session.BeginEdit())
         {
+            PdfDocument document = Session.Document;
+            CosSnapshot before = StateEditStep.CapturePage(document, page);
             page.RemoveAnnotation(annotation);
+            foreign = ForeignChange.Between(before, StateEditStep.CapturePage(document, page), document.Resolve);
         }
 
         Redraw(change.PageIndex);

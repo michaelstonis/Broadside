@@ -1340,3 +1340,6 @@ Broadside.Viewer.AnnotationSyncStatus.Ignored = 1 -> Broadside.Viewer.Annotation
 Broadside.Viewer.AnnotationSyncStatus.Rejected = 2 -> Broadside.Viewer.AnnotationSyncStatus
 Broadside.Viewer.IAnnotationSync
 Broadside.Viewer.IAnnotationSync.PublishAsync(Broadside.Viewer.AnnotationChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Broadside.Viewer.AnnotationConflictResolution.HistoryStepDropped = 2 -> Broadside.Viewer.AnnotationConflictResolution
+Broadside.Viewer.AnnotationSyncConflictEventArgs.DroppedStep.get -> Broadside.Viewer.IEditStep?
+Broadside.Viewer.AnnotationSyncConflictEventArgs.Reason.get -> string?
