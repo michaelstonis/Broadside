@@ -30,8 +30,21 @@ public sealed class TextReplaceAllocationTests
         editor.Configure(new CosDictionary(), null);
         int written = 0;
 
-        long once = Allocations.Measure(() => written = ContentRewriting.RewriteBytes(small, document, editor, ContentInterpreter.DefaultOptions).Length, 20);
-        long four = Allocations.Measure(() => written = ContentRewriting.RewriteBytes(large, document, editor, ContentInterpreter.DefaultOptions).Length, 20);
+        Action rewriteSmall = () => written = ContentRewriting.RewriteBytes(small, document, editor, ContentInterpreter.DefaultOptions).Length;
+        Action rewriteLarge = () => written = ContentRewriting.RewriteBytes(large, document, editor, ContentInterpreter.DefaultOptions).Length;
+
+        // Dynamic PGO's instrumented tier allocates 48 bytes more per run than the final tier (408 against 456 here, none of it
+        // per operator or glyph; with DOTNET_TieredPGO=0 every run is 408). It lasts a few dozen runs, starting around the fiftieth,
+        // so it can cover every measured call of whichever size is measured then, small or large depending on timing. Measuring both
+        // sizes again after it and keeping the fewest bytes each allocated rides it out; a cost per operator or glyph would show in
+        // every round, so the sizes never come to agree.
+        long once = long.MaxValue;
+        long four = long.MaxValue;
+        for (int round = 0; round < 4 && (round == 0 || once != four); round++)
+        {
+            once = Math.Min(once, Allocations.Measure(rewriteSmall, 20));
+            four = Math.Min(four, Allocations.Measure(rewriteLarge, 20));
+        }
 
         Assert.Equal(large.Length, written);
         Assert.False(match.Anchored);
