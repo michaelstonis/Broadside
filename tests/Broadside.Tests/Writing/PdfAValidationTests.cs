@@ -412,20 +412,20 @@ public sealed class PdfAValidationTests
     [InlineData("/Font << /T3 12 0 R >>", "BT /T3 12 Tf (a) Tj ET", true)] // Glyph a is d0: its color is painted.
     public void Device_color_is_reported_only_where_the_page_paints_it(string resources, string content, bool reported)
     {
-        const string RedSquare = "1 0 0 rg 0 0 10 10 re f";
+        const string redSquare = "1 0 0 rg 0 0 10 10 re f";
         byte[] file = Content.ContentPdf.BuildWith(
             resources,
             content,
-            Content.ContentPdf.Stream(RedSquare, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+            Content.ContentPdf.Stream(redSquare, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
             Content.ContentPdf.Stream(string.Empty, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Fm0 5 0 R >> >>"),
             Content.ContentPdf.Stream("/Fm0 Do", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Fm0 5 0 R >> >>"),
             Content.ContentPdf.Stream("\0\0\0", "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8"),
             "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 1 1] /N 1 >> >>",
-            Content.ContentPdf.Stream(RedSquare, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"),
+            Content.ContentPdf.Stream(redSquare, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"),
             "<< /Type /Pattern /PatternType 2 /Shading 9 0 R >>",
             "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 10 10] /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 13 0 R >> "
                 + "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [10] >>",
-            Content.ContentPdf.Stream("10 0 d0 " + RedSquare),
+            Content.ContentPdf.Stream("10 0 d0 " + redSquare),
             "[/Indexed /DeviceRGB 0 <000000>]");
         using PdfDocument document = PdfDocument.Open(file);
 
