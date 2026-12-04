@@ -122,18 +122,27 @@ internal static class ImageEditing
                 return 0;
             }
 
-            int count = 0;
-            foreach (CosDictionary xobjects in XObjectDictionaries(document, Walk(document), includeType3: true))
-            {
-                foreach (CosName key in Naming(document, xobjects, stream))
-                {
-                    xobjects[key] = target;
-                    count++;
-                }
-            }
-
-            return count;
+            return Retarget(document, stream, target);
         });
+    }
+
+    /// <summary>
+    /// Points every <c>XObject</c> resource entry naming <paramref name="image"/> (pages, forms, patterns, Type 3 fonts) at
+    /// <paramref name="target"/>; returns the count. Run it inside <c>AnnotationEditing.Atomically</c>.
+    /// </summary>
+    internal static int Retarget(PdfDocument document, CosStream image, CosReference target)
+    {
+        int count = 0;
+        foreach (CosDictionary xobjects in XObjectDictionaries(document, Walk(document), includeType3: true))
+        {
+            foreach (CosName key in Naming(document, xobjects, image))
+            {
+                xobjects[key] = target;
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>Removes every paint of <paramref name="image"/> and the resource entries naming it; returns the count of entries removed.</summary>

@@ -143,6 +143,7 @@ public static class Corpus
         "image-decode-inverted.pdf",
         "image-alternates.pdf",
         "image-oversampled.pdf",
+        "scan-color-text.pdf",
         "compare-old.pdf",
         "compare-new.pdf",
         "compare-original.pdf",

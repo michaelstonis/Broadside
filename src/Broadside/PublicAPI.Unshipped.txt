@@ -1164,6 +1164,19 @@ Broadside.Layout.LayoutChunk.Nodes.init -> void
 Broadside.Layout.LayoutChunk.Text.get -> string!
 Broadside.Layout.LayoutChunk.Text.init -> void
 Broadside.Layout.LayoutTree.Chunk(Broadside.Layout.ChunkOptions? options = null) -> System.Collections.Generic.IEnumerable<Broadside.Layout.LayoutChunk!>!
+Broadside.Images.PdfMrcOptions
+Broadside.Images.PdfMrcOptions.PdfMrcOptions() -> void
+Broadside.Images.PdfMrcOptions.MaskResolution.get -> double
+Broadside.Images.PdfMrcOptions.MaskResolution.set -> void
+Broadside.Images.PdfMrcOptions.BackgroundResolution.get -> double
+Broadside.Images.PdfMrcOptions.BackgroundResolution.set -> void
+Broadside.Images.PdfMrcOptions.BackgroundJpegQuality.get -> int
+Broadside.Images.PdfMrcOptions.BackgroundJpegQuality.set -> void
+Broadside.Images.PdfMrcOptions.WithMaskResolution(double dpi) -> Broadside.Images.PdfMrcOptions!
+Broadside.Images.PdfMrcOptions.WithBackgroundResolution(double dpi) -> Broadside.Images.PdfMrcOptions!
+Broadside.Images.PdfMrcOptions.WithBackgroundJpegQuality(int quality) -> Broadside.Images.PdfMrcOptions!
+Broadside.PdfPage.CompressScannedImages(Broadside.Images.PdfMrcOptions? options = null) -> int
+static Broadside.Diagnostics.ImageDiagnostics.MrcCompressionSkipped.get -> Broadside.Diagnostics.DiagnosticCode!
 Broadside.Forms.PdfFormMerge
 Broadside.Forms.PdfFormMergeOptions
 Broadside.Forms.PdfFormMergeOptions.Flatten.get -> bool
