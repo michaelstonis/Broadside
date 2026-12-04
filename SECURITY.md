@@ -4,7 +4,7 @@ Broadside reads PDF files that nobody has checked: files uploaded by users, atta
 
 ## Supported versions
 
-Broadside follows Semantic Versioning: there are no breaking changes within 1.x. Every package, the viewers included, ships under one shared version number. Broadside is at its 1.0 release candidate. It is maintained on a best-effort basis: there are no guaranteed support windows or response times.
+Broadside follows Semantic Versioning: there are no breaking changes within 1.x. Every package, the viewers included, ships under one shared version number. Broadside 1.x is stable; 1.1.0 is its first stable release (1.0.0 was never published: the 1.0 release candidate, `1.0.0-rc.1`, was followed by 1.1.0). Only the latest 1.x release is supported. Broadside is maintained on a best-effort basis: there are no guaranteed support windows or response times.
 
 Fixes, security fixes included, ship in the next release. Older releases are not patched: upgrade to the latest release to get a fix. Within 1.x that needs no code changes.
 

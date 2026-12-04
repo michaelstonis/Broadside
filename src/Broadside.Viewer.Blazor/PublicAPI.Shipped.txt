@@ -100,3 +100,194 @@ Broadside.Viewer.Blazor.PdfViewer.GoTo(Broadside.Viewer.ViewTarget target) -> vo
 Broadside.Viewer.Blazor.PdfViewer.Forms.get -> Broadside.Viewer.FormFilling?
 Broadside.Viewer.Blazor.PdfViewer.OnXfaForm.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.XfaFormEventArgs!>
 Broadside.Viewer.Blazor.PdfViewer.OnXfaForm.set -> void
+Broadside.Viewer.Blazor.PdfCompareView
+Broadside.Viewer.Blazor.PdfCompareView.Class.get -> string?
+Broadside.Viewer.Blazor.PdfCompareView.Class.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.CompareOptions.get -> Broadside.Viewer.CompareOptions?
+Broadside.Viewer.Blazor.PdfCompareView.CompareOptions.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.Comparison.get -> Broadside.Viewer.DocumentComparison?
+Broadside.Viewer.Blazor.PdfCompareView.CurrentChange.get -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Blazor.PdfCompareView.Dispose() -> void
+Broadside.Viewer.Blazor.PdfCompareView.GoTo(Broadside.Viewer.CompareChange? change) -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Blazor.PdfCompareView.Mode.get -> Broadside.Viewer.CompareMode
+Broadside.Viewer.Blazor.PdfCompareView.Mode.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.NextChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Blazor.PdfCompareView.Options.get -> Broadside.Viewer.ViewerOptions?
+Broadside.Viewer.Blazor.PdfCompareView.Options.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.Original.get -> Broadside.Viewer.DocumentSession?
+Broadside.Viewer.Blazor.PdfCompareView.Original.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.OriginalView.get -> Broadside.Viewer.Blazor.PdfViewer?
+Broadside.Viewer.Blazor.PdfCompareView.PdfCompareView() -> void
+Broadside.Viewer.Blazor.PdfCompareView.PreviousChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Blazor.PdfCompareView.Revised.get -> Broadside.Viewer.DocumentSession?
+Broadside.Viewer.Blazor.PdfCompareView.Revised.set -> void
+Broadside.Viewer.Blazor.PdfCompareView.RevisedView.get -> Broadside.Viewer.Blazor.PdfViewer?
+Broadside.Viewer.Blazor.PdfCompareView.Sync.get -> Broadside.Viewer.CompareViewSync?
+Broadside.Viewer.Blazor.PdfToolbar
+Broadside.Viewer.Blazor.PdfToolbar.Class.get -> string?
+Broadside.Viewer.Blazor.PdfToolbar.Class.set -> void
+Broadside.Viewer.Blazor.PdfToolbar.Dispose() -> void
+Broadside.Viewer.Blazor.PdfToolbar.ItemTemplate.get -> Microsoft.AspNetCore.Components.RenderFragment<Broadside.Viewer.ViewerCommand!>?
+Broadside.Viewer.Blazor.PdfToolbar.ItemTemplate.set -> void
+Broadside.Viewer.Blazor.PdfToolbar.Label.get -> string?
+Broadside.Viewer.Blazor.PdfToolbar.Label.set -> void
+Broadside.Viewer.Blazor.PdfToolbar.Options.get -> Broadside.Viewer.ViewerToolbarOptions?
+Broadside.Viewer.Blazor.PdfToolbar.Options.set -> void
+Broadside.Viewer.Blazor.PdfToolbar.PdfToolbar() -> void
+Broadside.Viewer.Blazor.PdfToolbar.Toolbar.get -> Broadside.Viewer.ViewerToolbar?
+Broadside.Viewer.Blazor.PdfToolbar.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfToolbar.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfToolbarItem
+Broadside.Viewer.Blazor.PdfToolbarItem.Command.get -> Broadside.Viewer.ViewerCommand?
+Broadside.Viewer.Blazor.PdfToolbarItem.Command.set -> void
+Broadside.Viewer.Blazor.PdfToolbarItem.Dispose() -> void
+Broadside.Viewer.Blazor.PdfToolbarItem.PdfToolbarItem() -> void
+Broadside.Viewer.Blazor.PdfThumbnailsPanel
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.PdfThumbnailsPanel() -> void
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfThumbnailsPanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfOutlinePanel
+Broadside.Viewer.Blazor.PdfOutlinePanel.PdfOutlinePanel() -> void
+Broadside.Viewer.Blazor.PdfOutlinePanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfOutlinePanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfOutlinePanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfOutlinePanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfOutlinePanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfOutlinePanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfSearchPanel
+Broadside.Viewer.Blazor.PdfSearchPanel.PdfSearchPanel() -> void
+Broadside.Viewer.Blazor.PdfSearchPanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfSearchPanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfSearchPanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfSearchPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfSearchPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfSearchPanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfAttachmentsPanel
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.PdfAttachmentsPanel() -> void
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Opening.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.AttachmentOpeningEventArgs!>
+Broadside.Viewer.Blazor.PdfAttachmentsPanel.Opening.set -> void
+Broadside.Viewer.Blazor.PdfLayersPanel
+Broadside.Viewer.Blazor.PdfLayersPanel.PdfLayersPanel() -> void
+Broadside.Viewer.Blazor.PdfLayersPanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfLayersPanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfLayersPanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfLayersPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfLayersPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfLayersPanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfAnnotationsPanel
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.PdfAnnotationsPanel() -> void
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.CommentAuthor.get -> string?
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.CommentAuthor.set -> void
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Dispose() -> void
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.OpenThread.get -> Broadside.Viewer.CommentThread?
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.ThreadCount.get -> int
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Model.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Model.set -> void
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfAnnotationsPanel.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfSidebar
+Broadside.Viewer.Blazor.PdfSidebar.PdfSidebar() -> void
+Broadside.Viewer.Blazor.PdfSidebar.Dispose() -> void
+Broadside.Viewer.Blazor.PdfSidebar.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Blazor.PdfSidebar.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfSidebar.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfSidebar.AttachmentOpening.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.AttachmentOpeningEventArgs!>
+Broadside.Viewer.Blazor.PdfSidebar.AttachmentOpening.set -> void
+Broadside.Viewer.Blazor.PdfSidebar.Class.get -> string?
+Broadside.Viewer.Blazor.PdfSidebar.Class.set -> void
+Broadside.Viewer.Blazor.PdfSidebar.CommentAuthor.get -> string?
+Broadside.Viewer.Blazor.PdfSidebar.CommentAuthor.set -> void
+Broadside.Viewer.Blazor.PdfSidebar.SelectedPanel.get -> Broadside.Viewer.SidebarPanels
+Broadside.Viewer.Blazor.PdfSidebar.SelectedPanel.set -> void
+Broadside.Viewer.Blazor.PdfSidebar.SelectedPanelChanged.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.SidebarPanels>
+Broadside.Viewer.Blazor.PdfSidebar.SelectedPanelChanged.set -> void
+Broadside.Viewer.Blazor.PdfToolbarItem.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfToolbarItem.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfViewer.ContentEditing.get -> Broadside.Viewer.ContentEditing?
+Broadside.Viewer.Blazor.PdfViewer.DataExchange.get -> Broadside.Viewer.DocumentDataExchange?
+Broadside.Viewer.Blazor.PdfViewer.DataImportOptions.get -> Broadside.Viewer.DataImportOptions?
+Broadside.Viewer.Blazor.PdfViewer.DataImportOptions.set -> void
+Broadside.Viewer.Blazor.PdfViewer.DownloadAsync(string! fileName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Blazor.PdfViewer.ImportDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.DataImportResult?>!
+Broadside.Viewer.Blazor.PdfViewer.OnClosing.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.DocumentClosingEventArgs!>
+Broadside.Viewer.Blazor.PdfViewer.OnClosing.set -> void
+Broadside.Viewer.Blazor.PdfViewer.OpenFileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Blazor.PdfViewer.PasswordPrompt.get -> Broadside.Viewer.IPasswordPrompt?
+Broadside.Viewer.Blazor.PdfViewer.PasswordPrompt.set -> void
+Broadside.Viewer.Blazor.PdfViewer.ReflowTextScale.get -> double
+Broadside.Viewer.Blazor.PdfViewer.ReflowTextScale.set -> void
+Broadside.Viewer.Blazor.PdfViewer.SaveAsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Blazor.PdfViewer.ApplyRedactionsAsync(System.IO.Stream! output, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.RedactionResult?>!
+Broadside.Viewer.Blazor.PdfViewer.OnRedactionConfirmationRequested.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.RedactionConfirmationEventArgs!>
+Broadside.Viewer.Blazor.PdfViewer.OnRedactionConfirmationRequested.set -> void
+Broadside.Viewer.Blazor.PdfViewer.Redaction.get -> Broadside.Viewer.RedactionSession?
+Broadside.Viewer.Blazor.PdfViewer.SaveDataAsync(Broadside.Viewer.ViewerDataContent content, Broadside.Viewer.ViewerDataFormat format, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Blazor.PdfViewer.Tools.get -> Broadside.Viewer.AnnotationTools?
+Broadside.Viewer.Blazor.PdfFormDesignerPane
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Apply() -> bool
+Broadside.Viewer.Blazor.PdfFormDesignerPane.PdfFormDesignerPane() -> void
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Shown.get -> Broadside.Viewer.FormFieldProperties?
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfViewer.FormDesigner.get -> Broadside.Viewer.FormDesigner?
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Class.get -> string?
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Class.set -> void
+Broadside.Viewer.Blazor.PdfFormDesignerPane.Dispose() -> void
+Broadside.Viewer.Blazor.PdfViewer.OnCertificateRequested.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.CertificateRequestedEventArgs!>
+Broadside.Viewer.Blazor.PdfViewer.OnCertificateRequested.set -> void
+Broadside.Viewer.Blazor.PdfViewer.OnSignatureRequested.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.SignaturePlacementEventArgs!>
+Broadside.Viewer.Blazor.PdfViewer.OnSignatureRequested.set -> void
+Broadside.Viewer.Blazor.PdfViewer.ShowSignatureDialog(Broadside.Viewer.SignaturePlacement? placement = null) -> void
+Broadside.Viewer.Blazor.PdfViewer.SignAsync(Broadside.Signatures.IPdfSigner! signer, Broadside.Viewer.SigningRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Blazor.PdfViewer.Signing.get -> Broadside.Viewer.SigningFlow?
+Broadside.Viewer.Blazor.PdfViewer.ViewMode.get -> Broadside.Viewer.ViewMode
+Broadside.Viewer.Blazor.PdfViewer.ViewMode.set -> void
+Broadside.Viewer.Blazor.SignatureDialog
+Broadside.Viewer.Blazor.SignatureDialog.Model.get -> Broadside.Viewer.SignatureDialogModel!
+Broadside.Viewer.Blazor.SignatureDialog.Model.set -> void
+Broadside.Viewer.Blazor.SignatureDialog.OnCompleted.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.Blazor.SignatureDialogResult>
+Broadside.Viewer.Blazor.SignatureDialog.OnCompleted.set -> void
+Broadside.Viewer.Blazor.SignatureDialog.SignatureDialog() -> void
+Broadside.Viewer.Blazor.SignatureDialog.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Blazor.SignatureDialog.Viewer.set -> void
+Broadside.Viewer.Blazor.SignatureDialogResult
+Broadside.Viewer.Blazor.SignatureDialogResult.Canceled = 0 -> Broadside.Viewer.Blazor.SignatureDialogResult
+Broadside.Viewer.Blazor.SignatureDialogResult.Digital = 2 -> Broadside.Viewer.Blazor.SignatureDialogResult
+Broadside.Viewer.Blazor.SignatureDialogResult.Electronic = 1 -> Broadside.Viewer.Blazor.SignatureDialogResult
+Broadside.Viewer.Blazor.PdfPageOrganizer
+Broadside.Viewer.Blazor.PdfPageOrganizer.Class.get -> string?
+Broadside.Viewer.Blazor.PdfPageOrganizer.Class.set -> void
+Broadside.Viewer.Blazor.PdfPageOrganizer.Columns.get -> int
+Broadside.Viewer.Blazor.PdfPageOrganizer.DeleteSelected() -> bool
+Broadside.Viewer.Blazor.PdfPageOrganizer.Dispose() -> void
+Broadside.Viewer.Blazor.PdfPageOrganizer.HandleKey(Broadside.Viewer.InputKey key, Broadside.Viewer.InputModifiers modifiers) -> bool
+Broadside.Viewer.Blazor.PdfPageOrganizer.InsertBlank(int atIndex) -> int
+Broadside.Viewer.Blazor.PdfPageOrganizer.InsertFromFileAsync(int atIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.Blazor.PdfPageOrganizer.Label.get -> string?
+Broadside.Viewer.Blazor.PdfPageOrganizer.Label.set -> void
+Broadside.Viewer.Blazor.PdfPageOrganizer.OpenRequested -> System.EventHandler<Broadside.Viewer.PageOpenRequestedEventArgs!>?
+Broadside.Viewer.Blazor.PdfPageOrganizer.Organizer.get -> Broadside.Viewer.PageOrganizer?
+Broadside.Viewer.Blazor.PdfPageOrganizer.PageCount.get -> int
+Broadside.Viewer.Blazor.PdfPageOrganizer.PdfPageOrganizer() -> void
+Broadside.Viewer.Blazor.PdfPageOrganizer.RenderedCount.get -> int
+Broadside.Viewer.Blazor.PdfPageOrganizer.RotateSelected(int quarterTurns) -> bool
+Broadside.Viewer.Blazor.PdfPageOrganizer.Select(int pageIndex, Broadside.Viewer.InputModifiers modifiers = Broadside.Viewer.InputModifiers.None) -> void
+Broadside.Viewer.Blazor.PdfPageOrganizer.Viewer.get -> Broadside.Viewer.Blazor.PdfViewer?
+Broadside.Viewer.Blazor.PdfPageOrganizer.Viewer.set -> void
+Broadside.Viewer.Blazor.PdfViewer.MeasureTools.get -> Broadside.Viewer.MeasureTools?
+Broadside.Viewer.Blazor.PdfViewer.OnSignedDocumentEditing.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.SignedDocumentEditingEventArgs!>
+Broadside.Viewer.Blazor.PdfViewer.OnSignedDocumentEditing.set -> void
+Broadside.Viewer.Blazor.PdfViewer.TryGetPagePoint(double x, double y, out Broadside.Viewer.PagePoint point) -> bool
+Broadside.Viewer.Blazor.PdfViewer.TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) -> bool
+Broadside.Viewer.Blazor.PdfViewer.ViewportChanged -> System.EventHandler?
