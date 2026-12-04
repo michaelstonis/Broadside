@@ -4,6 +4,7 @@ using Broadside.Graphics;
 using Broadside.Layout.Flow;
 using Broadside.Layout.Flow.Units;
 using Broadside.Structure;
+using Broadside.Tests.Writing;
 using Broadside.TestSupport;
 using Broadside.Text;
 using static Broadside.Layout.Tests.Builder.BuilderTestSupport;
@@ -203,6 +204,44 @@ public sealed class BuilderBehaviorTests
         using PdfDocument reopened = PdfDocument.Open(Save(pdf));
         Assert.Equal("Document(Figure,Figure(Caption))", Shape(reopened.StructureTree!.Children));
         Assert.Equal(1, CountOf(System.Text.Encoding.Latin1.GetString(Save(pdf)), "/Subtype /Image"));
+    }
+
+    /// <summary>A captioned figure right before a captioned table (issue #866): each caption goes into the element it was declared on.</summary>
+    private static PdfDocument FigureThenTable(PdfUAConformance ua) => PdfDocument.Create(Options(), doc => doc
+        .WithPdfUAConformance(ua)
+        .WithTitle("Captions")
+        .WithLanguage("en-US")
+        .Content(c =>
+        {
+            c.Image(ImageSource.FromBytes(PngSamples.Rgb(8, 4, alpha: false, interlaced: false)), "A gradient").Width(20.Mm).Caption("Figure 1. A gradient");
+            c.Table(t =>
+            {
+                t.Columns(ColumnWidth.Proportional(1), ColumnWidth.Proportional(1));
+                t.Header(h =>
+                {
+                    h.Cell("Region");
+                    h.Cell("Units");
+                });
+                t.Row("North", "120");
+            }).Caption("Table 1. Units by region");
+        }));
+
+    [Fact]
+    public void A_captioned_figure_before_a_captioned_table_gives_each_its_own_caption()
+    {
+        using PdfDocument pdf = FigureThenTable(PdfUAConformance.None);
+
+        using PdfDocument reopened = PdfDocument.Open(Save(pdf));
+        Assert.Equal("Document(Figure(Caption),Table(Caption,THead(TR(TH(P),TH(P))),TBody(TR(TD(P),TD(P)))))", Shape(reopened.StructureTree!.Children));
+    }
+
+    [Fact]
+    [Trait("Category", "VeraPdf")]
+    public void A_captioned_figure_before_a_captioned_table_passes_verapdf_PDF_UA_2()
+    {
+        using PdfDocument pdf = FigureThenTable(PdfUAConformance.PdfUA2);
+
+        Assert.Empty(VeraPdf.FailedRules(Save(pdf), "ua2"));
     }
 
     [Fact]

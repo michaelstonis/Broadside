@@ -178,12 +178,16 @@ internal sealed partial class DocumentAssembler
                     break;
                 case TableNode table:
                     // A caption stays with its table, and an image with its caption (§14.8.4.4, Table 368).
-                    if (table.Caption is { } tableCaption)
+                    // The caption is built first so its style's font is embedded before the table's.
+                    Paragraph? builtCaption = table.Caption is { } tableCaption ? Caption(tableCaption, null, scope, language) : null;
+                    Table builtTable = BuildTable(table, scope, language);
+                    if (builtCaption is not null)
                     {
-                        add(new BlockGroup(Caption(tableCaption, scope, language)) { KeepWithNext = true });
+                        builtCaption.CaptionOf = builtTable;
+                        add(new BlockGroup(builtCaption) { KeepWithNext = true });
                     }
 
-                    add(Kept(table, BuildTable(table, scope, language)));
+                    add(Kept(table, builtTable));
                     break;
                 case ImageNode image when image.Source.IsSvg:
                     // An SVG source drawn through Image or DecorativeImage is a vector drawing of the same size and tagging (issue #643).
@@ -205,15 +209,15 @@ internal sealed partial class DocumentAssembler
                         KeepTogether = image.KeepTogether,
                     };
                     FlowBlock builtSvg = BuildDrawing(svgDrawing, scope, language);
-                    add(Kept(image, image.Caption is { } svgCaption ? new BlockGroup(builtSvg, Caption(svgCaption, scope, language)) { KeepTogether = true } : builtSvg));
+                    add(Kept(image, image.Caption is { } svgCaption ? new BlockGroup(builtSvg, Caption(svgCaption, builtSvg, scope, language)) { KeepTogether = true } : builtSvg));
                     break;
                 case ImageNode image:
                     FlowBlock builtImage = BuildImage(image, scope, language);
-                    add(Kept(image, image.Caption is { } imageCaption ? new BlockGroup(builtImage, Caption(imageCaption, scope, language)) { KeepTogether = true } : builtImage));
+                    add(Kept(image, image.Caption is { } imageCaption ? new BlockGroup(builtImage, Caption(imageCaption, builtImage, scope, language)) { KeepTogether = true } : builtImage));
                     break;
                 case DrawingNode drawing:
                     FlowBlock builtDrawing = BuildDrawing(drawing, scope, language);
-                    add(Kept(drawing, drawing.Caption is { } drawingCaption ? new BlockGroup(builtDrawing, Caption(drawingCaption, scope, language)) { KeepTogether = true } : builtDrawing));
+                    add(Kept(drawing, drawing.Caption is { } drawingCaption ? new BlockGroup(builtDrawing, Caption(drawingCaption, builtDrawing, scope, language)) { KeepTogether = true } : builtDrawing));
                     break;
                 case ColumnsNode columns:
                     add(Kept(columns, BuildColumns(columns, scope, language)));
@@ -308,7 +312,13 @@ internal sealed partial class DocumentAssembler
         return Paragraph(node.Text, node.Spans, full, node.Level > 0 ? Headings[node.Level - 1] : "P", language, node.Id, scope);
     }
 
-    private Paragraph Caption(string text, Style scope, string? language) => Paragraph(text, null, Resolve(_caption, scope, null), "Caption", language);
+    /// <summary>A caption paragraph bound to <paramref name="captioned"/>, the figure or table it was declared on (§14.8.4.4, Table 368).</summary>
+    private Paragraph Caption(string text, FlowBlock? captioned, Style scope, string? language)
+    {
+        Paragraph caption = Paragraph(text, null, Resolve(_caption, scope, null), "Caption", language);
+        caption.CaptionOf = captioned;
+        return caption;
+    }
 
     /// <summary>
     /// A paragraph of <paramref name="text"/> or <paramref name="spans"/> in the resolved style <paramref name="full"/>, tagged
