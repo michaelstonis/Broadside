@@ -1340,3 +1340,6 @@ Broadside.Viewer.AnnotationSyncStatus.Ignored = 1 -> Broadside.Viewer.Annotation
 Broadside.Viewer.AnnotationSyncStatus.Rejected = 2 -> Broadside.Viewer.AnnotationSyncStatus
 Broadside.Viewer.IAnnotationSync
 Broadside.Viewer.IAnnotationSync.PublishAsync(Broadside.Viewer.AnnotationChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Broadside.Viewer.IDocumentViewer.TryGetPagePoint(double x, double y, out Broadside.Viewer.PagePoint point) -> bool
+Broadside.Viewer.IDocumentViewer.TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) -> bool
+Broadside.Viewer.IDocumentViewer.ViewportChanged -> System.EventHandler?
