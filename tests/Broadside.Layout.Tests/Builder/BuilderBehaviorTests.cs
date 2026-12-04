@@ -301,6 +301,21 @@ public sealed class BuilderBehaviorTests
     }
 
     [Fact]
+    public void A_family_embeds_its_regular_face_for_a_canvas_and_falls_back_to_Helvetica_when_not_found()
+    {
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfCanvasFont times = FontFamily.Standard(Standard14Family.Times).Embed(document);
+        PdfCanvasFont again = FontFamily.Standard(Standard14Family.Times).Embed(document);
+        PdfCanvasFont missing = FontFamily.Resolve("No Such Family 689").Embed(document);
+
+        Assert.Same(times.Font, again.Font);
+        Assert.Contains("Serif", times.Name, StringComparison.Ordinal);
+        Assert.Contains("Sans", missing.Name, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => FontFamily.Standard(Standard14Family.Times).Embed(null!));
+    }
+
+    [Fact]
     public void Units_convert_to_points()
     {
         Assert.Equal(72, 1.In.ToPoints(), 9);

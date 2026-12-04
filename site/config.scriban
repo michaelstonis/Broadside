@@ -80,6 +80,7 @@ with api.dotnet
         { name: "Broadside.Fonts.Cmaps", path: "../src/Broadside.Fonts.Cmaps/Broadside.Fonts.Cmaps.csproj" },
         { name: "Broadside.Layout", path: "../src/Broadside.Layout/Broadside.Layout.csproj" },
         { name: "Broadside.Layout.Hyphenation", path: "../src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" },
+        { name: "Broadside.Layout.Charts", path: "../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" },
         { name: "Broadside.Signatures.TrustedLists", path: "../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" },
         { name: "Broadside.Signatures.EuTrust", path: "../src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" },
         { name: "Broadside.Viewer", path: "../src/Broadside.Viewer/Broadside.Viewer.csproj" },

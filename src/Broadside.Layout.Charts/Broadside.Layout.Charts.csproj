@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Business charts for Broadside's flow layout: bar, column (grouped and stacked), line, area, pie, donut and scatter charts drawn as vectors, tagged as figures whose alternate text is generated from the data, with an optional tagged data table. The default palette keeps 3:1 contrast on white, and series differ by hatching, dash pattern and marker shape as well as by color. No native dependencies.</Description>
+    <RootNamespace>Broadside.Layout.Flow</RootNamespace>
+    <!-- Not published yet: nothing to validate against until its first release. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Broadside.Layout/Broadside.Layout.csproj" />
+  </ItemGroup>
+
+</Project>

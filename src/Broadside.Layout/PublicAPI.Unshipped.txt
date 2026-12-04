@@ -173,3 +173,4 @@ Broadside.Layout.Flow.GridElement.SpaceBefore(Broadside.Layout.Flow.Length space
 Broadside.Layout.Flow.TextBuilder.Footnote(string! note) -> Broadside.Layout.Flow.SpanElement
 Broadside.Layout.Flow.TextBuilder.Footnote(System.Action<Broadside.Layout.Flow.ContainerBuilder>! note) -> Broadside.Layout.Flow.SpanElement
 static Broadside.Layout.Flow.FootnoteStyle.Default.get -> Broadside.Layout.Flow.FootnoteStyle!
+Broadside.Layout.Flow.FontFamily.Embed(Broadside.PdfDocument! document) -> Broadside.Fonts.PdfCanvasFont!

@@ -56,6 +56,7 @@
     <Project Path="src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
     <Project Path="src/Broadside.Layout/Broadside.Layout.csproj" />
     <Project Path="src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" />
+    <Project Path="src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
     <Project Path="src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
     <Project Path="src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" />
     <Project Path="src/Broadside.Rendering.Android/Broadside.Rendering.Android.csproj" />
@@ -82,6 +83,7 @@
     <Project Path="tests/Broadside.Globalization.Tests/Broadside.Globalization.Tests.csproj" />
     <Project Path="tests/Broadside.GoldenImages/Broadside.GoldenImages.csproj" />
     <Project Path="tests/Broadside.Layout.Tests/Broadside.Layout.Tests.csproj" />
+    <Project Path="tests/Broadside.Layout.Charts.Tests/Broadside.Layout.Charts.Tests.csproj" />
     <Project Path="tests/Broadside.Viewer.Avalonia.Tests/Broadside.Viewer.Avalonia.Tests.csproj" />
     <Project Path="tests/Broadside.Viewer.Blazor.BrowserTests/Broadside.Viewer.Blazor.BrowserTests.csproj" />
     <Project Path="tests/Broadside.Viewer.Maui.Tests/Broadside.Viewer.Maui.Tests.csproj" />
