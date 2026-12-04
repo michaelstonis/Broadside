@@ -294,7 +294,10 @@ jobs:
     name: gate
     needs: [plan, allocations, measure, measure-avx512-off]
     # Always, so that a failed or incomplete `plan` (which skips every measuring job) fails the gate instead of skipping it.
-    if: always()
+    # Not when the run was canceled (a newer push superseded it): the shards the cancellation stopped would fail it, a red check on
+    # a commit nobody tests any more (issue #839: 67 of 145 failed gate jobs in a week). A shard that failed or timed out still
+    # runs it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
