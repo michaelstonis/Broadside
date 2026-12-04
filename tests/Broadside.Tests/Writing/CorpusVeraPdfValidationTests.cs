@@ -15,6 +15,11 @@ namespace Broadside.Tests.Writing;
 /// a rule in <c>PdfUAChecker.RulesReported</c>. Every disagreement is a line of the snapshot, so a regression or an improvement of
 /// either validator shows as a snapshot diff; each one is triaged in the pull request that changes it (fixed, or an issue filed in
 /// the Feature parity milestone). Runs in CI's <c>verapdf</c> job; skips locally when veraPDF is not installed.
+/// <para>
+/// The snapshots hold the rule lines only. The per-profile counts (files, files validated or written, rules compared, disagreements)
+/// go to the test output: they changed with every corpus file a pull request added, and failed it even when the new file had no
+/// disagreement (issue #839). A new, changed or vanished line still fails.
+/// </para>
 /// </summary>
 /// <remarks>ISO 19005-1, ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
 [Trait("Category", "VeraPdf")]
@@ -83,7 +88,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     [Fact]
     public async Task Every_corpus_file_gets_the_same_verdict_from_verapdf_and_broadside_on_each_rule_broadside_checks_or_the_disagreement_matches_the_snapshot()
     {
-        string snapshot = Compare();
+        (string summary, string snapshot) = Compare();
+        output.WriteLine(summary);
         output.WriteLine(snapshot);
         await Verify(snapshot);
     }
@@ -91,7 +97,7 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>
     /// PDF/A-1 (issue #672): every corpus file Broadside writes as PDF/A-1b or PDF/A-1a, that is, a lenient save that identifies the
     /// level, is validated by veraPDF's PDF/A-1B or PDF/A-1A profile and by Broadside's own validation of the written file. The
-    /// snapshot holds how many files each level writes and every rule either fails on such a file, triaged: the font program checks
+    /// snapshot holds every rule either fails on such a file (how many files each level writes goes to the test output), triaged: the font program checks
     /// veraPDF makes and Broadside does not yet (#822, the same files and checks as PDF/A-2B's disagreements) and veraPDF's reading of
     /// an inline image whose data holds <c>EI</c> (#823). A new failure changes the snapshot. ISO 19005-1 clause citations come with
     /// the purchase of the standard (issue #828).
@@ -100,7 +106,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     public async Task Every_corpus_file_broadside_writes_as_pdf_a_1_is_validated_by_verapdf_and_broadside_and_the_failures_match_the_snapshot()
     {
         (string summary, List<string> failures) = ValidateWrittenPdfA1();
-        string snapshot = summary + string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        string snapshot = string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        output.WriteLine(summary);
         output.WriteLine(snapshot);
         await Verify(snapshot);
     }
@@ -174,8 +181,11 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ.</summary>
-    private static string Compare()
+    /// <summary>
+    /// Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ: the counts
+    /// per profile (for the test output) and the disagreements (the snapshot).
+    /// </summary>
+    private static (string Summary, string Lines) Compare()
     {
         string[] files = [.. Corpus.WellFormedFileNames, .. Corpus.MalformedFileNames];
         var runs = new List<(string Profile, string Flavour, string File, Func<PdfDocument, Verdict> Validate)>();
@@ -236,7 +246,7 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
             summary.Append(CultureInfo.InvariantCulture, $"{profile.Key.Profile}: {profile.Count()} files, {validated} validated by both, {compared} failed rules compared, {disagreements} disagree\n");
         }
 
-        return summary + string.Join('\n', lines.Order(StringComparer.Ordinal)) + "\n";
+        return (summary.ToString(), string.Join('\n', lines.Order(StringComparer.Ordinal)) + "\n");
     }
 
     /// <summary>

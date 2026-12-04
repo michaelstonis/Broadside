@@ -1,9 +1,4 @@
-﻿PDF/A-2B: 210 files, 203 validated by both, 842 failed rules compared, 14 disagree
-PDF/A-3B: 1 files, 1 validated by both, 1 failed rules compared, 0 disagree
-PDF/A-4: 210 files, 203 validated by both, 988 failed rules compared, 15 disagree
-PDF/UA-1: 210 files, 203 validated by both, 1126 failed rules compared, 19 disagree
-PDF/UA-2: 210 files, 203 validated by both, 1281 failed rules compared, 17 disagree
-PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
+﻿PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | encrypted-aes-gcm.pdf | justified (#822): the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | form-xobject-nested.pdf | justified (#822): form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used
 PDF/A-2B | 6.2.11.4.1-1 | veraPDF pass, Broadside fail | runlength-stream.pdf | justified (#822): the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it
 PDF/A-2B | 6.2.11.5-1 | veraPDF fail, Broadside pass | text-cidcff-predefined-cmap.pdf | justified (#822): veraPDF reads the CID-keyed CFF's widths 391 times too large (195500 for 500); the charstrings give 500 and 1000 (nominalWidthX plus the charstring width, Font DICT FontMatrix 0.001), as W and DW do
