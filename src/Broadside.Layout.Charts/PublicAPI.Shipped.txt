@@ -1,1 +1,48 @@
 #nullable enable
+Broadside.Layout.Flow.ChartBuilderExtensions
+Broadside.Layout.Flow.ChartBuilderExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
+Broadside.Layout.Flow.ChartBuilderExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Chart(Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.Layout.Flow.Length width, Broadside.Layout.Flow.Length height, string! title, Broadside.Layout.Flow.ChartStyle? style = null, bool includeDataTable = false) -> Broadside.Layout.Flow.DrawingElement
+Broadside.Layout.Flow.ChartCanvasExtensions
+Broadside.Layout.Flow.ChartCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!)
+Broadside.Layout.Flow.ChartCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!).DrawChart(Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.PdfRectangle box, Broadside.Layout.Flow.ChartStyle! style) -> void
+Broadside.Layout.Flow.ChartData
+Broadside.Layout.Flow.ChartData.AddSeries(string! name, System.Collections.Generic.IReadOnlyList<double>! values) -> Broadside.Layout.Flow.ChartData!
+Broadside.Layout.Flow.ChartData.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Layout.Flow.ChartData.CategoryTitle.get -> string!
+Broadside.Layout.Flow.ChartData.CategoryTitle.init -> void
+Broadside.Layout.Flow.ChartData.ChartData(System.Collections.Generic.IReadOnlyList<string!>! categories) -> void
+Broadside.Layout.Flow.ChartData.Series.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.Flow.ChartSeries!>!
+Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Area = 5 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Bar = 0 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Column = 2 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Donut = 7 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Line = 4 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Pie = 6 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.Scatter = 8 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.StackedBar = 1 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartKind.StackedColumn = 3 -> Broadside.Layout.Flow.ChartKind
+Broadside.Layout.Flow.ChartSeries
+Broadside.Layout.Flow.ChartSeries.ChartSeries(string! Name, System.Collections.Generic.IReadOnlyList<double>! Values) -> void
+Broadside.Layout.Flow.ChartSeries.Name.get -> string!
+Broadside.Layout.Flow.ChartSeries.Name.init -> void
+Broadside.Layout.Flow.ChartSeries.Values.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.Layout.Flow.ChartSeries.Values.init -> void
+Broadside.Layout.Flow.ChartStyle
+Broadside.Layout.Flow.ChartStyle.CanvasFont.get -> Broadside.Fonts.PdfCanvasFont?
+Broadside.Layout.Flow.ChartStyle.ChartStyle() -> void
+Broadside.Layout.Flow.ChartStyle.Font.get -> Broadside.Layout.Flow.FontFamily?
+Broadside.Layout.Flow.ChartStyle.FontSize.get -> double
+Broadside.Layout.Flow.ChartStyle.FormatProvider.get -> System.IFormatProvider!
+Broadside.Layout.Flow.ChartStyle.NumberFormat.get -> string?
+Broadside.Layout.Flow.ChartStyle.Palette.get -> System.Collections.Generic.IReadOnlyList<Broadside.Graphics.PdfColor>!
+Broadside.Layout.Flow.ChartStyle.ShowLegend.get -> bool
+Broadside.Layout.Flow.ChartStyle.ShowValues.get -> bool
+Broadside.Layout.Flow.ChartStyle.WithFont(Broadside.Fonts.PdfCanvasFont! font) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithFont(Broadside.Layout.Flow.FontFamily! family) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithFontSize(double size) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithLegend(bool show) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithNumberFormat(string! format, System.IFormatProvider? provider = null) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithPalette(params System.ReadOnlySpan<Broadside.Graphics.PdfColor> colors) -> Broadside.Layout.Flow.ChartStyle!
+Broadside.Layout.Flow.ChartStyle.WithValues(bool show) -> Broadside.Layout.Flow.ChartStyle!
+static Broadside.Layout.Flow.ChartStyle.DefaultPalette.get -> System.Collections.Generic.IReadOnlyList<Broadside.Graphics.PdfColor>!

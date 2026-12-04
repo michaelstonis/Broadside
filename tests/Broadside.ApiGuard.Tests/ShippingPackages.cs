@@ -49,12 +49,10 @@ internal static class ShippingPackages
     public static IEnumerable<string> All => Reflected.Concat(Platform);
 
     /// <summary>
-    /// Packages added since the last release (#675: Broadside.Layout.Hyphenation, #677: Broadside.Signatures.TrustedLists, #676:
-    /// Broadside.Viewer.WinForms, #815: Broadside.Signatures.EuTrust, #689: Broadside.Layout.Charts and #673: Broadside.AI are new
-    /// in 1.1): their whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their <c>PublicAPI.Shipped.txt</c> holds no member
-    /// until the release moves it there.
+    /// Packages added since the last release, whose whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their
+    /// <c>PublicAPI.Shipped.txt</c> holds no member until the release moves it there. Empty after 1.1.0 moved every package's entries.
     /// </summary>
-    public static readonly string[] Unreleased = ["Broadside.Layout.Hyphenation", "Broadside.Signatures.TrustedLists", "Broadside.Viewer.WinForms", "Broadside.Signatures.EuTrust", "Broadside.Layout.Charts", "Broadside.AI"];
+    public static readonly string[] Unreleased = [];
 
     private static readonly Lazy<Assembly[]> LoadedAssemblies = new(() => [.. Reflected.Select(name => Assembly.Load(new AssemblyName(name)))]);
 

@@ -1,5 +1,8 @@
 # Getting from the release candidate to 1.0.0
 
+> [!NOTE]
+> `v1.0.0` was never tagged. The owner made 1.1.0 the first stable release, and its release pull request carried out the steps below for 1.0.0: the package validation baseline moved to `1.0.0-rc.1`, every `CompatibilitySuppressions.xml` was deleted, and every `PublicAPI.Unshipped.txt` entry moved to `PublicAPI.Shipped.txt`. This page is kept as the record of the 1.0 criteria.
+
 There is no fixed soak period and no formal sign-off. The owner tags `v1.0.0` when the release candidate has had enough real-world use and no release-blocking issue (below) is open. Issue [#276](https://github.com/michaelstonis/Broadside/issues/276) tracks the candidate, and the [gate checklist](v1.0.0-rc.1-gate.md) lists the runs on its commit.
 
 Every package ships at 1.0.0 together, including the viewer packages (`Broadside.Viewer` and its six controls).

@@ -133,3 +133,149 @@ Broadside.Viewer.Maui.PdfFormPanel.RefreshAsync(System.Threading.CancellationTok
 static readonly Broadside.Viewer.Maui.PdfFormPanel.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
 Broadside.Viewer.Maui.PdfView.Forms.get -> Broadside.Viewer.FormFilling?
 Broadside.Viewer.Maui.PdfFormPanel.XfaExplanation.get -> string?
+Broadside.Viewer.Maui.PdfCompareView
+Broadside.Viewer.Maui.PdfCompareView.CompareAsync(Broadside.Viewer.DocumentSession! original, Broadside.Viewer.DocumentSession! revised, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.Maui.PdfCompareView.CompareFilesAsync(string! originalPath, string! revisedPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.Maui.PdfCompareView.CompareOptions.get -> Broadside.Viewer.CompareOptions?
+Broadside.Viewer.Maui.PdfCompareView.CompareOptions.set -> void
+Broadside.Viewer.Maui.PdfCompareView.Comparison.get -> Broadside.Viewer.DocumentComparison?
+Broadside.Viewer.Maui.PdfCompareView.ComparisonChanged -> System.EventHandler?
+Broadside.Viewer.Maui.PdfCompareView.CurrentChange.get -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Maui.PdfCompareView.Dispose() -> void
+Broadside.Viewer.Maui.PdfCompareView.GoTo(Broadside.Viewer.CompareChange? change) -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Maui.PdfCompareView.Mode.get -> Broadside.Viewer.CompareMode
+Broadside.Viewer.Maui.PdfCompareView.Mode.set -> void
+const Broadside.Viewer.Maui.PdfCompareView.NarrowWidth = 640 -> double
+Broadside.Viewer.Maui.PdfCompareView.NextChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Maui.PdfCompareView.Options.get -> Broadside.Viewer.ViewerOptions?
+Broadside.Viewer.Maui.PdfCompareView.Options.set -> void
+Broadside.Viewer.Maui.PdfCompareView.OriginalView.get -> Broadside.Viewer.Maui.PdfView!
+Broadside.Viewer.Maui.PdfCompareView.OverlayOpacity.get -> double
+Broadside.Viewer.Maui.PdfCompareView.OverlayOpacity.set -> void
+Broadside.Viewer.Maui.PdfCompareView.OverlayPng.get -> System.ReadOnlyMemory<byte>
+Broadside.Viewer.Maui.PdfCompareView.PdfCompareView() -> void
+Broadside.Viewer.Maui.PdfCompareView.PreviousChange() -> Broadside.Viewer.CompareChange?
+Broadside.Viewer.Maui.PdfCompareView.RevisedView.get -> Broadside.Viewer.Maui.PdfView!
+Broadside.Viewer.Maui.PdfCompareView.Sync.get -> Broadside.Viewer.CompareViewSync?
+Broadside.Viewer.Maui.PdfToolbar
+Broadside.Viewer.Maui.PdfToolbar.Dispose() -> void
+Broadside.Viewer.Maui.PdfToolbar.ItemTemplate.get -> Microsoft.Maui.Controls.DataTemplate?
+Broadside.Viewer.Maui.PdfToolbar.ItemTemplate.set -> void
+Broadside.Viewer.Maui.PdfToolbar.Options.get -> Broadside.Viewer.ViewerToolbarOptions?
+Broadside.Viewer.Maui.PdfToolbar.Options.set -> void
+Broadside.Viewer.Maui.PdfToolbar.PdfToolbar() -> void
+Broadside.Viewer.Maui.PdfToolbar.Toolbar.get -> Broadside.Viewer.ViewerToolbar?
+Broadside.Viewer.Maui.PdfToolbar.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Maui.PdfToolbar.Viewer.set -> void
+Broadside.Viewer.Maui.PdfView.ActiveTheme.get -> Broadside.Viewer.ViewerTheme!
+Broadside.Viewer.Maui.PdfView.Closing -> System.EventHandler<Broadside.Viewer.DocumentClosingEventArgs!>?
+Broadside.Viewer.Maui.PdfView.ContentEditing.get -> Broadside.Viewer.ContentEditing?
+Broadside.Viewer.Maui.PdfView.DataExchange.get -> Broadside.Viewer.DocumentDataExchange?
+Broadside.Viewer.Maui.PdfView.DataImportOptions.get -> Broadside.Viewer.DataImportOptions?
+Broadside.Viewer.Maui.PdfView.DataImportOptions.set -> void
+Broadside.Viewer.Maui.PdfView.ImportDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.DataImportResult?>!
+Broadside.Viewer.Maui.PdfView.OpenFileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Maui.PdfView.PasswordPrompt.get -> Broadside.Viewer.IPasswordPrompt?
+Broadside.Viewer.Maui.PdfView.PasswordPrompt.set -> void
+Broadside.Viewer.Maui.PdfView.ReflowTextScale.get -> double
+Broadside.Viewer.Maui.PdfView.ReflowTextScale.set -> void
+static readonly Broadside.Viewer.Maui.PdfView.ReflowTextScaleProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.PdfView.SaveAsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Maui.PdfView.ViewMode.get -> Broadside.Viewer.ViewMode
+Broadside.Viewer.Maui.PdfView.ViewMode.set -> void
+static readonly Broadside.Viewer.Maui.PdfView.ViewModeProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.SignatureDialog.SignatureDialog(Broadside.Viewer.SignatureDialogModel! model, Broadside.Viewer.IDocumentViewer? viewer) -> void
+Broadside.Viewer.Maui.ViewerThemeKeys
+const Broadside.Viewer.Maui.ViewerThemeKeys.AccentBrush = "BroadsideViewerAccentBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.BackgroundBrush = "BroadsideViewerBackgroundBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.ChromeBrush = "BroadsideViewerChromeBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.ChromeTextBrush = "BroadsideViewerChromeTextBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.CurrentMatchBrush = "BroadsideViewerCurrentMatchBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.FocusBrush = "BroadsideViewerFocusBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.PaperBrush = "BroadsideViewerPaperBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.SearchMatchBrush = "BroadsideViewerSearchMatchBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.SelectionBrush = "BroadsideViewerSelectionBrush" -> string!
+const Broadside.Viewer.Maui.ViewerThemeKeys.ShadowBrush = "BroadsideViewerShadowBrush" -> string!
+static readonly Broadside.Viewer.Maui.PdfToolbar.ItemTemplateProperty -> Microsoft.Maui.Controls.BindableProperty!
+static readonly Broadside.Viewer.Maui.PdfToolbar.OptionsProperty -> Microsoft.Maui.Controls.BindableProperty!
+static readonly Broadside.Viewer.Maui.PdfToolbar.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.PdfAttachmentsPanel
+Broadside.Viewer.Maui.PdfAttachmentsPanel.Count.get -> int
+Broadside.Viewer.Maui.PdfAttachmentsPanel.Opening -> System.EventHandler<Broadside.Viewer.AttachmentOpeningEventArgs!>?
+Broadside.Viewer.Maui.PdfAttachmentsPanel.PdfAttachmentsPanel() -> void
+Broadside.Viewer.Maui.PdfAttachmentsPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Maui.PdfAttachmentsPanel.Viewer.get -> Broadside.Viewer.Maui.PdfView?
+Broadside.Viewer.Maui.PdfAttachmentsPanel.Viewer.set -> void
+Broadside.Viewer.Maui.PdfLayersPanel
+Broadside.Viewer.Maui.PdfLayersPanel.PdfLayersPanel() -> void
+Broadside.Viewer.Maui.PdfLayersPanel.Sidebar.get -> Broadside.Viewer.ViewerSidebar?
+Broadside.Viewer.Maui.PdfLayersPanel.Viewer.get -> Broadside.Viewer.Maui.PdfView?
+Broadside.Viewer.Maui.PdfLayersPanel.Viewer.set -> void
+Broadside.Viewer.Maui.PdfSidebar
+Broadside.Viewer.Maui.PdfAnnotationsPanel.CommentAuthor.get -> string?
+Broadside.Viewer.Maui.PdfAnnotationsPanel.CommentAuthor.set -> void
+Broadside.Viewer.Maui.PdfAnnotationsPanel.OpenThread.get -> Broadside.Viewer.CommentThread?
+Broadside.Viewer.Maui.PdfAnnotationsPanel.ThreadCount.get -> int
+Broadside.Viewer.Maui.PdfSidebar.Annotations.get -> Broadside.Viewer.Maui.PdfAnnotationsPanel!
+Broadside.Viewer.Maui.PdfSidebar.Attachments.get -> Broadside.Viewer.Maui.PdfAttachmentsPanel!
+Broadside.Viewer.Maui.PdfSidebar.Layers.get -> Broadside.Viewer.Maui.PdfLayersPanel!
+Broadside.Viewer.Maui.PdfSidebar.Outline.get -> Broadside.Viewer.Maui.PdfOutlinePanel!
+Broadside.Viewer.Maui.PdfSidebar.PdfSidebar() -> void
+Broadside.Viewer.Maui.PdfSidebar.Search.get -> Broadside.Viewer.Maui.PdfSearchPanel!
+Broadside.Viewer.Maui.PdfSidebar.SelectedIndex.get -> int
+Broadside.Viewer.Maui.PdfSidebar.SelectedIndex.set -> void
+Broadside.Viewer.Maui.PdfSidebar.Thumbnails.get -> Broadside.Viewer.Maui.PdfThumbnailsPanel!
+Broadside.Viewer.Maui.PdfSidebar.Viewer.get -> Broadside.Viewer.Maui.PdfView?
+Broadside.Viewer.Maui.PdfSidebar.Viewer.set -> void
+static readonly Broadside.Viewer.Maui.PdfAttachmentsPanel.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+static readonly Broadside.Viewer.Maui.PdfLayersPanel.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+static readonly Broadside.Viewer.Maui.PdfSidebar.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.PdfSidebar.AttachmentOpening -> System.EventHandler<Broadside.Viewer.AttachmentOpeningEventArgs!>?
+Broadside.Viewer.Maui.PdfView.ApplyRedactionsAsync(System.IO.Stream! output, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.RedactionResult?>!
+Broadside.Viewer.Maui.PdfView.Redaction.get -> Broadside.Viewer.RedactionSession?
+Broadside.Viewer.Maui.PdfView.RedactionConfirmationRequested -> System.EventHandler<Broadside.Viewer.RedactionConfirmationEventArgs!>?
+Broadside.Viewer.Maui.PdfView.SaveDataAsync(Broadside.Viewer.ViewerDataContent content, Broadside.Viewer.ViewerDataFormat format, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Maui.PdfView.Tools.get -> Broadside.Viewer.AnnotationTools?
+Broadside.Viewer.Maui.PdfFormDesignerPane
+Broadside.Viewer.Maui.PdfFormDesignerPane.Apply() -> bool
+Broadside.Viewer.Maui.PdfFormDesignerPane.PdfFormDesignerPane() -> void
+Broadside.Viewer.Maui.PdfFormDesignerPane.Shown.get -> Broadside.Viewer.FormFieldProperties?
+Broadside.Viewer.Maui.PdfFormDesignerPane.Viewer.get -> Broadside.Viewer.IDocumentViewer?
+Broadside.Viewer.Maui.PdfFormDesignerPane.Viewer.set -> void
+Broadside.Viewer.Maui.PdfView.FormDesigner.get -> Broadside.Viewer.FormDesigner?
+static readonly Broadside.Viewer.Maui.PdfFormDesignerPane.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.PdfView.CertificateRequested -> System.EventHandler<Broadside.Viewer.CertificateRequestedEventArgs!>?
+Broadside.Viewer.Maui.PdfView.ShowSignatureDialogAsync(Broadside.Viewer.SignaturePlacement? placement = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.Maui.PdfView.SignAsync(Broadside.Signatures.IPdfSigner! signer, Broadside.Viewer.SigningRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Broadside.Viewer.Maui.PdfView.SignatureRequested -> System.EventHandler<Broadside.Viewer.SignaturePlacementEventArgs!>?
+Broadside.Viewer.Maui.PdfView.Signing.get -> Broadside.Viewer.SigningFlow?
+Broadside.Viewer.Maui.SignatureDialog
+Broadside.Viewer.Maui.SignatureDialog.Completed -> System.EventHandler?
+Broadside.Viewer.Maui.SignatureDialog.Model.get -> Broadside.Viewer.SignatureDialogModel!
+Broadside.Viewer.Maui.SignatureDialog.Result.get -> Broadside.Viewer.Maui.SignatureDialogResult
+Broadside.Viewer.Maui.SignatureDialog.SignatureDialog(Broadside.Viewer.SignatureDialogModel! model) -> void
+Broadside.Viewer.Maui.SignatureDialogResult
+Broadside.Viewer.Maui.SignatureDialogResult.Canceled = 0 -> Broadside.Viewer.Maui.SignatureDialogResult
+Broadside.Viewer.Maui.SignatureDialogResult.Digital = 2 -> Broadside.Viewer.Maui.SignatureDialogResult
+Broadside.Viewer.Maui.SignatureDialogResult.Electronic = 1 -> Broadside.Viewer.Maui.SignatureDialogResult
+Broadside.Viewer.Maui.PdfPageOrganizer
+Broadside.Viewer.Maui.PdfPageOrganizer.Columns.get -> int
+Broadside.Viewer.Maui.PdfPageOrganizer.DeleteSelected() -> bool
+Broadside.Viewer.Maui.PdfPageOrganizer.HandleKey(Broadside.Viewer.InputKey key, Broadside.Viewer.InputModifiers modifiers) -> bool
+Broadside.Viewer.Maui.PdfPageOrganizer.InsertBlank(int atIndex) -> int
+Broadside.Viewer.Maui.PdfPageOrganizer.InsertFromFileAsync(int atIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Broadside.Viewer.Maui.PdfPageOrganizer.OpenRequested -> System.EventHandler<Broadside.Viewer.PageOpenRequestedEventArgs!>?
+Broadside.Viewer.Maui.PdfPageOrganizer.Organizer.get -> Broadside.Viewer.PageOrganizer?
+Broadside.Viewer.Maui.PdfPageOrganizer.PageCount.get -> int
+Broadside.Viewer.Maui.PdfPageOrganizer.PdfPageOrganizer() -> void
+Broadside.Viewer.Maui.PdfPageOrganizer.RenderedCount.get -> int
+Broadside.Viewer.Maui.PdfPageOrganizer.RotateSelected(int quarterTurns) -> bool
+Broadside.Viewer.Maui.PdfPageOrganizer.Select(int pageIndex, Broadside.Viewer.InputModifiers modifiers = Broadside.Viewer.InputModifiers.None) -> void
+Broadside.Viewer.Maui.PdfPageOrganizer.Viewer.get -> Broadside.Viewer.Maui.PdfView?
+Broadside.Viewer.Maui.PdfPageOrganizer.Viewer.set -> void
+static readonly Broadside.Viewer.Maui.PdfPageOrganizer.ViewerProperty -> Microsoft.Maui.Controls.BindableProperty!
+Broadside.Viewer.Maui.PdfView.MeasureTools.get -> Broadside.Viewer.MeasureTools?
+Broadside.Viewer.Maui.PdfView.SignedDocumentEditing -> System.EventHandler<Broadside.Viewer.SignedDocumentEditingEventArgs!>?
+Broadside.Viewer.Maui.PdfView.TryGetPagePoint(double x, double y, out Broadside.Viewer.PagePoint point) -> bool
+Broadside.Viewer.Maui.PdfView.TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) -> bool
+Broadside.Viewer.Maui.PdfView.ViewportChanged -> System.EventHandler?
