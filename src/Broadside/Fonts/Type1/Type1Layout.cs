@@ -194,6 +194,25 @@ internal static class Type1Layout
         plain = DecryptEexec(binary.WrittenSpan, context, inDocument);
     }
 
+    /// <summary>
+    /// Whether a <c>FontFile</c> stream holds its program in the layout ISO 32000-2 §9.9, Table 125 describes: not a PFB file
+    /// (TN 5040 §3.3), and an encrypted portion in binary rather than hexadecimal text (Type 1 Font Format §7.2). PDF/A and PDF/UA
+    /// require fonts embedded "as defined in 9.9" (veraPDF rules 6.2.11.4.1-1, 7.21.4.1-1), which the repaired layouts are not.
+    /// </summary>
+    /// <param name="data">The decoded <c>FontFile</c> stream.</param>
+    /// <param name="length1">The stream's <c>Length1</c>, or <see langword="null"/>.</param>
+    public static bool HasDocumentLayout(ReadOnlySpan<byte> data, long? length1)
+    {
+        if (data.Length >= 2 && data[0] == 0x80 && data[1] is 1 or 2)
+        {
+            return false;
+        }
+
+        int clearLength = length1 is { } stated && stated > 0 && stated <= data.Length && EndsWithEexec(data, (int)stated) ? (int)stated : FindEexecEnd(data);
+        ReadOnlySpan<byte> cipher = clearLength < 0 ? default : data[clearLength..];
+        return !(cipher.Length >= 4 && !cipher[..4].ContainsAnyExcept(HexDigits));
+    }
+
     /// <summary>Type 1 Font Format §7.2: hexadecimal eexec text has four hexadecimal digits first; binary text never does.</summary>
     private static byte[] DecryptEexec(ReadOnlySpan<byte> cipher, FontProgramContext context, bool inDocument)
     {
