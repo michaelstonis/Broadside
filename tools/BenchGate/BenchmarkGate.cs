@@ -137,6 +137,12 @@ public static class BenchmarkGate
             long[] measured = [.. values.Distinct().Order()];
             if (!baseline.Allocations.TryGetValue(name, out long expected))
             {
+                if (results.Allocations.CorpusCases.Contains(name))
+                {
+                    findings.Add(new GateFinding(name, FindingKind.NewCorpusCase, Invariant($"a corpus file added since the baseline was recorded: allocates {Bytes(measured)} per call; recorded with the next baseline update"), Measured: measured[^1]));
+                    continue;
+                }
+
                 findings.Add(new GateFinding(name, FindingKind.NotInBaseline, Invariant($"allocates {Bytes(measured)} per call and has no baseline entry"), Measured: measured[^1]));
                 continue;
             }
