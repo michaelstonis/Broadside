@@ -366,10 +366,18 @@ public sealed partial class PdfView : Control, IViewerHost, IDocumentViewer
     public event EventHandler? ViewportChanged;
 
     /// <inheritdoc/>
-    public bool TryGetPagePoint(double x, double y, out PagePoint point) => Controller.TryGetPagePoint(x, y, out point);
+    public bool TryGetPagePoint(double x, double y, out PagePoint point)
+    {
+        point = default;
+        return !Reflowing && Controller.TryGetPagePoint(x, y, out point);
+    }
 
     /// <inheritdoc/>
-    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) => Controller.TryGetPageTransform(pageIndex, out transform);
+    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        transform = Broadside.Graphics.Matrix.Identity;
+        return !Reflowing && Controller.TryGetPageTransform(pageIndex, out transform);
+    }
 
     /// <inheritdoc/>
     DocumentSession? IDocumentViewer.Session => CurrentSession;

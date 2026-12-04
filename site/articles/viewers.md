@@ -540,7 +540,7 @@ view.MouseMove += (_, e) =>
 };
 ```
 
-The transform only turns by quarters, so a rectangle in user space is a rectangle in the view. In the reading mode there are no pages, and both methods return `false`; entering and leaving it raises `ViewportChanged`.
+The transform only turns by quarters, so a rectangle in user space is a rectangle in the view. In Windows Forms, view coordinates are device-independent units like the other desktop views: divide a mouse position by `DeviceDpi / 96.0` before `TryGetPagePoint`, and scale the transform by it to get the control's pixels before handing the matrix to a `Graphics` (`new System.Drawing.Drawing2D.Matrix((float)m.A, (float)m.B, (float)m.C, (float)m.D, (float)m.E, (float)m.F)`). In the reading mode there are no pages, and both methods return `false`; entering and leaving it raises `ViewportChanged`.
 
 ## Reading mode (beta)
 

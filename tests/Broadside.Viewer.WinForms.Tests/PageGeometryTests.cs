@@ -212,6 +212,105 @@ public sealed class PageGeometryTests
         Assert.Equal(2, changes);
     });
 
+    [Fact]
+    public void The_view_maps_points_reports_viewport_changes_and_has_no_page_geometry_while_it_reflows() => Sta.Run(async () =>
+    {
+        await using DocumentSession session = DocumentSession.Open(ManyPagesDocument.Create(6), Shell.Options());
+        using ViewHost host = await ViewHost.ShowAsync(session);
+        PdfView view = host.View;
+        ViewerController controller = view.Controller;
+        int changes = 0;
+        view.ViewportChanged += (_, _) => changes++;
+
+        // The middle of page 1's crop box, through the transform, is under that view point.
+        PdfRectangle crop = controller.Zoom!.Layout.GetPageMetrics(0).CropBox;
+        double x = (crop.Left + crop.Right) / 2;
+        double y = crop.Top - 20;
+        Assert.True(view.TryGetPageTransform(0, out Matrix transform));
+        PathPoint at = transform.Transform(x, y);
+        Assert.InRange(at.X, 0, controller.Width);
+        Assert.InRange(at.Y, 0, controller.Height);
+        Assert.True(view.TryGetPagePoint(at.X, at.Y, out PagePoint point));
+        Assert.Equal(0, point.PageIndex);
+        Assert.Equal(x, point.X, 6);
+        Assert.Equal(y, point.Y, 6);
+
+        // A scroll moves the pages under the view: the event fires and the same page point is higher up.
+        view.ScrollBy(0, 30);
+        await host.SettleAsync();
+        Assert.True(changes > 0);
+        Assert.True(view.TryGetPageTransform(0, out Matrix scrolled));
+        Assert.Equal(at.Y - 30, scrolled.Transform(x, y).Y, 3);
+
+        // The reflow reading mode shows no pages: no geometry, and the switch is reported, as is the switch back.
+        changes = 0;
+        view.ViewMode = ViewMode.Reflow;
+        Assert.False(view.TryGetPagePoint(at.X, at.Y, out _));
+        Assert.False(view.TryGetPageTransform(0, out Matrix reflowing));
+        Assert.Equal(Matrix.Identity, reflowing);
+        await WaitForAsync(view, () => changes > 0);
+
+        changes = 0;
+        view.ViewMode = ViewMode.Pages;
+        await WaitForAsync(view, () => changes > 0);
+        Assert.True(view.TryGetPageTransform(0, out _));
+    });
+
+    [Fact]
+    public void A_state_handler_that_changes_what_the_frame_showed_puts_the_report_off_to_the_frame_that_shows_it() => Sta.Run(async () =>
+    {
+        await using DocumentSession session = DocumentSession.Open(ManyPagesDocument.Create(6), Shell.Options());
+        using ViewHost host = await ViewHost.ShowAsync(session);
+        PdfView view = host.View;
+        ViewerController controller = view.Controller;
+        int changes = 0;
+        view.ViewportChanged += (_, _) => changes++;
+        Action? interfere = null;
+        view.StateChanged += (_, _) =>
+        {
+            Action? once = interfere;
+            interfere = null;
+            once?.Invoke();
+        };
+
+        Action[] interferences =
+        [
+            () => view.ZoomBy(1.1), // moves the view
+            () => controller.SetPagesHidden(true), // hides the pages
+            () => controller.Resize(controller.Width / 2, controller.Height / 2, controller.PixelRatio * 2), // the same device pixels at another pixel ratio
+        ];
+        foreach (Action interference in interferences)
+        {
+            controller.SetPagesHidden(false);
+            await host.SettleAsync();
+            changes = 0;
+            interfere = interference;
+
+            // The zoom changes the view's state in the next frame, whose state report runs the handler after the frame was composed:
+            // the mapping no longer answers for what that frame shows, so it reports nothing.
+            view.ZoomBy(1.25);
+            view.RunFrame();
+            Assert.Null(interfere);
+            Assert.Equal(0, changes);
+
+            // The frame that shows the handler's change reports it.
+            view.RunFrame();
+            Assert.Equal(1, changes);
+        }
+    });
+
+    private static async Task WaitForAsync(PdfView view, Func<bool> condition)
+    {
+        for (int i = 0; i < 3000 && !condition(); i++)
+        {
+            await Sta.YieldAsync();
+            view.RunFrame();
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(condition(), "the viewport change was not reported");
+    }
+
     private static void Frame(Shell shell)
     {
         shell.Clock.Advance(TimeSpan.FromMilliseconds(16));
