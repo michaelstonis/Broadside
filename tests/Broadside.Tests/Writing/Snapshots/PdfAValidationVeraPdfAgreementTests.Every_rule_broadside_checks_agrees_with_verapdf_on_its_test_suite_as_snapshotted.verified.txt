@@ -1,10 +1,10 @@
 ﻿PDF_A-1a: 34 files, 6 clauses checked, 29 of 29 verdicts agree
-PDF_A-1b: 569 files, 17 clauses checked, 75 of 81 verdicts agree
+PDF_A-1b: 569 files, 17 clauses checked, 76 of 81 verdicts agree
 PDF_A-2a: 27 files, 6 clauses checked, 23 of 23 verdicts agree
-PDF_A-2b: 986 files, 20 clauses checked, 215 of 244 verdicts agree
+PDF_A-2b: 986 files, 20 clauses checked, 221 of 244 verdicts agree
 PDF_A-2u: 22 files, 2 clauses checked, 18 of 21 verdicts agree
 PDF_A-3b: 12 files, 0 clauses checked, 0 of 0 verdicts agree
-PDF_A-4: 485 files, 19 clauses checked, 265 of 316 verdicts agree
+PDF_A-4: 485 files, 19 clauses checked, 272 of 316 verdicts agree
 PDF_A-4e: 19 files, 2 clauses checked, 4 of 4 verdicts agree
 PDF_A-4f: 11 files, 2 clauses checked, 2 of 2 verdicts agree
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf
@@ -22,22 +22,9 @@ missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-f.pdf
 missed 6.2.10 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-g.pdf
-missed 6.2.10.4.1 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.4 Embedding/6.2.10.4.1 General/veraPDF test suite 6-2-10-4-1-t02-fail-c.pdf
-missed 6.2.10.4.1 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.4 Embedding/6.2.10.4.1 General/veraPDF test suite 6-2-10-4-1-t02-fail-d.pdf
 missed 6.2.10.4.1 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.4 Embedding/6.2.10.4.1 General/veraPDF test suite 6-2-10-4-1-t02-fail-e.pdf
-missed 6.2.10.5 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.5 Font metrics/veraPDF test suite 6-2-10-5-t01-fail-c.pdf
-missed 6.2.10.5 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.5 Font metrics/veraPDF test suite 6-2-10-5-t01-fail-e.pdf
-missed 6.2.10.5 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.5 Font metrics/veraPDF test suite 6-2-10-5-t01-fail-f.pdf
-missed 6.2.10.5 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.5 Font metrics/veraPDF test suite 6-2-10-5-t01-fail-h.pdf
-missed 6.2.10.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.9 Use of .notdef glyph/veraPDF test suite 6-2-10-9-t01-fail-a.pdf
 missed 6.2.10.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.9 Use of .notdef glyph/veraPDF test suite 6-2-10-9-t01-fail-b.pdf
-missed 6.2.11.4.1 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-c.pdf
-missed 6.2.11.4.1 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-d.pdf
 missed 6.2.11.4.1 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-e.pdf
-missed 6.2.11.5 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.5 Font metrics/veraPDF test suite 6-2-11-5-t01-fail-c.pdf
-missed 6.2.11.5 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.5 Font metrics/veraPDF test suite 6-2-11-5-t01-fail-e.pdf
-missed 6.2.11.5 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.5 Font metrics/veraPDF test suite 6-2-11-5-t01-fail-f.pdf
-missed 6.2.11.8 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.8 Use of .notdef glyph/veraPDF test suite 6-2-11-8-t01-fail-a.pdf
 missed 6.2.11.8 | verapdf-corpus/PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.8 Use of .notdef glyph/veraPDF test suite 6-2-11-8-t01-fail-b.pdf
 missed 6.2.2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.2 Content streams/veraPDF test suite 6-2-2-t01-fail-a.pdf
 missed 6.2.2 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.2 Content streams/veraPDF test suite 6-2-2-t01-fail-b.pdf
@@ -70,7 +57,6 @@ missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF te
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t07-fail-f.pdf
 missed 6.2.9 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t07-fail-g.pdf
 missed 6.3.1 | verapdf-corpus/PDF_A-4/6.3 Annotations/6.3.1 Annotation types/veraPDF test suite 6-3-1-t01-fail-f.pdf
-missed 6.3.6 | verapdf-corpus/PDF_A-1b/6.3 Fonts/6.3.6 Font metrics/veraPDF test suite 6-3-6-t01-fail-a.pdf
 missed 6.5.2 | verapdf-corpus/PDF_A-2b/6.5 Action/6.5.2 Trigger events/veraPDF test suite 6-5-2-t01-fail-a.pdf
 missed 6.6.3 | verapdf-corpus/PDF_A-4/6.6 Action/6.6.3 Trigger events/veraPDF test suite 6-6-3-t01-fail-c.pdf
 reported 6.2.10.4.1 | verapdf-corpus/PDF_A-4/6.2 Graphics/6.2.10 Fonts/6.2.10.4 Embedding/6.2.10.4.1 General/veraPDF test suite 6-2-10-4-1-t01-pass-a.pdf

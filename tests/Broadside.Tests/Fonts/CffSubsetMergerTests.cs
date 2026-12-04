@@ -39,6 +39,42 @@ public sealed class CffSubsetMergerTests
         Assert.Equal(Outline(Parse(program), 2), Outline(merged, glyph));
     }
 
+    [Fact]
+    public void A_subset_with_two_glyphs_of_one_name_that_draw_differently_is_refused()
+    {
+        // Fuzz finding (cff-subset, issue #876): a charset named glyphs 1 and 2 both /O; the merged program keeps one glyph per name,
+        // and it kept glyph 2's triangle for /O, which the original resolves to glyph 1's square. 5176 §13.
+        var builder = new CffBuilder { Name = "RepeatedName" };
+        builder.Glyphs.Add((".notdef", CffBuilder.T2("endchar")));
+        builder.Glyphs.Add(("O", CffBuilder.T2(0, 0, "rmoveto", 500, 0, "rlineto", 0, 500, "rlineto", -500, 0, "rlineto", "endchar")));
+        builder.Glyphs.Add(("O", CffBuilder.T2(0, 0, "rmoveto", 300, 700, "rlineto", 300, -700, "rlineto", "endchar")));
+        CffMergeSource source = CffSubsetMerger.Open(builder.Build(), out _)!;
+
+        CffSubsetMerger merger = CffSubsetMerger.NameKeyed();
+        Assert.False(merger.TryAdd(source, [1, 2], out string? refusal));
+        Assert.Contains("two of its glyphs are named /O", refusal, StringComparison.Ordinal);
+        Assert.Null(merger.Build());
+    }
+
+    [Fact]
+    public void A_subset_with_two_glyphs_of_one_name_that_draw_the_same_outline_still_merges()
+    {
+        var builder = new CffBuilder { Name = "RepeatedName" };
+        builder.Glyphs.Add((".notdef", CffBuilder.T2("endchar")));
+        builder.Glyphs.Add(("O", CffBuilder.T2(0, 0, "rmoveto", 300, 700, "rlineto", 300, -700, "rlineto", "endchar")));
+        builder.Glyphs.Add(("O", CffBuilder.T2(0, 0, "rmoveto", 300, 700, "rlineto", 300, -700, "rlineto", "endchar")));
+        byte[] program = builder.Build();
+        CffMergeSource source = CffSubsetMerger.Open(program, out _)!;
+
+        CffSubsetMerger merger = CffSubsetMerger.NameKeyed();
+        Assert.True(merger.TryAdd(source, [1, 2], out string? refusal), refusal);
+        CffFontProgram merged = Parse(merger.Build()!);
+
+        Assert.Equal(2, merged.GlyphCount);
+        Assert.True(merged.Font.TryGetGlyphId("O", out int glyph));
+        Assert.Equal(Outline(Parse(program), 1), Outline(merged, glyph));
+    }
+
     /// <summary>.notdef, A (a line whose end the random operator places) and B (a plain triangle).</summary>
     private static byte[] Program()
     {

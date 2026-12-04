@@ -40,7 +40,7 @@ on every run listed below. Same baseline file, same exactness as ever.
 
 | Trigger | Base the times are compared with |
 |---|---|
-| The pull request's diff touches a hot path: `src/Broadside/` `IO`, `Parsing`, `Objects`, `Content`, `Filters`, `Images`, `Fonts`, `Graphics`, `Rendering` or `Text`; `src/Broadside.Rendering`, `src/Broadside.Rendering.Skia`, `src/Broadside.Fonts.Cmaps`, `src/Broadside.Fonts.Standard14`; `global.json`, `Directory.Build.props`, `Directory.Packages.props` (`HOT_PATHS` in the workflow) | the pull request's base |
+| The pull request's diff touches a hot path: `src/Broadside/` `IO`, `Parsing`, `Objects`, `Content`, `Filters`, `Images`, `Fonts`, `Graphics`, `Rendering` or `Text`; `src/Broadside.Rendering`, `src/Broadside.Rendering.Skia`, `src/Broadside.Fonts.Cmaps`, `src/Broadside.Fonts.Standard14`; `global.json`, `Directory.Build.props`, `Directory.Packages.props` (`HOT_PATHS` in the workflow); **not** on the light tier (issue #839: a pull request into `release/*` or `integration/*` from a feature branch, which needs `perf`; the integration branch's own pull request into `release/*` still counts) | the pull request's base |
 | The pull request has the `perf` label | the pull request's base |
 | The pull request is into `main` (the integration branch's merge) | `main` |
 | Nightly, 02:17 UTC, on the integration branch (`NIGHTLY_BRANCH`, `spec/33-broadside-v1`) | the branch's tip when the previous nightly ran: each night measures what was merged that day. Nothing merged, no run. |
@@ -184,9 +184,30 @@ Allowed only when the figure cannot be made exact, and the reason goes in the be
   moves by bytes to a megabyte with where the collection falls. The gate's "no collection during the call" filter cannot find a
   clean call for these, even with the 256 MB generation-0 budget.
 
+- **Corpus-wide totals**: `CorpusBenchmarks.ReadAllCorpusFiles` reads every corpus file, so its figure is the size of the corpus.
+  It changed with every pull request that added a corpus file, which failed the gate once and conflicted on the same baseline line
+  with every other such pull request (issue #839). Each file's own cost is gated through its `OpenAndWalk` case.
+
 Not allowed: a case that is small and merely not yet deterministic (fix the library, see "No ranges"), or one that is simply
 inconvenient to re-record. A deterministic case, however large, stays gated. Keep the small deterministic twin of an opted-out case
 in the gate (for the document builder, `Hello` and `HelloFlow`) so the allocation behavior it shares is still locked.
+
+### Corpus cases
+
+Issue #839. A method with one case per corpus file carries `[BenchmarkCategory(GateAllocations.CorpusCase)]` (the string
+`"corpus-case"`; today `OpenAndWalkBenchmarks.OpenAndWalk`). `--gate-allocations` measures its cases as usual and lists them under
+`CorpusCases`. A case with a baseline entry is compared exactly like any other. A case **without** one, a corpus file added since the
+baseline was recorded, is a notice ("new corpus case") instead of a failure, and its line is in the summary's "Baseline update" block
+and in the `bench-gate-baseline` artifact. Record it with the next baseline update (the integration branch's merge does, or any pull
+request that re-records the file); until then every run shows the same notice. Without this, every pull request that added a corpus
+file failed the gate once and conflicted with the others on neighboring lines of `allocations.json`.
+
+### The accept-baselines label
+
+Issue #839. On a pull request whose `accept-baselines` label the owner applied, or on an integration branch's pull request, the
+gate accepts allocation changes (`--accept-allocations true`): they are notices, and the `accept-allocations` job commits the
+re-recorded file to the branch. Who may apply the label, and what else it covers: `.github/workflows/README.md`, "Accepting
+CI-recorded figures". Implementer agents never apply it.
 
 ## The time rule
 

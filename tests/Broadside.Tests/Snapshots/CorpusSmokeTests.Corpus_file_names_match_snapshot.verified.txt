@@ -147,6 +147,7 @@
   redact-pii.pdf,
   rendering-intents.pdf,
   runlength-stream.pdf,
+  scan-color-text.pdf,
   separation-special.pdf,
   shading-mesh-truncated.pdf,
   shading-radial-cases.pdf,

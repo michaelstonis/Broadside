@@ -44,8 +44,15 @@ jobs:
     name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read # the accept-baselines label
+      issues: read # who applied it
     outputs:
+      accept: ${{ steps.accept.outputs.accept }}
       full: ${{ steps.plan.outputs.full }}
+      light: ${{ steps.plan.outputs.light }}
+      size_probe_os: ${{ steps.plan.outputs.size_probe_os }}
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
       macos: ${{ steps.plan.outputs.macos }}
@@ -71,7 +78,9 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
 
       - name: Test the decision
-        run: .github/scripts/test-ci-plan.sh
+        run: |
+          .github/scripts/test-ci-plan.sh
+          .github/scripts/test-accept-baselines.sh
 
       - name: Test the pull request checks
         # pr-checks.yml's title and DCO scripts (issue #264).
@@ -96,6 +105,18 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           DOTNET_AFFECTED: ${{ runner.temp }}/dotnet-affected/dotnet-affected
         run: .github/scripts/ci-plan.sh
+
+      - name: Decide whether the run accepts its recorded figures
+        id: accept
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+        # The accept-baselines label, honored only on integration/* branches or when the repository owner applied it (#839).
+        run: .github/scripts/accept-baselines.sh
 
   # Builds and tests in Release on every OS, and (on Linux) packs the core packages. A full run builds all of Broadside.slnx and
   # tests Broadside.Core.slnf on every OS, as below. A narrowed pull request (issue #587) builds on each OS only the affected
@@ -168,11 +189,21 @@ jobs:
         timeout-minutes: 20
         run: dotnet workload install macos ios maccatalyst android
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        if: runner.os == 'Linux' && env.PROJECTS != ''
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-qpdf-${{ runner.os }}-12.4.2
+
       - name: Install qpdf and poppler-utils (Linux)
         # Written files are checked with qpdf --check and pdfinfo (issue #44); the tests skip where the tools are missing.
         # The linearized writer follows qpdf 12's object placement and the tests require qpdf 12 or later (Ubuntu's package is 11.9,
         # whose linearization check disagrees with qpdf 12's own output), so qpdf comes from its pinned, checksummed release build.
         if: runner.os == 'Linux' && env.PROJECTS != ''
+        timeout-minutes: 15
         env:
           QPDF_VERSION: 12.4.2
           QPDF_SHA256: db367d897829f22c4198ce1094143c9d467bd6ee7dfabc44ba6f02056b24f8b1
@@ -187,9 +218,9 @@ jobs:
           if [ "$installed" != true ]; then
             echo "::warning title=poppler-utils::poppler-utils could not be installed; the pdfinfo checks are skipped on this run."
           fi
-          curl -fsSL -o "$RUNNER_TEMP/qpdf.zip" "https://github.com/qpdf/qpdf/releases/download/v${QPDF_VERSION}/qpdf-${QPDF_VERSION}-bin-linux-x86_64.zip"
-          echo "${QPDF_SHA256}  $RUNNER_TEMP/qpdf.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/qpdf.zip" -d "$RUNNER_TEMP/qpdf"
+          zip="$HOME/.cache/broadside-tools/qpdf-${QPDF_VERSION}.zip"
+          .github/scripts/download.sh "https://github.com/qpdf/qpdf/releases/download/v${QPDF_VERSION}/qpdf-${QPDF_VERSION}-bin-linux-x86_64.zip" "$zip" "${QPDF_SHA256}"
+          unzip -q "$zip" -d "$RUNNER_TEMP/qpdf"
           QPDF_BIN="$(dirname "$(find "$RUNNER_TEMP/qpdf" -type f -name qpdf -perm -u+x | head -n 1)")"
           echo "$QPDF_BIN" >> "$GITHUB_PATH"
           "$QPDF_BIN/qpdf" --version
@@ -265,7 +296,8 @@ jobs:
           BROADSIDE_BROWSERS_REQUIRED: chromium
           PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: |
-          pwsh artifacts/bin/Broadside.Rendering.Tests/release/playwright.ps1 install chromium
+          # A stalled browser download is killed after 4 minutes and started again, three times in all (issue #839).
+          .github/scripts/retry.sh 3 240 pwsh artifacts/bin/Broadside.Rendering.Tests/release/playwright.ps1 install chromium
           dotnet test --project tests/Broadside.Rendering.Tests -c Release --no-build -- \
             --filter-class Broadside.Rendering.Tests.SvgRenderDiffTests
 
@@ -443,7 +475,7 @@ jobs:
   # sizes are an artifact, ready to record.
   size-probes:
     # One leg per desktop runtime of issue #272 (Native AOT cannot cross-compile between operating systems); each compares its own
-    # runtime identifier's probes with bench/baselines/gate/sizes.json.
+    # runtime identifier's probes with bench/baselines/gate/sizes.json. The light tier (#839) runs the Linux leg only.
     name: size-probes (${{ matrix.os }})
     needs: plan
     if: needs.plan.outputs.size_probes == 'true'
@@ -452,7 +484,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.size_probe_os) }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -479,6 +511,9 @@ jobs:
         run: bench/size-probes.sh --out artifacts/size-probes/sizes.json
 
       - name: Compare with the baseline
+        # Under the accept-baselines label (#839) a probe that grew, is new or is gone does not fail the job: accept-sizes commits
+        # the measured sizes.
+        continue-on-error: ${{ needs.plan.outputs.accept == 'true' }}
         shell: bash
         run: >
           dotnet run --project tools/BenchGate -c Release --
@@ -492,6 +527,44 @@ jobs:
           name: size-probes-${{ runner.os }}
           path: artifacts/size-probes/sizes.json
           if-no-files-found: ignore
+
+  # The accept-baselines label (issue #839; .github/workflows/README.md, "Accepting CI-recorded figures"): when `plan` honored it,
+  # merges every size-probes leg's measured sizes into bench/baselines/gate/sizes.json (each runtime's probes replaced, as
+  # `BenchGate sizes --record` does) and commits the file to the pull request's branch. Runs no code from the pull request (jq and
+  # git), and only for a branch of this repository.
+  accept-sizes:
+    name: accept-sizes
+    needs: [plan, size-probes]
+    if: >-
+      !cancelled() && needs.plan.outputs.accept == 'true' && needs.size-probes.result == 'success'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the pull request's branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Download the measured sizes
+        uses: actions/download-artifact@v7
+        with:
+          pattern: size-probes-*
+          path: ${{ runner.temp }}/sizes
+
+      - name: Commit them
+        shell: bash
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          baseline=bench/baselines/gate/sizes.json
+          for measured in "${RUNNER_TEMP}"/sizes/*/sizes.json; do
+            jq -S --indent 2 --slurpfile m "${measured}" '.Probes += $m[0].Probes' "${baseline}" > "${RUNNER_TEMP}/merged.json"
+            mv "${RUNNER_TEMP}/merged.json" "${baseline}"
+          done
+          .github/scripts/commit-recorded.sh "${BRANCH}" "${baseline}" "bench(sizes): record the size probes (accept-baselines)"
 
   # Validates the files Broadside writes in a PDF/A mode with veraPDF, the PDF Association's reference validator (issue #201; spec
   # story 42; PDF/A-4 and 4f, #203): every test in the VeraPdf trait saves a document as PDF/A and asserts that veraPDF reports no failed rule, and one
@@ -522,16 +595,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-verapdf-${{ runner.os }}-1.28.2
+
       - name: Install veraPDF
         # The greenfield (PDF/A and PDF/UA) command-line validator, installed headless by its IzPack installer from the pinned,
         # checksummed release archive.
         env:
           VERAPDF_VERSION: 1.28.2
           VERAPDF_SHA256: d1693a5f0bf0997180f6d97e8a5568b0cf39e27eee338d439c8adb58435c1e89
+        timeout-minutes: 15
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/verapdf.zip" "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip"
-          echo "${VERAPDF_SHA256}  $RUNNER_TEMP/verapdf.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/verapdf.zip" -d "$RUNNER_TEMP/verapdf-installer"
+          zip="$HOME/.cache/broadside-tools/verapdf-${VERAPDF_VERSION}.zip"
+          .github/scripts/download.sh "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip" "$zip" "${VERAPDF_SHA256}"
+          unzip -q "$zip" -d "$RUNNER_TEMP/verapdf-installer"
           cat > "$RUNNER_TEMP/auto-install.xml" <<EOF
           <?xml version="1.0" encoding="UTF-8" standalone="no"?>
           <AutomatedInstallation langpack="eng">
@@ -557,6 +639,7 @@ jobs:
           dotnet build tests/Broadside.Tests -c Release -warnaserror
           dotnet build tests/Broadside.Fonts.Standard14.Tests -c Release -warnaserror
           dotnet build tests/Broadside.Layout.Tests -c Release -warnaserror
+          dotnet build tests/Broadside.Layout.Charts.Tests -c Release -warnaserror
 
       # The PDF/A conversion of real-world files (#229) converts every file of these two corpora and checks each it says conforms.
       - name: Fetch the pdfbox and pdf20examples corpora
@@ -573,10 +656,13 @@ jobs:
       # PDF/UA-1 output from flow layout (#204, and the tagging by construction it builds on, #179) against veraPDF's PDF/UA-1
       # profile (plus PDF/A-2u for a combined save, and PDF/A-4 for a PDF/A-4 save asking for UA-1, #203); PDF/UA-2 and Well-Tagged
       # PDF output (#205) against the ua2 (PDF/UA-2 + ISO/TS 32005), wt1r and wt1a (WTPDF 1.0) profiles, alone and with PDF/A-4.
+      # Charts (#689): a report with every kind of chart against the ua2 profile.
       - name: Validate PDF/UA-1, PDF/UA-2 and WTPDF output with veraPDF
         env:
           BROADSIDE_REQUIRE_VERAPDF: '1'
-        run: dotnet test --project tests/Broadside.Layout.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
+        run: |
+          dotnet test --project tests/Broadside.Layout.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
+          dotnet test --project tests/Broadside.Layout.Charts.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
 
       # The guide samples (#269, #270): the files the accessibility and conformance guide writes carry their profiles in their names
       # (-pdfua1, -pdfa2b, ...) and must pass veraPDF's profile for each. The script builds and runs every guide sample; build-test
@@ -624,16 +710,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Pinned tool archives (issue #839): saved after the job, in the run's branch scope; a pull request also reads main's entries
+      # (saved by its pushes and the nightly). .github/scripts/download.sh uses a cached file whose SHA-256 matches, else downloads with retries.
+      - name: Cache the pinned tool downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/broadside-tools
+          key: tools-mustang-${{ runner.os }}-2.26.0
+
       - name: Download Mustang
         # The command-line validator from the project's GitHub release, checked against the digest GitHub records for the asset.
         env:
           MUSTANG_VERSION: 2.26.0
           MUSTANG_SHA256: 42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736
+        timeout-minutes: 15
         run: |
-          mkdir -p "$RUNNER_TEMP/mustang"
-          jar="$RUNNER_TEMP/mustang/Mustang-CLI-${MUSTANG_VERSION}.jar"
-          curl -fsSL -o "$jar" "https://github.com/ZUGFeRD/mustangproject/releases/download/core-${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar"
-          echo "${MUSTANG_SHA256}  $jar" | sha256sum -c -
+          jar="$HOME/.cache/broadside-tools/Mustang-CLI-${MUSTANG_VERSION}.jar"
+          .github/scripts/download.sh "https://github.com/ZUGFeRD/mustangproject/releases/download/core-${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar" "$jar" "${MUSTANG_SHA256}"
           echo "BROADSIDE_MUSTANG_JAR=$jar" >> "$GITHUB_ENV"
 
       - name: Build the tests
@@ -703,7 +796,7 @@ jobs:
       - name: Build the packages whose citations are checked
         shell: bash
         run: |
-          for package in Broadside Broadside.Fonts.Cmaps Broadside.Fonts.Standard14 Broadside.Layout Broadside.Layout.Hyphenation Broadside.Signatures.TrustedLists Broadside.Signatures.EuTrust Broadside.Rendering; do
+          for package in Broadside Broadside.Fonts.Cmaps Broadside.Fonts.Standard14 Broadside.Layout Broadside.Layout.Hyphenation Broadside.Layout.Charts Broadside.Signatures.TrustedLists Broadside.Signatures.EuTrust Broadside.Rendering; do
             dotnet build "src/${package}/${package}.csproj" -warnaserror
           done
 
@@ -787,22 +880,26 @@ jobs:
         shell: bash
         env:
           FULL: ${{ needs.plan.outputs.full }}
+          LIGHT: ${{ needs.plan.outputs.light }}
         run: |
           mapfile -t targets < <(dotnet artifacts/bin/Broadside.Fuzz/release/Broadside.Fuzz.dll --list)
           if [ "${#targets[@]}" -eq 0 ]; then
             echo "::error::--list returned no fuzz targets"
             exit 1
           fi
+          # The light tier (#839) gives the targets whose code did not change no time at all, even on a run that builds everything.
           changed=""
-          if [ "${FULL}" != true ]; then
+          if [ "${FULL}" != true ] || [ "${LIGHT}" = true ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
           fi
           harness=$(grep -E '^tests/Broadside\.Fuzz/' <<< "${changed}" || true)
+          rest=15
+          [ "${LIGHT}" = true ] && rest=0
           : > artifacts/fuzz-plan.txt
           full_targets=()
           for target in "${targets[@]}"; do
-            seconds=15
-            if [ "${FULL}" = true ] || [ -n "${harness}" ]; then
+            seconds="${rest}"
+            if { [ "${FULL}" = true ] && [ "${LIGHT}" != true ]; } || [ -n "${harness}" ]; then
               seconds=60
             else
               while read -r pattern expression; do
@@ -815,13 +912,17 @@ jobs:
               done < tests/Broadside.Fuzz/smoke-areas.txt
             fi
             [ "${seconds}" -eq 60 ] && full_targets+=("${target}")
-            echo "${target} ${seconds}" >> artifacts/fuzz-plan.txt
+            [ "${seconds}" -gt 0 ] && echo "${target} ${seconds}" >> artifacts/fuzz-plan.txt
           done
           {
             echo "## Fuzz smoke"
             echo
-            echo "${#targets[@]} targets; ${#full_targets[@]} for 60 s, the rest for 15 s."
-            if [ "${FULL}" != true ] && [ -z "${harness}" ] && [ "${#full_targets[@]}" -gt 0 ]; then
+            if [ "${LIGHT}" = true ]; then
+              echo "${#targets[@]} targets; light tier: ${#full_targets[@]} for 60 s (their code changed), the rest not run."
+            else
+              echo "${#targets[@]} targets; ${#full_targets[@]} for 60 s, the rest for 15 s."
+            fi
+            if [ -z "${harness}" ] && [ "${#full_targets[@]}" -gt 0 ] && { [ "${FULL}" != true ] || [ "${LIGHT}" = true ]; }; then
               echo
               echo "60 s (their code changed): ${full_targets[*]}"
             fi
@@ -1173,7 +1274,7 @@ jobs:
   # skipped because the pull request does not affect it. A single required check for branch protection, whatever the plan skips.
   ci:
     name: ci
-    needs: [plan, build-test, aot-smoke, size-probes, verapdf, mustang, api-surface, conformance-map, format, fuzz-build, fuzz-smoke, bench-dry, blazor-wasm, uno, maui, winui, avalonia]
+    needs: [plan, build-test, aot-smoke, size-probes, accept-sizes, verapdf, mustang, api-surface, conformance-map, format, fuzz-build, fuzz-smoke, bench-dry, blazor-wasm, uno, maui, winui, avalonia]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

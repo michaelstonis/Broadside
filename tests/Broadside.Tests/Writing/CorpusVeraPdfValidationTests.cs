@@ -15,6 +15,11 @@ namespace Broadside.Tests.Writing;
 /// a rule in <c>PdfUAChecker.RulesReported</c>. Every disagreement is a line of the snapshot, so a regression or an improvement of
 /// either validator shows as a snapshot diff; each one is triaged in the pull request that changes it (fixed, or an issue filed in
 /// the Feature parity milestone). Runs in CI's <c>verapdf</c> job; skips locally when veraPDF is not installed.
+/// <para>
+/// The snapshots hold the rule lines only. The per-profile counts (files, files validated or written, rules compared, disagreements)
+/// go to the test output: they changed with every corpus file a pull request added, and failed it even when the new file had no
+/// disagreement (issue #839). A new, changed or vanished line still fails.
+/// </para>
 /// </summary>
 /// <remarks>ISO 19005-1, ISO 19005-2, ISO 19005-4, ISO 14289-1 and ISO 14289-2, by veraPDF validation-profile rule identifier.</remarks>
 [Trait("Category", "VeraPdf")]
@@ -34,10 +39,57 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
         ["runlength-stream.pdf"] = [("PDF/UA", "justified: veraPDF finds no content in the RunLengthDecode stream that qpdf and poppler decode, so none to be untagged")],
     };
 
+    /// <summary>The same font rule in PDF/A-2 (and 3), PDF/A-4, PDF/UA-1 and PDF/UA-2: the font program embedded.</summary>
+    private static readonly string[] FontEmbedded = ["6.2.11.4.1-1", "6.2.10.4.1-1", "7.21.4.1-1", "8.4.5.5.1-1"];
+
+    /// <summary>Glyph widths consistent with the font program.</summary>
+    private static readonly string[] GlyphWidth = ["6.2.11.5-1", "6.2.10.5-1", "7.21.5-1", "8.4.5.6-1"];
+
+    /// <summary>Every glyph shown mapped to Unicode.</summary>
+    private static readonly string[] GlyphUnicode = ["6.2.11.7.2-1", "6.2.10.7-1", "7.21.7-1", "8.4.5.8-1"];
+
+    /// <summary>No glyph mapped to U+0000, U+FEFF or U+FFFE.</summary>
+    private static readonly string[] GlyphUnicodeValue = ["6.2.11.7.2-2", "6.2.10.7-2", "7.21.7-2", "8.4.5.8-2"];
+
+    /// <summary>
+    /// The font rule disagreements issue #822 found Broadside right on, or both readings defensible, each with its reason (ISO 19005-2
+    /// §6.2.11, ISO 19005-4 §6.2.10, ISO 14289-1 §7.21, ISO 14289-2 §8.4.5, and veraPDF 1.28.2's rule and failed checks for each).
+    /// </summary>
+    private static readonly (string File, string[] Rules, string Reason)[] JustifiedFontDisagreements =
+    [
+        ("encrypted-aes-gcm.pdf", FontEmbedded,
+            "the page shows the unembedded Helvetica in a content stream encrypted with AES-256-GCM (ISO/TS 32003), which veraPDF does not decrypt, so it finds no font used"),
+        ("runlength-stream.pdf", FontEmbedded,
+            "the page shows the unembedded Helvetica in a RunLengthDecode content stream that decodes (qpdf, Broadside) to BT /F1 24 Tf ... Tj ET; veraPDF finds no font used in it"),
+        ("form-xobject-nested.pdf", FontEmbedded,
+            "form B omits Resources and shows text in F1, which only the drawing form A defines: Broadside resolves it there as viewers do, veraPDF in the page's resources (ISO 32000-2 7.8.3, last item), which have no F1, so it finds no font used"),
+        ("text-truetype-composite.pdf", GlyphWidth,
+            "code 57 selects a composite glyph with USE_MY_METRICS, whose advance is its component's, 300 (OpenType glyf); veraPDF compares the hmtx advance, 600, the Widths value"),
+        ("text-truetype-symbolic.pdf", GlyphWidth,
+            "code 68 has no glyph (rule 4.1-2, both report it); Broadside compares the Widths value with glyph 0, drawn in its place, as veraPDF does for a CID without a glyph; veraPDF compares no width for it"),
+        ("text-cidcff-predefined-cmap.pdf", GlyphWidth,
+            "veraPDF reads the CID-keyed CFF's widths 391 times too large (195500 for 500); the charstrings give 500 and 1000 (nominalWidthX plus the charstring width, Font DICT FontMatrix 0.001), as W and DW do"),
+        ("text-standard14-symbol.pdf", GlyphUnicode,
+            "F1 is the unembedded Symbol without Encoding: its built-in encoding (ISO 32000-2 Annex D.5) names alpha, beta, gamma and Euro, which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it and maps nothing"),
+        ("text-standard14-symbol-differences.pdf", GlyphUnicode,
+            "the unembedded Symbol's Differences has no BaseEncoding, so 0x61 is alpha from Symbol's built-in encoding (ISO 32000-2 Annex D.5, Table 112), which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it"),
+        ("text-type1-pfb.pdf", GlyphUnicode,
+            "follows from the embedding rule, which both report: veraPDF reads no program from the PFB-wrapped FontFile, so no built-in encoding; Broadside unwraps it, and its encoding names Adobe Glyph List glyphs"),
+        ("text-type1-hex-eexec.pdf", GlyphUnicode,
+            "follows from the embedding rule, which both report: veraPDF reads no program from the hexadecimal eexec FontFile, so no built-in encoding; Broadside decodes it, and its encoding names Adobe Glyph List glyphs"),
+        ("text-cff-embedded.pdf", GlyphUnicodeValue,
+            "0x61 selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000"),
+        ("duplicate-simple-font-subsets.pdf", GlyphUnicodeValue,
+            "page 2's CFF subset over minimal_cff() shows 0x61, which selects A through the CFF encoding's supplement (TN 5176 section 12), so it maps to U+0041; veraPDF ignores the supplement, takes .notdef and maps it to U+0000"),
+        ("text-standard14-macroman.pdf", GlyphUnicodeValue,
+            "0xAD is not in MacRomanEncoding, so it shows .notdef, which both report under the .notdef rule; the font has no ToUnicode CMap (exempt by its encoding) to hold a U+0000, which veraPDF gives .notdef"),
+    ];
+
     [Fact]
     public async Task Every_corpus_file_gets_the_same_verdict_from_verapdf_and_broadside_on_each_rule_broadside_checks_or_the_disagreement_matches_the_snapshot()
     {
-        string snapshot = Compare();
+        (string summary, string snapshot) = Compare();
+        output.WriteLine(summary);
         output.WriteLine(snapshot);
         await Verify(snapshot);
     }
@@ -45,7 +97,7 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     /// <summary>
     /// PDF/A-1 (issue #672): every corpus file Broadside writes as PDF/A-1b or PDF/A-1a, that is, a lenient save that identifies the
     /// level, is validated by veraPDF's PDF/A-1B or PDF/A-1A profile and by Broadside's own validation of the written file. The
-    /// snapshot holds how many files each level writes and every rule either fails on such a file, triaged: the font program checks
+    /// snapshot holds every rule either fails on such a file (how many files each level writes goes to the test output), triaged: the font program checks
     /// veraPDF makes and Broadside does not yet (#822, the same files and checks as PDF/A-2B's disagreements) and veraPDF's reading of
     /// an inline image whose data holds <c>EI</c> (#823). A new failure changes the snapshot. ISO 19005-1 clause citations come with
     /// the purchase of the standard (issue #828).
@@ -54,7 +106,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
     public async Task Every_corpus_file_broadside_writes_as_pdf_a_1_is_validated_by_verapdf_and_broadside_and_the_failures_match_the_snapshot()
     {
         (string summary, List<string> failures) = ValidateWrittenPdfA1();
-        string snapshot = summary + string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        string snapshot = string.Join('\n', failures.Order(StringComparer.Ordinal)) + "\n";
+        output.WriteLine(summary);
         output.WriteLine(snapshot);
         await Verify(snapshot);
     }
@@ -128,8 +181,11 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ.</summary>
-    private static string Compare()
+    /// <summary>
+    /// Validates every corpus file with veraPDF and Broadside and lists, by profile, where their verdicts on a rule differ: the counts
+    /// per profile (for the test output) and the disagreements (the snapshot).
+    /// </summary>
+    private static (string Summary, string Lines) Compare()
     {
         string[] files = [.. Corpus.WellFormedFileNames, .. Corpus.MalformedFileNames];
         var runs = new List<(string Profile, string Flavour, string File, Func<PdfDocument, Verdict> Validate)>();
@@ -190,14 +246,15 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
             summary.Append(CultureInfo.InvariantCulture, $"{profile.Key.Profile}: {profile.Count()} files, {validated} validated by both, {compared} failed rules compared, {disagreements} disagree\n");
         }
 
-        return summary + string.Join('\n', lines.Order(StringComparer.Ordinal)) + "\n";
+        return (summary.ToString(), string.Join('\n', lines.Order(StringComparer.Ordinal)) + "\n");
     }
 
     /// <summary>
     /// The issue a disagreement is triaged under: the font rules (#822), the other PDF/A rules (#823), the other PDF/UA rules (#821);
-    /// or, for a PDF/A disagreement where Broadside's verdict stands, the reason (<see cref="Justified"/>). A disagreement the
-    /// snapshot does not hold fails the test whatever its issue; it is triaged when the snapshot is updated. A PDF/UA
-    /// disagreement found to be veraPDF's, not Broadside's, carries its reason instead (<see cref="VeraPdfReadsDifferently"/>).
+    /// or, where Broadside's verdict stands, the reason: a font rule disagreement #822 found justified (<see cref="JustifiedFontDisagreements"/>),
+    /// a PDF/A disagreement #823 found justified (<see cref="Justified"/>). A disagreement the snapshot does not hold fails the test
+    /// whatever its issue; it is triaged when the snapshot is updated. A PDF/UA disagreement found to be veraPDF's, not Broadside's,
+    /// carries its reason instead (<see cref="VeraPdfReadsDifferently"/>).
     /// </summary>
     private static string Triage(string profile, string rule, string file)
     {
@@ -207,12 +264,19 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
             return justified;
         }
 
+        if (IsFontRule(rule))
+        {
+            return Array.Find(JustifiedFontDisagreements, entry => entry.File == file && entry.Rules.Contains(rule)) is { Reason: { } reason }
+                ? $"justified (#822): {reason}"
+                : "#822";
+        }
+
         if (profile.StartsWith("PDF/A", StringComparison.Ordinal) && Justified.TryGetValue((rule, file), out string? pdfAReason))
         {
             return pdfAReason;
         }
 
-        return IsFontRule(rule) ? "#822" : profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
+        return profile.StartsWith("PDF/A", StringComparison.Ordinal) ? "#823" : "#821";
     }
 
     private static bool IsFontRule(string rule) => rule.StartsWith("6.2.11.", StringComparison.Ordinal) || rule.StartsWith("6.2.10.", StringComparison.Ordinal)

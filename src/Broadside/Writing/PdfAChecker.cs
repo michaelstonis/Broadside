@@ -118,7 +118,6 @@ internal sealed partial class PdfAChecker
     private static readonly CosName K = new("K");
     private static readonly CosName Font = new("Font");
     private static readonly CosName FontDescriptor = new("FontDescriptor");
-    private static readonly CosName[] FontFiles = [new("FontFile"), new("FontFile2"), new("FontFile3")];
     private static readonly CosName G = new("G");
     private static readonly CosName HalftoneType = new("HalftoneType");
     private static readonly CosName HT = new("HT");
@@ -1281,18 +1280,43 @@ internal sealed partial class PdfAChecker
 
     /// <summary>
     /// For each embedded Type 1 or TrueType font, the codes the content shows: each has a glyph in the program (veraPDF rule
-    /// 6.2.11.4.1-2; the .notdef glyph is not one, 6.2.11.8-1) whose width is the font dictionary's within one unit (6.2.11.5-1).
+    /// 6.2.11.4.1-2; for a TrueType font, the glyph the mappings of ISO 32000-2 §9.6.5.4 select, without a fallback of the reader's
+    /// choosing, ISO 19005-2 §6.2.11.6) whose width is the font dictionary's within one unit (6.2.11.5-1; a missing glyph draws glyph 0,
+    /// whose width is compared). Each rule is reported once per font. A Type 1 font, embedded or not, never shows a code its encoding
+    /// names <c>.notdef</c> (6.2.11.8-1): ISO 19005-2 §6.2.11.8 forbids any reference to the .notdef glyph from a text-showing operator,
+    /// whatever the embedding. A Type 3 glyph's width is its procedure's <c>d0</c> or <c>d1</c> operand, 0 when it has neither (issue #822).
     /// </summary>
     private void CheckShownGlyphs()
     {
         foreach ((PdfSimpleFont font, HashSet<byte> codes) in _shownSimple.Values)
         {
-            if (!font.IsEmbedded || font.FontType == PdfFontType.Type3)
+            string name = font.BaseFont ?? "(unnamed)";
+            if (font.FontType is PdfFontType.Type1 or PdfFontType.MMType1 && codes.Order().Where(code => font.GetGlyphName(code) == ".notdef").ToList() is [var notdef, ..])
+            {
+                Report("6.2.11.8-1", string.Create(CultureInfo.InvariantCulture, $"the font {name} shows the code {notdef}, which its encoding maps to the .notdef glyph"), font.Reference);
+            }
+
+            if (font is PdfType3Font type3)
+            {
+                foreach (byte code in codes.Order())
+                {
+                    double programWidth = Type3GlyphWidth(type3, code);
+                    if (Math.Abs(programWidth - font.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
+                    {
+                        Report("6.2.11.5-1", string.Create(CultureInfo.InvariantCulture, $"the Type 3 font {name}'s width {font.GetWidth(code):0.###} for the code {code} differs from its glyph procedure's {programWidth:0.###}"), font.Reference);
+                        break;
+                    }
+                }
+
+                continue;
+            }
+
+            if (!font.IsEmbedded)
             {
                 continue;
             }
 
-            string name = font.BaseFont ?? "(unnamed)";
+            bool missingReported = false, widthReported = false;
             foreach (byte code in codes.Order())
             {
                 if (PdfAFontGlyphs.Find(font, code) is not { } glyph)
@@ -1300,26 +1324,59 @@ internal sealed partial class PdfAChecker
                     break;
                 }
 
-                if (glyph <= 0)
+                if (glyph <= 0 && !missingReported)
                 {
+                    missingReported = true;
                     Report("6.2.11.4.1-2", string.Create(CultureInfo.InvariantCulture, $"the font {name} shows the code {code}, which has no glyph in its embedded program"), font.Reference);
-                    break;
                 }
 
-                double programWidth = PdfAFontGlyphs.ProgramWidth(font, glyph);
-                if (Math.Abs(programWidth - font.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
+                double programWidth = PdfAFontGlyphs.ProgramWidth(font, Math.Max(glyph, 0));
+                if (!widthReported && Math.Abs(programWidth - font.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
                 {
+                    widthReported = true;
                     Report("6.2.11.5-1", string.Create(CultureInfo.InvariantCulture, $"the font {name}'s width {font.GetWidth(code):0.###} for the code {code} differs from its embedded program's {programWidth:0.###}"), font.Reference);
-                    break;
                 }
             }
         }
     }
 
-    /// <summary>An embedded composite font's shown codes never select the .notdef glyph, glyph 0 (veraPDF rule 6.2.11.8-1).</summary>
+    /// <summary>The width a Type 3 glyph procedure sets with <c>d0</c> or <c>d1</c> (§9.6.4, Table 111), in glyph space; 0 without either.</summary>
+    private double Type3GlyphWidth(PdfType3Font font, byte code)
+    {
+        if (Dictionary(font.Dictionary, CharProcs) is not { } procedures
+            || Resolve(procedures.GetValueOrDefault(new CosName(font.GetGlyphName(code)))) is not CosStream procedure)
+        {
+            return font.GetWidth(code);
+        }
+
+        ReadOnlyMemory<byte> data;
+        try
+        {
+            data = _document.DecodeStream(procedure);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return font.GetWidth(code);
+        }
+
+        var arena = new OperandArena();
+        var reader = new ContentReader(data.Span, arena);
+        return reader.Next(out ReadOperator op)
+            && op.Code is ContentOperatorCode.SetGlyphWidth or ContentOperatorCode.SetGlyphWidthAndBoundingBox
+            && arena.Operands.Count > 0 && arena.Operands[0].IsNumber
+            ? arena.Operands[0].Number
+            : 0;
+    }
+
+    /// <summary>
+    /// The codes an embedded composite font shows (issue #822): each selects a glyph of the program, never the .notdef glyph, glyph 0
+    /// (veraPDF rules 6.2.11.4.1-2 and 6.2.11.8-1), whose width is the CIDFont's within one unit (6.2.11.5-1). Each rule is reported once
+    /// per font. Not checked when the font's CMap is a predefined one whose mappings no font resolver supplied (the Broadside.Fonts.Cmaps
+    /// package): every code then reads as CID 0, which says nothing of the glyph the file shows.
+    /// </summary>
     private void CheckCompositeGlyphs(PdfFont font, string resourceName, ReadOnlySpan<byte> text)
     {
-        if (font is not PdfType0Font { DescendantFont.IsEmbedded: true } composite || _unicodeReported.Contains((font.Dictionary, "6.2.11.8-1")))
+        if (font is not PdfType0Font { DescendantFont: { IsEmbedded: true, Program: { } program } descendant } composite || composite.Encoding.LacksMappings)
         {
             return;
         }
@@ -1327,10 +1384,20 @@ internal sealed partial class PdfAChecker
         while (!text.IsEmpty)
         {
             CidGlyph glyph = composite.ReadGlyph(text);
+            if (!descendant.TryGetGlyphId(glyph.Cid, out _))
+            {
+                ReportUnicode(font, resourceName, "6.2.11.4.1-2", string.Create(CultureInfo.InvariantCulture, $"shows CID {glyph.Cid}, which has no glyph in its embedded program"));
+            }
+
             if (glyph.GlyphId == 0)
             {
                 ReportUnicode(font, resourceName, "6.2.11.8-1", string.Create(CultureInfo.InvariantCulture, $"shows the .notdef glyph (CID {glyph.Cid})"));
-                return;
+            }
+
+            double programWidth = program.GetMetrics(glyph.GlyphId).AdvanceWidth * program.FontMatrix.A * 1000;
+            if (Math.Abs(programWidth - glyph.Width) > PdfAFontGlyphs.WidthTolerance)
+            {
+                ReportUnicode(font, resourceName, "6.2.11.5-1", string.Create(CultureInfo.InvariantCulture, $"gives CID {glyph.Cid} the width {glyph.Width:0.###}, but its embedded program's glyph {glyph.GlyphId} has {programWidth:0.###}"));
             }
 
             text = text[Math.Clamp(glyph.Code.Length, 1, text.Length)..];
@@ -1349,7 +1416,11 @@ internal sealed partial class PdfAChecker
         {
             ShownGlyph glyph = font.ReadShownGlyph(text);
             int written = font.ReadUnicode(text, buffer, out UnicodeSource source);
-            if (source is UnicodeSource.Unmapped or UnicodeSource.FontProgram || written == 0
+            if (source != UnicodeSource.ToUnicode && UnicodeMappingRules.ShowsNotdefByName(font, text))
+            {
+                // A reference to the .notdef glyph (6.2.11.8-1), not a glyph without Unicode.
+            }
+            else if (!UnicodeMappingRules.CountsAsMapped(font, text, source) || written == 0
                 || (source != UnicodeSource.ToUnicode && font.Dictionary.ContainsKey(ToUnicodeKey)))
             {
                 ReportUnicode(font, resourceName, "6.2.11.7.2-1", string.Create(CultureInfo.InvariantCulture, $"maps the character code {glyph.Code} to no Unicode value (no ToUnicode entry for it, and no standard encoding or glyph name gives one)"));
@@ -1601,9 +1672,9 @@ internal sealed partial class PdfAChecker
 
         CosDictionary? descriptor = Dictionary(described, FontDescriptor);
         string name = NameOf(font, BaseFont) ?? "(unnamed)";
-        if (descriptor is null || !FontFiles.Any(key => Resolve(descriptor.GetValueOrDefault(key)) is CosStream))
+        if (!EmbeddedFontFile.IsEmbedded(_document, descriptor, out string? problem))
         {
-            Report("6.2.11.4.1-1", $"the font {name} is not embedded", value as CosReference);
+            Report("6.2.11.4.1-1", $"the font {name} {problem}", value as CosReference);
             return;
         }
 

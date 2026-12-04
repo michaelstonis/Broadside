@@ -23,6 +23,7 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
     private readonly Dictionary<int, int> _figures = [];
     private readonly Dictionary<LayoutNode, int> _noteNumbers = new(ReferenceEqualityComparer.Instance);
     private readonly List<LayoutNode> _notes = [];
+    private readonly bool _fragments;
 
     // Block state.
     private bool _wroteBlock;
@@ -42,11 +43,12 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
     private LayoutNode? _link;
     private string? _uri;
 
-    private MarkdownWriter(TextWriter writer, MarkdownSaveOptions options)
+    private MarkdownWriter(TextWriter writer, MarkdownSaveOptions options, bool fragments = false)
     {
         _writer = writer;
         _options = options;
         _inlines = new LayoutInlines(options.InlineEmphasis);
+        _fragments = fragments;
     }
 
     private enum Inline
@@ -69,6 +71,115 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
         {
             markdown.EndLine();
         }
+    }
+
+    /// <summary>Gets the notes the fragments written since the last <see cref="TakeFragment"/> refer to inline, in the order they are referred to.</summary>
+    internal List<LayoutNode> FragmentNotes { get; } = [];
+
+    /// <summary>
+    /// Creates a writer that writes one block of a tree at a time, each taken with <see cref="TakeFragment"/>, as the chunker splits a
+    /// tree (issue #673): an inline note is collected in <see cref="FragmentNotes"/> instead of written as a footnote reference.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <returns>The writer.</returns>
+    internal static MarkdownWriter ForFragments(MarkdownSaveOptions options) =>
+        new(new StringWriter(new System.Text.StringBuilder(), CultureInfo.InvariantCulture), options, fragments: true);
+
+    /// <summary>Gets whether a table is a later part of a table split over pages, written with its first part.</summary>
+    /// <param name="table">The table.</param>
+    /// <returns><see langword="true"/> when its first part is in the same tree.</returns>
+    internal static bool IsTableContinuation(LayoutTable table) => IsContinuation(table);
+
+    /// <summary>Writes a heading as a fragment.</summary>
+    /// <param name="heading">The heading.</param>
+    /// <returns>The Markdown.</returns>
+    internal string HeadingFragment(LayoutHeading heading)
+    {
+        Heading(heading);
+        return TakeFragment();
+    }
+
+    /// <summary>Writes items <paramref name="start"/> to <paramref name="end"/> of a node's content as a paragraph fragment.</summary>
+    /// <param name="items">The items, from <see cref="LayoutInlines.Items"/>.</param>
+    /// <param name="start">The first item.</param>
+    /// <param name="end">The item after the last.</param>
+    /// <returns>The Markdown.</returns>
+    internal string ParagraphFragment(List<LayoutContentItem> items, int start, int end)
+    {
+        Paragraph(items, start, end);
+        return TakeFragment();
+    }
+
+    /// <summary>Writes one item of a list, with its marker and any nested list, as a fragment.</summary>
+    /// <param name="list">The list.</param>
+    /// <param name="ordered">Whether the list is ordered (<see cref="IsOrdered"/>).</param>
+    /// <param name="item">The item.</param>
+    /// <param name="number">The item's number, from 1, for an ordered list.</param>
+    /// <returns>The Markdown.</returns>
+    internal string ListItemFragment(LayoutList list, bool ordered, LayoutNode item, int number)
+    {
+        string marker = ordered ? string.Create(CultureInfo.InvariantCulture, $"{number}. ") : "- ";
+        _indents.Add(new string(' ', marker.Length));
+        _marker = marker;
+        Container(item, skipLabels: list.Numbering != "Description");
+        _indents.RemoveAt(_indents.Count - 1);
+        _marker = null;
+        return TakeFragment();
+    }
+
+    /// <summary>Writes a figure's alternate description, in italics, as a fragment; empty when it has none.</summary>
+    /// <param name="figure">The figure.</param>
+    /// <returns>The Markdown.</returns>
+    internal string FigureFragment(LayoutNode figure)
+    {
+        if (figure.AlternateDescription is { } text && !string.IsNullOrWhiteSpace(text))
+        {
+            StartBlock(FirstPage(figure));
+            Raw("*");
+            Escaped(Collapse(text));
+            Raw("*");
+        }
+
+        return TakeFragment();
+    }
+
+    /// <summary>
+    /// Writes a table as a pipe table in fragments: its first lines (the notes on spans and a missing header, the first row and the
+    /// delimiter row) and each later row; the parts of a table split over pages are one table.
+    /// </summary>
+    /// <param name="table">The table, the first of its parts.</param>
+    /// <returns>The fragments, its captions and its parts.</returns>
+    internal MarkdownTableFragments TableFragments(LayoutTable table)
+    {
+        TableShape shape = Shape(table);
+        string header = string.Empty;
+        var rows = new List<string>();
+        if (shape.Grid is { } grid)
+        {
+            PipeHeader(grid, shape.Spans, shape.Header);
+            header = TakeFragment();
+            for (int row = 1; row < grid.Length; row++)
+            {
+                PipeRow(grid[row]);
+                rows.Add(TakeFragment());
+            }
+        }
+
+        return new MarkdownTableFragments(header, rows, shape.CaptionsBefore, shape.CaptionsAfter, shape.Parts);
+    }
+
+    /// <summary>Returns what was written since the last call and starts again with no block written.</summary>
+    /// <returns>The Markdown.</returns>
+    internal string TakeFragment()
+    {
+        System.Text.StringBuilder builder = ((StringWriter)_writer).GetStringBuilder();
+        string text = builder.ToString();
+        builder.Clear();
+        _wroteBlock = false;
+        _atLineStart = true;
+        _tightNext = false;
+        _lastPage = -1;
+        return text;
     }
 
     /// <inheritdoc/>
@@ -124,6 +235,17 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
     {
         if (note.Text.Length == 0)
         {
+            return;
+        }
+
+        if (_fragments)
+        {
+            // A fragment stands alone: the note is no reference but a block of its own after the fragment.
+            if (!FragmentNotes.Contains(note))
+            {
+                FragmentNotes.Add(note);
+            }
+
             return;
         }
 
@@ -399,22 +521,63 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
 
     private void Table(LayoutTable table)
     {
-        LayoutNode root = RootOf(table);
-        if (table.PreviousPart is { } previous && ReferenceEquals(RootOf(previous), root))
+        if (IsContinuation(table))
         {
             // Written with the part it continues.
             return;
         }
 
-        // The parts of a table split over pages are one grid: each later part's rows follow, without the header rows it repeats.
+        TableShape shape = Shape(table);
+        foreach (LayoutNode caption in shape.CaptionsBefore)
+        {
+            Container(caption, skipLabels: false);
+        }
+
+        if (shape.Grid is { } grid)
+        {
+            if ((shape.Spans || !shape.Header) && _options.Tables == MarkdownTableStyle.Html)
+            {
+                HtmlTable(table, shape.Cells, grid.Length);
+            }
+            else
+            {
+                StartBlock(FirstPage(table));
+                PipeHeader(grid, shape.Spans, shape.Header);
+                for (int row = 1; row < grid.Length; row++)
+                {
+                    NewLine();
+                    PipeRow(grid[row]);
+                }
+            }
+        }
+
+        foreach (LayoutNode caption in shape.CaptionsAfter)
+        {
+            Container(caption, skipLabels: false);
+        }
+    }
+
+    /// <summary>Gets whether a table is a later part of a table split over pages whose first part is in the same tree.</summary>
+    private static bool IsContinuation(LayoutTable table) =>
+        table.PreviousPart is { } previous && ReferenceEquals(RootOf(previous), RootOf(table));
+
+    /// <summary>
+    /// Gathers a table's grid: the parts of a table split over pages are one grid, each later part's rows following without the
+    /// header rows it repeats; the captions before and after its rows; and whether it has spans and a header row.
+    /// </summary>
+    private static TableShape Shape(LayoutTable table)
+    {
+        LayoutNode root = RootOf(table);
         var found = new List<(LayoutTableCell Cell, int Row, int Column)>();
         var captionsBefore = new List<LayoutNode>();
         var captionsAfter = new List<LayoutNode>();
+        var parts = new List<LayoutTable>();
         int rows = 0;
         int columns = 0;
         bool firstPart = true;
         for (LayoutTable? part = table; part is not null; part = part.NextPart is { } next && ReferenceEquals(RootOf(next), root) ? next : null)
         {
+            parts.Add(part);
             int skip = 0;
             if (!firstPart)
             {
@@ -463,15 +626,11 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
         }
 
         List<(LayoutTableCell Cell, int Row, int Column)> cells = [.. found.OrderBy(static entry => entry.Row).ThenBy(static entry => entry.Column)];
-        foreach (LayoutNode caption in captionsBefore)
-        {
-            Container(caption, skipLabels: false);
-        }
-
+        LayoutTableCell?[][]? grid = null;
+        bool spans = false;
         if (rows > 0 && columns > 0)
         {
-            LayoutTableCell?[][] grid = [.. Enumerable.Range(0, rows).Select(_ => new LayoutTableCell?[columns])];
-            bool spans = false;
+            grid = [.. Enumerable.Range(0, rows).Select(_ => new LayoutTableCell?[columns])];
             foreach ((LayoutTableCell cell, int row, int column) in cells)
             {
                 spans |= cell.RowSpan > 1 || cell.ColumnSpan > 1;
@@ -483,27 +642,15 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
                     }
                 }
             }
-
-            bool header = cells.Any(static entry => entry.Row == 0 && entry.Cell.IsHeader);
-            if ((spans || !header) && _options.Tables == MarkdownTableStyle.Html)
-            {
-                HtmlTable(table, cells, rows);
-            }
-            else
-            {
-                PipeTable(table, grid, rows, columns, spans, header);
-            }
         }
 
-        foreach (LayoutNode caption in captionsAfter)
-        {
-            Container(caption, skipLabels: false);
-        }
+        bool header = cells.Any(static entry => entry.Row == 0 && entry.Cell.IsHeader);
+        return new TableShape(cells, grid, spans, header, captionsBefore, captionsAfter, parts);
     }
 
-    private void PipeTable(LayoutTable table, LayoutTableCell?[][] grid, int rows, int columns, bool spans, bool header)
+    /// <summary>Writes a pipe table's first lines: the notes on spans and a missing header, the first row and the delimiter row.</summary>
+    private void PipeHeader(LayoutTableCell?[][] grid, bool spans, bool header)
     {
-        StartBlock(FirstPage(table));
         if (spans)
         {
             Raw("<!-- merged cells: a spanned cell's text is repeated in each cell it covers -->");
@@ -516,34 +663,27 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
             NewLine();
         }
 
-        for (int row = 0; row < rows; row++)
+        PipeRow(grid[0]);
+        NewLine();
+        Raw("|");
+        for (int column = 0; column < grid[0].Length; column++)
         {
-            if (row > 0)
+            Raw(" --- |");
+        }
+    }
+
+    private void PipeRow(LayoutTableCell?[] row)
+    {
+        Raw("|");
+        foreach (LayoutTableCell? cell in row)
+        {
+            Raw(" ");
+            if (cell is not null)
             {
-                NewLine();
+                Cell(cell, html: false);
             }
 
-            Raw("|");
-            for (int column = 0; column < columns; column++)
-            {
-                Raw(" ");
-                if (grid[row][column] is { } cell)
-                {
-                    Cell(cell, html: false);
-                }
-
-                Raw(" |");
-            }
-
-            if (row == 0)
-            {
-                NewLine();
-                Raw("|");
-                for (int column = 0; column < columns; column++)
-                {
-                    Raw(" --- |");
-                }
-            }
+            Raw(" |");
         }
     }
 
@@ -924,4 +1064,26 @@ internal sealed class MarkdownWriter : ILayoutInlineSink
 
         Raw(text[start..]);
     }
+
+    private sealed record TableShape(
+        List<(LayoutTableCell Cell, int Row, int Column)> Cells,
+        LayoutTableCell?[][]? Grid,
+        bool Spans,
+        bool Header,
+        List<LayoutNode> CaptionsBefore,
+        List<LayoutNode> CaptionsAfter,
+        List<LayoutTable> Parts);
 }
+
+/// <summary>A table written as pipe-table fragments by <see cref="MarkdownWriter.TableFragments"/>.</summary>
+/// <param name="Header">The first lines: the notes on spans and a missing header, the first row and the delimiter row; empty when the table has no cells.</param>
+/// <param name="Rows">Each later row, one line each.</param>
+/// <param name="CaptionsBefore">The captions before the rows.</param>
+/// <param name="CaptionsAfter">The captions after the rows.</param>
+/// <param name="Parts">The table's parts, the first first.</param>
+internal sealed record MarkdownTableFragments(
+    string Header,
+    List<string> Rows,
+    List<LayoutNode> CaptionsBefore,
+    List<LayoutNode> CaptionsAfter,
+    List<LayoutTable> Parts);

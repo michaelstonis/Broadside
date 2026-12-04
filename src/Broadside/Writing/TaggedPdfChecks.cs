@@ -155,6 +155,15 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
         }
     }
 
+    /// <summary>Walks a form XObject drawn outside any page content, such as an annotation's appearance stream (§12.5.5), with its own resources.</summary>
+    public void WalkForm(CosStream form)
+    {
+        if (_visited.Add(form))
+        {
+            Walk(form, Dictionary(form.Dictionary, KnownNames.Resources), new TaggedContentState(null, null));
+        }
+    }
+
     private CosDictionary? Dictionary(CosDictionary owner, CosName key) => document.Resolve(owner.GetValueOrDefault(key)) switch
     {
         CosDictionary dictionary => dictionary,

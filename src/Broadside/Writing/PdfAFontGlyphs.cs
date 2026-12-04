@@ -15,7 +15,7 @@ internal static class PdfAFontGlyphs
     /// <summary>The glyph the embedded program gives <paramref name="code"/> (0: none), or <see langword="null"/> when the font is not checked.</summary>
     public static int? Find(PdfSimpleFont font, byte code) => font.Program is null ? null : font switch
     {
-        PdfTrueTypeFont trueType => trueType.GetGlyphId(code),
+        PdfTrueTypeFont trueType => trueType.GetStandardGlyphId(code),
         PdfType1Font type1 => type1.GetGlyphId(code),
         _ => null,
     };

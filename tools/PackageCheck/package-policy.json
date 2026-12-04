@@ -69,6 +69,10 @@
       "files": [ "THIRD-PARTY-NOTICES.txt" ],
       "independentVersion": true
     },
+    "Broadside.AI": {
+      "$comment": "Issue #673: the IChatClient and IEmbeddingGenerator contracts, Microsoft-shipped with no native component, kept out of the core.",
+      "dependencies": [ "@microsoft-managed", "Microsoft.Extensions.AI.Abstractions" ]
+    },
     "Broadside.Rendering.Skia": {
       "$comment": "A backend may depend on its platform library and nothing else.",
       "dependencies": [ "@microsoft-managed", "SkiaSharp" ]

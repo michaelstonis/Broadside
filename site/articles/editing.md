@@ -104,6 +104,39 @@ Indexed images, images with a colour key mask or a `Matte`, JPEG 2000 images and
 
 Conformance: [ISO 32000-2 §8.9.5.3 (reduction), §7.4.4 (Flate with predictors), §7.4.8 (DCTDecode)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-32000-2.md).
 
+### Compressing scanned pages
+
+A color scan of a text page is mostly paper and ink. Mixed raster content (MRC) stores it as three layers, each compressed the way that suits it: a sharp 1-bit text mask (CCITT Group 4), a low-resolution JPEG of the paper, and a low-resolution JPEG of the ink colors. Scanned office documents typically shrink 5 to 20 times, and the text stays as sharp as the scan. `PdfPage.CompressScannedImages` does this to each full-page scan on a page.
+
+<!-- snippet: samples/guides/Editing/Program.cs#compress-scans -->
+```csharp
+using PdfDocument document = PdfDocument.Open("scan.pdf");
+var mrc = new PdfMrcOptions()
+    .WithMaskResolution(300)           // the text mask: sharp, Group 4 compressed
+    .WithBackgroundResolution(100)     // the paper and the ink colors: low resolution JPEG
+    .WithBackgroundJpegQuality(50);
+int replaced = 0;
+foreach (PdfPage page in document.Pages)
+{
+    replaced += page.CompressScannedImages(mrc);
+}
+
+document.Save("scan-small.pdf", new PdfSaveOptions().WithRemoveUnreachableObjects(true)); // drop the replaced scans
+```
+<!-- endsnippet -->
+
+How it decides:
+
+- **Candidates.** An 8-bit Gray or RGB image that covers at least 80% of the page's crop box. Bitonal, indexed and masked images are kept: a 1-bit scan is already as small as Group 4 makes it.
+- **The mask.** Text is what is darker than a threshold computed from its neighborhood, so shading, colored paper and uneven lighting do not matter. Specks and picture-sized dark regions stay in the background. The mask keeps the scan's resolution, up to `MaskResolution`.
+- **The color layers.** The background is the page with the text painted out from its surroundings; the foreground holds the color of each character. Both are reduced to `BackgroundResolution` and stored as JPEG at `BackgroundJpegQuality`.
+- **Never larger.** The image is replaced only when the three layers together are smaller than it.
+- **Every page at once.** The image is replaced by a form XObject that paints the layers in the same place, and every reference to the image points at the form. An image shown on several pages is replaced once, and the page content, with its tags and optional content, is not edited. The scan itself stays in the document until a save with `WithRemoveUnreachableObjects(true)` leaves it out.
+
+A candidate that is kept is reported with an `MrcCompressionSkipped` information diagnostic that says why: the image has a mask, it could not be decoded, it has no text, or the layers would not be smaller. Photographs inside a scan come out with the background's resolution and JPEG quality, so raise `BackgroundResolution` for scans that are mostly pictures, or leave them alone.
+
+Conformance: [ISO 32000-2 §8.9.6.3 (explicit masking), §7.4.6 (CCITTFaxDecode), §7.4.8 (DCTDecode)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-32000-2.md).
+
 ## Pages
 
 `Pages` inserts, moves and removes pages, and a page's `Rotation` turns it in quarter turns:
