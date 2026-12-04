@@ -9,6 +9,7 @@ namespace Broadside.Viewer.WinForms.Tests;
 /// explicit: it measures wall-clock time, so it prints numbers instead of failing on a slow runner
 /// (<c>dotnet test --filter FrameTiming -- --explicit on</c>).
 /// </summary>
+[Collection(HeavyTestCollection.Name)]
 public sealed class FrameTimingTests
 {
     public static TheoryData<string, double> Documents => new()
@@ -25,30 +26,13 @@ public sealed class FrameTimingTests
         PdfView view = host.View;
         using var bitmap = new System.Drawing.Bitmap(view.ClientSize.Width, view.ClientSize.Height);
         using System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(bitmap);
-        for (int i = 0; i < 5; i++)
-        {
-            view.RunFrame();
-            view.PaintFrame(graphics);
-        }
 
-        // The controller's frame allocates nothing; the paint allocates no more than what GDI+'s wrappers do, a few bytes a frame
-        // whatever the document (no tile, item or brush is made per frame).
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            view.RunFrame();
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            view.PaintFrame(graphics);
-        }
-
-        long painted = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.Current.TestOutputHelper?.WriteLine($"{painted / 100.0:F0} bytes per paint");
-        Assert.True(painted <= 100 * 256, $"a settled paint allocates {painted / 100.0:F0} bytes");
+        // Each is measured after a warm-up, as the fewest bytes of several calls (Allocations.Measure): the first calls run unoptimized
+        // code, which allocates what the optimizing JIT does not (#855). The paint's warm-up is longer, as it is the slower call. Neither makes a tile, item, brush or event argument per frame.
+        Action frame = () => view.RunFrame();
+        Action paint = () => view.PaintFrame(graphics);
+        Assert.Equal(0, Allocations.Measure(frame));
+        Assert.Equal(0, Allocations.Measure(paint, warmUpCalls: 100));
     });
 
     [Theory(Explicit = true)]
