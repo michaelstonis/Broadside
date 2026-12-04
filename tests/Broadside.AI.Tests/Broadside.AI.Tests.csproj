@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside.AI/Broadside.AI.csproj" />
+    <ProjectReference Include="../Broadside.TestSupport/Broadside.TestSupport.csproj" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup Label="The tagged-file builder shared with the core tests">
+    <Compile Include="../Broadside.Tests/Layout/TaggedSample.cs" Link="Shared/TaggedSample.cs" />
+  </ItemGroup>
+
+</Project>

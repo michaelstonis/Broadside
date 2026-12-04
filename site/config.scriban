@@ -83,6 +83,7 @@ with api.dotnet
         { name: "Broadside.Layout.Charts", path: "../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" },
         { name: "Broadside.Signatures.TrustedLists", path: "../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" },
         { name: "Broadside.Signatures.EuTrust", path: "../src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" },
+        { name: "Broadside.AI", path: "../src/Broadside.AI/Broadside.AI.csproj" },
         { name: "Broadside.Viewer", path: "../src/Broadside.Viewer/Broadside.Viewer.csproj" },
         { name: "Broadside.Viewer.Avalonia", path: "../src/Broadside.Viewer.Avalonia/Broadside.Viewer.Avalonia.csproj" },
         { name: "Broadside.Viewer.Blazor", path: "../src/Broadside.Viewer.Blazor/Broadside.Viewer.Blazor.csproj" },

@@ -1138,6 +1138,32 @@ Broadside.Signatures.PdfCscSigner.SignDigest(System.ReadOnlySpan<byte> digest, S
 Broadside.Signatures.PdfCscSigner.SignDigestAsync(System.ReadOnlyMemory<byte> digest, System.Security.Cryptography.HashAlgorithmName digestAlgorithm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]!>
 static Broadside.Signatures.PdfCscAuthorization.FromAccessToken(string! bearerToken) -> Broadside.Signatures.PdfCscAuthorization!
 static Broadside.Signatures.PdfCscSigner.CreateAsync(System.Net.Http.HttpClient! httpClient, System.Uri! serviceUri, string! credentialId, Broadside.Signatures.PdfCscAuthorization! authorization, System.Security.Cryptography.RSASignaturePadding? rsaSignaturePadding = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Signatures.PdfCscSigner!>!
+Broadside.Layout.ChunkFormat
+Broadside.Layout.ChunkFormat.Markdown = 1 -> Broadside.Layout.ChunkFormat
+Broadside.Layout.ChunkFormat.PlainText = 0 -> Broadside.Layout.ChunkFormat
+Broadside.Layout.ChunkOptions
+Broadside.Layout.ChunkOptions.ChunkOptions() -> void
+Broadside.Layout.ChunkOptions.Format.get -> Broadside.Layout.ChunkFormat
+Broadside.Layout.ChunkOptions.KeepTablesWhole.get -> bool
+Broadside.Layout.ChunkOptions.MaxCharacters.get -> int
+Broadside.Layout.ChunkOptions.OverlapCharacters.get -> int
+Broadside.Layout.ChunkOptions.WithFormat(Broadside.Layout.ChunkFormat format) -> Broadside.Layout.ChunkOptions!
+Broadside.Layout.ChunkOptions.WithMaxCharacters(int max) -> Broadside.Layout.ChunkOptions!
+Broadside.Layout.ChunkOptions.WithOverlap(int characters) -> Broadside.Layout.ChunkOptions!
+Broadside.Layout.ChunkOptions.WithTablesWhole(bool keep) -> Broadside.Layout.ChunkOptions!
+Broadside.Layout.LayoutChunk
+Broadside.Layout.LayoutChunk.FirstPageIndex.get -> int
+Broadside.Layout.LayoutChunk.FirstPageIndex.init -> void
+Broadside.Layout.LayoutChunk.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Layout.LayoutChunk.HeadingPath.init -> void
+Broadside.Layout.LayoutChunk.LastPageIndex.get -> int
+Broadside.Layout.LayoutChunk.LastPageIndex.init -> void
+Broadside.Layout.LayoutChunk.LayoutChunk(string! Text, System.Collections.Generic.IReadOnlyList<string!>! HeadingPath, int FirstPageIndex, int LastPageIndex, System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutNode!>! Nodes) -> void
+Broadside.Layout.LayoutChunk.Nodes.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutNode!>!
+Broadside.Layout.LayoutChunk.Nodes.init -> void
+Broadside.Layout.LayoutChunk.Text.get -> string!
+Broadside.Layout.LayoutChunk.Text.init -> void
+Broadside.Layout.LayoutTree.Chunk(Broadside.Layout.ChunkOptions? options = null) -> System.Collections.Generic.IEnumerable<Broadside.Layout.LayoutChunk!>!
 Broadside.Forms.PdfFormMerge
 Broadside.Forms.PdfFormMergeOptions
 Broadside.Forms.PdfFormMergeOptions.Flatten.get -> bool
