@@ -270,6 +270,23 @@ public sealed partial class PdfViewer : ComponentBase, IDocumentViewer, IThemedV
     }
 
     /// <inheritdoc/>
+    public event EventHandler? ViewportChanged;
+
+    /// <inheritdoc/>
+    public bool TryGetPagePoint(double x, double y, out PagePoint point)
+    {
+        point = default;
+        return !Reflowing && _controller is { } controller && controller.TryGetPagePoint(x, y, out point);
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        transform = Broadside.Graphics.Matrix.Identity;
+        return !Reflowing && _controller is { } controller && controller.TryGetPageTransform(pageIndex, out transform);
+    }
+
+    /// <inheritdoc/>
     DocumentSession? IDocumentViewer.Session => _controller?.Session;
 
     /// <inheritdoc/>
@@ -348,6 +365,7 @@ public sealed partial class PdfViewer : ComponentBase, IDocumentViewer, IThemedV
     {
         _controller = new ViewerController(this);
         _controller.CalibrationPrompt = AskForCalibrationAsync;
+        _controller.ViewportChanged += (_, _) => ViewportChanged?.Invoke(this, EventArgs.Empty);
         InitializeSigning(_controller);
         InitializeContentEditing(_controller);
         _overlayPrompt = new OverlayPrompt(this);

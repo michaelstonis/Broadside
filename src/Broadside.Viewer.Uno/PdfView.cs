@@ -93,6 +93,7 @@ public sealed partial class PdfView : UserControl, IViewerHost, IDocumentViewer
     {
         _controller = new ViewerController(this);
         _controller.CalibrationPrompt = AskForCalibrationAsync;
+        _controller.ViewportChanged += (_, _) => ViewportChanged?.Invoke(this, EventArgs.Empty);
         InitializeSigning();
         InitializeContentEditing();
         PasswordPrompt = new DialogPrompt(this);
@@ -368,6 +369,23 @@ public sealed partial class PdfView : UserControl, IViewerHost, IDocumentViewer
     {
         add => _viewChanged += value;
         remove => _viewChanged -= value;
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler? ViewportChanged;
+
+    /// <inheritdoc/>
+    public bool TryGetPagePoint(double x, double y, out PagePoint point)
+    {
+        point = default;
+        return !Reflowing && Controller.TryGetPagePoint(x, y, out point);
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        transform = Broadside.Graphics.Matrix.Identity;
+        return !Reflowing && Controller.TryGetPageTransform(pageIndex, out transform);
     }
 
     /// <inheritdoc/>

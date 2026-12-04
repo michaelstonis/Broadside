@@ -187,3 +187,6 @@ Broadside.Viewer.Blazor.PdfPageOrganizer.Viewer.set -> void
 Broadside.Viewer.Blazor.PdfViewer.MeasureTools.get -> Broadside.Viewer.MeasureTools?
 Broadside.Viewer.Blazor.PdfViewer.OnSignedDocumentEditing.get -> Microsoft.AspNetCore.Components.EventCallback<Broadside.Viewer.SignedDocumentEditingEventArgs!>
 Broadside.Viewer.Blazor.PdfViewer.OnSignedDocumentEditing.set -> void
+Broadside.Viewer.Blazor.PdfViewer.TryGetPagePoint(double x, double y, out Broadside.Viewer.PagePoint point) -> bool
+Broadside.Viewer.Blazor.PdfViewer.TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform) -> bool
+Broadside.Viewer.Blazor.PdfViewer.ViewportChanged -> System.EventHandler?
