@@ -76,7 +76,10 @@ jobs:
       contents: read
       pull-requests: read # the pull request's labels as they are now, so that re-running the workflow after adding `perf` works
       actions: read # the previous nightly run
+      issues: read # who applied accept-baselines (the issue events of the pull request)
     outputs:
+      accept: ${{ steps.accept.outputs.accept }}
+      accept_reason: ${{ steps.accept.outputs.reason }}
       run: ${{ steps.plan.outputs.run }}
       head: ${{ steps.plan.outputs.head }}
       base: ${{ steps.plan.outputs.base }}
@@ -90,7 +93,9 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && env.NIGHTLY_BRANCH || '' }}
 
       - name: Test the decision
-        run: bench/test-gate-plan.sh
+        run: |
+          bench/test-gate-plan.sh
+          .github/scripts/test-accept-baselines.sh
 
       - name: Decide
         id: plan
@@ -105,6 +110,18 @@ jobs:
           INPUT_TIMING: ${{ inputs.timing }}
         # The decision is a script so that it can be tested locally (bench/test-gate-plan.sh); a failure fails `gate` too.
         run: bench/gate-plan.sh
+
+      - name: Decide whether the run accepts its recorded figures
+        id: accept
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+        # The accept-baselines label, honored only on integration/* branches or when the repository owner applied it (#839).
+        run: .github/scripts/accept-baselines.sh
 
   # Every pull request: each shard measures the allocation figures of a quarter of the benchmark cases (balanced by the
   # baseline's case counts), head only: no base build, no timing. The runner image is pinned because the baseline's allocations
@@ -369,11 +386,17 @@ jobs:
           ALLOCATED: ${{ needs.allocations.result }}
           MEASURED: ${{ needs.measure.result }}
           MEASURED_OFF: ${{ needs['measure-avx512-off'].result }}
+          ACCEPT: ${{ needs.plan.outputs.accept == 'true' }}
+          ACCEPT_REASON: ${{ needs.plan.outputs.accept_reason }}
         run: |
           summary="${RUNNER_TEMP}/gate-summary.md"
           status=0
           dotnet run -c Release --project tools/BenchGate -- compare --baseline "${BASELINE}" --results artifacts/bench-gate \
-            --summary "${summary}" --record artifacts/bench-gate-baseline/allocations.json --base-name "${BASE:0:7}" || status=$?
+            --summary "${summary}" --record artifacts/bench-gate-baseline/allocations.json --base-name "${BASE:0:7}" \
+            --accept-allocations "${ACCEPT}" || status=$?
+          if [ "${ACCEPT}" = true ]; then
+            echo "Allocation changes were accepted (${ACCEPT_REASON}); \`accept-allocations\` commits the re-recorded baseline to the branch." >> "${summary}"
+          fi
           echo "Times $([ "${TIMING}" = true ] && echo were || echo 'were not') compared because ${REASON}." >> "${summary}"
           if [ "${ALLOCATED}" != success ]; then
             echo "::error title=Benchmark gate::An allocations shard did not succeed (${ALLOCATED}); see its log."
@@ -425,3 +448,38 @@ jobs:
           else
             gh issue create --repo "${GITHUB_REPOSITORY}" --title "${title}" --label area:ci --body-file "${RUNNER_TEMP}/issue.md"
           fi
+
+  # The accept-baselines label (issue #839; .github/workflows/README.md, "Accepting CI-recorded figures"): when `plan` honored it and
+  # the gate passed with the allocation changes accepted, commits the re-recorded allocations.json to the pull request's branch.
+  # Runs no code from the pull request (git only), and only for a branch of this repository. A push with the workflow token starts
+  # no new run: the next push, or the integration branch's pull request, compares against the committed figures.
+  accept-allocations:
+    name: accept-allocations
+    needs: [plan, gate]
+    if: >-
+      needs.plan.outputs.accept == 'true' && needs.gate.result == 'success'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the pull request's branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Download the re-recorded baseline
+        uses: actions/download-artifact@v8
+        with:
+          name: bench-gate-baseline
+          path: ${{ runner.temp }}/baseline
+
+      - name: Commit it
+        shell: bash
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          cp "${RUNNER_TEMP}/baseline/allocations.json" bench/baselines/gate/allocations.json
+          .github/scripts/commit-recorded.sh "${BRANCH}" bench/baselines/gate/allocations.json \
+            "bench(gate): record the allocation baseline (accept-baselines)"

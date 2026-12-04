@@ -202,6 +202,13 @@ and in the `bench-gate-baseline` artifact. Record it with the next baseline upda
 request that re-records the file); until then every run shows the same notice. Without this, every pull request that added a corpus
 file failed the gate once and conflicted with the others on neighboring lines of `allocations.json`.
 
+### The accept-baselines label
+
+Issue #839. On a pull request whose `accept-baselines` label the owner applied, or on an integration branch's pull request, the
+gate accepts allocation changes (`--accept-allocations true`): they are notices, and the `accept-allocations` job commits the
+re-recorded file to the branch. Who may apply the label, and what else it covers: `.github/workflows/README.md`, "Accepting
+CI-recorded figures". Implementer agents never apply it.
+
 ## The time rule
 
 For each case, with B the base commit's measured iterations and P the pull request's, pooled over both rounds, the case fails

@@ -96,6 +96,10 @@ The body follows `.github/PULL_REQUEST_TEMPLATE.md`: first line `Closes #<n>`; S
 - Phase 0 and 1: `gh pr checks <pr> --repo michaelstonis/Broadside --watch`, then `gh pr merge <pr> --repo michaelstonis/Broadside --squash --delete-branch` once green and the checklist is complete.
 - Phase 2 onward: `gh pr edit <pr> --repo michaelstonis/Broadside --add-reviewer michaelstonis` and stop. Never merge.
 
+**Never apply the `accept-baselines` label.** It makes CI commit re-recorded allocation and size baselines to the branch, and it is
+honored only when the repository owner applied it or on an `integration/*` branch (`.github/workflows/README.md`, "Accepting
+CI-recorded figures"). Commit an intended baseline change from the run's artifact, or leave it to the owner or the coordinator.
+
 ## 9. Rebasing when main moved
 
 `Broadside.slnx` conflicts whenever two PRs add a project to the same folder. Keep both `<Project>` lines.

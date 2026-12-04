@@ -43,6 +43,32 @@ The integration branch's own pull request into `release/*` (head `integration/*`
 affects, so each batch is measured once before it reaches the release branch. `ci-plan.sh` writes `light` and `size_probe_os`;
 `bench/gate-plan.sh` and the three emulator workflows apply the same rule to `github.base_ref` and `github.head_ref` themselves.
 
+### Accepting CI-recorded figures
+
+Issue #839 (adopted by the owner, 2026-12-04). The allocation baseline (`bench/baselines/gate/allocations.json`) and the Native AOT
+size probes (`bench/baselines/gate/sizes.json`) can only be recorded on the CI runner. Without help, a pull request that changes
+them on purpose fails once, and its author commits the run's artifact and pushes again.
+
+The `accept-baselines` label removes that second run. `.github/scripts/accept-baselines.sh` (tested by
+`test-accept-baselines.sh`, run by both `plan` jobs) honors it only when **the pull request's head branch is `integration/*`, or
+the repository owner applied the label** (the most recent `labeled` event's actor, from the pull request's issue events). A label
+anyone else applied is ignored, and the gates compare exactly as always. **Implementer agents must never apply it**; the coordinator
+applies it only to an integration branch's pull request, and the owner to any other.
+
+When it is honored:
+
+- the benchmark gate runs `BenchGate compare --accept-allocations true`: a changed, new or no longer run case is a notice
+  ("allocation change accepted") with its line in the summary's "Baseline update" block. A figure that varies between processes,
+  a missing figure and every time finding still fail. Then `accept-allocations` commits the re-recorded `allocations.json` to the
+  branch;
+- each `size-probes` leg's comparison does not fail the job (`continue-on-error`), and `accept-sizes` merges every leg's measured
+  sizes into `sizes.json` (each runtime's probes replaced) and commits it to the branch.
+
+The commit jobs run no code from the pull request (git and jq only), and only for a branch of this repository. A push with the
+workflow token starts no new run, so the committed figures are first compared by the branch's next push or by the integration
+branch's pull request. The label has to be on the pull request when its run starts: add it, then push or re-run the workflow. The
+Blazor size budget is a reviewed constant in `PublishedAppTests` and is not covered.
+
 ### What a pull request skips
 
 Issue #587. A pull request into the integration branch whose diff touches none of `global.json`, `nuget.config`, a solution or solution filter, `Directory.Solution.props`, `.github/workflows/**`, `.github/scripts/**`, `.github/actions/**`, `tests/Corpus/**` or `tests/Golden/**` (the corpus and golden images are read at run time by most test projects, which `dotnet-affected` cannot see) is narrowed to the projects `dotnet-affected` finds affected (project references, Central Package Management, `Directory.Build.props`/`.targets` and `.editorconfig` included). If the tool fails, the run is full. What a narrowed pull request leaves out, and where it still runs:
