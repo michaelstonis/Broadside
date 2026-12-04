@@ -24,12 +24,12 @@ For every `.nupkg` in the folder, against [`package-policy.json`](package-policy
 
 | Check | Fails when |
 |---|---|
-| Dependencies | A dependency (any target framework group) is not on the package's allowlist. Another Broadside package is allowed only at the package's own version (every package shares one version). |
+| Dependencies | A dependency (any target framework group) is not on the package's allowlist. Another Broadside package is allowed only at the package's own version (every package shares one version), except in a package whose policy sets `independentVersion` (`Broadside.Signatures.EuTrust`, versioned by the date of the Official Journal notice it carries). |
 | Licence | The nuspec's licence is not the one the policy names (an SPDX expression, or `file:<path>` for the core's licence file), or a licence file it names is missing. |
 | Files | A file the policy lists (third-party notices and licences) is not in the package. |
 | README and icon | The nuspec has no `readme` or `icon`, or names a file that is not in the package. |
 | Repository | The nuspec's `repository` URL is not the policy's, or has no full commit. |
-| Symbols | A `lib/**.dll` has no `.snupkg` beside the package, the `.snupkg` has no PDB at the same path, the PDB is not portable, or its ID differs from the assembly's CodeView entry. |
+| Symbols | A `lib/**.dll` (other than a satellite `*.resources.dll`, which holds no code) has no `.snupkg` beside the package, the `.snupkg` has no PDB at the same path, the PDB is not portable, or its ID differs from the assembly's CodeView entry. |
 | Source paths | A PDB document is not under `/_/`, i.e. the package was not built with `ContinuousIntegrationBuild=true` (which CI sets). |
 | SourceLink | The PDB has no SourceLink map, a document is neither embedded nor mapped, or a mapped URL is not `https://raw.githubusercontent.com/michaelstonis/Broadside/<the nuspec's commit>/...`. With `--online`, any URL that does not answer `HEAD` with success. |
 
@@ -39,8 +39,8 @@ this tool: it runs inside `dotnet pack` and fails the pack on a breaking change 
 ## The policy
 
 A package without an entry under `packages` gets `default`: Microsoft packages with no native component only (the `microsoft-managed`
-set) and an MIT licence. That is the rule for the core, `Broadside.Rendering`, `Broadside.Layout` and both font packages, and for any
-package added later, which therefore needs no policy change unless it is a backend or carries third-party files. A backend may add its
+set) and an MIT licence. That is the rule for the core and `Broadside.Rendering`, and for any
+package added later, which therefore needs no policy change unless it is a backend or carries third-party files. `Broadside.Layout` lists its ZXing notice and license (the PDF417 codeword patterns, issue #730), and the font packages theirs. A backend may add its
 platform library (`Broadside.Rendering.Skia`: SkiaSharp; the other backends reach theirs through the SDK or a workload, not a package).
 A viewer shell may add its UI framework (and the Microsoft packages that framework pins). Adding a package to an allowlist is a review decision: the
 core's list changes only with the rule that it depends on nothing but Microsoft-shipped packages without native code.

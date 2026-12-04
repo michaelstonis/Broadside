@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The AI pipeline section of the text extraction guide (site/articles/extracting-text.md): structure-aware chunks, and questions and
+    summaries through Broadside.AI. The model calls run only when BROADSIDE_OLLAMA_URL names an OpenAI-compatible endpoint, such as
+    Ollama's http://localhost:11434/v1; CI runs the chunking only.
+  -->
+  <PropertyGroup>
+    <AssemblyName>Broadside.Samples.AiPipelines</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Broadside.AI/Broadside.AI.csproj" />
+    <!-- The sample's provider: an IChatClient and IEmbeddingGenerator over the OpenAI SDK. Broadside.AI itself references none. -->
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(CorpusDirectory)layout-headings-lists.pdf" Link="layout-headings-lists.pdf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Broadside.Annotations;
 using Broadside.Forms;
 using Broadside.Graphics;
@@ -16,38 +15,40 @@ internal readonly record struct DocumentFact(string Name, string Value);
 internal static class DocumentFacts
 {
     /// <summary>Reads the facts; a remote document whose parts are not loaded yet lists what it can and reports <paramref name="incomplete"/>.</summary>
-    public static IReadOnlyList<DocumentFact> Read(PdfDocument document, string? fileName, out bool incomplete)
+    public static IReadOnlyList<DocumentFact> Read(PdfDocument document, string? fileName, out bool incomplete, PanelText? text = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        text ??= new PanelText();
+        string yes = text.Get("info.yes"), no = text.Get("info.no");
         var facts = new List<DocumentFact>();
         incomplete = false;
-        Add(facts, "File", fileName);
-        Add(facts, "Pages", document.Pages.Count.ToString(CultureInfo.InvariantCulture));
+        Add(facts, text.Get("info.file"), fileName);
+        Add(facts, text.Get("info.pages"), text.Get("info.number", document.Pages.Count));
         try
         {
-            Add(facts, "PDF version", document.Version.ToString());
-            Add(facts, "Linearized", document.IsLinearized ? "yes" : "no");
-            Add(facts, "Encrypted", document.IsEncrypted ? "yes" : "no");
-            Add(facts, "Tagged", document.StructureTree is null ? "no" : "yes");
-            Add(facts, "Language", document.Language);
+            Add(facts, text.Get("info.version"), document.Version.ToString());
+            Add(facts, text.Get("info.linearized"), document.IsLinearized ? yes : no);
+            Add(facts, text.Get("info.encrypted"), document.IsEncrypted ? yes : no);
+            Add(facts, text.Get("info.tagged"), document.StructureTree is null ? no : yes);
+            Add(facts, text.Get("info.language"), document.Language);
             if (document.Information is { } info)
             {
-                Add(facts, "Title", info.Title);
-                Add(facts, "Author", info.Author);
-                Add(facts, "Subject", info.Subject);
-                Add(facts, "Keywords", info.Keywords);
-                Add(facts, "Creator", info.Creator);
-                Add(facts, "Producer", info.Producer);
-                Add(facts, "Created", info.CreationDate?.Value.ToString("u", CultureInfo.InvariantCulture));
-                Add(facts, "Modified", info.ModificationDate?.Value.ToString("u", CultureInfo.InvariantCulture));
+                Add(facts, text.Get("info.title"), info.Title);
+                Add(facts, text.Get("info.author"), info.Author);
+                Add(facts, text.Get("info.subject"), info.Subject);
+                Add(facts, text.Get("info.keywords"), info.Keywords);
+                Add(facts, text.Get("info.creator"), info.Creator);
+                Add(facts, text.Get("info.producer"), info.Producer);
+                Add(facts, text.Get("info.created"), info.CreationDate is { } created ? text.Get("info.date", created.Value) : null);
+                Add(facts, text.Get("info.modified"), info.ModificationDate is { } modified ? text.Get("info.date", modified.Value) : null);
             }
 
             if (document.Metadata?.Packet is { } xmp)
             {
-                Add(facts, "XMP title", xmp.Title);
-                Add(facts, "XMP producer", xmp.Producer);
-                Add(facts, "PDF/A", xmp.PdfAPart is int part ? string.Create(CultureInfo.InvariantCulture, $"{part}{xmp.PdfAConformance?.ToLowerInvariant()}") : null);
-                Add(facts, "PDF/UA", xmp.PdfUAPart is int ua ? ua.ToString(CultureInfo.InvariantCulture) : null);
+                Add(facts, text.Get("info.xmpTitle"), xmp.Title);
+                Add(facts, text.Get("info.xmpProducer"), xmp.Producer);
+                Add(facts, text.Get("info.pdfA"), xmp.PdfAPart is int part ? text.Get("info.pdfAPart", part, xmp.PdfAConformance?.ToLowerInvariant()) : null);
+                Add(facts, text.Get("info.pdfUA"), xmp.PdfUAPart is int ua ? text.Get("info.number", ua) : null);
             }
         }
         catch (PdfRangeNotLoadedException)
@@ -129,9 +130,6 @@ internal sealed class TagTree
     }
 }
 
-/// <summary>An annotation of the page in view, as the annotation panel lists it.</summary>
-internal sealed record AnnotationItem(AnnotationTarget Target, string Kind, string? Text, bool Removable, PdfRectangle Rectangle);
-
 /// <summary>The annotation tools: what the annotation panel adds to a page (ISO 32000-2 §12.5.6), through the viewer's annotation layer.</summary>
 internal enum AnnotationTool
 {
@@ -144,24 +142,6 @@ internal enum AnnotationTool
 /// <summary>Lists, adds and removes annotations through the <see cref="AnnotationLayer"/>, so only the overlay tiles they touch redraw.</summary>
 internal static class AnnotationEditing
 {
-    /// <summary>The annotations and form fields of a page.</summary>
-    public static async Task<IReadOnlyList<AnnotationItem>> ListAsync(AnnotationLayer layer, int pageIndex, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(layer);
-        int count = await layer.ReadPageAsync(pageIndex, cancellationToken).ConfigureAwait(true);
-        var items = new List<AnnotationItem>(count);
-        for (int i = 0; i < count; i++)
-        {
-            var target = new AnnotationTarget(pageIndex, i);
-            PdfAnnotation annotation = layer.GetAnnotation(target);
-            AnnotationRole role = layer.GetRole(target);
-            string kind = role == AnnotationRole.Field ? "Form field" : annotation.Subtype?.Value ?? "Annotation";
-            items.Add(new AnnotationItem(target, kind, annotation.Contents ?? layer.GetAccessibleName(target), role != AnnotationRole.Field, layer.GetRectangle(target)));
-        }
-
-        return items;
-    }
-
     /// <summary>
     /// Adds an annotation near the top left of a page, each one (<paramref name="step"/>) a little lower than the last, and selects it.
     /// Returns where it went, or null when the page could not take it.
@@ -237,9 +217,10 @@ internal sealed record SignatureRow(string FieldName, string Status, IReadOnlyLi
 /// <summary>Validates the document's signatures and turns each result into a row.</summary>
 internal static class SignatureStatus
 {
-    public static async Task<IReadOnlyList<SignatureRow>> ValidateAsync(PdfDocument document, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<SignatureRow>> ValidateAsync(PdfDocument document, CancellationToken cancellationToken, PanelText? text = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        text ??= new PanelText();
         IReadOnlyList<PdfSignatureValidation> results = await document.ValidateSignaturesAsync(cancellationToken: cancellationToken).ConfigureAwait(true);
         var rows = new List<SignatureRow>(results.Count);
         foreach (PdfSignatureValidation result in results)
@@ -247,13 +228,13 @@ internal static class SignatureStatus
             var facts = new List<DocumentFact>();
             if (result.SignerCertificate is { } signer)
             {
-                facts.Add(new DocumentFact("Signer", signer.Subject));
-                facts.Add(new DocumentFact("Issuer", signer.Issuer));
+                facts.Add(new DocumentFact(text.Get("signatures.signer"), signer.Subject));
+                facts.Add(new DocumentFact(text.Get("signatures.issuer"), signer.Issuer));
             }
 
-            facts.Add(new DocumentFact("Format", (result.SubFilter ?? "–") + (result.DigestAlgorithm is { } digest ? ", " + digest.Name : string.Empty)));
-            facts.Add(new DocumentFact("Covers", result.CoversWholeFile ? "the whole file" : "an earlier revision (the file changed after signing)"));
-            facts.Add(new DocumentFact("Chain", string.Create(CultureInfo.InvariantCulture, $"{result.CertificatePath.Count} certificate(s)")));
+            facts.Add(new DocumentFact(text.Get("signatures.format"), (result.SubFilter ?? "–") + (result.DigestAlgorithm is { } digest ? ", " + digest.Name : string.Empty)));
+            facts.Add(new DocumentFact(text.Get("signatures.covers"), text.Get(result.CoversWholeFile ? "signatures.covers.whole" : "signatures.covers.earlier")));
+            facts.Add(new DocumentFact(text.Get("signatures.chain"), text.Get("signatures.chain.count", result.CertificatePath.Count)));
             rows.Add(new SignatureRow(result.FieldName, result.Status.ToString(), facts, [.. result.Problems.Select(p => p.Kind + ": " + p.Message)]));
         }
 

@@ -37,9 +37,9 @@ namespace Broadside.Writing;
 /// </para>
 /// <para>ISO 19005-2 §6.1.7, §6.2.2, §6.2.11, §6.3, §6.4, §6.5, §6.6, §6.8 and §6.9.</para>
 /// <para>ISO 19005-3 §6.8.</para>
-/// <para>ISO 19005-4 §6.2.10 and §6.10.</para>
+/// <para>ISO 19005-4 §6.2.10, §6.10 and Annex B (PDF/A-4e keeps 3D and RichMedia annotations, issue #650).</para>
 /// </remarks>
-internal sealed class PdfAConverter
+internal sealed partial class PdfAConverter
 {
     private static readonly CosName A = new("A");
     private static readonly CosName AA = new("AA");
@@ -63,6 +63,7 @@ internal sealed class PdfAConverter
     private static readonly CosName CharProcs = new("CharProcs");
     private static readonly CosName D = new("D");
     private static readonly CosName DecodeParms = new("DecodeParms");
+    private static readonly CosName DestOutputProfile = new("DestOutputProfile");
     private static readonly CosName DestOutputProfileRef = new("DestOutputProfileRef");
     private static readonly CosName DR = new("DR");
     private static readonly CosName EmbeddedFiles = new("EmbeddedFiles");
@@ -104,6 +105,9 @@ internal sealed class PdfAConverter
     private static readonly CosName TR2 = new("TR2");
     private static readonly CosName XFA = new("XFA");
     private static readonly CosName XObject = new("XObject");
+    private static readonly CosName Group = new("Group");
+    private static readonly CosName StrokeAlpha = new("CA");
+    private static readonly CosName FillAlpha = new("ca");
 
     /// <summary>The annotation types PDF/A keeps (veraPDF rule 6.3.1-1; the same list as the check step's).</summary>
     private static readonly HashSet<string> AnnotationTypes =
@@ -113,7 +117,21 @@ internal sealed class PdfAConverter
     ];
 
     private static readonly HashSet<string> ActionTypes = ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"];
-    private static readonly HashSet<string> PdfA4ActionTypes = ["JavaScript", "GoToDp"];
+
+    /// <summary>The annotation types PDF/A-1 keeps (veraPDF PDF/A-1 rule 6.5.2-1; the check step's list, issue #672).</summary>
+    private static readonly HashSet<string> PdfA1AnnotationTypes =
+    [
+        "Text", "Link", "FreeText", "Line", "Square", "Circle", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Ink", "Popup",
+        "Widget", "PrinterMark", "TrapNet",
+    ];
+
+    /// <summary>The action types PDF/A-1 keeps (veraPDF PDF/A-1 rule 6.6.1-1): no GoToE, which PDF 1.4 does not define.</summary>
+    private static readonly HashSet<string> PdfA1ActionTypes = ["GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm"];
+    private static readonly HashSet<string> PdfA4ActionTypes = ["JavaScript", "GoToDp", "RichMediaExecute"];
+
+    /// <summary>What PDF/A-4e keeps that PDF/A-4 removes (ISO 19005-4 Annex B; veraPDF PDF/A-4E rules 6.3.1-1 and 6.6.1-1, issue #650).</summary>
+    private static readonly HashSet<string> EngineeringAnnotationTypes = ["3D", "RichMedia"];
+    private static readonly HashSet<string> EngineeringActionTypes = ["SetOCGState", "GoTo3DView"];
     private static readonly HashSet<string> NamedActions = ["NextPage", "PrevPage", "FirstPage", "LastPage"];
     private static readonly HashSet<string> PdfA4Triggers = ["E", "X", "D", "U", "Fo", "Bl"];
 
@@ -147,16 +165,13 @@ internal sealed class PdfAConverter
     private readonly List<string> _unfixed = [];
     private readonly HashSet<string> _noted = [];
     private readonly HashSet<CosObject> _visited = new(ReferenceEqualityComparer.Instance);
-    private readonly List<CosDictionary> _fontResources = [];
-    private readonly Dictionary<CosDictionary, HashSet<byte>> _shown = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<CosDictionary> _replaced = new(ReferenceEqualityComparer.Instance);
-    private readonly OperandArena _arena = new();
-    private int _converted;
+    private readonly FontEmbedder _fonts;
 
     private PdfAConverter(PdfDocument document, PdfAConformance level)
     {
         _document = document;
         _level = level;
+        _fonts = new FontEmbedder(document, "Broadside-PdfA");
     }
 
     /// <summary>Converts <paramref name="document"/> in place; the caller records the changes (issue #306) and checks the result.</summary>
@@ -386,6 +401,12 @@ internal sealed class PdfAConverter
             return;
         }
 
+        if (_level.Part() == 1)
+        {
+            NotFixed("optional content (OCProperties) is kept, which PDF/A-1 forbids (rule 6.1.13-1): removing it can show content its configuration hides; remove it yourself if that is intended");
+            return;
+        }
+
         CosObject[] groups = Resolve(properties.GetValueOrDefault(OCGs)) is CosArray all ? [.. all.Where(group => Resolve(group) is CosDictionary)] : [];
         var configurations = new List<CosDictionary>();
         if (Dictionary(properties, D) is { } defaults)
@@ -465,7 +486,7 @@ internal sealed class PdfAConverter
     private void ConvertEmbeddedFonts()
     {
         var seen = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
-        foreach (CosDictionary fonts in _fontResources)
+        foreach (CosDictionary fonts in _fonts.FontResources)
         {
             foreach ((CosName _, CosObject value) in fonts)
             {
@@ -491,8 +512,12 @@ internal sealed class PdfAConverter
                     continue;
                 }
 
-                _ = Remove(descriptor, CharSet, "font descriptors' CharSet entries are removed (rule 6.2.11.4.2-1)");
-                _ = Remove(descriptor, CIDSet, "font descriptors' CIDSet streams are removed (rule 6.2.11.4.2-2)");
+                if (_level.Part() != 1)
+                {
+                    // PDF/A-1 requires them of subsets (rules 6.3.5-2, 6.3.5-3): its save writes each CIDFont subset's CIDSet.
+                    _ = Remove(descriptor, CharSet, "font descriptors' CharSet entries are removed (rule 6.2.11.4.2-1)");
+                    _ = Remove(descriptor, CIDSet, "font descriptors' CIDSet streams are removed (rule 6.2.11.4.2-2)");
+                }
                 if (_document.GetFont(value) is PdfSimpleFont simple && simple.IsEmbedded)
                 {
                     ConvertEmbeddedWidths(simple, font);
@@ -510,9 +535,9 @@ internal sealed class PdfAConverter
     private void ConvertUnicode()
     {
         Span<char> buffer = stackalloc char[FontUnicode.MaxLength];
-        foreach ((CosDictionary dictionary, HashSet<byte> shown) in _shown)
+        foreach ((CosDictionary dictionary, HashSet<byte> shown) in _fonts.Shown)
         {
-            if (shown.Count == 0 || _replaced.Contains(dictionary) || _document.GetFont(dictionary) is not PdfSimpleFont font)
+            if (shown.Count == 0 || _fonts.IsReplaced(dictionary) || _document.GetFont(dictionary) is not PdfSimpleFont font)
             {
                 continue;
             }
@@ -551,7 +576,7 @@ internal sealed class PdfAConverter
 
             if (needed)
             {
-                dictionary[ToUnicodeKey] = _document.AddObject(new CosStream(new CosDictionary(), ToUnicode(texts)));
+                dictionary[ToUnicodeKey] = _document.AddObject(new CosStream(new CosDictionary(), FontEmbedder.ToUnicode(texts)));
                 Changed($"fonts whose text maps to Unicode only through their encoding or program are given a ToUnicode CMap (rule 6.2.11.7.2-1)");
             }
         }
@@ -559,7 +584,7 @@ internal sealed class PdfAConverter
 
     private void ConvertEmbeddedWidths(PdfSimpleFont font, CosDictionary dictionary)
     {
-        if (!_shown.TryGetValue(dictionary, out HashSet<byte>? codes)
+        if (!_fonts.Shown.TryGetValue(dictionary, out HashSet<byte>? codes)
             || Resolve(dictionary.GetValueOrDefault(FontNames.Widths)) is not CosArray widths
             || Resolve(dictionary.GetValueOrDefault(FontNames.FirstChar)) is not CosInteger { Value: long first })
         {
@@ -591,7 +616,7 @@ internal sealed class PdfAConverter
             return;
         }
 
-        byte[] codes = _shown.TryGetValue(dictionary, out HashSet<byte>? shown) ? [.. shown] : [];
+        byte[] codes = _fonts.Shown.TryGetValue(dictionary, out HashSet<byte>? shown) ? [.. shown] : [];
         int[] before = [.. codes.Select(trueType.GetGlyphId)];
         CosObject encoding = dictionary[FontNames.Encoding];
         _ = dictionary.Remove(FontNames.Encoding);
@@ -605,8 +630,26 @@ internal sealed class PdfAConverter
         NotFixed($"the symbolic TrueType font {font.BaseFont} keeps its Encoding: without it its codes would select other glyphs (rule 6.2.11.6-3)");
     }
 
+    /// <summary>A number's value, or <see langword="null"/> when <paramref name="value"/> is not a number.</summary>
+    private double? Number(CosObject? value) => Resolve(value) switch
+    {
+        CosInteger integer => integer.Value,
+        CosReal real => real.Value,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The text of a change or of what was not fixed, its rules cited by the level's profile: PDF/A-1 numbers its rules differently
+    /// from PDF/A-2 (<see cref="PdfAChecker.PdfA1Rule"/>), so a PDF/A-2 rule PDF/A-1 renumbers is cited by its PDF/A-1 identifier.
+    /// </summary>
+    private string Cited(string what) => _level.Part() != 1 ? what : RuleIdentifier().Replace(what, match => PdfAChecker.PdfA1Rule(match.Value) ?? match.Value);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b\d+(\.\d+)+-\d+\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex RuleIdentifier();
+
     private void Changed(string what)
     {
+        what = Cited(what);
         if (_noted.Add(what))
         {
             _changes.Add(what);
@@ -615,6 +658,7 @@ internal sealed class PdfAConverter
 
     private void NotFixed(string what)
     {
+        what = Cited(what);
         if (_noted.Add(what))
         {
             _unfixed.Add(what);
@@ -685,6 +729,16 @@ internal sealed class PdfAConverter
                 if (Resolve(item) is CosDictionary intent)
                 {
                     _ = Remove(intent, DestOutputProfileRef, "an output intent's DestOutputProfileRef is removed (rule 6.2.3-3)");
+                    if (_level.Part() == 1 && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream profile
+                        && _document.DecodeStream(profile).Span.SequenceEqual(Graphics.SrgbProfile.Create()))
+                    {
+                        // Broadside's own sRGB profile, as a PDF/A-2 save writes it (ICC 4.4): the same colorimetry as ICC 2.1, which
+                        // PDF/A-1 needs (rule 6.2.2-1).
+                        _ = profile.Dictionary.Remove(Filters.FilterNames.Filter);
+                        _ = profile.Dictionary.Remove(DecodeParms);
+                        profile.EncodedData = Graphics.SrgbProfile.CreateVersion2();
+                        Changed("the output intent's sRGB profile, Broadside's ICC version 4 one, is written as ICC version 2 (rule 6.2.2-1)");
+                    }
                 }
             }
         }
@@ -742,7 +796,8 @@ internal sealed class PdfAConverter
 
     private bool IsAllowed(CosDictionary action) =>
         NameOf(action, S) is { } type
-        && (ActionTypes.Contains(type) || (_level.Part() == 4 && PdfA4ActionTypes.Contains(type)))
+        && ((_level.Part() == 1 ? PdfA1ActionTypes : ActionTypes).Contains(type) || (_level.Part() == 4 && PdfA4ActionTypes.Contains(type))
+            || (_level.AllowsEngineeringContent() && EngineeringActionTypes.Contains(type)))
         && (type != "Named" || (NameOf(action, N) is { } named && NamedActions.Contains(named)));
 
     /// <summary>
@@ -751,52 +806,17 @@ internal sealed class PdfAConverter
     /// </summary>
     private void ConvertAction(CosDictionary owner, CosName key, string ownerName)
     {
-        if (Resolve(owner.GetValueOrDefault(key)) is not CosDictionary action)
+        if (Resolve(owner.GetValueOrDefault(key)) is not CosDictionary)
         {
             return;
         }
 
-        if (!IsAllowed(action))
-        {
-            _ = Remove(owner, key, $"{ownerName}'s {NameOf(action, S) ?? "typeless"} action is removed (rule 6.5.1-1)");
-            return;
-        }
-
-        var seen = new HashSet<CosObject>(ReferenceEqualityComparer.Instance) { action };
-        var pending = new Stack<CosDictionary>([action]);
-        while (pending.Count > 0)
-        {
-            CosDictionary current = pending.Pop();
-            switch (Resolve(current.GetValueOrDefault(Next)))
-            {
-                case CosDictionary next when !IsAllowed(next):
-                    _ = Remove(current, Next, $"{ownerName}'s {NameOf(next, S) ?? "typeless"} action is removed (rule 6.5.1-1)");
-                    break;
-                case CosDictionary next when seen.Add(next):
-                    pending.Push(next);
-                    break;
-                case CosArray nexts:
-                    for (int i = nexts.Count - 1; i >= 0; i--)
-                    {
-                        if (Resolve(nexts[i]) is not CosDictionary next)
-                        {
-                            continue;
-                        }
-
-                        if (!IsAllowed(next))
-                        {
-                            nexts.RemoveAt(i);
-                            Changed($"{ownerName}'s {NameOf(next, S) ?? "typeless"} action is removed (rule 6.5.1-1)");
-                        }
-                        else if (seen.Add(next))
-                        {
-                            pending.Push(next);
-                        }
-                    }
-
-                    break;
-            }
-        }
+        var pruner = new ActionPruner(
+            _document,
+            IsAllowed,
+            action => Changed($"{ownerName}'s {(action is null ? null : NameOf(action, S)) ?? "typeless"} action is removed (rule 6.5.1-1)"),
+            splice: false);
+        _ = pruner.Prune(owner, key);
     }
 
     private void ConvertFields(CosArray fields)
@@ -855,6 +875,12 @@ internal sealed class PdfAConverter
     /// </summary>
     private void ConvertEmbeddedFiles()
     {
+        if (_level.Part() == 1)
+        {
+            NotFixed("embedded files are kept, which PDF/A-1 forbids (rules 6.1.11-1, 6.1.11-2); remove them, or convert to PDF/A-3 or PDF/A-4f to keep them as associated files");
+            return;
+        }
+
         if (!_level.AllowsAnyEmbeddedFile())
         {
             NotFixed($"embedded files are kept, which {_level.Describe()} allows only when each is a PDF/A file itself (not verified); convert to PDF/A-3 or PDF/A-4f to keep them as associated files");
@@ -962,6 +988,11 @@ internal sealed class PdfAConverter
         ConvertAdditionalActions(dictionary, "a page", "6.5.2-2");
         _ = Remove(dictionary, PresSteps, "a page's presentation steps (PresSteps) are removed (rule 6.10-2)");
         _ = Remove(dictionary, Metadata, ObjectMetadataRemoved);
+        if (Dictionary(dictionary, Group) is { } group && NameOf(group, S) == "Transparency")
+        {
+            NotFlattened("pages' transparency groups (rule 6.4-3)");
+        }
+
         CosDictionary? resources = page.Resources;
         if (resources is not null && !dictionary.ContainsKey(KnownNames.Resources))
         {
@@ -1019,7 +1050,9 @@ internal sealed class PdfAConverter
     private bool ConvertAnnotation(CosDictionary annotation)
     {
         string subtype = NameOf(annotation, Subtype) ?? "typeless";
-        if (!AnnotationTypes.Contains(subtype))
+        if (_level.Part() == 1
+            ? !PdfA1AnnotationTypes.Contains(subtype)
+            : !AnnotationTypes.Contains(subtype) && !(_level.AllowsEngineeringContent() && EngineeringAnnotationTypes.Contains(subtype)))
         {
             Changed($"a {subtype} annotation (multimedia, 3D or a type ISO 32000-1 does not define) is removed with its content (rule 6.3.1-1)");
             return false;
@@ -1065,6 +1098,16 @@ internal sealed class PdfAConverter
                 appearances[N] = new CosDictionary { [state] = single };
                 annotation[AS] = state;
                 Changed("button widgets' single normal appearance streams are made appearance states (rule 6.3.3-3)");
+            }
+            else if (!(subtype == "Widget" && FieldType(annotation) == "Btn") && Resolve(appearances.GetValueOrDefault(N)) is CosDictionary states
+                && (Resolve(annotation.GetValueOrDefault(AS)) is CosName current && states.GetValueOrDefault(current) is { } shown && Resolve(shown) is CosStream
+                    ? shown
+                    : states.Select(entry => entry.Value).FirstOrDefault(value => Resolve(value) is CosStream)) is { } chosen)
+            {
+                // Any other annotation's normal appearance is one stream (rule 6.3.3-4): the state AS names, or the first.
+                appearances[N] = chosen;
+                _ = Remove(annotation, AS, "the appearance state (AS) of an annotation whose normal appearance is made one stream is removed (rule 6.3.3-4)");
+                Changed("normal appearance dictionaries of annotations other than buttons are made the stream of their current state (rule 6.3.3-4)");
             }
 
             foreach ((CosName _, CosObject appearance) in appearances)
@@ -1130,7 +1173,7 @@ internal sealed class PdfAConverter
 
         if (Dictionary(resources, Font) is { } fonts)
         {
-            _fontResources.Add(fonts);
+            _fonts.AddFontResources(fonts);
             foreach ((CosName _, CosObject value) in fonts.ToArray())
             {
                 if (Resolve(value) is CosDictionary font && NameOf(font, Subtype) == "Type3" && _visited.Add(font))
@@ -1225,7 +1268,23 @@ internal sealed class PdfAConverter
 
         if (Resolve(dictionary.GetValueOrDefault(SMask)) is CosStream mask)
         {
+            NotFlattened("images' soft masks (SMask; rule 6.4-2)");
             ConvertImage(mask);
+        }
+    }
+
+    /// <summary>Records that PDF/A-1's ban on transparency (rules 6.4-1 to 6.4-6) is not met: Broadside does not flatten transparency.</summary>
+    /// <remarks>
+    /// A PDF/A-1 conversion (issue #672) removes the annotation types, actions and additional actions PDF/A-1 forbids, keeps
+    /// CharSet and CIDSet, rewrites Broadside's own sRGB output profile as ICC version 2, and reports embedded files, optional
+    /// content and transparency as not converted: veraPDF PDF/A-1 profile §6.1.11, §6.1.13, §6.2.2, §6.3.4, §6.4, §6.5.2, §6.5.3,
+    /// §6.6.1, §6.6.2 and §6.9 (ISO 19005-1 is not in the repository: issue #828).
+    /// </remarks>
+    private void NotFlattened(string what)
+    {
+        if (_level.Part() == 1)
+        {
+            NotFixed($"transparency is kept, which PDF/A-1 forbids: {what}; Broadside does not flatten transparency");
         }
     }
 
@@ -1248,6 +1307,11 @@ internal sealed class PdfAConverter
         }
 
         _ = Remove(dictionary, Ref, "reference XObjects' links to external pages (Ref) are removed; their own content draws (rule 6.2.9-2)");
+        if (Dictionary(dictionary, Group) is { } group && NameOf(group, S) == "Transparency")
+        {
+            NotFlattened("form XObjects' transparency groups (rule 6.4-3)");
+        }
+
         CosDictionary? resources = Dictionary(dictionary, KnownNames.Resources);
         if (resources is null && inherited is not null)
         {
@@ -1294,6 +1358,25 @@ internal sealed class PdfAConverter
                 state[BM] = first ?? Normal;
                 Changed("blend modes ISO 32000-1 does not define are dropped from a graphics state's BM array (rule 6.2.10-1)");
                 break;
+        }
+
+        if (_level.Part() == 1)
+        {
+            if (state.ContainsKey(SMask) && NameOf(state, SMask) != "None")
+            {
+                NotFlattened("graphics states' soft masks (rule 6.4-1)");
+            }
+
+            if (Resolve(state.GetValueOrDefault(BM)) is CosName { Value: not ("Normal" or "Compatible") } or CosArray)
+            {
+                NotFlattened("graphics states' blend modes other than Normal (rule 6.4-4)");
+            }
+
+            if (Resolve(state.GetValueOrDefault(StrokeAlpha)) is CosInteger or CosReal && Number(state.GetValueOrDefault(StrokeAlpha)) != 1
+                || Resolve(state.GetValueOrDefault(FillAlpha)) is CosInteger or CosReal && Number(state.GetValueOrDefault(FillAlpha)) != 1)
+            {
+                NotFlattened("graphics states' constant alpha below 1 (CA, ca; rules 6.4-5, 6.4-6)");
+            }
         }
 
         if (Dictionary(state, SMask) is { } mask && Resolve(mask.GetValueOrDefault(G)) is CosStream group)
@@ -1380,238 +1463,39 @@ internal sealed class PdfAConverter
             return;
         }
 
-        CosDictionary? fonts = resources is null ? null : Dictionary(resources, Font);
-        _arena.Clear();
-        var reader = new ContentReader(data.Span, _arena);
-        HashSet<byte>? shown = null;
-        while (reader.Next(out ReadOperator op))
-        {
-            ContentOperands operands = _arena.Operands;
-            switch (op.Code)
-            {
-                case ContentOperatorCode.SetFont when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
-                    shown = Resolve(fonts?.GetValueOrDefault(new CosName(Encoding.ASCII.GetString(operands[0].Bytes)))) is CosDictionary font
-                        ? ShownCodes(font)
-                        : null;
-                    break;
-                case ContentOperatorCode.ShowText or ContentOperatorCode.NextLineShowText or ContentOperatorCode.NextLineShowTextWithSpacing
-                    when shown is not null && operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.String:
-                    shown.UnionWith(operands[operands.Count - 1].Bytes.ToArray());
-                    break;
-                case ContentOperatorCode.ShowTextAdjusted when shown is not null && operands.Count > 0 && operands[0].Kind == ContentOperandKind.Array:
-                    foreach (ContentOperand item in operands[0].Items)
-                    {
-                        if (item.Kind == ContentOperandKind.String)
-                        {
-                            shown.UnionWith(item.Bytes.ToArray());
-                        }
-                    }
-
-                    break;
-            }
-
-            _arena.Clear();
-        }
-
-        _arena.Trim();
-    }
-
-    private HashSet<byte> ShownCodes(CosDictionary font)
-    {
-        if (!_shown.TryGetValue(font, out HashSet<byte>? codes))
-        {
-            codes = [];
-            _shown[font] = codes;
-        }
-
-        return codes;
+        _fonts.Scan(data.Span, resources is null ? null : Dictionary(resources, Font));
     }
 
     /// <summary>Replaces every non-embedded simple font a resource dictionary names by its embedded conversion (see the remarks).</summary>
     private void EmbedFonts()
     {
-        var converted = new Dictionary<CosDictionary, PendingFont?>(ReferenceEqualityComparer.Instance);
-        var pending = new List<PendingFont>();
-        foreach (CosDictionary fonts in _fontResources)
+        foreach (FontEmbeddingOutcome outcome in _fonts.Embed())
         {
-            foreach ((CosName name, CosObject value) in fonts.ToArray())
+            string name = outcome.Name;
+            switch (outcome.Problem)
             {
-                if (Resolve(value) is not CosDictionary font || NameOf(font, Subtype) is not ("Type1" or "MMType1" or "TrueType"))
-                {
-                    continue;
-                }
-
-                if (!converted.TryGetValue(font, out PendingFont? replacement))
-                {
-                    replacement = Embed(font, value as CosReference);
-                    converted[font] = replacement;
-                    if (replacement is not null)
-                    {
-                        pending.Add(replacement);
-                        _replaced.Add(font);
-                    }
-                }
-
-                if (replacement is not null)
-                {
-                    fonts[name] = replacement.Reference;
-                }
+                case FontEmbeddingProblem.None:
+                    Changed($"the font {name} is embedded as a subset of {outcome.Substitute} (rule 6.2.11.4.1-1)");
+                    break;
+                case FontEmbeddingProblem.NoProgram:
+                    NotFixed($"the font {name} is not embedded: the document's font resolvers have no program for it (configure PdfOptions.UseStandard14Fonts or a font resolver; rule 6.2.11.4.1-1)");
+                    break;
+                case FontEmbeddingProblem.Type1Program:
+                    NotFixed($"the font {name} is not embedded: its program {outcome.Substitute} is a Type 1 program, whose glyphs the conversion cannot address (rule 6.2.11.4.1-1)");
+                    break;
+                case FontEmbeddingProblem.MissingGlyph:
+                    NotFixed(string.Create(CultureInfo.InvariantCulture, $"the font {name} is not embedded: its program {outcome.Substitute} has no glyph for the code {outcome.Code} the text shows (rules 6.2.11.4.1-1, 6.2.11.8-1)"));
+                    break;
+                case FontEmbeddingProblem.WidthMismatch:
+                    NotFixed(string.Create(CultureInfo.InvariantCulture, $"the font {name} is not embedded: its program {outcome.Substitute} is {outcome.ProgramWidth:0.#} units wide for the code {outcome.Code}, the font {outcome.FontWidth:0.#} (rules 6.2.11.4.1-1, 6.2.11.5-1)"));
+                    break;
+                case FontEmbeddingProblem.NoGlyphs:
+                    NotFixed($"the font {name} is not embedded: its program {outcome.Substitute} has no glyph for any of its codes (rule 6.2.11.4.1-1)");
+                    break;
+                case FontEmbeddingProblem.NotEmbeddable:
+                    NotFixed($"the font {name} is not embedded: its program {outcome.Substitute} cannot be embedded, {outcome.Detail} (rule 6.2.11.4.1-1)");
+                    break;
             }
         }
-
-        // The subset tag of a shared CIDFont changes as later fonts add glyphs to it: the Type 0 fonts take its final name.
-        foreach (PendingFont font in pending)
-        {
-            font.Dictionary[FontNames.BaseFont] = Resolve(((CosDictionary)Resolve(font.Subset.CidFont)).GetValueOrDefault(FontNames.BaseFont));
-        }
-    }
-
-    private sealed record PendingFont(CosReference Reference, CosDictionary Dictionary, SharedFontSubset Subset);
-
-    private PendingFont? Embed(CosDictionary dictionary, CosReference? reference)
-    {
-        if (_document.GetFont((CosObject?)reference ?? dictionary) is not PdfSimpleFont font || font.IsEmbedded)
-        {
-            return null;
-        }
-
-        string name = font.BaseFont ?? "(unnamed)";
-        if (font.Substitute is not { Resolution: { } resolution } substitute)
-        {
-            NotFixed($"the font {name} is not embedded: the document's font resolvers have no program for it (configure PdfOptions.UseStandard14Fonts or a font resolver; rule 6.2.11.4.1-1)");
-            return null;
-        }
-
-        if (substitute.Program is Fonts.Type1.Type1FontProgram)
-        {
-            NotFixed($"the font {name} is not embedded: its program {substitute.Name} is a Type 1 program, whose glyphs the conversion cannot address (rule 6.2.11.4.1-1)");
-            return null;
-        }
-
-        HashSet<byte> shown = _shown.GetValueOrDefault(dictionary) ?? [];
-        var glyphs = new Dictionary<int, int>();
-        var codes = new SortedDictionary<int, int>();
-        var texts = new Dictionary<int, string>();
-        Span<char> buffer = stackalloc char[FontUnicode.MaxLength];
-        for (int code = 0; code < 256; code++)
-        {
-            int glyph = font.GetSubstituteGlyphId((byte)code, out int[]? components);
-            bool usable = glyph > 0 && components is null;
-            if (!usable)
-            {
-                if (shown.Contains((byte)code))
-                {
-                    NotFixed(string.Create(CultureInfo.InvariantCulture, $"the font {name} is not embedded: its program {substitute.Name} has no glyph for the code {code} the text shows (rules 6.2.11.4.1-1, 6.2.11.8-1)"));
-                    return null;
-                }
-
-                continue;
-            }
-
-            if (shown.Count > 0 && !shown.Contains((byte)code))
-            {
-                // The subset holds the glyphs the content shows; a font no content shows (a form's default resources) keeps them all.
-                continue;
-            }
-
-            if (shown.Contains((byte)code) && Math.Abs(font.GetWidth((byte)code) - substitute.GetWidth(glyph)) > PdfAFontGlyphs.WidthTolerance)
-            {
-                NotFixed(string.Create(CultureInfo.InvariantCulture, $"the font {name} is not embedded: its program {substitute.Name} is {substitute.GetWidth(glyph):0.#} units wide for the code {code}, the font {font.GetWidth((byte)code):0.#} (rules 6.2.11.4.1-1, 6.2.11.5-1)"));
-                return null;
-            }
-
-            codes[code] = glyph;
-            int written = font.GetUnicode(new CharacterCode((uint)code, 1, true), buffer, out UnicodeSource source);
-            string text = source is UnicodeSource.Unmapped ? string.Empty : buffer[..written].ToString();
-            if (text.Length > 0 && text.AsSpan().IndexOfAny('\0', '﻿', '￾') < 0)
-            {
-                texts[code] = text;
-            }
-
-            int scalar = texts.TryGetValue(code, out string? mapped) && Rune.TryGetRuneAt(mapped, 0, out Rune rune) && rune.Utf16SequenceLength == mapped.Length
-                ? rune.Value
-                : 0xF0000 + glyph;
-            glyphs.TryAdd(scalar, glyph);
-        }
-
-        if (codes.Count == 0)
-        {
-            NotFixed($"the font {name} is not embedded: its program {substitute.Name} has no glyph for any of its codes (rule 6.2.11.4.1-1)");
-            return null;
-        }
-
-        if (EmbeddedCanvasFont.Embed(_document, resolution, glyphs, out string? problem) is not { } subset)
-        {
-            NotFixed($"the font {name} is not embedded: its program {substitute.Name} cannot be embedded, {problem} (rule 6.2.11.4.1-1)");
-            return null;
-        }
-
-        string cmapName = string.Create(CultureInfo.InvariantCulture, $"Broadside-PdfA-{string.Concat(name.Where(char.IsAsciiLetterOrDigit))}-{++_converted}");
-        var cmapDictionary = new CosDictionary
-        {
-            [KnownNames.Type] = new CosName("CMap"),
-            [new CosName("CMapName")] = new CosName(cmapName),
-            [CompositeFontNames.CidSystemInfo] = new CosDictionary
-            {
-                [CompositeFontNames.Registry] = new CosString("Adobe"u8),
-                [CompositeFontNames.Ordering] = new CosString("Identity"u8),
-                [CompositeFontNames.Supplement] = new CosInteger(0),
-            },
-        };
-        var type0 = new CosDictionary
-        {
-            [KnownNames.Type] = FontNames.Font,
-            [FontNames.Subtype] = FontNames.Type0,
-            [FontNames.BaseFont] = new CosName(name),
-            [FontNames.Encoding] = _document.AddObject(new CosStream(cmapDictionary, CodeCMap(cmapName, codes))),
-            [CompositeFontNames.DescendantFonts] = new CosArray([subset.CidFont]),
-            [ToUnicodeKey] = _document.AddObject(new CosStream(new CosDictionary(), ToUnicode(texts))),
-        };
-        Changed($"the font {name} is embedded as a subset of {substitute.Name} (rule 6.2.11.4.1-1)");
-        return new PendingFont(_document.AddObject(type0), type0, subset);
-    }
-
-    /// <summary>A one-byte CMap (§9.7.5.4, Adobe TN 5014) mapping each code to the CID of its glyph (the glyph id in the program).</summary>
-    private static byte[] CodeCMap(string name, SortedDictionary<int, int> codes)
-    {
-        var text = new StringBuilder();
-        text.Append("%!PS-Adobe-3.0 Resource-CMap\n/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n")
-            .Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n")
-            .Append(CultureInfo.InvariantCulture, $"/CMapName /{name} def\n/CMapType 1 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n");
-        foreach (KeyValuePair<int, int>[] chunk in codes.Chunk(100))
-        {
-            text.Append(CultureInfo.InvariantCulture, $"{chunk.Length} begincidchar\n");
-            foreach ((int code, int glyph) in chunk)
-            {
-                text.Append(CultureInfo.InvariantCulture, $"<{code:X2}> {glyph}\n");
-            }
-
-            text.Append("endcidchar\n");
-        }
-
-        text.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
-        return Encoding.ASCII.GetBytes(text.ToString());
-    }
-
-    /// <summary>A ToUnicode CMap (§9.10.3) for one-byte codes.</summary>
-    private static byte[] ToUnicode(Dictionary<int, string> texts)
-    {
-        var text = new StringBuilder();
-        text.Append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n")
-            .Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n")
-            .Append("1 begincodespacerange\n<00> <FF>\nendcodespacerange\n");
-        foreach (KeyValuePair<int, string>[] chunk in texts.OrderBy(pair => pair.Key).Chunk(100))
-        {
-            text.Append(CultureInfo.InvariantCulture, $"{chunk.Length} beginbfchar\n");
-            foreach ((int code, string mapped) in chunk)
-            {
-                text.Append(CultureInfo.InvariantCulture, $"<{code:X2}> <{System.Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(mapped))}>\n");
-            }
-
-            text.Append("endbfchar\n");
-        }
-
-        text.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
-        return Encoding.ASCII.GetBytes(text.ToString());
     }
 }

@@ -760,6 +760,9 @@ public sealed partial class PdfDocument : IDisposable
         return _loader.Remove(reference);
     }
 
+    /// <summary>Puts back an object <see cref="RemoveObject"/> removed, under the same reference (issue #654); see <see cref="ObjectLoader.Restore"/>.</summary>
+    internal bool RestoreObject(CosReference reference, CosObject value) => _loader.Restore(reference, value);
+
     /// <summary>
     /// Gets a number that changes every time <see cref="AddObject"/> or <see cref="RemoveObject"/> changes which objects references
     /// resolve to (§7.3.10); live-view caches built from many containers record it with their <c>Version</c>s.
@@ -1501,8 +1504,10 @@ public sealed partial class PdfDocument : IDisposable
     private FileWriter PlanSave(PdfSaveOptions options, CosChangeLog? changes = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        CheckImageOptimization(options);
         CheckLinearization(options);
         ReportBeforeSave();
+        CheckDuplicateMerge(options);
         bool archival = CheckArchivalSave(options);
         AccessibleSave accessible = CheckAccessibleSave(options);
         VersionedSave planned = CheckVersionedSave(options, archival, accessible);
@@ -1515,6 +1520,7 @@ public sealed partial class PdfDocument : IDisposable
         }
 
         ReportAccessibilityNotWritten(options, accessible);
+        ReportInvoiceSave(options, archival);
 
         // What the save changes from here on is recorded, so a refusal after it (the plan made again over the changed document can
         // still refuse: an information dictionary the dating adds may take a number past the limit, issue #371) leaves the document
@@ -1524,7 +1530,9 @@ public sealed partial class PdfDocument : IDisposable
         try
         {
             using CosChangeLog.Recording recording = log.Record();
-            return ApplySaveChanges(options, planned, archival, accessible);
+            FileWriter writer = ApplySaveChanges(options, planned, archival, accessible);
+            ReportDuplicateMerge(writer);
+            return writer;
         }
         catch when (changes is null)
         {
@@ -1542,17 +1550,26 @@ public sealed partial class PdfDocument : IDisposable
         // Issue #258: pages recovered from the page objects of a file without a usable page tree are written under a page tree,
         // so the saved file has the pages the document reads.
         bool changed = Pages.WriteRecoveredPageTree();
+
+        // Issue #625: images are resampled and re-encoded first, so that what the save adds after it (subsets, PDF/A output) sees
+        // the images as written; the pass keeps colour spaces and adds no versioned feature.
+        changed |= OptimizeImagesForSave(options);
         changed |= CompleteFontSubsets();
         changed |= DateModification(options);
 
         // Issues #291 and #301: the metadata takes the layout and date form of the version the save writes, read before the
         // incremental update's catalog Version below changes it. A raise to 2.0 moves the deprecated Info entries to the XMP packet
-        // (§14.3.3); it only moves metadata the document has, so it adds no versioned feature and the version decided stands.
-        changed |= LayOutMetadataFor(Version, planned.Needed);
+        // (§14.3.3); it only moves metadata the document has, so it adds no versioned feature and the version decided stands. A
+        // full save under a ceiling below 2.0 (PDF/A-2, PDF/UA-1, MaximumVersion, #687) lays a 2.0 document's metadata out for it.
+        // PDF/A-1 (#672) is based on PDF 1.4, PDF/A-2 and -3 on 1.7: the part's base is the save's ceiling, as MaximumVersion is.
+        PdfVersion? archivalCeiling = archival && options.PdfAConformance.Part() != 4 ? options.PdfAConformance.BaseVersion() : null;
+        PdfVersion? ceiling = LowestCeiling(LowestCeiling(options.MaximumVersion, archivalCeiling), accessible.Conformance == PdfUAConformance.PdfUA1 ? PdfA2Version : null);
+        PdfVersion written = !options.IncrementalUpdate && ceiling is { } latest && planned.Needed > latest ? latest : planned.Needed;
+        changed |= LayOutMetadataFor(Version, written);
 
         // Issue #201: what a conformant PDF/A save adds, an output intent and the identified XMP packet, PDF 1.4 features the check
-        // step already counted (VersionedFeatures.PdfAOutput); the file is written as PDF 1.7, PDF/A-2's base, or as PDF 2.0 for
-        // PDF/A-4 (#203, VersionedFeatures.PdfA4Output).
+        // step already counted (VersionedFeatures.PdfAOutput); the file is written as PDF 1.7, PDF/A-2's base, as PDF 1.4 for
+        // PDF/A-1 (#672), or as PDF 2.0 for PDF/A-4 (#203, VersionedFeatures.PdfA4Output).
         if (archival)
         {
             changed |= ApplyArchivalSave(options, accessible);
@@ -1565,8 +1582,7 @@ public sealed partial class PdfDocument : IDisposable
             changed |= ApplyAccessibleSave(archival, accessible);
         }
 
-        bool basedOnPdf17 = accessible.Conformance == PdfUAConformance.PdfUA1 || (archival && options.PdfAConformance.BaseVersion() == PdfA2Version);
-        return ApplyVersionedSave(options, planned, changed, basedOnPdf17 ? PdfA2Version : null);
+        return ApplyVersionedSave(options, planned, changed, ceiling);
     }
 
     /// <summary>
@@ -1597,6 +1613,70 @@ public sealed partial class PdfDocument : IDisposable
     /// recorded once however often the document is saved. Add later save-time checks here.
     /// </summary>
     private void ReportBeforeSave() => RemovedPageReport.Report(this, _diagnostics);
+
+    /// <summary>
+    /// Refuses <see cref="PdfSaveOptions.MergeDuplicateObjects"/> and <see cref="PdfSaveOptions.MergeFontSubsets"/> on an incremental
+    /// update (§7.5.6), which cannot change earlier revisions.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options ask for an incremental update and a merge.</exception>
+    private static void CheckDuplicateMerge(PdfSaveOptions options)
+    {
+        if (options.IncrementalUpdate && options.MergeDuplicateObjects)
+        {
+            throw new InvalidOperationException(
+                "An incremental update cannot merge duplicate objects: the objects earlier revisions hold stay as written (ISO 32000-2 §7.5.6). Save without IncrementalUpdate to merge them.");
+        }
+
+        if (options.IncrementalUpdate && options.MergeFontSubsets)
+        {
+            throw new InvalidOperationException(
+                "An incremental update cannot merge font subsets: the objects earlier revisions hold stay as written (ISO 32000-2 §7.5.6). Save without IncrementalUpdate to merge them.");
+        }
+    }
+
+    /// <summary>Records what the planned save merged (issue #634): one <c>DuplicateObjectsMerged</c> diagnostic, when anything merged.</summary>
+    private void ReportDuplicateMerge(FileWriter writer)
+    {
+        ReportFontSubsetMerge(writer);
+        if (writer.Merged is not { Duplicates: > 0 } merged)
+        {
+            return;
+        }
+
+        _diagnostics.Report(
+            SavingDiagnostics.DuplicateObjectsMerged,
+            DiagnosticSeverity.Information,
+            string.Create(CultureInfo.InvariantCulture, $"The save wrote {merged.Duplicates} duplicate object(s) once each, as references to identical objects it keeps, in {merged.Rounds} round(s), leaving out {merged.StreamBytes} bytes of stream data (ISO 32000-2 §7.3.10)."));
+    }
+
+    /// <summary>
+    /// Records what the planned save merged of font subsets (issue #731): one <c>FontSubsetsMerged</c> diagnostic when any set
+    /// merged, and one <c>FontSubsetNotMerged</c> diagnostic for each font left alone that shares its name with another.
+    /// </summary>
+    private void ReportFontSubsetMerge(FileWriter writer)
+    {
+        if (writer.FontsMerged is not { } fonts)
+        {
+            return;
+        }
+
+        if (fonts.Sets > 0)
+        {
+            _diagnostics.Report(
+                SavingDiagnostics.FontSubsetsMerged,
+                DiagnosticSeverity.Information,
+                string.Create(CultureInfo.InvariantCulture, $"The save merged {fonts.Aliases.Count + fonts.Sets} font subset(s) into {fonts.Sets} font(s), leaving out {fonts.Removed} object(s); their programs held {fonts.ProgramBytesBefore} bytes, the merged programs {fonts.ProgramBytesAfter} bytes before compression (ISO 32000-2 §9.9.2)."));
+        }
+
+        foreach (FontSubsetRefusal refusal in fonts.Refusals)
+        {
+            _diagnostics.Report(
+                SavingDiagnostics.FontSubsetNotMerged,
+                DiagnosticSeverity.Information,
+                $"The font subset of {refusal.Name} is written as it is, not merged with the other subsets of that font: {refusal.Reason} (ISO 32000-2 §9.9.2).",
+                objectReference: refusal.Font);
+        }
+    }
 
     /// <summary>
     /// Refuses a linearized incremental update, and records that an incremental update of a linearized file leaves it unlinearized:

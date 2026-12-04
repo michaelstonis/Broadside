@@ -33,6 +33,12 @@ internal enum FieldEditorKind
 {
     Text,
     Choice,
+
+    /// <summary>The text of a free text annotation, edited in place (#752): multi-line, styled from <see cref="FieldEditor.FreeText"/>.</summary>
+    FreeText,
+
+    /// <summary>A text block of the page's content, edited in place in the content-editing mode (#679): one line over the block.</summary>
+    ContentText,
 }
 
 /// <summary>A form-field editor to show over the focused widget (ISO 32000-2 §12.7.5.3 text fields, §12.7.5.4 choice fields).</summary>
@@ -44,4 +50,11 @@ internal sealed record FieldEditor(
     bool IsPassword,
     int? MaxLength,
     IReadOnlyList<string> Options,
-    int SelectedIndex);
+    int SelectedIndex)
+{
+    /// <summary>Gets the free text edit a <see cref="FieldEditorKind.FreeText"/> editor shows: its font size, color and justification (#752).</summary>
+    public FreeTextEdit? FreeText { get; init; }
+
+    /// <summary>Gets the text block a <see cref="FieldEditorKind.ContentText"/> editor edits (#679): its bounds and font size.</summary>
+    public ContentItem? Content { get; init; }
+}

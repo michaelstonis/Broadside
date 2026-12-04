@@ -89,6 +89,8 @@ internal static class SavePlan
     /// The document's diagnostics: a numbering the save renumbers although the options keep it, because a number passes
     /// <see cref="MaxObjectNumber"/>, is recorded as <c>ObjectNumberOutOfRange</c> (Information), or refused in strict mode.
     /// </param>
+    /// <param name="streams">The document's stream decoder: the font programs and CMaps that <see cref="PdfSaveOptions.MergeFontSubsets"/> reads.</param>
+    /// <param name="document">The document saved, whose font views <see cref="PdfSaveOptions.MergeFontSubsets"/> reads simple fonts through.</param>
     /// <returns>The writer.</returns>
     /// <exception cref="NotSupportedException">
     /// What <see cref="EncryptionPlan"/> refuses, or a linearized save of a document without a catalog or a page, whose page tree
@@ -103,7 +105,9 @@ internal static class SavePlan
         StreamEncoderRegistry encoders,
         PdfSecurity? security,
         ICollection<VersionedFeature> features,
-        DiagnosticSink diagnostics)
+        DiagnosticSink diagnostics,
+        StreamDecoder streams,
+        PdfDocument document)
     {
         CrossReference crossReference = loader.CrossReference;
         CosDictionary sourceTrailer = crossReference.Trailer;
@@ -167,6 +171,15 @@ internal static class SavePlan
             freeGenerations.Remove(oldEncryption.ObjectNumber);
         }
 
+        // Issue #731: subsets of one font program are written as one subset, every reference to another font of a set written as
+        // one to the font kept. Then issue #634: duplicates are left out of what is written, and every reference to one is written
+        // as one to the object kept, the fonts merged first counted as merged.
+        FontSubsetMergeResult? fonts = options.FontSubsetMerger?.Invoke(kept, trailer, encryption.HoldsLockedData, streams, document);
+        IReadOnlyDictionary<CosReference, CosReference>? fontAliases = fonts is { Aliases.Count: > 0 } ? fonts.Aliases : null;
+        IReadOnlySet<CosReference>? replaced = fonts is { Replaced.Count: > 0 } ? fonts.Replaced : null;
+        DuplicateMergeResult? merged = options.MergeDuplicateObjects ? DuplicateMerge.Apply(kept, encryption.HoldsLockedData, fontAliases) : null;
+        IReadOnlyDictionary<CosReference, CosReference>? aliases = merged is { Aliases.Count: > 0 } ? merged.Aliases : fontAliases;
+
         bool exhausted = false;
         if (encryption.NewDictionary is { } dictionary)
         {
@@ -191,12 +204,13 @@ internal static class SavePlan
         // A linearized file (Annex F) orders and numbers its objects by part; nothing is freed. Its writer carries the PDF MAC token
         // (ISO/TS 32004 §5.2.3) in the first-page trailer, the document's trailer (F.3.4), over the whole file (§6.5.1).
         LinearizedLayout? linearized = options.Linearize
-            ? LinearizedLayout.Create(trailer, kept, options.CrossReferenceLayout, value => value is not (CosStream or CosReference))
+            ? LinearizedLayout.Create(trailer, kept, options.CrossReferenceLayout, value => value is not (CosStream or CosReference), aliases)
             : null;
         Dictionary<CosReference, CosReference>? references = null;
         if (linearized is not null)
         {
             references = linearized.References;
+            AddAliases(references, aliases);
             kept = [.. linearized.Objects];
             freeGenerations.Clear();
         }
@@ -229,13 +243,17 @@ internal static class SavePlan
                     references[kept[index].Reference] = new CosReference(index + 1, 0);
                 }
 
+                AddAliases(references, aliases);
+
                 freeGenerations.Clear();
             }
-            else if (options.RemoveUnreachableObjects)
+            else if (options.RemoveUnreachableObjects || aliases is not null)
             {
                 // The numbers are kept, but a serialized object must not keep a reference to a dropped object (its number is free and
-                // an update could reuse it), and an object whose bytes hold one is serialized rather than copied.
+                // an update could reuse it), and an object whose bytes hold one is serialized rather than copied. A reference to a
+                // merged duplicate is written as one to the object kept in its place.
                 references = keptReferences.ToDictionary(reference => reference);
+                AddAliases(references, aliases);
             }
         }
 
@@ -246,9 +264,11 @@ internal static class SavePlan
             // Source bytes of an encrypted file are ciphertext under the old key and number; an encrypted or decrypted file
             // serializes every object. A PDF/A save serializes every object too: copied bytes keep the source's stream keyword
             // line ends and Length (ISO 19005-2 6.1.7.1, veraPDF rules 6.1.7.1-1 and -2) and other file-syntax deviations (issue #229).
+            bool merges = replaced is not null && replaced.Contains(reference);
             ObjectSourceBytes? bytes = encryption.Encryptor is null
                 && options.PdfAConformance == PdfAConformance.None
                 && !value.IsDirty
+                && !merges
                 && (linearized is null || CopiesIntoLinearized(linearized, reference, value))
                 && loader.TryGetSourceBytes(reference, out ObjectSourceBytes found)
                 && (references is null || KeepsReferences(value, references))
@@ -257,7 +277,7 @@ internal static class SavePlan
             bool compress = options.StreamCompression switch
             {
                 PdfStreamCompression.AllStreams => IsCompressible(value),
-                PdfStreamCompression.ChangedStreams => (value.IsDirty || loader.AddedObjects.ContainsKey(reference.ObjectNumber)) && IsCompressible(value),
+                PdfStreamCompression.ChangedStreams => (value.IsDirty || merges || loader.AddedObjects.ContainsKey(reference.ObjectNumber)) && IsCompressible(value),
                 _ => false,
             };
             objects.Add(new WriterObject(references is null ? reference : references[reference], value, bytes, compress));
@@ -302,7 +322,23 @@ internal static class SavePlan
             Linearized = linearized,
             CompressHintStream = options.StreamCompression != PdfStreamCompression.None,
             Integrity = encryption.Integrity,
+            Merged = merged,
+            FontsMerged = fonts,
         };
+    }
+
+    /// <summary>Writes each merged duplicate's references (§7.3.10) as references to the object written in its place.</summary>
+    private static void AddAliases(Dictionary<CosReference, CosReference> references, IReadOnlyDictionary<CosReference, CosReference>? aliases)
+    {
+        if (aliases is null)
+        {
+            return;
+        }
+
+        foreach ((CosReference duplicate, CosReference keeper) in aliases)
+        {
+            references[duplicate] = references[keeper];
+        }
     }
 
     /// <summary>

@@ -9,6 +9,7 @@
 *.json text
 *.sh text eol=lf
 *.pdf binary
+*.fdf binary
 *.png binary
 *.jpg binary
 *.ttf binary
@@ -18,3 +19,6 @@
 *.deflate binary
 *.gz binary
 *.aotprofile binary
+
+# The borderless-table ground truth (issue #659) is compared byte for byte: RFC 4180 records end with CR LF.
+tests/Corpus/borderless-tables/*.csv -text

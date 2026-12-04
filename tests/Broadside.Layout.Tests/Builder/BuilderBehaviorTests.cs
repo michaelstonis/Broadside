@@ -4,6 +4,7 @@ using Broadside.Graphics;
 using Broadside.Layout.Flow;
 using Broadside.Layout.Flow.Units;
 using Broadside.Structure;
+using Broadside.Tests.Writing;
 using Broadside.TestSupport;
 using Broadside.Text;
 using static Broadside.Layout.Tests.Builder.BuilderTestSupport;
@@ -205,6 +206,63 @@ public sealed class BuilderBehaviorTests
         Assert.Equal(1, CountOf(System.Text.Encoding.Latin1.GetString(Save(pdf)), "/Subtype /Image"));
     }
 
+    /// <summary>A captioned figure right before a captioned table (issue #866): each caption goes into the element it was declared on.</summary>
+    private static PdfDocument FigureThenTable(PdfUAConformance ua) => PdfDocument.Create(Options(), doc => doc
+        .WithPdfUAConformance(ua)
+        .WithTitle("Captions")
+        .WithLanguage("en-US")
+        .Content(c =>
+        {
+            c.Image(ImageSource.FromBytes(PngSamples.Rgb(8, 4, alpha: false, interlaced: false)), "A gradient").Width(20.Mm).Caption("Figure 1. A gradient");
+            c.Table(t =>
+            {
+                t.Columns(ColumnWidth.Proportional(1), ColumnWidth.Proportional(1));
+                t.Header(h =>
+                {
+                    h.Cell("Region");
+                    h.Cell("Units");
+                });
+                t.Row("North", "120");
+            }).Caption("Table 1. Units by region");
+        }));
+
+    [Fact]
+    public void A_captioned_figure_before_a_captioned_table_gives_each_its_own_caption()
+    {
+        using PdfDocument pdf = FigureThenTable(PdfUAConformance.None);
+
+        using PdfDocument reopened = PdfDocument.Open(Save(pdf));
+        Assert.Equal("Document(Figure(Caption),Table(Caption,THead(TR(TH(P),TH(P))),TBody(TR(TD(P),TD(P)))))", Shape(reopened.StructureTree!.Children));
+    }
+
+    [Fact]
+    [Trait("Category", "VeraPdf")]
+    public void A_captioned_figure_before_a_captioned_table_passes_verapdf_PDF_UA_2()
+    {
+        using PdfDocument pdf = FigureThenTable(PdfUAConformance.PdfUA2);
+
+        Assert.Empty(VeraPdf.FailedRules(Save(pdf), "ua2"));
+    }
+
+    [Fact]
+    public void Tiff_gif_and_bmp_sources_draw_their_first_page_or_frame()
+    {
+        byte[] gray = ImportSamples.Pack(8, 4, 8, 1, (x, y, _) => x * y * 8);
+        ImageSource tiff = ImageSource.FromBytes(ImportSamples.Tiff(new TiffPage(8, 4, 1, 8, 1, gray), new TiffPage(8, 4, 1, 8, 1, gray) { Compression = 5 }));
+        ImageSource gif = ImageSource.FromBytes(ImportSamples.Gif(8, 4, new byte[32], new byte[6]));
+        ImageSource bmp = ImageSource.FromBytes(ImportSamples.Bmp24(8, 4, new byte[96]));
+
+        using PdfDocument pdf = PdfDocument.Create(doc => doc.WithTitle("t").WithLanguage("en").Content(c =>
+        {
+            c.Image(tiff, "A scan").Width(20.Mm);
+            c.Image(gif, "A GIF").Width(20.Mm);
+            c.Image(bmp, "A bitmap").Width(20.Mm);
+        }));
+
+        Assert.Equal(3, CountOf(System.Text.Encoding.Latin1.GetString(Save(pdf)), "/Subtype /Image"));
+        Assert.Throws<ArgumentException>(() => ImageSource.FromBytes("not an image"u8.ToArray()));
+    }
+
     [Fact]
     public void Programming_errors_throw_at_the_call()
     {
@@ -279,6 +337,21 @@ public sealed class BuilderBehaviorTests
         // Recorded once per code, like every diagnostic of the document.
         Assert.Equal(LayoutDiagnostics.CharacterNotEncodable, Assert.Single(pdf.Diagnostics).Kind);
         Assert.Contains("Price: 10 €, name: ??", pdf.Pages[0].ExtractText().PlainText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_family_embeds_its_regular_face_for_a_canvas_and_falls_back_to_Helvetica_when_not_found()
+    {
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfCanvasFont times = FontFamily.Standard(Standard14Family.Times).Embed(document);
+        PdfCanvasFont again = FontFamily.Standard(Standard14Family.Times).Embed(document);
+        PdfCanvasFont missing = FontFamily.Resolve("No Such Family 689").Embed(document);
+
+        Assert.Same(times.Font, again.Font);
+        Assert.Contains("Serif", times.Name, StringComparison.Ordinal);
+        Assert.Contains("Sans", missing.Name, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => FontFamily.Standard(Standard14Family.Times).Embed(null!));
     }
 
     [Fact]

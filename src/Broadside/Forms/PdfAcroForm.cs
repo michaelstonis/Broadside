@@ -20,7 +20,7 @@ namespace Broadside.Forms;
 /// methods (<see cref="AddTextField"/> and the others) create fields with their widgets and appearances (§12.7.4, §12.7.5).
 /// </para>
 /// </remarks>
-public sealed class PdfAcroForm
+public sealed partial class PdfAcroForm
 {
     private readonly object _gate = new();
     private volatile FieldTree? _tree;
@@ -129,6 +129,59 @@ public sealed class PdfAcroForm
 
             return fields;
         }
+    }
+
+    /// <summary>Sets the order in which the form's calculated fields are recalculated (<c>CO</c>), or removes it when <paramref name="fields"/> is empty.</summary>
+    /// <param name="fields">The fields, in calculation order: each a field of this form, held as an indirect object, with a <see cref="PdfFieldTrigger.Calculate"/> action, listed once.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fields"/> or one of its elements is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// A field belongs to another form, is not an indirect object, has no calculate action (<see cref="PdfFieldAdditionalActions.Calculate"/>),
+    /// or is listed twice.
+    /// </exception>
+    /// <remarks>
+    /// ISO 32000-2 §12.7.3, Table 224 (PDF 1.3), and §12.6.3, Table 199: <c>CO</c> is an array of indirect references to the field
+    /// dictionaries with calculation actions, required when any field has one. Read back through <see cref="CalculationOrder"/>.
+    /// Calculations are not run. A mutation.
+    /// </remarks>
+    public void SetCalculationOrder(IEnumerable<PdfField> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var order = new CosArray();
+        var seen = new HashSet<CosDictionary>(ReferenceEqualityComparer.Instance);
+        foreach (PdfField field in fields)
+        {
+            ArgumentNullException.ThrowIfNull(field, nameof(fields));
+            if (!ReferenceEquals(field.Form, this) || FindField(field.Dictionary) is null)
+            {
+                throw new ArgumentException($"The field '{field.FullyQualifiedName}' is not a field of this form.", nameof(fields));
+            }
+
+            if (field.Reference is not { } reference)
+            {
+                throw new ArgumentException($"The field '{field.FullyQualifiedName}' is not an indirect object; CO holds indirect references.", nameof(fields));
+            }
+
+            if (field.AdditionalActions?.Calculate is null)
+            {
+                throw new ArgumentException($"The field '{field.FullyQualifiedName}' has no calculate action; set one with PdfField.SetAction first.", nameof(fields));
+            }
+
+            if (!seen.Add(field.Dictionary))
+            {
+                throw new ArgumentException($"The field '{field.FullyQualifiedName}' is listed twice.", nameof(fields));
+            }
+
+            order.Add(reference);
+        }
+
+        if (order.Count == 0)
+        {
+            Dictionary.Remove(FormNames.CO);
+            return;
+        }
+
+        Dictionary[FormNames.CO] = order;
+        Document.RequireFeature(Writing.VersionedFeatures.FieldAdditionalActions);
     }
 
     /// <summary>Gets the default resources used by the form's appearance streams (<c>DR</c>), or <see langword="null"/>.</summary>
@@ -458,6 +511,30 @@ public sealed class PdfAcroForm
     /// </remarks>
     public PdfSignatureField AddSignatureField(string name, PdfPage page, PdfRectangle rectangle, PdfFieldOptions? options = null) =>
         FieldCreation.Add<PdfSignatureField>(this, name, FieldCreation.Kind.Signature, [(page, rectangle, null)], [], options ?? new PdfFieldOptions());
+
+    /// <summary>Removes a signature field with its widgets, clearing its signature first when it is signed.</summary>
+    /// <param name="field">A signature field of this form.</param>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not one of this form's fields.</exception>
+    /// <remarks>
+    /// ISO 32000-2 §12.7.5.5, §12.7.3 (Tables 224 and 225), §12.7.4.1 and §14.7.5. A signed field is first cleared as
+    /// <see cref="PdfSignatureField.ClearSignature"/> describes (its certification goes from the catalog's <c>Perms</c>). The field
+    /// leaves the form's <c>Fields</c> (or its parent's <c>Kids</c>) and <c>CO</c>; its widgets leave the <c>Annots</c> of the pages
+    /// that list them, and the structure tree keeps no object reference or parent-tree entry for them. Its lock and seed value
+    /// dictionaries go with it. The form's <c>SigFlags</c> then loses AppendOnly when no signed field remains and SignaturesExist
+    /// when no signature field does. A parent left without kids is kept. The removed objects stay objects of the document until a
+    /// save with <see cref="PdfSaveOptions.RemoveUnreachableObjects"/> drops them, and an incremental save keeps them in the earlier
+    /// revision. A mutation: no read may run concurrently with it; on failure nothing is changed.
+    /// </remarks>
+    public void RemoveField(PdfSignatureField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (!ReferenceEquals(field.Form, this) || FindField(field.Dictionary) is not PdfSignatureField current)
+        {
+            throw new ArgumentException("The field is not one of this form's fields.", nameof(field));
+        }
+
+        SignatureRemoval.Remove(current);
+    }
 
     /// <summary>Returns the field <paramref name="widget"/> belongs to, recording a widget that the tree from <c>Fields</c> does not reach.</summary>
     internal PdfTerminalField? FieldOf(PdfWidgetAnnotation widget)

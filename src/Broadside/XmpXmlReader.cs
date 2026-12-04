@@ -5,7 +5,7 @@ namespace Broadside;
 
 /// <summary>An element of the XML an XMP packet is written in: its expanded name, attributes, child elements and text.</summary>
 /// <remarks>ISO 16684-1 §7 (XMP is serialized as RDF/XML in XML 1.0); ISO 32000-2 §14.3.2.</remarks>
-internal sealed class XmpXmlElement(string namespaceName, string localName, List<XmpXmlAttribute> attributes)
+internal class XmpXmlElement(string namespaceName, string localName, List<XmpXmlAttribute> attributes)
 {
     private StringBuilder? _text;
 
@@ -23,6 +23,33 @@ internal sealed class XmpXmlElement(string namespaceName, string localName, List
 
     /// <summary>Gets the element's own character data (text and CDATA sections, references resolved), in order; what XMP reads as a simple value.</summary>
     public string Text => _text?.ToString() ?? string.Empty;
+
+    /// <summary>
+    /// Gets the markup between the element's start and end tags as written (line ends normalized, references not resolved), for
+    /// mixed content such as an XFDF rich text value; the empty string for an empty-element tag.
+    /// </summary>
+    public string RawContent => Source is null || ContentEnd <= ContentStart ? string.Empty : Source.Substring(ContentStart, ContentEnd - ContentStart);
+
+    /// <summary>Gets or sets the text the element was read from.</summary>
+    internal string? Source { get; set; }
+
+    /// <summary>Gets or sets where the element's content starts in <see cref="Source"/>.</summary>
+    internal int ContentStart { get; set; }
+
+    /// <summary>Gets or sets where the element's content ends (its end tag's <c>&lt;</c>) in <see cref="Source"/>.</summary>
+    internal int ContentEnd { get; set; }
+
+    /// <summary>Gets or sets where the element's start tag (its <c>&lt;</c>) starts in <see cref="Source"/>.</summary>
+    internal int TagStart { get; set; }
+
+    /// <summary>Gets or sets where the element's start tag ends (just past its <c>&gt;</c>) in <see cref="Source"/>.</summary>
+    internal int StartTagEnd { get; set; }
+
+    /// <summary>Gets or sets where the element ends (just past its end tag, or its empty-element tag) in <see cref="Source"/>.</summary>
+    internal int End { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the element was written as an empty-element tag (<c>&lt;a/&gt;</c>).</summary>
+    internal bool IsEmptyElementTag { get; set; }
 
     /// <summary>Returns the first attribute with the given expanded name.</summary>
     public XmpXmlAttribute? Attribute(string namespaceName, string localName)
@@ -52,11 +79,46 @@ internal sealed class XmpXmlElement(string namespaceName, string localName, List
         return null;
     }
 
-    internal void AppendText(ReadOnlySpan<char> text)
+    /// <summary>
+    /// Gets the character data in order with the child elements (issue #643: SVG text is mixed content): each run with the number of
+    /// child elements read before it. Kept only by elements of a reader asked to keep text runs; otherwise empty.
+    /// </summary>
+    internal virtual IReadOnlyList<(int Before, string Text)> TextRuns => [];
+
+    internal virtual void AppendText(ReadOnlySpan<char> text)
     {
         if (!text.IsEmpty)
         {
             _ = (_text ??= new StringBuilder()).Append(text);
+        }
+    }
+}
+
+/// <summary>An element that also keeps its character data in order with its children (<see cref="XmpXmlElement.TextRuns"/>); only a reader asked to keep text runs makes it, so XMP elements stay as small as before.</summary>
+internal sealed class XmpXmlTextRunElement(string namespaceName, string localName, List<XmpXmlAttribute> attributes)
+    : XmpXmlElement(namespaceName, localName, attributes)
+{
+    private List<(int Before, string Text)>? _runs;
+
+    /// <inheritdoc/>
+    internal override IReadOnlyList<(int Before, string Text)> TextRuns => (IReadOnlyList<(int Before, string Text)>?)_runs ?? [];
+
+    internal override void AppendText(ReadOnlySpan<char> text)
+    {
+        base.AppendText(text);
+        if (text.IsEmpty)
+        {
+            return;
+        }
+
+        _runs ??= [];
+        if (_runs.Count > 0 && _runs[^1].Before == Children.Count)
+        {
+            _runs[^1] = (Children.Count, _runs[^1].Text + text.ToString());
+        }
+        else
+        {
+            _runs.Add((Children.Count, text.ToString()));
         }
     }
 }
@@ -97,12 +159,14 @@ internal sealed class XmpXmlReader
     private readonly List<(string Prefix, string NamespaceName)> _bindings = [];
     private readonly List<(string QualifiedName, int Bindings)> _open = [];
     private readonly StringBuilder _value = new();
+    private readonly bool _keepTextRuns;
     private int _position;
 
-    private XmpXmlReader(string text, bool truncated)
+    private XmpXmlReader(string text, bool truncated, bool keepTextRuns = false)
     {
         _text = text;
         _truncated = truncated;
+        _keepTextRuns = keepTextRuns;
     }
 
     /// <summary>Reads the first <c>rdf:RDF</c> element of <paramref name="text"/>.</summary>
@@ -110,7 +174,36 @@ internal sealed class XmpXmlReader
     /// <param name="maxCharacters">How many characters may be read; reading past them is an error.</param>
     /// <param name="error">Why the markup is not well-formed, or <see langword="null"/>.</param>
     /// <returns>The <c>rdf:RDF</c> element; <see langword="null"/> when there is none or the markup before its end is malformed.</returns>
-    public static XmpXmlElement? ReadRdf(ReadOnlySpan<char> text, int maxCharacters, out string? error)
+    public static XmpXmlElement? ReadRdf(ReadOnlySpan<char> text, int maxCharacters, out string? error) =>
+        ReadElement(text, maxCharacters, XmpNamespaces.Rdf, "RDF", out error);
+
+    /// <summary>
+    /// Reads the first element of <paramref name="text"/> whose local name is <paramref name="localName"/> and whose namespace is
+    /// <paramref name="namespaceName"/> (any namespace when <see langword="null"/>), under the same rules as <see cref="ReadRdf"/>:
+    /// the root element of an XFDF file (Adobe XFDF 3.0, ISO 19444-1), for one.
+    /// </summary>
+    /// <param name="text">The markup.</param>
+    /// <param name="maxCharacters">How many characters may be read; reading past them is an error.</param>
+    /// <param name="namespaceName">The element's namespace name, or <see langword="null"/> for any.</param>
+    /// <param name="localName">The element's local name.</param>
+    /// <param name="error">Why the markup is not well-formed, or <see langword="null"/>.</param>
+    /// <returns>The element, with every element inside it; <see langword="null"/> when there is none or the markup before its end is malformed.</returns>
+    public static XmpXmlElement? ReadElement(ReadOnlySpan<char> text, int maxCharacters, string? namespaceName, string localName, out string? error) =>
+        ReadElement(text, maxCharacters, namespaceName, localName, keepTextRuns: false, out error);
+
+    /// <summary>
+    /// Reads the first element named <paramref name="localName"/> as <see cref="ReadElement(ReadOnlySpan{char}, int, string?, string, out string?)"/>
+    /// does; when <paramref name="keepTextRuns"/>, each element also keeps its character data in order with its children
+    /// (<see cref="XmpXmlElement.TextRuns"/>), for mixed content such as SVG text (issue #643).
+    /// </summary>
+    /// <param name="text">The markup.</param>
+    /// <param name="maxCharacters">How many characters may be read; reading past them is an error.</param>
+    /// <param name="namespaceName">The element's namespace name, or <see langword="null"/> for any.</param>
+    /// <param name="localName">The element's local name.</param>
+    /// <param name="keepTextRuns">Whether to keep the text runs of every element.</param>
+    /// <param name="error">Why the markup is not well-formed, or <see langword="null"/>.</param>
+    /// <returns>The element, or <see langword="null"/>.</returns>
+    public static XmpXmlElement? ReadElement(ReadOnlySpan<char> text, int maxCharacters, string? namespaceName, string localName, bool keepTextRuns, out string? error)
     {
         bool truncated = text.Length > maxCharacters;
         if (truncated)
@@ -118,11 +211,38 @@ internal sealed class XmpXmlReader
             text = text[..maxCharacters];
         }
 
-        var reader = new XmpXmlReader(NormalizeLineEnds(text), truncated);
+        var reader = new XmpXmlReader(NormalizeLineEnds(text), truncated, keepTextRuns);
         try
         {
             error = null;
-            return reader.ReadRdf();
+            return reader.ReadRoot(namespaceName, localName);
+        }
+        catch (MalformedException exception)
+        {
+            error = exception.Message;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="text"/> is one well-formed XML document, by the same rules as <see cref="ReadRdf(ReadOnlySpan{char}, int, out string?)"/>, and returns
+    /// the expanded name of its root element (issue #630: an embedded e-invoice is checked without <c>System.Xml</c>).
+    /// </summary>
+    /// <param name="text">The document, its byte order mark already removed.</param>
+    /// <param name="error">Why the text is not a well-formed document, or <see langword="null"/>.</param>
+    /// <returns>The root element's namespace name and local name; <see langword="null"/> when the text is not well-formed.</returns>
+    /// <remarks>
+    /// XML 1.0 §2.1: a document is a prolog (the XML declaration, comments, processing instructions and white-space), exactly one root
+    /// element, and then only comments, processing instructions and white-space. Elements are checked, not kept, so a large document
+    /// costs no tree. A document type declaration is refused as in <see cref="ReadRdf(ReadOnlySpan{char}, int, out string?)"/>.
+    /// </remarks>
+    public static (string NamespaceName, string LocalName)? ReadRootName(ReadOnlySpan<char> text, out string? error)
+    {
+        var reader = new XmpXmlReader(NormalizeLineEnds(text), truncated: false);
+        try
+        {
+            error = null;
+            return reader.ReadDocument();
         }
         catch (MalformedException exception)
         {
@@ -160,11 +280,84 @@ internal sealed class XmpXmlReader
         return builder.ToString();
     }
 
-    private XmpXmlElement? ReadRdf()
+    private void BindPredefinedPrefixes()
     {
         _bindings.Add(("xml", XmlNamespace));
         _bindings.Add(("xmlns", XmlnsNamespace));
         _bindings.Add((string.Empty, string.Empty));
+    }
+
+    private (string NamespaceName, string LocalName) ReadDocument()
+    {
+        BindPredefinedPrefixes();
+        XmpXmlElement? root = null;
+        while (true)
+        {
+            if (AtEnd)
+            {
+                if (_open.Count > 0)
+                {
+                    throw Fail($"the input ends inside the element {_open[^1].QualifiedName}");
+                }
+
+                return root is null ? throw Fail("the document has no root element") : (root.NamespaceName, root.LocalName);
+            }
+
+            if (Current != '<')
+            {
+                if (_open.Count == 0)
+                {
+                    if (!IsWhiteSpace(Current))
+                    {
+                        throw Fail("character data outside the root element");
+                    }
+
+                    _position++;
+                    continue;
+                }
+
+                ReadCharacterData(target: null);
+                continue;
+            }
+
+            switch (Peek(1))
+            {
+                case '/':
+                    ReadEndTag();
+                    break;
+                case '?':
+                    ReadProcessingInstruction();
+                    break;
+                case '!':
+                    if (_open.Count == 0 && StartsWith("<![CDATA["))
+                    {
+                        throw Fail("a CDATA section outside the root element");
+                    }
+
+                    ReadMarkupDeclaration(target: null);
+                    break;
+                default:
+                    bool second = _open.Count == 0 && root is not null;
+                    if (second)
+                    {
+                        throw Fail("a second root element");
+                    }
+
+                    (XmpXmlElement element, bool empty) = ReadStartTag();
+                    root ??= element;
+                    if (empty)
+                    {
+                        CloseElement();
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private XmpXmlElement? ReadRoot(string? namespaceName, string localName)
+    {
+        BindPredefinedPrefixes();
 
         // The top level, and the elements around rdf:RDF: checked, not kept.
         while (true)
@@ -198,10 +391,11 @@ internal sealed class XmpXmlReader
                     break;
                 default:
                     (XmpXmlElement element, bool empty) = ReadStartTag();
-                    if (element.LocalName == "RDF" && element.NamespaceName == XmpNamespaces.Rdf)
+                    if (element.LocalName == localName && (namespaceName is null || element.NamespaceName == namespaceName))
                     {
                         if (!empty)
                         {
+                            element.ContentStart = _position;
                             ReadContent(element);
                         }
 
@@ -241,7 +435,10 @@ internal sealed class XmpXmlReader
             switch (Peek(1))
             {
                 case '/':
+                    current.Source = _text;
+                    current.ContentEnd = _position;
                     ReadEndTag();
+                    current.End = _position;
                     _ = elements.Pop();
                     if (_open.Count < depth)
                     {
@@ -264,6 +461,7 @@ internal sealed class XmpXmlReader
                     }
                     else
                     {
+                        element.ContentStart = _position;
                         elements.Push(element);
                     }
 
@@ -602,6 +800,7 @@ internal sealed class XmpXmlReader
     /// <summary>Reads a start tag or empty-element tag, resolving names against the namespaces in scope (Namespaces in XML 1.0 §5, §6).</summary>
     private (XmpXmlElement Element, bool Empty) ReadStartTag()
     {
+        int tagStart = _position;
         _position++;
         (string? prefix, string localName) = ReadQualifiedName("an element name");
         string qualifiedName = prefix is null ? localName : $"{prefix}:{localName}";
@@ -704,7 +903,18 @@ internal sealed class XmpXmlReader
         }
 
         _open.Add((qualifiedName, bindings));
-        return (new XmpXmlElement(Resolve(prefix ?? string.Empty), localName, attributes), empty);
+        string elementNamespace = Resolve(prefix ?? string.Empty);
+        XmpXmlElement element = _keepTextRuns ? new XmpXmlTextRunElement(elementNamespace, localName, attributes) : new XmpXmlElement(elementNamespace, localName, attributes);
+        element.Source = _text;
+        element.TagStart = tagStart;
+        element.StartTagEnd = _position;
+        element.IsEmptyElementTag = empty;
+        if (empty)
+        {
+            element.End = _position;
+        }
+
+        return (element, empty);
     }
 
     private void Declare(string prefix, string namespaceName)

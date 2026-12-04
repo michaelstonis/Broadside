@@ -25,6 +25,33 @@ namespace Broadside.Fuzz;
 /// </summary>
 internal static class FuzzTargets
 {
+    /// <summary>
+    /// The corpus files a target is seeded with besides the PDF files, by file pattern: the targets that read another format than PDF
+    /// (FDF and XFDF, issue #626) start from the corpus files of that format.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ExtraSeedPatterns { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["fdf-import"] = "*.fdf",
+        ["xfdf-import"] = "*.xfdf",
+        ["hocr"] = "*.hocr",
+        ["alto"] = "*.alto.xml",
+        ["svg"] = "*.svg",
+        ["svg-css"] = "*.svg",
+    };
+
+    /// <summary>The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format (Markdown, issue #645).</summary>
+    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse" };
+
+    /// <summary>The corpus files that seed <paramref name="target"/>: every PDF file, then the files of its own format.</summary>
+    public static string[] SeedFiles(string target)
+    {
+        string[] files = ExtraSeedPatterns.TryGetValue(target, out string? pattern) ? [.. CorpusLocator.CorpusFiles(), .. CorpusLocator.CorpusFiles(pattern)] : CorpusLocator.CorpusFiles();
+        string committed = Path.Combine(CorpusLocator.RepositoryRoot, "tests", "Broadside.Fuzz", "Seeds", target);
+        return MutatedCommittedSeeds.Contains(target) && Directory.Exists(committed)
+            ? [.. files, .. Directory.GetFiles(committed).Order(StringComparer.Ordinal)]
+            : files;
+    }
+
     /// <summary>Every registered target. Names are the stable identifiers used on the command line and in CI.</summary>
     public static IReadOnlyDictionary<string, ReadOnlySpanAction> All { get; } = new Dictionary<string, ReadOnlySpanAction>(StringComparer.Ordinal)
     {
@@ -52,18 +79,31 @@ internal static class FuzzTargets
         ["filter-dct"] = DctTarget.Target,
         ["filter-dct-encode"] = DctEncodeTarget.Target,
         ["png-reader"] = PngTarget.Target,
+        ["tiff"] = ImageImportTarget.Tiff,
+        ["gif"] = ImageImportTarget.Gif,
+        ["bmp"] = ImageImportTarget.Bmp,
+        ["webp"] = ImageImportTarget.WebP,
         ["jpeg-reader"] = JpegReaderTarget.Target,
         ["platform-image-eligibility"] = PlatformImageEligibilityTarget.Target,
         ["filter-ccitt"] = CcittTarget.Target,
+        ["filter-ccitt-encode"] = CcittEncodeTarget.Target,
         ["filter-jpx"] = Jpx,
         ["filter-jbig2"] = Jbig2Target.Target,
         ["encrypted-document"] = EncryptedDocument,
         ["decrypt"] = Decrypt,
         ["mac-token"] = MacToken,
         ["timestamp-response"] = TimestampResponseTarget.Target,
+        ["prepared-signature-state"] = PreparedSignatureStateTarget.Target,
         ["public-key"] = PublicKey.Target,
         ["xmp"] = Xmp,
         ["xmp-xml"] = XmpXmlTarget.Target,
+        ["svg"] = SvgTargets.Svg,
+        ["svg-css"] = SvgTargets.Css,
+        ["fdf-import"] = FormDataTarget.Fdf,
+        ["xfdf-import"] = FormDataTarget.Xfdf,
+        ["xfa-datasets"] = XfaDatasetsTarget.Target,
+        ["hocr"] = OcrTarget.Hocr,
+        ["alto"] = OcrTarget.Alto,
         ["pdf-date"] = PdfDateTarget,
         ["structure-tree"] = StructureTree.Target,
         ["layout-detection"] = LayoutDetectionTarget.Target,
@@ -76,9 +116,13 @@ internal static class FuzzTargets
         ["font-cff"] = FontCff,
         ["truetype-subset"] = TrueTypeSubsetTarget.Target,
         ["cff-subset"] = CffSubsetTarget.Target,
+        ["font-subset-merge"] = FontSubsetMergeTarget.Target,
         ["type1-to-cff"] = Type1ToCffTarget.Target,
         ["gsub"] = GsubTarget.Target,
         ["gpos"] = GposTarget.Target,
+        ["colr"] = ColorTableTargets.Colr,
+        ["sbix"] = ColorTableTargets.Sbix,
+        ["cbdt"] = ColorTableTargets.Cbdt,
         ["font-scanner"] = FontScanner,
         ["font-index"] = FontIndex,
         ["font-type1"] = FontType1,
@@ -89,12 +133,18 @@ internal static class FuzzTargets
         ["inline-image-end"] = ContentObjectsTargets.InlineImageEnd,
         ["text-extraction"] = ContentObjectsTargets.TextExtraction,
         ["image-decode"] = ImageDecodeTarget.Target,
+        ["image-optimize"] = ImageOptimizeTarget.Target,
         ["shading-mesh"] = ShadingMeshTarget.Target,
         ["default-appearance"] = DefaultAppearanceTarget.Target,
+        ["form-script-recognizer"] = FormScriptTarget.Target,
         ["form-fill"] = FormFillTarget.Target,
         ["flatten"] = FlattenTarget.Target,
         ["display-list"] = DisplayListTarget.Target,
         ["content-rewrite"] = ContentRewriteTarget.Target,
+        ["redact"] = RedactTarget.Target,
+        ["sanitize"] = SanitizeTarget.Target,
+        ["color-convert"] = ColorConvertTarget.Target,
+        ["text-replace"] = TextReplaceTarget.Target,
         ["icc-profile"] = IccProfileTarget.Target,
         ["rasterize"] = RasterizeTarget.Target,
         ["rasterize-page"] = RasterizePageTarget.Target,
@@ -102,6 +152,10 @@ internal static class FuzzTargets
         ["cms"] = SignatureValidationTarget.Cms,
         ["ocsp-response"] = SignatureValidationTarget.OcspResponse,
         ["crl"] = SignatureValidationTarget.Crl,
+        ["markdown"] = MarkdownTarget.Target,
+        ["hyphenation-patterns"] = HyphenationTarget.Patterns,
+        ["hyphenation-compiled"] = HyphenationTarget.Compiled,
+        ["tsl-parse"] = TrustedListTarget.Target,
     };
 
     /// <summary>

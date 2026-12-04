@@ -49,6 +49,7 @@ public sealed partial class PdfCanvas : IDisposable
     private ColorState _colors;
     private PathState _path;
     private bool _disposed;
+    private readonly bool _before;
 
     internal PdfCanvas(PdfDocument document, PdfPage page)
     {
@@ -61,6 +62,16 @@ public sealed partial class PdfCanvas : IDisposable
         }
 
         _resources = new CanvasResources(document, resources);
+    }
+
+    /// <summary>
+    /// Initializes a canvas that, when <paramref name="before"/>, stores what it draws as a content stream put before the page's
+    /// existing content instead of after it (issue #627: background stamps).
+    /// </summary>
+    internal PdfCanvas(PdfDocument document, PdfPage page, bool before)
+        : this(document, page)
+    {
+        _before = before;
     }
 
     internal PdfCanvas(PdfDocument document, PdfFormXObject form)
@@ -474,7 +485,7 @@ public sealed partial class PdfCanvas : IDisposable
     public void EndPath() => Paint("n");
 
     /// <summary>Paints a form XObject of this document (<c>Do</c>), with the form's matrix and bounding box.</summary>
-    /// <param name="form">The form: <see cref="PdfDocument.CreateFormXObject"/>, or one read from the document.</param>
+    /// <param name="form">The form: <see cref="PdfDocument.CreateFormXObject(PdfRectangle)"/>, a page made into one (<see cref="PdfDocument.CreateFormXObject(PdfPage, PdfPageFormOptions)"/>), or one read from the document.</param>
     /// <exception cref="ArgumentException"><paramref name="form"/> belongs to another document, or has no indirect reference (a form XObject shall be an indirect stream).</exception>
     /// <exception cref="InvalidOperationException">A path is being built, a text object is open, the form is the one this canvas draws on, or the canvas is disposed.</exception>
     /// <remarks>ISO 32000-2 §8.8 (<c>Do</c>, Table 86) and §8.10.1. The form is named in the <c>XObject</c> resources.</remarks>
@@ -680,6 +691,28 @@ public sealed partial class PdfCanvas : IDisposable
         if (existing is not (CosStream or CosArray { Count: > 0 }))
         {
             dictionary[KnownNames.Contents] = _document.AddObject(new CosStream([], _writer.ToArray()));
+            return;
+        }
+
+        if (_before)
+        {
+            // §7.8.2: the new stream paints first; its own state is balanced, and the existing content is wrapped so it starts from
+            // the initial graphics state and leaves none behind for content added after it.
+            var first = new CosArray { _document.AddObject(new CosStream([], _writer.ToArray())), _document.AddObject(new CosStream([], "q\n"u8.ToArray())) };
+            if (existing is CosArray old)
+            {
+                foreach (CosObject part in old)
+                {
+                    first.Add(part);
+                }
+            }
+            else
+            {
+                first.Add(entry!);
+            }
+
+            first.Add(_document.AddObject(new CosStream([], "\nQ\n"u8.ToArray())));
+            dictionary[KnownNames.Contents] = first;
             return;
         }
 

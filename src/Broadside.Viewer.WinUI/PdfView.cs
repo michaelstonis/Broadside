@@ -35,7 +35,7 @@ namespace Broadside.Viewer.WinUI;
 /// </para>
 /// <para>ISO 32000-2 §12.3.2 (destinations), §12.5.6.5 (link annotations), §12.7 (interactive forms), §14.8, §14.9.3 and §14.11.2.</para>
 /// </remarks>
-public sealed partial class PdfView : UserControl, IDisposable
+public sealed partial class PdfView : UserControl, IDocumentViewer, IDisposable
 {
     /// <summary>The <see cref="Source"/> dependency property: a file path or an http(s) address of the document to show.</summary>
     public static readonly DependencyProperty SourceProperty =
@@ -55,26 +55,34 @@ public sealed partial class PdfView : UserControl, IDisposable
     private readonly Canvas _surface = new();
     private readonly Canvas _editorLayer = new();
     private readonly FrameLayers _layers;
-    private readonly SolidColorBrush _lightBackground = new(ColorHelper.FromArgb(0xFF, 0xE8, 0xE8, 0xEC));
-    private readonly SolidColorBrush _darkBackground = new(ColorHelper.FromArgb(0xFF, 0x2B, 0x2B, 0x2B));
     private readonly RectangleGeometry _clip = new();
     private DocumentSession? _session;
+    private ViewerOptions? _options;
+    private ViewerTheme? _publishedTheme;
     private PageLayoutOptions? _layoutOptions;
     private ColorFilter? _colorFilter;
     private PdfViewAutomationPeer? _peer;
     private FrameworkElement? _editorView;
+    private FreeTextEdit? _editorFreeText;
+    private ContentItem? _editorContent;
     private XamlRoot? _xamlRoot;
     private bool _framePending;
     private bool _renderingHooked;
     private bool _loaded;
     private int _openGeneration;
     private bool _disposed;
+    private EventHandler? _viewChanged;
 
     /// <summary>Creates an empty view; set <see cref="Source"/> or <see cref="Session"/> to show a document.</summary>
     public PdfView()
     {
         _controller = new ViewerController(new Host(this), new WriteableTileImageFactory());
-        _surface.Background = _lightBackground;
+        _controller.CalibrationPrompt = AskForCalibrationAsync;
+        _controller.ViewportChanged += (_, _) => ViewportChanged?.Invoke(this, EventArgs.Empty);
+        InitializeSigning();
+        InitializeContentEditing();
+        PasswordPrompt = new DialogPrompt(this);
+        _surface.Background = new SolidColorBrush(ThemeBrushes.ToColor(ViewerTheme.Light.Background));
         _surface.Clip = _clip;
         _layers = new FrameLayers(_surface);
         var root = new Grid();
@@ -83,7 +91,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         Content = root;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
-        AutomationProperties.SetName(this, "Document");
+        AutomationProperties.SetName(this, Text("a11y.document"));
 
         _surface.PointerPressed += OnPointerPressed;
         _surface.PointerMoved += OnPointerMoved;
@@ -139,6 +147,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         {
             _layoutOptions = value;
             _controller.SetLayoutOptions(value);
+            _viewChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -155,6 +164,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         {
             _colorFilter = value;
             _controller.SetColorFilter(value);
+            _viewChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -173,7 +183,16 @@ public sealed partial class PdfView : UserControl, IDisposable
     }
 
     /// <summary>Gets or sets the options for documents opened from <see cref="Source"/> (default: background rendering with the software rasterizer).</summary>
-    public ViewerOptions? Options { get; set; }
+    public ViewerOptions? Options
+    {
+        get => _options;
+        set
+        {
+            _options = value;
+            _controller.Theme = value?.Theme;
+            AutomationProperties.SetName(this, Text("a11y.document"));
+        }
+    }
 
     /// <summary>Gets what the view shows.</summary>
     public PdfViewState State => _controller.State;
@@ -186,6 +205,33 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     /// <summary>Gets the annotation and link layer of the open document, or null (form values and annotation edits go through it).</summary>
     public AnnotationLayer? Annotations => _controller.Annotations;
+
+    /// <summary>
+    /// Gets the annotation tools of the open document, or null: set <see cref="AnnotationTools.Active"/> to draw ink, shapes and
+    /// markups, place notes and stamps, or erase; a pen's eraser end or barrel button erases (#637).
+    /// </summary>
+    public AnnotationTools? Tools => _controller.Tools;
+
+    /// <summary>
+    /// Gets the form designer of the open document, or null: set <see cref="Broadside.Viewer.FormDesigner.IsDesigning"/> to place, move,
+    /// resize and edit form fields with the pointer and the arrow keys (#678); a <see cref="PdfFormDesignerPane"/> edits the selected field's properties.
+    /// </summary>
+    public FormDesigner? FormDesigner => _controller.Designer;
+
+    /// <summary>
+    /// Gets the measurement tools of the open document, or null: set <see cref="MeasureTools.Active"/> to measure a distance, perimeter
+    /// or area at the drawing's scale, or call <see cref="MeasureTools.BeginCalibration"/>; the view asks for the calibration line's real
+    /// length with its own prompt unless <see cref="MeasureTools.CalibrationRequested"/> answers (#667).
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.9.</remarks>
+    public MeasureTools? MeasureTools => _controller.Measure;
+
+    /// <summary>
+    /// Gets the content-editing mode of the open document, or null: set <see cref="Viewer.ContentEditing.IsEditing"/> to select, move,
+    /// resize and delete the page's images, paths and text blocks, and double-click a text block to edit its text in place (#679).
+    /// Edits stay within the item's bounds; the page is never reflowed.
+    /// </summary>
+    public ContentEditing? ContentEditing => _controller.ContentEditing;
 
     /// <summary>
     /// Gets the form filling of the open document, or null: the field the keyboard edits, Tab order (each page's Tabs entry), and one
@@ -213,21 +259,63 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     /// <summary>Shows a page (zero-based).</summary>
     /// <param name="pageIndex">The page.</param>
-    public void GoToPage(int pageIndex) => _controller.GoToPage(pageIndex);
+    public void GoToPage(int pageIndex)
+    {
+        if (!ReflowGoToPage(pageIndex))
+        {
+            _controller.GoToPage(pageIndex);
+        }
+    }
 
     /// <summary>Shows the next page or spread.</summary>
-    public void NextPage() => _controller.NextPage();
+    public void NextPage()
+    {
+        if (Reflowing)
+        {
+            ReflowGoToPage(ReflowPage + 1);
+            return;
+        }
+
+        _controller.NextPage();
+    }
 
     /// <summary>Shows the previous page or spread.</summary>
-    public void PreviousPage() => _controller.PreviousPage();
+    public void PreviousPage()
+    {
+        if (Reflowing)
+        {
+            ReflowGoToPage(ReflowPage - 1);
+            return;
+        }
+
+        _controller.PreviousPage();
+    }
 
     /// <summary>Zooms to a fit mode or the actual size, animated.</summary>
     /// <param name="mode">The zoom mode.</param>
-    public void ZoomTo(ZoomMode mode) => _controller.ZoomTo(mode);
+    public void ZoomTo(ZoomMode mode)
+    {
+        if (Reflowing)
+        {
+            ReflowTextScale = 1; // the reading mode's text is as wide as the view at any size (#693)
+            return;
+        }
+
+        _controller.ZoomTo(mode);
+    }
 
     /// <summary>Zooms by a factor around the view's center.</summary>
     /// <param name="factor">The factor (above 1 zooms in).</param>
-    public void ZoomBy(double factor) => _controller.ZoomBy(factor);
+    public void ZoomBy(double factor)
+    {
+        if (Reflowing)
+        {
+            ReflowTextScale *= factor; // the reading mode zooms its text (#693)
+            return;
+        }
+
+        _controller.ZoomBy(factor);
+    }
 
     /// <summary>Scrolls the view by a distance in device-independent units, as a wheel or touchpad scroll does (no animation).</summary>
     /// <param name="deltaX">The horizontal distance; positive scrolls right.</param>
@@ -255,6 +343,59 @@ public sealed partial class PdfView : UserControl, IDisposable
         return text;
     }
 
+    // ---- IDocumentViewer (#632): what a PdfToolbar drives ----
+
+    /// <inheritdoc/>
+    event EventHandler? IDocumentViewer.ViewChanged
+    {
+        add => _viewChanged += value;
+        remove => _viewChanged -= value;
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler? ViewportChanged;
+
+    /// <inheritdoc/>
+    public bool TryGetPagePoint(double x, double y, out PagePoint point)
+    {
+        point = default;
+        return !Reflowing && Controller.TryGetPagePoint(x, y, out point);
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        transform = Broadside.Graphics.Matrix.Identity;
+        return !Reflowing && Controller.TryGetPageTransform(pageIndex, out transform);
+    }
+
+    /// <inheritdoc/>
+    DocumentSession? IDocumentViewer.Session => CurrentSession;
+
+    /// <inheritdoc/>
+    int IDocumentViewer.PageIndex => Reflowing ? ReflowPage : State.PageIndex;
+
+    /// <inheritdoc/>
+    int IDocumentViewer.PageCount => State.PageCount;
+
+    /// <inheritdoc/>
+    double IDocumentViewer.Zoom => State.Zoom;
+
+    /// <inheritdoc/>
+    PageLabelTable? IDocumentViewer.PageLabels => null;
+
+    /// <inheritdoc/>
+    void IDocumentViewer.GoTo(ViewTarget target) => _controller.GoTo(target);
+
+    /// <inheritdoc/>
+    void IDocumentViewer.SetLayout(PageLayoutOptions options) => LayoutOptions = options;
+
+    /// <inheritdoc/>
+    IViewerStrings IDocumentViewer.Strings => Options?.Strings ?? CurrentSession?.Strings ?? ViewerStrings.Default;
+
+    /// <inheritdoc/>
+    System.Globalization.CultureInfo IDocumentViewer.Culture => Options?.Culture ?? CurrentSession?.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+
     /// <summary>Closes the document and releases the tiles.</summary>
     public void Dispose()
     {
@@ -273,6 +414,12 @@ public sealed partial class PdfView : UserControl, IDisposable
     protected override void OnKeyDown(KeyRoutedEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        if (Reflowing)
+        {
+            base.OnKeyDown(e); // the reading mode's own controls take the keys (#693)
+            return;
+        }
+
         if (_editorView is null && KeyNames.Name(e.Key) is { } name && _controller.KeyDown(name, KeyNames.Current()))
         {
             e.Handled = true;
@@ -290,7 +437,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         PointerKind kind = Kind(point.PointerDeviceType);
         bool primary = kind != PointerKind.Mouse || point.Properties.IsLeftButtonPressed;
         Focus(FocusState.Pointer);
-        if (_controller.PointerPressed(e.Pointer.PointerId, kind, point.Position.X, point.Position.Y, KeyNames.Modifiers(e.KeyModifiers), primary))
+        if (_controller.PointerPressed(e.Pointer.PointerId, kind, point.Position.X, point.Position.Y, KeyNames.Modifiers(e.KeyModifiers), primary, point.Properties.IsEraser || point.Properties.IsBarrelButtonPressed))
         {
             _surface.CapturePointer(e.Pointer);
             e.Handled = true;
@@ -420,17 +567,46 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     private void Present(ViewerFrame frame)
     {
-        _surface.Background = frame.IsDark ? _darkBackground : _lightBackground;
+        _controller.Theme = Options?.Theme; // an app may set the theme on options it already gave the view
         _layers.Apply(frame, _controller.PixelRatio);
+        ThemeBrushes brushes = _layers.Brushes;
+        _surface.Background = brushes.Background;
+        if (!ReferenceEquals(brushes.Theme, _publishedTheme))
+        {
+            _publishedTheme = brushes.Theme;
+            brushes.Publish(Resources);
+            RestyleReflow(); // the reading mode's colors (#693)
+            ThemeChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
+
+    // ---- Text and theme (#665) ----
+
+    /// <summary>Raised when the theme the view draws with changes: the chrome bound to the view restyles itself.</summary>
+    internal event EventHandler? ThemeChanged;
+
+    /// <summary>Gets the theme the app chose (<see cref="ViewerOptions.Theme"/>), or null.</summary>
+    internal ViewerTheme? ExplicitTheme => Options?.Theme;
+
+    /// <summary>Gets the theme in force: the app's, or the light or dark theme by the color filter.</summary>
+    internal ViewerTheme ActiveTheme => ViewerTheme.Resolve(ExplicitTheme, _controller.ColorFilter == Broadside.Rendering.ColorFilter.DarkMode);
+
+    /// <summary>Gets the view's text for a key, in its table and culture.</summary>
+    internal string Text(string key, params ReadOnlySpan<object?> arguments) => this.GetText(key, arguments);
+
+    /// <summary>Gets the view as the viewer interface its text and culture are read through.</summary>
+    private IDocumentViewer Viewer => this;
 
     // ---- Documents ----
 
-    private async void Reopen()
+    private void Reopen() => _opening = ReloadAsync();
+
+    private async Task ReloadAsync()
     {
         int generation = ++_openGeneration;
         DocumentSession? session = _session;
         string? source = Source;
+        AnnounceClosing(canCancel: false); // issue #664
         try
         {
             if (session is not null)
@@ -439,7 +615,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             }
             else if (!string.IsNullOrEmpty(source))
             {
-                ViewerOptions options = Options ?? new ViewerOptions();
+                ViewerOptions options = FileFlows.WithPasswordPrompt(Options, PasswordPrompt) ?? new ViewerOptions();
                 await _controller.OpenAsync(token => OpenSourceAsync(source, options, token), ownsSession: true, _layoutOptions).ConfigureAwait(true);
             }
             else
@@ -462,7 +638,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             return await DocumentSession.OpenAsync(SharedHttp.Value, uri, options, cancellationToken).ConfigureAwait(true);
         }
 
-        return await Task.Run(() => DocumentSession.Open(source, options), cancellationToken).ConfigureAwait(true);
+        return await DocumentSession.OpenAsync(source, options, cancellationToken).ConfigureAwait(true); // prompts for a password on this thread
     }
 
     private static void SetClipboardText(string text)
@@ -483,6 +659,8 @@ public sealed partial class PdfView : UserControl, IDisposable
             _peer?.OnEditorChanged();
         }
 
+        _editorFreeText = editor?.FreeText;
+        _editorContent = editor?.Content;
         if (editor is null)
         {
             return;
@@ -510,6 +688,18 @@ public sealed partial class PdfView : UserControl, IDisposable
         Canvas.SetTop(view, y);
         view.Width = Math.Max(width, 44);
         view.Height = Math.Max(height, 28);
+        if (_editorFreeText is { } freeText && view is TextBox box)
+        {
+            box.FontSize = Math.Max(1, freeText.FontSize * freeText.GetScale(width, height)); // the page's points at the view's zoom (#752)
+        }
+
+        if (_editorContent is { FontSize: > 0 } block && view is TextBox contentBox)
+        {
+            double area = block.Bounds.Width * block.Bounds.Height;
+            double scale = area > 0 && width > 0 && height > 0 ? Math.Sqrt(width * height / area) : 1;
+            contentBox.FontSize = Math.Max(1, block.FontSize * scale); // the block's points at the view's zoom (#679)
+        }
+
         if (view.Visibility != Visibility.Visible)
         {
             view.Visibility = Visibility.Visible;
@@ -555,6 +745,20 @@ public sealed partial class PdfView : UserControl, IDisposable
         input.Padding = new Thickness(2, 0, 2, 0);
         input.MinHeight = 0;
         input.MinWidth = 0;
+        if (editor.FreeText is { } freeText && input is TextBox freeTextBox)
+        {
+            // A free text's editor (#752) looks like its appearance: a sans-serif face, the DA color and justification.
+            uint argb = freeText.TextColor;
+            freeTextBox.FontFamily = new FontFamily("Arial");
+            freeTextBox.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+            freeTextBox.TextAlignment = freeText.Justification switch
+            {
+                Broadside.Annotations.PdfTextJustification.Centered => TextAlignment.Center,
+                Broadside.Annotations.PdfTextJustification.Right => TextAlignment.Right,
+                _ => TextAlignment.Left,
+            };
+        }
+
         void Input(Control source, string value)
         {
             if (ReferenceEquals(_editorView, source))
@@ -588,7 +792,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             }
         };
         input.LostFocus += (_, _) => Close(commit: true);
-        AutomationProperties.SetName(input, "Form field");
+        AutomationProperties.SetName(input, Text("a11y.formField"));
         return input;
     }
 
@@ -632,7 +836,7 @@ public sealed partial class PdfView : UserControl, IDisposable
                 Focus(FocusState.Programmatic);
             }
         };
-        AutomationProperties.SetName(choice, "Form field");
+        AutomationProperties.SetName(choice, Text("a11y.formField"));
         return choice;
     }
 
@@ -692,7 +896,7 @@ public sealed partial class PdfView : UserControl, IDisposable
                 Close(commit: true);
             }
         });
-        AutomationProperties.SetName(list, "Form field");
+        AutomationProperties.SetName(list, Text("a11y.formField"));
         return list;
 
         static bool Contains(DependencyObject ancestor, DependencyObject? element)
@@ -721,7 +925,12 @@ public sealed partial class PdfView : UserControl, IDisposable
 
         public void Present(ViewerFrame frame) => view.Present(frame);
 
-        public void StateChanged(PdfViewState state) => view.StateChanged?.Invoke(view, new PdfViewStateChangedEventArgs(state));
+        public void StateChanged(PdfViewState state)
+        {
+            view.FollowReflowSession(); // the reading mode follows a new document (#693)
+            view.StateChanged?.Invoke(view, new PdfViewStateChangedEventArgs(state));
+            view._viewChanged?.Invoke(view, EventArgs.Empty);
+        }
 
         public void ActionRequested(ViewerActionEventArgs e) => view.ActionRequested?.Invoke(view, e);
 

@@ -21,12 +21,49 @@ namespace Broadside.Fonts;
 internal sealed class EmbeddedCanvasFont : PdfCanvasFont
 {
     private readonly SharedFontSubset _subset;
+    private readonly Func<int, double>? _verticalAdvance;
 
     private EmbeddedCanvasFont(PdfDocument document, SharedFontSubset subset)
         : base(document, subset.Font) => _subset = subset;
 
+    /// <summary>The vertical font over <paramref name="subset"/>: only <see cref="GetVerticalFont"/> makes one, so the vertical code stays out of apps that never call it.</summary>
+    private EmbeddedCanvasFont(PdfDocument document, SharedFontSubset subset, Objects.CosReference vertical)
+        : base(document, vertical)
+    {
+        _subset = subset;
+        _verticalAdvance = subset.VerticalAdvanceOf;
+    }
+
+    private bool IsVertical => _verticalAdvance is not null;
+
     /// <summary>The font over <paramref name="subset"/>, a shared subset of <paramref name="document"/>; no glyph is added.</summary>
     public static EmbeddedCanvasFont Over(PdfDocument document, SharedFontSubset subset) => new(document, subset);
+
+    /// <inheritdoc/>
+    /// <remarks>ISO 32000-2 §9.7.5.2: <c>Identity-H</c> or <c>Identity-V</c>.</remarks>
+    public override WritingMode WritingMode => IsVertical ? WritingMode.Vertical : WritingMode.Horizontal;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// ISO 32000-2 §9.7.5.2 (<c>Identity-V</c>), §9.7.6 and §9.7.4.3 (<c>W2</c>, <c>DW2</c>): a second Type 0 font dictionary over the same
+    /// CIDFont, program and <c>ToUnicode</c> CMap (see <see cref="SharedFontSubset.VerticalFont"/>), added on the first call. Its glyphs'
+    /// advances are vertical: <see cref="PdfCanvasFont.MeasureWidth(ReadOnlySpan{char}, double)"/> measures down the column.
+    /// </remarks>
+    public override PdfCanvasFont GetVerticalFont()
+    {
+        if (IsVertical)
+        {
+            return this;
+        }
+
+        if (_subset.VerticalCanvasFont is not { } vertical || !vertical.Reference.Equals(_subset.VerticalFont(Document)))
+        {
+            _subset.VerticalCanvasFont = vertical = new EmbeddedCanvasFont(Document, _subset, _subset.VerticalFont(Document));
+            Document.RequireFeature(Writing.VersionedFeatures.VerticalCompositeFont);
+        }
+
+        return vertical;
+    }
 
     /// <inheritdoc/>
     public override string Name => _subset.PostScriptName;
@@ -120,6 +157,16 @@ internal sealed class EmbeddedCanvasFont : PdfCanvasFont
         return created;
     }
 
+    /// <summary>
+    /// Adds a subset of <paramref name="glyphs"/> of a program as a font of its own, which no other text shares or grows (issue #669:
+    /// a font whose widths differ from the program's keeps them in its own CIDFont); <see langword="null"/> with the reason when the
+    /// program cannot be embedded.
+    /// </summary>
+    public static SharedFontSubset? EmbedUnshared(PdfDocument document, FontResolution resolution, Dictionary<int, int> glyphs, out string? problem) =>
+        Prepare(document, resolution, cff: true, out problem) is { } prepared
+            ? SharedFontSubset.Create(document, prepared.Source, prepared.Program, prepared.Map, glyphs, out problem)
+            : null;
+
     /// <summary>The program to embed, its parsed form and its Unicode map; <see langword="null"/> with the reason when it cannot be embedded.</summary>
     private static (EmbeddedProgram Source, FontProgram Program, FontCharacterMap Map)? Prepare(PdfDocument document, FontResolution resolution, bool cff, out string? problem)
     {
@@ -189,7 +236,7 @@ internal sealed class EmbeddedCanvasFont : PdfCanvasFont
     internal override bool TryGetGlyph(int scalar, out CanvasGlyph glyph)
     {
         int id = _subset.GlyphFor(scalar);
-        glyph = id > 0 ? new CanvasGlyph((uint)id, _subset.WidthOf(id), id, scalar) : default;
+        glyph = id > 0 ? new CanvasGlyph((uint)id, AdvanceOf(id), id, scalar) : default;
         return id > 0;
     }
 
@@ -202,13 +249,16 @@ internal sealed class EmbeddedCanvasFont : PdfCanvasFont
     /// <inheritdoc/>
     /// <remarks>The program's <c>GPOS</c> pair adjustment under the default features, else its <c>kern</c> table (OpenType "GPOS" lookup type 2, "kern" format 0).</remarks>
     internal override int GetKerning(in CanvasGlyph left, in CanvasGlyph right) =>
-        _subset.Layout is { } layout ? (int)Math.Round(layout.PairAdjustment(left.Key, right.Key)) : 0;
+        !IsVertical && _subset.Layout is { } layout ? (int)Math.Round(layout.PairAdjustment(left.Key, right.Key)) : 0;
+
+    /// <summary>A glyph's advance along the line: its width, or in the vertical font its vertical advance (§9.2.4, w0 or w1).</summary>
+    private double AdvanceOf(int glyph) => _verticalAdvance is { } vertical ? vertical(glyph) : _subset.WidthOf(glyph);
 
     /// <inheritdoc/>
     internal override bool TryGetGlyphById(int glyphId, out CanvasGlyph glyph)
     {
         bool valid = glyphId >= 0 && glyphId < _subset.GlyphCount;
-        glyph = valid ? new CanvasGlyph((uint)glyphId, _subset.WidthOf(glyphId), glyphId) : default;
+        glyph = valid ? new CanvasGlyph((uint)glyphId, AdvanceOf(glyphId), glyphId) : default;
         return valid;
     }
 
@@ -218,7 +268,7 @@ internal sealed class EmbeddedCanvasFont : PdfCanvasFont
         + "(ISO 32000-2 §9.7.4.2). Show it in a font whose program has a glyph for it.";
 
     /// <summary>The Unicode subtable: (3, 10), else (3, 1), else (0, any).</summary>
-    private static FontCharacterMap? PickCharacterMap(FontProgram program)
+    internal static FontCharacterMap? PickCharacterMap(FontProgram program)
     {
         FontCharacterMap? best = null;
         int rank = 0;

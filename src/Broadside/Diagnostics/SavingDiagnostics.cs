@@ -11,6 +11,11 @@ public static class SavingDiagnostics
     public static DiagnosticCode VersionRaised { get; } = new(nameof(VersionRaised), DiagnosticArea.Saving, DiagnosticSeverity.Warning, "ISO 32000-2 §7.5.2, §7.7.2 Table 29",
         "The save needs features that belong to a later PDF version than the document declares. Broadside raises the saved version, or in strict mode writes nothing.");
 
+    /// <summary>Gets the <c>VersionCeilingExceeded</c> code.</summary>
+    /// <remarks>ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5.6, §7.12</remarks>
+    public static DiagnosticCode VersionCeilingExceeded { get; } = new(nameof(VersionCeilingExceeded), DiagnosticArea.Saving, DiagnosticSeverity.Error, "ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5.6, §7.12",
+        "A save limited to a PDF version (PdfSaveOptions.MaximumVersion) uses features of a later version, asks for a conformance level based on one, or is an incremental update of a document already later. Nothing is written in either mode, and nothing is rewritten into an older equivalent; the message names each feature and its minimum version.");
+
     /// <summary>Gets the <c>ObjectNumberOutOfRange</c> code.</summary>
     /// <remarks>ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1</remarks>
     public static DiagnosticCode ObjectNumberOutOfRange { get; } = new(nameof(ObjectNumberOutOfRange), DiagnosticArea.Saving, DiagnosticSeverity.Warning, "ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1",
@@ -61,10 +66,31 @@ public static class SavingDiagnostics
     public static DiagnosticCode ConformanceOverridden { get; } = new(nameof(ConformanceOverridden), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 19005 (PDF/A); ISO 14289 (PDF/UA)",
         "The PDF/A or PDF/UA conformance options given for a save differ from the document default save options, and the save options take precedence. This records the override.");
 
+    /// <summary>Gets the <c>InvoiceNotPdfA3</c> code.</summary>
+    /// <remarks>ISO 19005-3 §6.8; Factur-X 1.0 and ZUGFeRD 2.x</remarks>
+    public static DiagnosticCode InvoiceNotPdfA3 { get; } = new(nameof(InvoiceNotPdfA3), DiagnosticArea.Saving, DiagnosticSeverity.Warning, "ISO 19005-3 §6.8; Factur-X 1.0 and ZUGFeRD 2.x",
+        "A document with an attached e-invoice is saved without a conformant PDF/A-3 identification. The invoice and its XMP properties are written, but the file is not a valid Factur-X or ZUGFeRD invoice.");
+
+    /// <summary>Gets the <c>DuplicateObjectsMerged</c> code.</summary>
+    /// <remarks>ISO 32000-2 §7.3.10, §7.5.3</remarks>
+    public static DiagnosticCode DuplicateObjectsMerged { get; } = new(nameof(DuplicateObjectsMerged), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 32000-2 §7.3.10, §7.5.3",
+        "The save found objects identical to another object it writes and wrote each of them once, with every reference to a duplicate written as a reference to the object kept. This records how many objects merged and the stream data saved.");
+
+    /// <summary>Gets the <c>FontSubsetsMerged</c> code.</summary>
+    /// <remarks>ISO 32000-2 §9.9.2</remarks>
+    public static DiagnosticCode FontSubsetsMerged { get; } = new(nameof(FontSubsetsMerged), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 32000-2 §9.9.2",
+        "The save found several subsets of one font program and wrote each such set as one subset holding the glyphs of all of them, with every reference to another font of the set written as a reference to the font kept. This records how many fonts merged and the program bytes before and after.");
+
+    /// <summary>Gets the <c>FontSubsetNotMerged</c> code.</summary>
+    /// <remarks>ISO 32000-2 §9.9.2</remarks>
+    public static DiagnosticCode FontSubsetNotMerged { get; } = new(nameof(FontSubsetNotMerged), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 32000-2 §9.9.2",
+        "A save that merges font subsets left a subset as it is, although another font has the same name: its kind is not merged, its objects are shared, or its program, encoding, widths or ToUnicode text conflict with the others. The message says why.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
         VersionRaised,
+        VersionCeilingExceeded,
         ObjectNumberOutOfRange,
         PdfANonConformant,
         PdfANotIdentified,
@@ -75,5 +101,9 @@ public static class SavingDiagnostics
         WellTaggedNonConformant,
         WellTaggedNotDeclared,
         ConformanceOverridden,
+        InvoiceNotPdfA3,
+        DuplicateObjectsMerged,
+        FontSubsetsMerged,
+        FontSubsetNotMerged,
     ];
 }

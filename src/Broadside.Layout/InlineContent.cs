@@ -85,8 +85,25 @@ public sealed class TextRun : InlineElement
         init => field = value is { Length: 0 } ? throw new ArgumentException("A destination name shall not be empty.", nameof(value)) : value;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the run stands upright across one column in a vertical section (tate-chu-yoko, "horizontal in
+    /// vertical"): its characters, up to four, are set side by side, squeezed to one em when wider. Horizontal sections ignore it.
+    /// </summary>
+    /// <exception cref="ArgumentException">The run has more than four characters.</exception>
+    /// <remarks>JIS X 4051 縦中横 (not in <c>Specs/</c>); ISO 32000-2 §9.4.4 (the run is shown in the horizontal font, its text matrix turned upright).</remarks>
+    public bool Upright
+    {
+        get;
+        init => field = value && Text.EnumerateRunes().Count() > 4
+            ? throw new ArgumentException("An upright run (tate-chu-yoko) holds at most four characters.", nameof(value))
+            : value;
+    }
+
     /// <summary>The block a run made by the layout links to (a table of contents entry to its heading), or null.</summary>
     internal FlowBlock? Target { get; init; }
+
+    /// <summary>The footnote a run made by the layout is the marker of, or null: the line it lands on reserves room for the note.</summary>
+    internal Footnote? Cites { get; init; }
 
     /// <summary>Gets whether the run links somewhere: a URI, a destination or a block.</summary>
     internal bool IsLink => Link is not null || Destination is not null || Target is not null;

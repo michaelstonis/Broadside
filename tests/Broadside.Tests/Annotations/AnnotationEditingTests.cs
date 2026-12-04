@@ -31,6 +31,8 @@ public sealed class AnnotationEditingTests
         ["Squiggly"] = (page => page.AddSquigglyAnnotation([Shifted(Words, -80)]), typeof(PdfSquigglyAnnotation)),
         ["StrikeOut"] = (page => page.AddStrikeOutAnnotation([Shifted(Words, -120)]), typeof(PdfStrikeOutAnnotation)),
         ["Stamp"] = (page => page.AddStampAnnotation(new PdfRectangle(300, 250, 500, 300), "NotApproved"), typeof(PdfStampAnnotation)),
+        ["Caret"] = (page => page.AddCaretAnnotation(new PdfRectangle(230, 500, 250, 520), PdfCaretSymbol.Paragraph), typeof(PdfCaretAnnotation)),
+        ["FileAttachment"] = (page => page.AddFileAttachmentAnnotation(new PdfRectangle(50, 300, 70, 320), page.Document.CreateEmbeddedFile("notes.txt", "notes"u8), "Paperclip"), typeof(PdfFileAttachmentAnnotation)),
     };
 
     [Theory]
@@ -51,6 +53,25 @@ public sealed class AnnotationEditingTests
         Assert.NotNull(annotation.GetAppearanceMatrix(appearance));
         Assert.Same(reopened.Pages[0].Dictionary, annotation.PageObject);
         Assert.Empty(reopened.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("OpenArrow")]
+    [InlineData("ClosedArrow")]
+    public void A_lines_arrow_ending_is_drawn_and_its_rectangle_takes_the_arrowhead_in(string ending)
+    {
+        // ISO 32000-2 §12.5.6.7, Table 179: OpenArrow and ClosedArrow at the end point (#637).
+        using PdfDocument document = PdfDocument.Create();
+        PdfLineAnnotation line = document.Pages[0].AddLineAnnotation(new PathPoint(100, 100), new PathPoint(200, 100), new PdfAnnotationOptions().WithBorderWidth(2));
+        PdfRectangle plain = line.Rect;
+        line.Dictionary[new CosName("LE")] = new CosArray { new CosName("None"), new CosName(ending) };
+        Assert.True(line.RegenerateAppearance());
+        Assert.Equal(Enum.Parse<PdfLineEnding>(ending), line.EndLineEnding);
+
+        // The arrowhead's sides are six points long at 30° to the line: three points either side of it, past the plain margin.
+        Assert.Equal(plain.Top + 6, line.Rect.Top, 6);
+        Assert.Equal(plain.Bottom - 6, line.Rect.Bottom, 6);
+        Assert.IsType<PdfFormXObject>(line.GetAppearance());
     }
 
     [Fact]
@@ -118,10 +139,10 @@ public sealed class AnnotationEditingTests
     public void An_annotation_of_a_subtype_without_a_generator_is_not_regenerated()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("annotations-subtypes.pdf"));
-        PdfAnnotation caret = document.Pages[0].Annotations.Single(annotation => annotation.Kind == PdfAnnotationKind.Caret);
-        CosObject? before = caret.Dictionary.TryGetValue(new CosName("AP"), out CosObject? value) ? value : null;
-        Assert.False(caret.RegenerateAppearance());
-        Assert.Same(before, caret.Dictionary.TryGetValue(new CosName("AP"), out CosObject? after) ? after : null);
+        PdfAnnotation sound = document.Pages[0].Annotations.Single(annotation => annotation.Kind == PdfAnnotationKind.Sound);
+        CosObject? before = sound.Dictionary.TryGetValue(new CosName("AP"), out CosObject? value) ? value : null;
+        Assert.False(sound.RegenerateAppearance());
+        Assert.Same(before, sound.Dictionary.TryGetValue(new CosName("AP"), out CosObject? after) ? after : null);
     }
 
     [Fact]

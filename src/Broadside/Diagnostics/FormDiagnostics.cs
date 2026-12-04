@@ -41,6 +41,16 @@ public static class FormDiagnostics
     public static DiagnosticCode XfaDataNotUpdated { get; } = new(nameof(XfaDataNotUpdated), DiagnosticArea.Form, DiagnosticSeverity.Information, "ISO 32000-2 §12.7.3 Table 224, Annex K",
         "A field was filled through the AcroForm only. This is recorded only; the XFA resource is kept unchanged, so its datasets still hold the old value.");
 
+    /// <summary>Gets the <c>XfaDatasetsInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.3 Table 224, Annex K</remarks>
+    public static DiagnosticCode XfaDatasetsInvalid { get; } = new(nameof(XfaDatasetsInvalid), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.3 Table 224, Annex K",
+        "The XFA datasets packet is not well-formed UTF-8 XML; it is kept unchanged and its data is not read or written.");
+
+    /// <summary>Gets the <c>XfaDataNotSynchronized</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.3 Table 224, Annex K</remarks>
+    public static DiagnosticCode XfaDataNotSynchronized { get; } = new(nameof(XfaDataNotSynchronized), DiagnosticArea.Form, DiagnosticSeverity.Information, "ISO 32000-2 §12.7.3 Table 224, Annex K",
+        "Fields were not copied into the XFA datasets: the form is dynamic, or a field's template binding is not a name match or a simple data reference, its data group is missing, or its value is rich text or several values. This is recorded only; those values keep their old XFA data.");
+
     /// <summary>Gets the <c>FlattenInvalidatesSignatures</c> code.</summary>
     /// <remarks>ISO 32000-2 §12.5.5</remarks>
     public static DiagnosticCode FlattenInvalidatesSignatures { get; } = new(nameof(FlattenInvalidatesSignatures), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.5.5",
@@ -120,6 +130,11 @@ public static class FormDiagnostics
     /// <remarks>ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2</remarks>
     public static DiagnosticCode WidgetNotInFieldTree { get; } = new(nameof(WidgetNotInFieldTree), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2",
         "A widget annotation belongs to no terminal field, since neither it nor any dictionary up its Parent chain is a terminal field with a name; it is not treated as a form field.");
+
+    /// <summary>Gets the <c>FieldRemovalInconsistent</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.3, §12.7.4.1, §12.5.6.19</remarks>
+    public static DiagnosticCode FieldRemovalInconsistent { get; } = new(nameof(FieldRemovalInconsistent), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.3, §12.7.4.1, §12.5.6.19",
+        "A field being removed has a widget that no page's Annots array lists, so the form's Fields and the pages' Annots disagree; the field is removed from the field tree and what the pages do list is removed.");
 
     /// <summary>Gets the <c>FieldEntryInvalid</c> code.</summary>
     /// <remarks>ISO 32000-2 §12.7.4, §12.7.5</remarks>
@@ -207,6 +222,41 @@ public static class FormDiagnostics
         "A signature field entry that should be an indirect reference is a direct dictionary; it is read anyway.");
 
     /// <summary>Gets every code of this area, in declaration order.</summary>
+    /// <summary>Gets the <c>FormDataInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.8; Adobe XFDF 3.0</remarks>
+    public static DiagnosticCode FormDataInvalid { get; } = new(nameof(FormDataInvalid), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.8; Adobe XFDF 3.0",
+        "An FDF or XFDF file deviates from its format: an entry or attribute has the wrong type or value, or an element or dictionary lacks a required part; what can be read is imported and the rest is skipped.");
+
+    /// <summary>Gets the <c>FormDataValueInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.8.3.2, §12.7.5</remarks>
+    public static DiagnosticCode FormDataValueInvalid { get; } = new(nameof(FormDataValueInvalid), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.8.3.2, §12.7.5",
+        "A field value in an FDF or XFDF file has the wrong type for its field, or names an option or state the field does not have; the value is skipped and the field keeps its own.");
+
+    /// <summary>Gets the <c>FormDataAnnotationSkipped</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.8.3.4, §12.5</remarks>
+    public static DiagnosticCode FormDataAnnotationSkipped { get; } = new(nameof(FormDataAnnotationSkipped), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.8.3.4, §12.5",
+        "An annotation in an FDF or XFDF file cannot be imported: its page does not exist, its subtype is not one a forms data file may carry, or its entries are malformed; it is skipped.");
+
+    /// <summary>Gets the <c>FormDataNotApplied</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.8.3.1, §12.7.8.3.3</remarks>
+    public static DiagnosticCode FormDataNotApplied { get; } = new(nameof(FormDataNotApplied), DiagnosticArea.Form, DiagnosticSeverity.Information, "ISO 32000-2 §12.7.8.3.1, §12.7.8.3.3",
+        "An FDF file carries template pages (Pages), ECMAScript (JavaScript) or embedded FDF files. This is recorded only; they need template instantiation or script execution, which are out of scope, and are not applied.");
+
+    /// <summary>Gets the <c>FormScriptNotRecognized</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API</remarks>
+    public static DiagnosticCode FormScriptNotRecognized { get; } = new(nameof(FormScriptNotRecognized), DiagnosticArea.Form, DiagnosticSeverity.Information, "ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API",
+        "A field's calculate or format script is not one recognized call (AFSimple_Calculate, AFNumber_Format, AFPercent_Format, AFDate_FormatEx or AFSpecial_Format with literal arguments), or a calculate script is on a field that is not a text field. This is recorded only; the script is preserved and not run, because JavaScript is not executed.");
+
+    /// <summary>Gets the <c>FormScriptOperandMissing</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API</remarks>
+    public static DiagnosticCode FormScriptOperandMissing { get; } = new(nameof(FormScriptOperandMissing), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API",
+        "A recognized calculation names a field the form does not have; the operand counts as empty, that is 0.");
+
+    /// <summary>Gets the <c>FormScriptResultNotStored</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.5.3 Table 232; Acrobat JavaScript API</remarks>
+    public static DiagnosticCode FormScriptResultNotStored { get; } = new(nameof(FormScriptResultNotStored), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.5.3 Table 232; Acrobat JavaScript API",
+        "A recognized calculation produced a value longer than the field's MaxLen; the field keeps its value.");
+
     internal static DiagnosticCode[] Codes { get; } =
     [
         AcroFormInvalid,
@@ -216,6 +266,8 @@ public static class FormDiagnostics
         XfaFormDynamic,
         XfaPacketsInvalid,
         XfaDataNotUpdated,
+        XfaDatasetsInvalid,
+        XfaDataNotSynchronized,
         FlattenInvalidatesSignatures,
         FieldReferenceInvalid,
         FieldNotIndirect,
@@ -232,6 +284,7 @@ public static class FormDiagnostics
         ButtonFlagsConflict,
         SignatureFieldMultipleWidgets,
         WidgetNotInFieldTree,
+        FieldRemovalInconsistent,
         FieldEntryInvalid,
         FieldFlagsInvalid,
         FieldValueTypeInvalid,
@@ -249,5 +302,12 @@ public static class FormDiagnostics
         ChoiceValueNotInOptions,
         ChoiceIndicesInvalid,
         SignatureFieldDictNotIndirect,
+        FormDataInvalid,
+        FormDataValueInvalid,
+        FormDataAnnotationSkipped,
+        FormDataNotApplied,
+        FormScriptNotRecognized,
+        FormScriptOperandMissing,
+        FormScriptResultNotStored,
     ];
 }

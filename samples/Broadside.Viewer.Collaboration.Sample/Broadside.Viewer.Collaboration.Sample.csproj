@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Live annotation review over SignalR (#700): an ASP.NET Core SignalR hub relays each viewer's annotation changes to the other
+    viewers of the same document, and SignalRAnnotationSync is the IAnnotationSync a viewer publishes through. SignalR lives here
+    only, never in a Broadside package: the viewer ships the seam, the app brings the transport. `dotnet run` hosts the hub on a free
+    local port, opens the same document in two viewer sessions, adds, edits and removes a comment in one and checks that the other
+    follows, then exits (1 when it does not). `dotnet run serve` only hosts the hub, for real viewers to connect to.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Broadside.Samples.Collaboration</AssemblyName>
+    <RootNamespace>Broadside.Samples.Collaboration</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside.Viewer/Broadside.Viewer.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+  </ItemGroup>
+
+</Project>

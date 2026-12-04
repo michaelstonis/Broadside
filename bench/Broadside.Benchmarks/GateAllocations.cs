@@ -32,6 +32,13 @@ internal static class GateAllocations
     /// </summary>
     public const string NoAllocationGate = "no-allocation-gate";
 
+    /// <summary>
+    /// The <c>[BenchmarkCategory]</c> of a method with one case per corpus file (see "Corpus cases" in
+    /// <c>bench/baselines/gate/README.md</c>): a case it has with no baseline entry, a corpus file added since the baseline was
+    /// recorded, is a notice instead of a failure. A case that has an entry is compared exactly, like any other.
+    /// </summary>
+    public const string CorpusCase = "corpus-case";
+
     private const BindingFlags MemberFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private const int WarmUpCalls = 30;
     private const int MeasuredCalls = 10;
@@ -52,6 +59,7 @@ internal static class GateAllocations
 
         var results = new SortedDictionary<string, long>(StringComparer.Ordinal);
         var ungated = new SortedSet<string>(StringComparer.Ordinal);
+        var corpusCases = new SortedSet<string>(StringComparer.Ordinal);
         int failures = 0;
         foreach (Type type in typeof(GateAllocations).Assembly.GetTypes()
             .Where(static type => type.IsPublic && !type.IsAbstract && type.GetMethods().Any(static method => method.GetCustomAttribute<BenchmarkAttribute>() is not null))
@@ -65,6 +73,11 @@ internal static class GateAllocations
                     ungated.Add(name);
                     Console.WriteLine($"{"not gated",14}  {name}");
                     continue;
+                }
+
+                if (benchmark.Descriptor.Categories.Contains(CorpusCase, StringComparer.Ordinal))
+                {
+                    corpusCases.Add(name);
                 }
 
                 try
@@ -97,6 +110,11 @@ internal static class GateAllocations
         if (ungated.Count > 0)
         {
             document["NotGated"] = new JsonArray([.. ungated.Select(static name => (JsonNode?)JsonValue.Create(name))]);
+        }
+
+        if (corpusCases.Count > 0)
+        {
+            document["CorpusCases"] = new JsonArray([.. corpusCases.Select(static name => (JsonNode?)JsonValue.Create(name))]);
         }
 
         File.WriteAllText(output, document.ToJsonString(options));

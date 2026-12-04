@@ -33,6 +33,12 @@ internal sealed class ViewerFrame
 
         /// <summary>A selection handle: a bar from the top to the bottom of <see cref="Item.Destination"/> (its left edge) and a knob of radius <see cref="Item.Width"/> under it.</summary>
         Handle,
+
+        /// <summary>A segment of the annotation tools' preview (#637): the quadrilateral <see cref="Item.A"/> to <see cref="Item.D"/> filled with <see cref="Item.Color"/>.</summary>
+        ToolStroke,
+
+        /// <summary>A measurement's live reading (#667): <see cref="Item.Text"/> in a box beside the point at <see cref="Item.Destination"/>'s corner; the pixel ratio in <see cref="Item.Width"/>.</summary>
+        Readout,
     }
 
     /// <summary>Gets or sets the frame's width in device pixels.</summary>
@@ -43,6 +49,9 @@ internal sealed class ViewerFrame
 
     /// <summary>Gets or sets whether the pages are drawn in dark mode (black paper, dark surroundings).</summary>
     public bool IsDark { get; set; }
+
+    /// <summary>Gets or sets the theme the frame is drawn in: its background, paper, highlights and handles (#665).</summary>
+    public ViewerTheme Theme { get; set; } = ViewerTheme.Light;
 
     /// <summary>Gets how many items the frame holds.</summary>
     public int Count { get; private set; }
@@ -93,5 +102,11 @@ internal sealed class ViewerFrame
 
         /// <summary>Gets a quadrilateral's fourth corner (top-left).</summary>
         public PathPoint D { get; init; }
+
+        /// <summary>Gets a tool stroke's color, <c>0xAARRGGBB</c>.</summary>
+        public uint Color { get; init; }
+
+        /// <summary>Gets a readout's text.</summary>
+        public string? Text { get; init; }
     }
 }

@@ -43,6 +43,13 @@ public sealed class CosStream : CosObject
     /// </summary>
     internal int Version { get; private set; }
 
+    /// <summary>
+    /// Gets or sets how the stream read from a file ends: whether its <c>endstream</c> keyword follows the data its <c>Length</c>
+    /// gives without the end-of-line marker ISO 32000-2 §7.3.8.1 asks for, which PDF/A requires (ISO 19005-2 §6.1.7.1). Set by the
+    /// parser; <see cref="StreamEnd.EndOfLine"/> for a stream not read from a file.
+    /// </summary>
+    internal StreamEnd End { get; set; }
+
     /// <summary>Gets the stream dictionary.</summary>
     public CosDictionary Dictionary { get; }
 

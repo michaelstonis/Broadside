@@ -147,7 +147,174 @@ c.Drawing(120.Mm, 50.Mm, "Bar chart of units shipped in Q4: North 135, South 104
 .Caption("Figure 1. Units shipped in Q4");
 ```
 
+SVG stays vector. `Svg` imports the file once per document as a form XObject and places it as a figure, at its own size or scaled to a width or height you give; an SVG `ImageSource` passed to `Image` or `DecorativeImage` is drawn the same way (sources are recognized by their bytes: PNG, JPEG, or markup starting with `<svg` or `<?xml`):
+
+```csharp
+ImageSource chart = ImageSource.FromFile("assets/q4-chart.svg");
+
+c.Svg(chart, "Bar chart of units shipped in Q4: North 135, South 104, East 151, West 112.", width: 120.Mm)
+    .Caption("Figure 2. Units shipped in Q4");
+```
+
+What the importer skips or repairs is recorded on the document as `SvgDiagnostics` codes; see [Writing](writing.md#svg) for the supported subset.
+
 Alternate text is a required argument; `DecorativeImage` and `DecorativeDrawing` are the explicit way out. A drawing's callback gets the page's canvas with (0, 0) at the box's bottom-left corner, inside the figure's marked content. Whatever it leaves unbalanced (an open `SaveState`, marked content, a text object) is balanced again and reported as a `DrawingStateUnbalanced` diagnostic.
+
+## Barcodes
+
+Barcodes and QR codes are vector drawings: each run of dark modules is one filled rectangle, so they stay sharp at any print resolution and add no image to the file. The encoders are managed code in `Broadside.Layout`; there is nothing else to install.
+
+```csharp
+c.Barcode(Barcode.QrCode("https://example.com/orders/2026-0042"), 30.Mm, 30.Mm);    // Alt: "QR code: https://example.com/orders/2026-0042"
+c.Barcode(Barcode.Gs1128("(01)09501101530003(17)250101(10)ABC123"), 80.Mm, 22.Mm, "Shipping label barcode");
+c.Barcode(Barcode.Ean13("590123412345"), 40.Mm, 25.Mm).AlignRight();               // the check digit is added
+c.Barcode(Barcode.DataMatrix("PO 4500012345"), 15.Mm, 15.Mm, options: new BarcodeOptions().WithQuietZone(false));
+c.Barcode(Barcode.Pdf417("M1DOE/JANE EABC123 LAXJFKAA 0123 330Y012A0042 100", errorCorrectionLevel: 4), 70.Mm, 25.Mm);
+```
+
+- `Barcode.Code128`, `Gs1128`, `Code39`, `Ean13`, `UpcA`, `QrCode`, `DataMatrix` and `Pdf417` encode when called and throw `ArgumentException` naming the character or length that cannot be encoded, such as a lowercase letter in Code 39 or text too long for the largest QR code.
+- Code 128 switches code sets to keep the symbol short. QR codes take the smallest version that holds the data, mix numeric, alphanumeric and byte segments, and try all eight masks; `QrErrorCorrection` sets the level (Medium by default). Text outside Latin-1 is written as UTF-8 after an ECI header.
+- PDF417 compacts digit runs, text and bytes, takes an error correction level from 0 to 8 (2 by default), and picks rows and columns for a symbol about three times as wide as it is tall.
+- A barcode is a `Figure`. Its alternate text defaults to the kind and the data; pass your own when the data means nothing read aloud. Linear symbols print their digits under the bars in the current style's font.
+- The box includes the quiet zone, the light margin scanners need, unless `WithQuietZone(false)` says the page already leaves it. A two-dimensional symbol keeps square modules and is centered in its box.
+
+Outside the builder, draw on any canvas: a page, a template's decoration, a form XObject.
+
+```csharp
+using PdfCanvas canvas = page.CreateCanvas();
+canvas.DrawBarcode(Barcode.Code128("INV-2026-0042"), new PdfRectangle(400, 720, 560, 770),
+    new BarcodeOptions().WithFont(font, 8).WithBackground(PdfColor.FromGray(1)));
+```
+
+On a bare canvas the human-readable text needs a font from `WithFont`; without one, only the bars are drawn.
+
+## Charts
+
+Add the `Broadside.Layout.Charts` package for bar, column, line, area, pie, donut and scatter charts. They are vector drawings, so
+they print sharp at any resolution, and each describes itself to a screen reader from its data, which a chart pasted in as a PNG
+cannot do.
+
+```csharp
+var revenue = new ChartData(["Q1", "Q2", "Q3", "Q4"]) { CategoryTitle = "Quarter" }
+    .AddSeries("North", [120, 135, 150, 170])
+    .AddSeries("South", [80, -20, 95, 110]);
+
+c.Chart(ChartKind.Column, revenue, 160.Mm, 90.Mm, "Revenue by quarter", includeDataTable: true)
+    .Caption("Figure 1. Revenue by quarter and region.");
+c.Chart(ChartKind.Line, revenue, 160.Mm, 90.Mm, "Revenue trend",
+    new ChartStyle().WithValues(true).WithNumberFormat("C0"));
+
+var costs = new ChartData(["Rent", "Staff", "Travel", "Other"]).AddSeries("Costs", [500, 1450, 120, 50]);
+c.Chart(ChartKind.Donut, costs, 100.Mm, 70.Mm, "Costs by kind");
+```
+
+- The kinds are `Bar` and `Column` (grouped), `StackedBar` and `StackedColumn`, `Line`, `Area` (stacked, so no series hides another),
+  `Pie`, `Donut` and `Scatter`. A scatter chart reads its first series as the x values and plots each later series against them; its
+  categories name the points.
+- In tagged output a chart is a `Figure` whose alternate text is generated from the title and the data, such as "Column chart, Revenue
+  by quarter: North: Q1 120, Q2 135, ...". Values past 600 characters are counted instead of listed. With `includeDataTable: true` a
+  table of the data follows the chart, captioned with its title, with the series names as column headers and the categories as row
+  headers, so a screen reader can move through it cell by cell. A caption you give the chart stays the chart's, and the table keeps
+  its own. Charts pass PDF/UA-2.
+- The default palette keeps 3:1 contrast against white and stays distinguishable under the common color-vision deficiencies. Color is
+  never the only cue: filled series are hatched in different patterns, and lines and points differ by dash pattern and marker shape.
+- Axes take "nice" ticks (1, 2 or 5 times a power of ten) and include zero for bars, columns and areas; negative values extend below
+  or to the left of the zero line. Category labels too wide for their column turn 45 degrees, and labels too long for the space are
+  shortened with an ellipsis. Value labels (`WithValues(true)`) that would overlap are left out; the alternate text and the data
+  table still carry every value.
+- `ChartStyle` sets the palette, the legend, value labels, the number format and culture, the font (the theme's body font by default)
+  and the text size (8 points). Invalid data throws when the chart is added: no series, NaN or infinite values, a series whose length
+  differs from the categories, or a pie or donut with negative values, all zeros or more than one series.
+
+Outside the builder, draw on any canvas with a font of its document; tag it yourself on a tagged page.
+
+```csharp
+PdfCanvasFont font = FontFamily.Standard(Standard14Family.Helvetica).Embed(document);
+using PdfCanvas canvas = page.CreateCanvas();
+canvas.DrawChart(ChartKind.Pie, costs, new PdfRectangle(50, 450, 350, 650), new ChartStyle().WithFont(font));
+```
+
+## Hyphenation
+
+Justified text and narrow columns look gappy without hyphenation, and a long compound word can overflow a table cell. Add the
+`Broadside.Layout.Hyphenation` package and turn it on for the document; each word is hyphenated by the patterns of its language.
+
+```csharp
+using PdfDocument pdf = PdfDocument.Create(doc => doc
+    .WithLanguage("en-US")
+    .WithHyphenation(HyphenationPatterns.Default)
+    .Content(c =>
+    {
+        c.Paragraph("Hyphenation lets justified paragraphs in narrow columns avoid enormous gaps.").Justify();
+        c.Paragraph("Die Donaudampfschifffahrtsgesellschaft veröffentlicht Fahrpläne.").Language("de");
+        c.Paragraph("SKU-2026-0042 and other codes stay whole.").Hyphenate(false);
+    }));
+```
+
+- A word breaks at a hyphenation point only when it does not fit the line, so text that fits lays out exactly as without
+  hyphenation. The break shows a hyphen, like a soft hyphen (U+00AD) you type yourself, and the word reads back whole: text
+  extraction, search and copy return `Donaudampfschifffahrtsgesellschaft`, not two halves.
+- The language comes from the run, then the paragraph, then what it inherits from groups, sections and `WithLanguage`. Lookup drops
+  subtags from the end, so `de-CH` and `de-AT` use the `de` patterns. A language with no patterns is not hyphenated.
+- Only words of letters are hyphenated. A word that already has a hyphen or soft hyphen keeps your points only; right-to-left and
+  ideographic text, numbers, codes and addresses are left alone.
+- `Hyphenation` sets the limits: `WithMaxConsecutiveLines` (2 by default) stops a third hyphenated line in a row, and
+  `WithMinWordLength` (5) skips short words. `Hyphenate(false)` on a paragraph or group turns it off there, `Hyphenate()` back on.
+- Bring your own patterns with `Hyphenator.FromPatterns("en-US", patterns, exceptions)` (TeX pattern syntax, such as a hyph-utf8
+  `.pat.txt` file) and register them with `Hyphenation.None.WithHyphenator(...)`. `Save` and `Hyphenator.Open` keep them compiled.
+  Outside the builder, `ParagraphStyle.WithHyphenation` does the same for a `Paragraph`.
+
+The package bundles the hyph-utf8 patterns whose licenses are permissive, each loaded the first time a word of its language is
+hyphenated: Afrikaans (`af`), Assamese (`as`), Belarusian (`be`), Bulgarian (`bg`), Bengali (`bn`), Coptic (`cop`), Church Slavonic
+(`cu`), Welsh (`cy`), Danish (`da`), German in reformed (`de-1996`, also `de`), traditional (`de-1901`) and Swiss traditional
+(`de-CH-1901`) spelling, monotonic and polytonic Greek (`el-monoton`, also `el`, and `el-polyton`), British and American English
+(`en-GB`, `en-US`, also `en`), Spanish (`es`), Estonian (`et`), Basque (`eu`), Finnish school hyphenation (`fi-x-school`), French (`fr`), Friulian
+(`fur`), Irish (`ga`), Galician (`gl`), Ancient Greek (`grc`), Gujarati (`gu`), Hindi (`hi`), Croatian (`hr`), Italian (`it`), Georgian (`ka`), Kazakh
+(`kk`), Kannada (`kn`), Latin (`la`, `la-x-classic`, `la-x-liturgic`), Lithuanian (`lt`), Malayalam (`ml`), Mongolian (`mn-Cyrl`,
+also `mn`), Marathi (`mr`), Ethiopic scripts (`mul-Ethi`), Norwegian Bokmål and Nynorsk (`nb`, also `no`, and `nn`), Dutch (`nl`),
+Occitan (`oc`), Odia (`or`), Punjabi (`pa`), Pali (`pi`), Polish (`pl`), Portuguese (`pt`), Romansh (`rm`), Sanskrit (`sa`), Slovak
+(`sk`), Slovenian (`sl`), Albanian (`sq`), Tamil (`ta`), Telugu (`te`), Turkmen (`tk`), Ukrainian (`uk`) and Pinyin (`zh-Latn-pinyin`).
+Languages whose patterns are under LPPL, GPL, LGPL or MPL only (among them Catalan, Czech, Russian, Swedish, Turkish and Hungarian)
+are not bundled; load them yourself with `Hyphenator.FromPatterns` if their license suits you. The package's
+`licenses/hyph-utf8/LICENSE.md` lists each file's license and authors.
+
+## Vertical text
+
+Japanese books, legal notices and some Chinese and Korean publications set text top to bottom, with columns running right to
+left. Give a section the vertical writing mode and a CJK font with vertical metrics (an OpenType font such as Noto Sans JP):
+
+```csharp
+FontFamily mincho = FontFamily.FromPrograms(File.ReadAllBytes("NotoSerifJP-Regular.otf"));
+
+using PdfDocument pdf = PdfDocument.Create(doc => doc
+    .WithLanguage("ja")
+    .Section(s => s
+        .WritingMode(FlowWritingMode.VerticalRightToLeft)
+        .Footer(f => f.Center($"{PageField.Number}"))
+        .Content(c => c.Paragraph(p =>
+        {
+            p.Text("「縦書き」の文章は、PDF 2.0 で");
+            p.Text("20").Upright();
+            p.Text("年も読まれる。");
+        }).Font(mincho))));
+```
+
+- Each line is a column as long as the body is tall. Columns follow one another from the right edge of the body to the left, and
+  the page breaks at the left edge. Line breaking is the same as for horizontal text (UAX #14 keeps opening brackets with what
+  follows them); alignment runs along the column, so `Left` is the top and `Right` the bottom.
+- Ideographs, kana, Hangul, fullwidth forms and CJK punctuation stand upright, shown in the font's vertical variant
+  (`PdfCanvasFont.GetVerticalFont`, an `Identity-V` font over the same subset) with the OpenType `vert` and `vrt2` features, so
+  brackets turn and full stops move to the top right of their cell. Latin text and digits are turned a quarter turn clockwise.
+- `Upright()` on a span of up to four characters sets it across the column in one em (tate-chu-yoko), squeezed when it is wider.
+  Outside the builder it is `new TextRun("20") { Upright = true }`.
+- Headers, footers, watermarks and decorations stay horizontal: they belong to the page, not the flow.
+- Tables, grids, columns, images and drawings are laid out horizontally and turned with the page as a block; the layout records
+  `VerticalBlockRotated` (Information) so you know. Form fields, floats, footnotes, and paragraphs in a Standard 14 font (which has
+  no vertical metrics) are refused with an `ArgumentException` before anything is drawn.
+- Tagged output gives the section's `Sect` and its blocks `WritingMode /TbRl`, and text extraction reads the columns in order.
+  Outside the builder, set `PageTemplate.WritingMode` on the template of a `FlowDocument` section.
+
+Ruby (furigana), warichu, vertical tables and lists with vertical markers are not supported yet.
 
 ## Columns, components and themes
 
@@ -216,6 +383,74 @@ A `Style` is a partial style: every property is optional, and an unset one inher
 4. **Span.** `t.Text("x").Italic()` applies to that span only.
 
 Text properties (font, size, weight, color, language) inherit; box properties (space before and after) do not, so a group's `SpaceAfter` never adds space after each child. A language is written only where it differs from its parent's.
+
+## Grids, floats and footnotes
+
+**Grids** place blocks at rows and columns, like the tiles of a dashboard, without the semantics of a table. Columns size like a
+table's (`ColumnWidth`), each row is as tall as its tallest cell, cells span rows and columns, and the grid breaks between rows across
+pages. Each cell is tagged as one `Div`, row by row, so a screen reader never announces a table.
+
+```csharp
+c.Grid(g =>
+{
+    g.Columns(ColumnWidth.Proportional(), ColumnWidth.Proportional(), 40.Mm);
+    g.Gap(4.Mm, 4.Mm);
+    g.Cell(0, 0, cell => cell.Heading(3, "Revenue"));
+    g.Cell(0, 1, cell => cell.Heading(3, "Costs"));
+    g.Cell(0, 2, cell => cell.Paragraph("+12%").Bold(), rowSpan: 2);
+    g.Cell(1, 0, cell => cell.Paragraph("Every region grew this quarter."), columnSpan: 2);
+});
+```
+
+A cell that spans past the declared columns, or overlaps another, is refused when the document is built.
+
+**Floats** set content at one side, such as an image or a call-out, and the paragraphs after it flow beside it until they pass its
+bottom, then return to the full width.
+
+```csharp
+c.Float(FloatSide.Right, 60.Mm, f => f.Image(photo, "The new warehouse")).Gap(5.Mm);
+c.Paragraph("The new warehouse opened in March ...");
+```
+
+- A float that does not fit below the cursor moves to the top of the next page, and the text after it fills the rest of the page
+  (`FloatMovedToNextPage`, information). In a table cell or a column it starts the next page of that region instead.
+- A float wider than the space it is in is narrowed to it; one that leaves no room beside it, or is taller than a page, is laid out in
+  the flow. A second float on the same side starts below the first.
+- It is tagged as one `Div` where you declared it, even when it is drawn on the next page. Floats inside floats are refused.
+
+**Footnotes** put a raised number in the text and the note at the foot of the page that cites it, above the footer, below a short rule.
+
+```csharp
+using PdfDocument pdf = PdfDocument.Create(doc => doc
+    .WithFootnotes(FootnoteStyle.Default.WithRestartEachPage(true))
+    .Content(c => c.Paragraph(t =>
+    {
+        t.Text("Revenue grew 12%");
+        t.Footnote("Unaudited figures, as of 30 September.");
+        t.Text(" across every region.");
+        t.Footnote(note =>
+        {
+            note.Paragraph("Regions as defined in the annual report:");
+            note.List(l => { l.Item("North"); l.Item("South"); });
+        });
+    })));
+```
+
+- The marker is the number at 70% of the text size, raised a third of it, and links to the note. The note is in the body style at
+  80% of its size unless its content says otherwise.
+- Room for a line's notes is reserved before the line is placed, so a line whose note does not fit moves to the next page with it.
+  The notes of a page take at most half of it: a longer note continues at the foot of the next page (`FootnoteSplit`, information).
+- `FootnoteStyle` sets the numbering (`WithNumbering`: decimal, letters or Roman numerals), whether it starts again on each page
+  (`WithRestartEachPage`, which lays the document out again until the numbers settle) and the width of the rule (`WithSeparator`, 0
+  for none).
+- A footnote in a table cell, a column or a float still goes to the foot of the page. Footnotes inside notes are refused.
+- Tagged output makes the note an `FENote` right after the citing paragraph, holding its number as `Lbl`, and the marker a `Link` to
+  it with a structure destination; each names the other with `Ref`, as PDF/UA-2 requires. In the PDF 1.7 namespace (PDF/UA-1) the note
+  is role-mapped to `Note` with an `ID`. The note is anchor `footnote-1` (or the footnote's `Id`) and the marker `footnote-1-ref` in
+  `FlowLayoutResult.Anchors`.
+
+Outside the builder, `GridBlock`, `FloatBlock` and the `Footnote` inline element do the same for a `FlowDocument`, whose `Footnotes`
+property holds the style.
 
 ## An invoice with an attached file
 
@@ -297,6 +532,37 @@ PdfDocument.Create(doc => doc
 
 Fields are flow blocks: layout places each one and its label, and the AcroForm field is created where it lands. The label is a required argument: it is drawn above the field (beside it with `.LabelBeside()`, and always beside a check box or radio button) and written as the field's alternate name. Each field is tagged `Form` with its label and its widget, pages with fields get `/Tabs /S`, and the appearances come from the forms writer. A field name used twice throws.
 
+## Markdown
+
+`c.Markdown(text)` adds Markdown to any container, and `PdfDocument.CreateFromMarkdown(text)` makes a whole document of it. The parser is managed code in `Broadside.Layout` for CommonMark 0.31 (it passes the spec's 652 examples) with the GitHub tables, `~~strikethrough~~`, bare `www.` and `https://` links and `- [x]` task lists; `WithGitHubExtensions(false)` turns those off.
+
+```csharp
+using PdfDocument pdf = PdfDocument.CreateFromMarkdown(File.ReadAllText("README.md"),
+    new MarkdownOptions().WithBaseDirectory("docs"),          // relative image paths are read from here
+    doc => doc.WithLanguage("en").WithTheme(Theme.Letter));   // runs first: metadata, theme, profile
+
+PdfDocument.Create(doc => doc.WithTitle("Status").WithLanguage("en").Content(c =>
+{
+    c.Heading(1, "Status");
+    c.Markdown(statusMarkdown, new MarkdownOptions().WithImageResolver(path => charts.TryGetValue(path, out byte[]? png) ? ImageSource.FromBytes(png) : null));
+}));
+```
+
+| Markdown | Becomes |
+|---|---|
+| `#` to `######`, or `===` and `---` underlines | `Heading(level, ...)`; the id is the GitHub-style slug (`## Getting started` is `getting-started`, a repeat `getting-started-1`), so `[back](#getting-started)` links to it |
+| `*em*`, `**strong**`, `` `code` ``, `~~struck~~` | italic `Em` and bold `Strong` spans, code in `Theme.MonospaceFont` (a plain span: the PDF 2.0 namespace has no `Code`), struck-through text |
+| `[text](https://...)`, `<https://...>`, `www.example.com` | links; only absolute `http`, `https`, `mailto` and `ftp` targets and `#anchors` link, other targets (relative paths) stay text |
+| `-`, `*`, `+` and `1.` lists | `List`, numbered from the first item's number; task items get a ☐ or ☑ label (□ or ■ when the font has no ballot box) whose `ActualText` is the state |
+| fenced and indented code | a paragraph in `Theme.MonospaceFont`, whitespace kept, tabs to 4 columns |
+| `>` block quotes | an indented group tagged `Div` (the PDF 2.0 namespace has no quotation grouping) |
+| tables | `Table` with a header row and each column's alignment |
+| `![alt](path)` | `Image(source, alt)` |
+| `---`, `***` | `Rule()` |
+| two trailing spaces or `\` at a line end | `LineBreak()` |
+
+Markdown has no invalid input: every string converts, and what cannot be shown is a diagnostic. Raw HTML blocks and tags are dropped (`MarkdownHtmlIgnored`, once per document). Images are never fetched from the network: the resolver is asked first with the destination as written, then a PNG or JPEG under the base directory is read; a path that leaves the directory is refused. An image that does not resolve is its alternate text in italics (`MarkdownImageNotFound`); one with empty alternate text is a `Figure` without `Alt` (`FigureWithoutAlternateText`). Nesting deeper than 12 block quotes and lists is laid out at that depth. Footnotes, math, front matter and syntax highlighting are not supported.
+
 ## Accessible by default
 
 - **Tagged.** The structure is `Document`, then a `Sect` for each section after the first, then each element's type: `H1` to `H6`, `P`, `L`/`LI`/`Lbl`/`LBody`, `Table`/`THead`/`TBody`/`TR`/`TH`/`TD`, `Figure` with `Alt` and `BBox`, `Caption`, `Link`, a `Div` per column. Headers, footers, backgrounds, watermarks, decorations, rules and decorative images and drawings are artifacts. `WithTagging(false)` writes untagged output.
@@ -366,6 +632,112 @@ pdf.Pages[0].AddTextAnnotation(new PdfRectangle(500, 760, 520, 780), "Reviewed")
 ```
 
 `Background(color)`, `Background(image)` and `Watermark(text)` on a section are shortcuts over the page template's own entries. `existing.AppendPages(doc => ...)` lays builder content out after the last page of an opened document, under its existing structure tree; save it with `new PdfSaveOptions().WithIncrementalUpdate(true)` to keep its bytes and signatures intact.
+
+## Templates and mail merge
+
+In Broadside the template is code. There is no visual designer, template file format, DOCX or HTML template engine, or data-binding expression language, and none is planned (see the [roadmap](roadmap.md#not-planned)). A template is a method that takes one data record and returns a document. A mail merge is a loop over the records. The code of this section is compiled and run in CI from [`samples/guides/MailMerge`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/MailMerge), which reads its customers from a CSV file.
+
+<!-- snippet: samples/guides/MailMerge/Program.cs#code-template -->
+```csharp
+/// <summary>Templates are methods: a data record in, a document out.</summary>
+internal static class Templates
+{
+    public static PdfDocument Invoice(Customer customer) => PdfDocument.Create(doc => doc
+        .WithTitle($"Invoice {customer.Number}")
+        .WithLanguage("en-US")
+        .Content(c =>
+        {
+            c.Heading(1, $"Invoice {customer.Number}");
+            c.Paragraph(customer.Name).Bold();
+            c.Paragraph(customer.City);
+            c.Table(t =>
+            {
+                t.Columns(ColumnWidth.Proportional(1), 30.Mm);
+                t.Header(h =>
+                {
+                    h.Cell("Description");
+                    h.Cell("Amount").AlignRight();
+                });
+                t.Row(r =>
+                {
+                    r.Cell($"{customer.Plan} plan, one year");
+                    r.Cell("$" + customer.Amount.ToString("0.00", CultureInfo.InvariantCulture)).AlignRight();
+                });
+            }).SpaceBefore(6.Mm);
+            if (customer.AutoPay)
+            {
+                c.Paragraph("Paid automatically; no action is needed.");
+            }
+        }));
+}
+```
+<!-- endsnippet -->
+
+Run the method per record. Append each document to one result, or save each to its own file:
+
+<!-- snippet: samples/guides/MailMerge/Program.cs#code-merge -->
+```csharp
+// Run the template once per record. Each document is appended to the first and released at once, so the run holds two at a time.
+using PdfDocument merged = Templates.Invoice(customers[0]);
+foreach (Customer customer in customers.Skip(1))
+{
+    using PdfDocument invoice = Templates.Invoice(customer);
+    merged.AppendPages(invoice);
+}
+
+merged.Save("invoices.pdf");
+```
+<!-- endsnippet -->
+
+The other common template is a fillable PDF form, made in a form designer by someone who does not write code. `PdfFormMerge` in `Broadside.Forms` fills a fresh copy of the form for each record. A record maps fully qualified field names to values. `Merge` returns one document, flattened or not:
+
+<!-- snippet: samples/guides/MailMerge/Program.cs#form-merge -->
+```csharp
+using PdfDocument template = PdfDocument.Open("renewal-form.pdf");
+
+// Each record maps the form's field names to values: text, a choice's export value or text, a check box's export value or Off.
+IEnumerable<IReadOnlyDictionary<string, string>> records = customers.Select(customer => new Dictionary<string, string>
+{
+    ["name"] = customer.Name,
+    ["city"] = customer.City,
+    ["plan"] = customer.Plan,
+    ["autopay"] = customer.AutoPay ? "Yes" : "Off",
+});
+
+// Flattened, the merged file has no fields: each record's values are page content.
+using PdfDocument merged = PdfFormMerge.Merge(template, records, new PdfFormMergeOptions().WithFlatten(true));
+merged.Save("renewal-forms.pdf");
+```
+<!-- endsnippet -->
+
+`Fill` yields one copy per record. It makes each copy only when the loop reaches it, so a run of 10,000 records holds one copy at a time:
+
+<!-- snippet: samples/guides/MailMerge/Program.cs#form-fill -->
+```csharp
+using PdfDocument template = PdfDocument.Open("renewal-form.pdf");
+IEnumerable<IReadOnlyDictionary<string, string>> records = customers.Select(customer => new Dictionary<string, string>
+{
+    ["name"] = customer.Name,
+    ["plan"] = customer.Plan,
+});
+
+// Fill makes each copy as the loop reaches it; save and dispose it there, and a run of any size holds one copy at a time.
+int index = 0;
+foreach (PdfDocument copy in PdfFormMerge.Fill(template, records))
+{
+    using (copy)
+    {
+        copy.Save($"renewal-{customers[index++].Number}.pdf");
+    }
+}
+```
+<!-- endsnippet -->
+
+- **Values.** A text field takes the text. A check box or radio button takes the export value of the widget to turn on, or `Off`. A combo or list box takes an option's export value or its displayed text. An empty value clears the field.
+- **Errors.** A key that names no field, a choice that is not in the list, an export value no widget has, a signature field and a push button all throw `ArgumentException`. The message names the key and the record's 0-based index. A key with an empty value that names no field is ignored, so optional CSV columns are harmless.
+- **Field names when merging.** One form cannot hold two fields with the same name and different values. So `Merge` renames the fields of record *n* to `name#n` unless the copies are flattened. With `WithRenameFields(false)` the first record keeps the template's names and the others get `_1`, `_2`, and so on.
+- **The template** is only read. Each copy carries its pages, fields, outline, structure, title and language, and is filled on the template's engine, so the same font resolvers draw the appearances. Signature fields are left as they are.
+- **In parallel.** Reads of a document may run at the same time, so workers can fill from one template while nothing changes it. Giving each worker its own template instance (`PdfDocument.Open` per worker) avoids sharing its caches.
 
 ## Testing your templates with Verify
 

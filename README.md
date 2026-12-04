@@ -29,6 +29,7 @@ A PDF library for .NET, written entirely in C#. Read, create, edit, sign and ren
 | **Extract** | Get the text of a page in reading order, with words, lines and their positions. |
 | **Sign** | Sign documents and check existing signatures. |
 | **Accessibility and archiving** | Create accessible (PDF/UA) and archival (PDF/A) documents, and add tags to untagged files. |
+| **Convert** | Make PDFs from Markdown and from PNG, JPEG, TIFF, GIF, BMP, WebP and SVG images. Save pages as PNG, TIFF, BMP, GIF or SVG, and content as Markdown, JSON, HTML or CSV. HTML and Word to PDF are planned; the [roadmap](https://michaelstonis.github.io/Broadside/articles/roadmap/#formats) lists the formats Broadside does not convert and what to use instead. |
 | **Images and fonts** | JPEG, JPEG 2000, JBIG2, CCITT fax and the other image formats PDF uses. TrueType, OpenType, Type 1 and Type 3 fonts. |
 
 Broadside reads JavaScript, 3D content, video and XFA forms and keeps them when it saves the file, but doesn't run or display them.
@@ -124,6 +125,7 @@ Drop a PDF viewer into your app. Every viewer scrolls and zooms smoothly, and su
 | .NET MAUI | `Broadside.Viewer.Maui` | Android, iOS, Mac Catalyst, Windows |
 | WPF | `Broadside.Viewer.Wpf` | Windows |
 | WinUI 3 | `Broadside.Viewer.WinUI` | Windows |
+| Windows Forms | `Broadside.Viewer.WinForms` | Windows |
 | Avalonia | `Broadside.Viewer.Avalonia` | Windows, macOS, Linux |
 | Uno Platform | `Broadside.Viewer.Uno` | Windows, macOS, Linux, browser |
 
@@ -172,6 +174,11 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 | `Broadside.Fonts.Standard14` | The 14 standard PDF fonts, for files that use them without embedding them |
 | `Broadside.Fonts.Cmaps` | Character maps for Chinese, Japanese and Korean text |
 | `Broadside.Layout` | The document builder |
+| `Broadside.Layout.Hyphenation` | Hyphenation patterns for 59 languages, for the document builder |
+| `Broadside.Layout.Charts` | Accessible bar, line, area, pie and scatter charts for the document builder |
+| `Broadside.Signatures.TrustedLists` | EU trusted lists (ETSI TS 119 612) for signature validation |
+| `Broadside.Signatures.EuTrust` | The EU list of trusted lists' signing-certificate digests from the Official Journal, for `Broadside.Signatures.TrustedLists` |
+| `Broadside.AI` | Summaries, questions with page citations and embeddings through the `IChatClient` and `IEmbeddingGenerator` you configure |
 | `Broadside.Viewer` | The shared engine behind every viewer control |
 | `Broadside.Viewer.*` | The viewer controls listed above |
 

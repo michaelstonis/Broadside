@@ -41,6 +41,7 @@ Work outside the phase tickets was tracked as issues without a milestone, for ex
 | `Broadside.Viewer.Avalonia` | Avalonia shell (`PdfView`) | `Avalonia` |
 | `Broadside.Viewer.Uno` | Uno Platform shell (`PdfView`) | Uno Platform (`Uno.Sdk`) |
 | `Broadside.Viewer.WinUI` | WinUI 3 shell (`PdfView`) | `Microsoft.WindowsAppSDK` |
+| `Broadside.Viewer.WinForms` | Windows Forms shell (`PdfView`), new in 1.1 | Windows Forms (Windows Desktop SDK) |
 
 Target framework: `net10.0` only. License: MIT.
 
@@ -133,11 +134,21 @@ Viewer-driven requirements folded in here (from `docs/research/pdf-viewer-landsc
 
 Shared viewer core: document session, page layout modes (single, continuous, facing, with and without snapping), tile scheduler with render-ahead and viewport priority, zoom with low-res-first progressive paint, selection over the hit-test index, search with background indexing, outline and thumbnails, annotation and form layers, smart dark mode, memory budget. Then one shell per framework. Capability targets are the ranked list in `docs/research/pdf-viewer-landscape.md` §5.
 
+**Windows Forms shell (decided 2026-12-02, #676).** Broadside ships a seventh shell, `Broadside.Viewer.WinForms`: a native `PdfView` control on the shared viewer core, ported from the WPF shell's framework-free controller, targeting `net10.0-windows` with `UseWindowsForms`. Its only dependency besides the viewer core is Windows Forms, its platform library, and it has the same target as the WPF shell. Hosting the WPF `PdfView` through `ElementHost` came first as a stopgap and stays as a sample (`samples/Broadside.Viewer.WinForms.ElementHost.Sample`) for apps that already use the WPF control. Parity rule: the WinForms shell got the toolbar (V1, #632), the side panels (V2, #636) and the file flows (V14, #664) at once, and every later viewer feature lands in the WinForms shell in the same release as in the WPF shell. The gaps it still has against WPF are listed in [the known limitations](../known-limitations.md). Options not taken: documenting `ElementHost` only (focus, DPI and airspace problems, no designer story) and not supporting Windows Forms.
+
 ### Phase 7: Hardening and v1 release (after Phases 3–6)
 
 - **7A Coverage gaps**: what the spec coverage audit found partial: bit-identical software rendering on every platform, unencrypted wrapper documents (read and write), order 3 sampled functions, bounded memory on multi-gigabyte files, the remaining silent repairs, hosted-engine option coverage, checked clause citations and conformance map closure.
 - **7B Deferred hardening**: what the Phase 1–2 review deferred: a public typed diagnostic-code catalogue (expand, migrate by area, contract), API tidy before the freeze (async overloads, images, annotation subtypes, associated files), DCT decoder split, performance (JPEG 2000 tier-1, CMap caching, graphics-state copies) and the remaining partial features (linearized file with a missing page tree, JPEG 2000 fragment tables). JBIG2 extended templates are earmarked post-v1.
 - **7C Release engineering**: API review guards and the v1 API freeze, the published diagnostic catalogue, versioning and the 1.x support policy, package validation and trusted publishing (first preview after Phase 3 renders real-world pages), the v1 documentation site and guides (the migration guides from PdfSharp, iText and PdfPig moved to Post-v1, #271), trimming/AOT/WASM verification, threat model and resource limits, a fuzzing and security review, a performance comparison with PDFium and pdf.js, and the v1.0 release-candidate gate. v1.0 is the library, the backends and the viewers: every package ships as 1.0.0.
+
+### Feature parity: conversion scope
+
+The Feature parity milestone (epic #701) settled which formats Broadside converts; the user-facing list, with what to use instead for the rest, is the formats section of [`site/articles/roadmap.md`](../../site/articles/roadmap.md).
+
+- **Planned, each in its own package outside the core, managed only:** HTML and CSS print subset to PDF in `Broadside.Html` over `Broadside.Layout` (#635; no browser adapter package); DOCX to PDF in `Broadside.Office.Docx` (#655); semantic PDF to DOCX and XLSX export in `Broadside.Office` (#674); EPUB to PDF over the HTML engine (#841, blocked by #635).
+- **Candidate, demand-driven:** XPS and OpenXPS to PDF (#842, no milestone).
+- **Non-goals (recipe only):** XLSX, PPTX, RTF and legacy Office to PDF; fixed-layout DOCX and PPTX export; PostScript and EPS; PCL; OFD; CAD; DICOM; TeX, CGM, DjVu, MHT, CDR and Mobipocket (#699); visual designers and template formats (#698: code is the template, plus a form-merge helper).
 
 ## Dependency graph
 

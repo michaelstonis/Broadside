@@ -99,4 +99,13 @@ public enum DiagnosticArea
 
     /// <summary>Flow layout and building documents (<see cref="LayoutDiagnostics"/>; ISO 32000-2 §7.7.3.3, §8.4.2, §14.6).</summary>
     Layout,
+
+    /// <summary>Applying redaction (<see cref="RedactionDiagnostics"/>; ISO 32000-2 §12.5.6.23).</summary>
+    Redaction,
+
+    /// <summary>Importing SVG as a form XObject (<see cref="SvgDiagnostics"/>; ISO 32000-2 §8.10, SVG 1.1).</summary>
+    Svg,
+
+    /// <summary>Replacing and deleting text in existing page content (<see cref="TextEditDiagnostics"/>; ISO 32000-2 §9.4.3 and §14.9.4).</summary>
+    TextEdit,
 }

@@ -91,14 +91,19 @@ public static class Corpus
         "layout-headings-lists.pdf",
         "layout-tables.pdf",
         "layout-figures.pdf",
+        "layout-type3-shows.pdf",
         "destinations-all.pdf",
         "outline-full.pdf",
         "functions.pdf",
         "optional-content.pdf",
         "optional-content-pages.pdf",
+        "optional-content-pattern.pdf",
+        "optional-content-type3.pdf",
         "embedded-files.pdf",
         "collection-portfolio.pdf",
+        "collection-folders-nested.pdf",
         "associated-files.pdf",
+        "factur-x-minimal.pdf",
         "encrypted-wrapper.pdf",
         "object-metadata.pdf",
         "declarations.pdf",
@@ -107,6 +112,9 @@ public static class Corpus
         "acroform-fields.pdf",
         "acroform-filling.pdf",
         "acroform-xfa.pdf",
+        "xfa-hybrid.pdf",
+        "xfa-single-stream.pdf",
+        "form-calculated.pdf",
         "colorspace-families.pdf",
         "color-operators.pdf",
         "default-colorspaces.pdf",
@@ -134,6 +142,12 @@ public static class Corpus
         "image-16bpc.pdf",
         "image-decode-inverted.pdf",
         "image-alternates.pdf",
+        "image-oversampled.pdf",
+        "scan-color-text.pdf",
+        "compare-old.pdf",
+        "compare-new.pdf",
+        "compare-original.pdf",
+        "compare-revised.pdf",
         "jpx-lossless.pdf",
         "jpx-subsampled.pdf",
         "jpx-smask-in-data.pdf",
@@ -171,6 +185,14 @@ public static class Corpus
         "page-rotation.pdf",
         "paths-strokes.pdf",
         "clipping-paths.pdf",
+        "duplicate-images.pdf",
+        "duplicate-font-subsets.pdf",
+        "duplicate-simple-font-subsets.pdf",
+        "redact-pii.pdf",
+        "redact-mixed.pdf",
+        "text-replace.pdf",
+        "pdfa4e-3d.pdf",
+        "measure-viewport.pdf",
     ];
 
     private static readonly string[] Malformed =
@@ -208,6 +230,11 @@ public static class Corpus
         ("encrypted-rc4-user-password.pdf", "caf\u00e9"),
     ];
 
+    private static readonly string[] CustomHandler =
+    [
+        "encrypted-custom-handler.pdf",
+    ];
+
     /// <summary>The absolute path of <c>tests/Corpus/</c>, found by walking up from the running assembly to the directory that holds <c>Broadside.slnx</c>.</summary>
     public static string Directory => CorpusLocator.CorpusDirectory;
 
@@ -219,6 +246,12 @@ public static class Corpus
 
     /// <summary>Names of the files in the "Password-protected files" table: well-formed, but they open only with a password.</summary>
     public static IReadOnlyList<string> PasswordProtectedFileNames { get; } = [.. PasswordProtected.Select(file => file.FileName)];
+
+    /// <summary>
+    /// Names of the files in the "Files for a custom security handler" table: well-formed, but they open only through a security handler
+    /// a test registers (<see cref="CustomHandlerCorpus"/>), so <see cref="AllFileNames"/> leaves them out.
+    /// </summary>
+    public static IReadOnlyList<string> CustomHandlerFileNames => CustomHandler;
 
     /// <summary>Names of every file in the corpus, well-formed first.</summary>
     public static IReadOnlyList<string> AllFileNames { get; } = [.. WellFormed, .. Malformed, .. PasswordProtected.Select(file => file.FileName)];

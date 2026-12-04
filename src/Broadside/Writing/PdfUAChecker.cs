@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
+using Broadside.Annotations;
 using Broadside.Content;
 using Broadside.Fonts;
 using Broadside.Objects;
@@ -38,27 +38,23 @@ namespace Broadside.Writing;
 /// <para>ISO 14289-2 §8.1, §8.3, §8.4, §8.9, §8.10 and §8.11.</para>
 /// <para>Well-Tagged PDF 1.0 §8.2, §8.3, §8.4, §8.9 and §8.11.</para>
 /// </remarks>
-internal sealed partial class PdfUAChecker
+internal sealed class PdfUAChecker : ITaggedContentVisitor
 {
     private static readonly CosName Contents = new("Contents");
     private static readonly CosName F = new("F");
-    private static readonly CosName TU = new("TU");
-    private static readonly CosName ParentKey = new("Parent");
-    private static readonly CosName Font = new("Font");
     private static readonly CosName Headers = new("Headers");
-    private static readonly CosName MCID = new("MCID");
     private static readonly CosName NeedsRendering = new("NeedsRendering");
-    private static readonly CosName Properties = new("Properties");
     private static readonly CosName Scope = new("Scope");
     private static readonly CosName Subtype = new("Subtype");
     private static readonly CosName Table = new("Table");
-    private static readonly CosName XObject = new("XObject");
     private static readonly CosName Annots = new("Annots");
+    private static readonly CosName AP = new("AP");
     private static readonly CosName DescendantFonts = new("DescendantFonts");
     private static readonly CosName FontDescriptor = new("FontDescriptor");
     private static readonly CosName BaseFont = new("BaseFont");
     private static readonly CosName[] FontFiles = [new("FontFile"), new("FontFile2"), new("FontFile3")];
     private static readonly CosName EncodingKey = new("Encoding");
+    private static readonly CosName Differences = new("Differences");
     private static readonly CosName BaseEncoding = new("BaseEncoding");
     private static readonly CosName FlagsKey = new("Flags");
 
@@ -101,7 +97,9 @@ internal sealed partial class PdfUAChecker
         ["7.1-4"] = null,
         ["7.1-5"] = "8.2.4-1",
         ["7.1-7"] = "8.2.4-4",
+        ["7.1-8"] = "8.11.1-2",
         ["7.1-9"] = "8.11.1-1",
+        ["7.1-10"] = "8.11.2-1",
         ["7.1-11"] = "8.2.1-1",
         ["7.2-11"] = "Table 5. Table-THead-1",
         ["7.2-12"] = "Table 5. Table-TFoot-1",
@@ -116,13 +114,14 @@ internal sealed partial class PdfUAChecker
         ["7.4.2-1"] = null,
         ["7.4.4-1"] = null,
         ["7.4.4-2"] = null,
-        ["7.5-1"] = "8.2.5.26-5",
+        ["7.5-1"] = null,
         ["7.9-1"] = null,
         ["7.9-2"] = null,
-        ["7.15-1"] = "8.10.1-3",
+        ["7.15-1"] = null,
         ["7.18.1-1"] = "8.9.2.3-1",
         ["7.18.1-2"] = null,
         ["7.18.2-1"] = "8.9.2.4.15-1",
+        ["7.18.3-1"] = "8.9.3.3-1",
         ["7.18.4-1"] = "8.10.1-1",
         ["7.18.5-1"] = "8.2.5.20-1",
         ["7.18.5-2"] = null,
@@ -141,23 +140,31 @@ internal sealed partial class PdfUAChecker
     private static readonly CosName ListOwner = new("List");
     private static readonly CosName ListNumbering = new("ListNumbering");
 
+    private static readonly CosName Tabs = new("Tabs");
+    private static readonly CosName AcroForm = new("AcroForm");
+    private static readonly CosName Xfa = new("XFA");
+    private static readonly CosName Rect = new("Rect");
+    private static readonly CosName DisplayDocTitle = new("DisplayDocTitle");
+
     private readonly PdfDocument _document;
     private readonly int _part;
-    private readonly List<PdfAViolation> _violations = [];
+    private readonly bool _validate;
+    private readonly List<PdfUAFinding> _violations = [];
     private readonly HashSet<(string, string)> _reported = [];
-    private readonly HashSet<CosObject> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<CosObject> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _noteIds = new(StringComparer.Ordinal);
-    private readonly OperandArena _arena = new();
     private PdfStructureTreeRoot? _root;
+    private TaggedContentWalker? _walker;
+    private TaggedContentWalker? _appearanceWalker;
     private int _headingLevel;
     private bool _usesH;
     private bool _usesHn;
 
-    private PdfUAChecker(PdfDocument document, int part)
+    private PdfUAChecker(PdfDocument document, int part, bool validate)
     {
         _document = document;
         _part = part;
+        _validate = validate;
     }
 
     /// <summary>
@@ -168,25 +175,79 @@ internal sealed partial class PdfUAChecker
     /// <param name="part">The part of ISO 14289: 1 or 2.</param>
     public static IReadOnlyList<PdfAViolation> Check(PdfDocument document, int part = 1)
     {
-        var checker = new PdfUAChecker(document, part);
-        checker.CheckCatalog();
-        checker.CheckStructure();
-        foreach (PdfPage page in document.Pages)
+        List<PdfUAFinding> findings = new PdfUAChecker(document, part, validate: false).Walk();
+        var violations = new List<PdfAViolation>(findings.Count);
+        foreach (PdfUAFinding finding in findings)
         {
-            checker.CheckPage(page);
+            violations.Add(new PdfAViolation(finding.Rule, finding.Message, finding.Reference));
         }
 
-        return checker._violations;
+        return violations;
     }
 
-    /// <summary>Whether <paramref name="language"/> is a well-formed language tag, as veraPDF's rule 7.2-29 tests it.</summary>
-    public static bool IsLanguageTag(string language) => LanguageTag().IsMatch(language);
-
-    [GeneratedRegex("^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$", RegexOptions.CultureInvariant)]
-    private static partial Regex LanguageTag();
-
-    private void Report(string rule, string message, CosReference? reference = null)
+    /// <summary>
+    /// The read mode of <see cref="PdfDocument.ValidatePdfUA"/> (issue #652): the failure conditions of the document as read, with what
+    /// a save would write checked on the file's own values instead (<c>MarkInfo</c> <c>Marked</c>, 6.2-1; the metadata stream, 7.1-8;
+    /// <c>dc:title</c> in it, never the information dictionary's <c>Title</c>, 7.1-9; <c>DisplayDocTitle</c>, 7.1-10; <c>Tabs</c>,
+    /// 7.18.3-1), the PDF/UA identification when <paramref name="identification"/> (5-1 to 5-5), and every repair of the structure tree
+    /// made while reading it as a violation of the rule it breaks. Every rule is tested on what exists, as veraPDF does: an untagged
+    /// document fails 7.1-11 and also the rules on its content and annotations (7.1-3, 7.18.x), and the rules on the metadata's contents
+    /// (5-x, 7.1-9) are tested only when there is a metadata stream. A PDF/UA-1 finding names its Matterhorn checkpoint where the rule covers several; the caller looks up the rest.
+    /// </summary>
+    /// <param name="document">The document, as read: nothing is changed.</param>
+    /// <param name="part">The part of ISO 14289: 1 or 2.</param>
+    /// <param name="identification">Whether to check <c>pdfuaid</c> (not for a WTPDF check, which a declaration identifies).</param>
+    public static IReadOnlyList<PdfUAFinding> Validate(PdfDocument document, int part, bool identification)
     {
+        var checker = new PdfUAChecker(document, part, validate: true);
+        if (identification)
+        {
+            checker.CheckIdentification();
+        }
+
+        checker.CheckFileEntries();
+        List<PdfUAFinding> findings = checker.Walk();
+        foreach (PdfPage page in document.Pages)
+        {
+            checker.CheckTabs(page);
+        }
+
+        checker.CheckRepairs();
+        return findings;
+    }
+
+    private List<PdfUAFinding> Walk()
+    {
+        CheckCatalog();
+        CheckStructure();
+        foreach (PdfPage page in _document.Pages)
+        {
+            CheckPage(page);
+        }
+
+        return _violations;
+    }
+
+    /// <summary>
+    /// The veraPDF rule identifiers a validation can report for a part of ISO 14289 (the agreement tests compare exactly these with
+    /// veraPDF): PDF/UA-1's are the keys of the Matterhorn mapping; PDF/UA-2's are the translations of the PDF/UA-1 rules it shares,
+    /// the identification and file entries, and the rules PDF/UA-2 adds. ISO/TS 32005 containment rules (<c>Table 5.</c>) are not listed.
+    /// </summary>
+    public static IReadOnlySet<string> RulesReported(int part) => part == 1
+        ? MatterhornProtocol.CheckpointOfRule.Keys.ToHashSet(StringComparer.Ordinal)
+        : PdfUA2Rules.Values.OfType<string>().Where(rule => !rule.StartsWith("Table 5.", StringComparison.Ordinal))
+            .Concat(["5-1", "5-2", "5-5", "6.2-1", "8.10.1-3", "8.2.5.2-1", "8.2.5.2-2", "8.2.5.12-1", "8.2.5.14-1", "8.2.5.25-1"])
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Whether <paramref name="language"/> is a well-formed language tag, as veraPDF's rule 7.2-29 tests it.</summary>
+    public static bool IsLanguageTag(string language) => TaggedPdfChecks.IsLanguageTag(language);
+
+    private void Report(string rule, string message, CosReference? reference = null, string? checkpoint = null)
+    {
+        // Only a PDF/UA-1 validation cites checkpoints; the rest come from the Matterhorn table in PdfDocument.ValidatePdfUA, which a
+        // save never reaches (the size of a trimmed save stays as it was).
+        checkpoint = _validate && _part == 1 ? checkpoint : null;
+
         if (_part == 2 && rule[0] == '7')
         {
             if (PdfUA2Rules[rule] is not { } translated)
@@ -199,16 +260,11 @@ internal sealed partial class PdfUAChecker
 
         if (_reported.Add((rule, message)))
         {
-            _violations.Add(new PdfAViolation(rule, message, reference));
+            _violations.Add(new PdfUAFinding(rule, message, reference, checkpoint));
         }
     }
 
     private CosObject Resolve(CosObject? value) => _document.Resolve(value);
-
-    /// <summary>Whether a widget's field (the widget itself when merged, else its parent) has a non-empty <c>TU</c> (ISO 32000-2 §12.7.4.1, Table 226).</summary>
-    private bool HasToolTip(CosDictionary widget) =>
-        Resolve(widget.GetValueOrDefault(TU)) is CosString { Bytes.Length: > 0 }
-        || (Dictionary(widget, ParentKey) is { } field && Resolve(field.GetValueOrDefault(TU)) is CosString { Bytes.Length: > 0 });
 
     private CosDictionary? Dictionary(CosDictionary owner, CosName key) => Resolve(owner.GetValueOrDefault(key)) switch
     {
@@ -232,26 +288,50 @@ internal sealed partial class PdfUAChecker
             Report("7.1-4", "the catalog's MarkInfo has Suspects true");
         }
 
-        if (string.IsNullOrWhiteSpace(_document.Properties.Title))
+        // A save writes the title it finds to dc:title; a file as read must have it there (ISO 14289-1 §7.1: a reader ignores Info).
+        // A file with no metadata stream fails 7.1-8 alone: like veraPDF, dc:title is tested in a metadata stream that exists.
+        if (_validate
+            ? _document.Metadata is not null && string.IsNullOrWhiteSpace(_document.Metadata.Packet?.Title)
+            : string.IsNullOrWhiteSpace(_document.Properties.Title))
         {
             Report("7.1-9", "the document has no title (dc:title), which a viewer shows in its window");
         }
 
+        // ISO 14289-1 §7.2 asks that the language be determined, not that the catalog give it (structure elements can), so a PDF/UA-1
+        // file fails only when its metadata has x-default text and no catalog Lang resolves it (veraPDF rule 7.2-33, Matterhorn
+        // 11-006); a save writes dc:title as x-default. ISO 14289-2 §8.4.4 requires the catalog Lang outright (8.4.4-1).
         string? language = _document.Language;
         if (string.IsNullOrEmpty(language))
         {
-            Report("7.2-33", "the catalog has no Lang entry: the language of the metadata, and of text no structure element gives a language to, cannot be determined");
+            if (_part == 2 || !_validate || HasDefaultLanguageText(_document.Metadata?.Packet))
+            {
+                Report("7.2-33", "the catalog has no Lang entry: the language of the metadata's x-default text, and of text no structure element gives a language to, cannot be determined");
+            }
         }
         else if (!IsLanguageTag(language))
         {
-            Report("7.2-29", $"the catalog's Lang '{language}' is not a well-formed language tag");
+            Report("7.2-29", $"the catalog's Lang '{language}' is not a well-formed language tag", checkpoint: "11-006");
         }
 
         if (Resolve(_document.Catalog.GetValueOrDefault(NeedsRendering)) is CosBoolean { Value: true })
         {
             Report("7.15-1", "the catalog's NeedsRendering is true (a dynamic XFA form)");
         }
+
+        // ISO 14289-2 §8.10.1: no XFA form at all, static or dynamic.
+        if (_part == 2 && Dictionary(_document.Catalog, AcroForm) is { } form && form.ContainsKey(Xfa))
+        {
+            Report("8.10.1-3", "the interactive form has an XFA entry: XFA forms shall not be present");
+        }
     }
+
+    /// <summary>
+    /// Whether the XMP metadata has a language alternative whose only item is <c>x-default</c> (veraPDF's XMPLangAlt <c>xDefault</c>,
+    /// rule 7.2-33): text in no declared language. An alternative that also has items in named languages declares them.
+    /// </summary>
+    private static bool HasDefaultLanguageText(XmpPacket? packet) => packet is not null && packet.Properties.Any(property =>
+        property is { Kind: XmpPropertyKind.Alternative, Items: [{ Language: { } language }] }
+        && string.Equals(language, "x-default", StringComparison.OrdinalIgnoreCase));
 
     private void CheckStructure()
     {
@@ -260,15 +340,9 @@ internal sealed partial class PdfUAChecker
             return;
         }
 
-        if (_root.RoleMap is { } roleMap)
+        foreach (string type in TaggedPdfChecks.RemappedStandardTypes(_root))
         {
-            foreach ((CosName type, CosObject _) in roleMap)
-            {
-                if (PdfStructureNamespace.Pdf17.IsStandardType(type.Value))
-                {
-                    Report("7.1-7", $"the role map remaps the standard structure type {type.Value}");
-                }
-            }
+            Report("7.1-7", $"the role map remaps the standard structure type {type}");
         }
 
         if (_part == 2)
@@ -306,7 +380,7 @@ internal sealed partial class PdfUAChecker
 
         CosReference? reference = element.Reference;
         string? type = element.StandardType?.Name;
-        if (type is null)
+        if (_part == 1 ? !MapsToPdf17StandardType(element) : type is null)
         {
             Report("7.1-5", $"the structure type {element.StructureType?.Value ?? "(none)"} is not role-mapped to a standard type", reference);
         }
@@ -320,12 +394,11 @@ internal sealed partial class PdfUAChecker
         List<string?> kidTypes = [.. kids.Select(kid => kid.StandardType?.Name)];
         switch (type)
         {
-            case "Figure" when string.IsNullOrEmpty(element.AlternateDescription) && element.ActualText is null:
+            case "Figure" when TaggedPdfChecks.Describe(_document, element) == TaggedPdfChecks.Description.Missing:
                 Report("7.3-1", "a Figure has no alternate text (Alt) or replacement text (ActualText)", reference);
                 break;
-            case "Figure" when element.ActualText is null && _document.PlaceholderAlternateText is { } placeholders
-                && placeholders.TryGetValue(element.Dictionary, out string? placeholder) && element.AlternateDescription == placeholder:
-                Report("7.3-1", $"a Figure still has auto-tagging's placeholder alternate text '{placeholder}', not a description", reference);
+            case "Figure" when TaggedPdfChecks.Describe(_document, element) == TaggedPdfChecks.Description.Placeholder:
+                Report("7.3-1", $"a Figure still has auto-tagging's placeholder alternate text '{element.AlternateDescription}', not a description", reference);
                 break;
             case "Note":
                 string? id = element.Id is { } value ? System.Text.Encoding.Latin1.GetString(value.Bytes) : null;
@@ -353,7 +426,7 @@ internal sealed partial class PdfUAChecker
                 int level = type[1] - '0';
                 if (level > _headingLevel + 1)
                 {
-                    Report("7.4.2-1", string.Create(CultureInfo.InvariantCulture, $"an {type} follows {(_headingLevel == 0 ? "no heading" : $"an H{_headingLevel}")}: heading levels are skipped"), reference);
+                    Report("7.4.2-1", string.Create(CultureInfo.InvariantCulture, $"an {type} follows {(_headingLevel == 0 ? "no heading" : $"an H{_headingLevel}")}: heading levels are skipped"), reference, _headingLevel == 0 ? "14-002" : "14-003");
                 }
 
                 _headingLevel = level;
@@ -387,6 +460,28 @@ internal sealed partial class PdfUAChecker
         {
             CheckElement(kid, type, seen);
         }
+    }
+
+    /// <summary>
+    /// Whether the element's type is, or the root's <c>RoleMap</c> maps it to, a standard type of ISO 32000-1 §14.8.4 (ISO 14289-1
+    /// §7.1, rule 7.1-5): PDF/UA-1 builds on PDF 1.7, which has no namespaces, no <c>RoleMapNS</c> and none of the PDF 2.0 types
+    /// (<c>FENote</c>, <c>Artifact</c>, ...), so the role map has to map those like any other non-standard type.
+    /// </summary>
+    private bool MapsToPdf17StandardType(PdfStructureElement element)
+    {
+        CosDictionary? roleMap = _root?.RoleMap;
+        string? type = element.StructureType?.Value;
+        for (int step = 0; type is not null && step < 64; step++)
+        {
+            if (StandardStructureTypes.IsPdf17(type))
+            {
+                return true;
+            }
+
+            type = roleMap is null ? null : (Resolve(roleMap.GetValueOrDefault(new CosName(type))) as CosName)?.Value;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -483,49 +578,87 @@ internal sealed partial class PdfUAChecker
 
     private void CheckPage(PdfPage page)
     {
-        IReadOnlyDictionary<int, PdfStructureElement>? tagged = _root?.GetMarkedContentElements(page);
-        var scan = new ContentState(page.Reference, tagged);
-        switch (Resolve(page.Dictionary.GetValueOrDefault(KnownNames.Contents)))
-        {
-            case CosStream stream:
-                ScanContent(stream, page.Resources, scan);
-                break;
-            case CosArray parts:
-                // The parts of a page's content are one stream (ISO 32000-2 §7.8.2): marked content may span them.
-                foreach (CosObject part in parts)
-                {
-                    if (Resolve(part) is CosStream stream)
-                    {
-                        ScanContent(stream, page.Resources, scan);
-                    }
-                }
+        _walker ??= new TaggedContentWalker(_document, _root, this);
+        _walker.WalkPage(page);
 
-                break;
-        }
-
+        // An untagged document fails the annotation rules too: none of its annotations is in a structure tree.
         if (Resolve(page.Dictionary.GetValueOrDefault(Annots)) is CosArray annotations)
         {
+            PdfRectangle cropBox = page.CropBox;
             foreach (CosObject item in annotations)
             {
                 if (Resolve(item) is CosDictionary annotation)
                 {
-                    CheckAnnotation(annotation, item as CosReference);
+                    CheckAnnotation(annotation, item as CosReference, cropBox);
+                }
+            }
+        }
+
+        CheckAppearanceFonts(page);
+    }
+
+    /// <summary>
+    /// The fonts the page's annotations' appearance streams use, embedded and mapped to Unicode as the page content's must be (7.21.4.1-1,
+    /// 7.21.6-2, 7.21.7-1, 7.21.7-2): ISO 14289-1 §7.21.4.1 counts a font used when any content stream references one of its glyphs, and
+    /// an appearance stream is a form XObject's content stream (ISO 32000-2 §12.5.5). Only the font checks walk them: their marked
+    /// content is the annotation's, which 7.18 checks.
+    /// </summary>
+    private void CheckAppearanceFonts(PdfPage page)
+    {
+        if (Resolve(page.Dictionary.GetValueOrDefault(Annots)) is not CosArray annotations)
+        {
+            return;
+        }
+
+        _appearanceWalker ??= new TaggedContentWalker(_document, null, new FontVisitor(this));
+        foreach (CosObject item in annotations)
+        {
+            if (Resolve(item) is not CosDictionary annotation || Resolve(annotation.GetValueOrDefault(AP)) is not CosDictionary appearances)
+            {
+                continue;
+            }
+
+            foreach ((CosName _, CosObject appearance) in appearances)
+            {
+                switch (Resolve(appearance))
+                {
+                    case CosStream stream:
+                        _appearanceWalker.WalkForm(stream);
+                        break;
+                    case CosDictionary states:
+                        foreach ((CosName _, CosObject state) in states)
+                        {
+                            if (Resolve(state) is CosStream stateStream)
+                            {
+                                _appearanceWalker.WalkForm(stateStream);
+                            }
+                        }
+
+                        break;
                 }
             }
         }
     }
 
-    private void CheckAnnotation(CosDictionary annotation, CosReference? reference)
+    private void CheckAnnotation(CosDictionary annotation, CosReference? reference, PdfRectangle cropBox)
     {
         string subtype = NameOf(annotation, Subtype) ?? string.Empty;
+
+        // ISO 14289-1 §7.18.1: the annotation rules do not apply to a hidden annotation or one whose rectangle is outside the crop box.
+        bool hidden = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flags && (flags.Value & 2) != 0;
+        bool exempt = hidden || (_part == 1 && AnnotationValues.ReadRectangle(_document, annotation.GetValueOrDefault(Rect)) is { } rect && IsOutside(rect, cropBox));
         if (subtype == "TrapNet")
         {
-            Report("7.18.2-1", "a TrapNet annotation", reference);
+            // ISO 14289-2 §8.9.2.4.15 forbids trap networks with no exception.
+            if (_part == 2 || !exempt)
+            {
+                Report("7.18.2-1", "a TrapNet annotation", reference);
+            }
+
             return;
         }
 
-        bool hidden = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flags && (flags.Value & 2) != 0;
-        if (hidden || subtype == "PrinterMark")
+        if (exempt || subtype == "PrinterMark")
         {
             return;
         }
@@ -536,12 +669,13 @@ internal sealed partial class PdfUAChecker
         switch (subtype)
         {
             case "Widget":
-                if (parentType != "Form")
+                // ISO 14289-2 §8.9.2.2: an annotation outside the structure tree is an artifact, which §8.10.1 exempts from Form.
+                if (parentType != "Form" && (_part == 1 || (parent is not null && parentType != "Artifact")))
                 {
                     Report("7.18.4-1", "a widget annotation is not nested in a Form structure element", reference);
                 }
 
-                if (_part == 1 && string.IsNullOrEmpty(parent?.AlternateDescription) && !HasToolTip(annotation))
+                if (_part == 1 && string.IsNullOrEmpty(parent?.AlternateDescription) && !TaggedPdfChecks.HasToolTip(_document, annotation))
                 {
                     Report("7.18.1-3", "a form field has no TU entry and its widget annotation no alternate description (Alt) in the enclosing structure element", reference);
                 }
@@ -556,6 +690,12 @@ internal sealed partial class PdfUAChecker
                 if (Resolve(annotation.GetValueOrDefault(Contents)) is not CosString { Bytes.Length: > 0 })
                 {
                     Report("7.18.5-2", "a link annotation has no alternate description (Contents)", reference);
+                }
+
+                // ISO 14289-1 §7.18.1: any annotation without Contents has an alternate description (Matterhorn 28-004 excepts only Widget).
+                if (!described)
+                {
+                    Report("7.18.1-2", "a Link annotation has no alternate description (Contents, or Alt on its structure element)", reference);
                 }
 
                 break;
@@ -580,121 +720,14 @@ internal sealed partial class PdfUAChecker
         }
     }
 
-    /// <summary>
-    /// Reads a content stream's marked content and painting operators (7.1-1 to 7.1-3) and the fonts its text is shown in (7.21.4.1-1,
-    /// 7.21.7-1, 7.21.7-2), following the form XObjects it draws with the marked content they are drawn in.
-    /// </summary>
-    private void ScanContent(CosStream stream, CosDictionary? resources, ContentState state)
+    /// <summary>Whether an annotation's rectangle lies outside the crop box, touching edges included (ISO 14289-1 §7.18.1, as veraPDF tests it).</summary>
+    private static bool IsOutside(PdfRectangle rect, PdfRectangle cropBox) =>
+        cropBox.Bottom >= rect.Top || cropBox.Left >= rect.Right || cropBox.Top <= rect.Bottom || cropBox.Right <= rect.Left;
+
+    /// <inheritdoc/>
+    /// <remarks>Artifacts and tagged content not mixed (7.1-1, 7.1-2).</remarks>
+    void ITaggedContentVisitor.MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
     {
-        ReadOnlyMemory<byte> data;
-        try
-        {
-            data = _document.DecodeStream(stream);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            return;
-        }
-
-        var forms = new List<(CosStream Form, ContentState State)>();
-        _arena.Clear();
-        _arena.Overflowed = false;
-        var reader = new ContentReader(data.Span, _arena);
-        PdfFont? font = null;
-        string fontName = string.Empty;
-        while (reader.Next(out ReadOperator op))
-        {
-            ContentOperands operands = _arena.Operands;
-            switch (op.Code)
-            {
-                case ContentOperatorCode.BeginMarkedContent or ContentOperatorCode.BeginMarkedContentWithProperties:
-                    BeginMarkedContent(state, operands, resources);
-                    break;
-                case ContentOperatorCode.EndMarkedContent:
-                    state.End();
-                    break;
-                case ContentOperatorCode.SetFont when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
-                    fontName = System.Text.Encoding.ASCII.GetString(operands[0].Bytes);
-                    CosObject? fontObject = resources is null ? null : Dictionary(resources, Font)?.GetValueOrDefault(new CosName(fontName));
-                    font = _document.GetFont(fontObject);
-                    if (fontObject is not null)
-                    {
-                        CheckFontEmbedded(fontObject);
-                    }
-
-                    break;
-                case ContentOperatorCode.ShowText or ContentOperatorCode.NextLineShowText or ContentOperatorCode.NextLineShowTextWithSpacing:
-                    Paint(state);
-                    if (font is not null && operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.String)
-                    {
-                        CheckUnicode(font, fontName, operands[operands.Count - 1].Bytes);
-                    }
-
-                    break;
-                case ContentOperatorCode.ShowTextAdjusted:
-                    Paint(state);
-                    if (font is not null && operands.Count > 0 && operands[0].Kind == ContentOperandKind.Array)
-                    {
-                        foreach (ContentOperand item in operands[0].Items)
-                        {
-                            if (item.Kind == ContentOperandKind.String)
-                            {
-                                CheckUnicode(font, fontName, item.Bytes);
-                            }
-                        }
-                    }
-
-                    break;
-                case ContentOperatorCode.Stroke or ContentOperatorCode.CloseAndStroke or ContentOperatorCode.Fill or ContentOperatorCode.FillObsolete
-                    or ContentOperatorCode.FillEvenOdd or ContentOperatorCode.FillAndStroke or ContentOperatorCode.FillEvenOddAndStroke
-                    or ContentOperatorCode.CloseFillAndStroke or ContentOperatorCode.CloseFillEvenOddAndStroke or ContentOperatorCode.PaintShading
-                    or ContentOperatorCode.BeginInlineImage:
-                    Paint(state);
-                    break;
-                case ContentOperatorCode.PaintXObject when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name && resources is not null:
-                    CosObject? xobject = Dictionary(resources, XObject)?.GetValueOrDefault(new CosName(System.Text.Encoding.ASCII.GetString(operands[0].Bytes)));
-                    if (Resolve(xobject) is CosStream drawn)
-                    {
-                        if (NameOf(drawn.Dictionary, Subtype) == "Form")
-                        {
-                            forms.Add((drawn, state.Inherited(_root?.GetMarkedContentElements(drawn))));
-                        }
-                        else
-                        {
-                            Paint(state);
-                        }
-                    }
-
-                    break;
-            }
-
-            _arena.Clear();
-        }
-
-        _arena.Trim();
-        foreach ((CosStream form, ContentState inherited) in forms)
-        {
-            if (_visited.Add(form))
-            {
-                ScanContent(form, Dictionary(form.Dictionary, KnownNames.Resources) ?? resources, inherited);
-                _visited.Remove(form);
-            }
-        }
-    }
-
-    private void BeginMarkedContent(ContentState state, ContentOperands operands, CosDictionary? resources)
-    {
-        string tag = operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name ? System.Text.Encoding.ASCII.GetString(operands[0].Bytes) : string.Empty;
-        CosDictionary? properties = null;
-        if (operands.Count > 1)
-        {
-            properties = operands[1].Kind == ContentOperandKind.Name
-                ? (resources is null ? null : Dictionary(resources, Properties) is { } named ? Resolve(named.GetValueOrDefault(new CosName(System.Text.Encoding.ASCII.GetString(operands[1].Bytes)))) as CosDictionary : null)
-                : operands[1].ToCosObject() as CosDictionary;
-        }
-
-        bool artifact = tag == "Artifact";
-        bool tagged = !artifact && properties is not null && Resolve(properties.GetValueOrDefault(MCID)) is CosInteger mcid && state.IsInTree((int)mcid.Value);
         if (artifact && state.Tagged)
         {
             Report("7.1-1", "content marked as Artifact is inside tagged content", state.Page);
@@ -703,17 +736,26 @@ internal sealed partial class PdfUAChecker
         {
             Report("7.1-2", "tagged content is inside content marked as Artifact", state.Page);
         }
-
-        state.Begin(artifact, tagged);
     }
 
-    private void Paint(ContentState state)
+    /// <inheritdoc/>
+    /// <remarks>Real content tagged (7.1-3).</remarks>
+    void ITaggedContentVisitor.Painted(TaggedContentState state)
     {
         if (!state.Tagged && !state.Artifact)
         {
             Report("7.1-3", "content on a page is neither tagged (in the structure tree) nor marked as an Artifact", state.Page);
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Every font used embedded (7.21.4.1-1).</remarks>
+    void ITaggedContentVisitor.FontSet(CosObject font) => CheckFontEmbedded(font);
+
+    /// <inheritdoc/>
+    /// <remarks>Every glyph shown mapped to Unicode (7.21.7-1, 7.21.7-2).</remarks>
+    void ITaggedContentVisitor.TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state) =>
+        CheckUnicode(font, resourceName, text);
 
     private void CheckFontEmbedded(CosObject value)
     {
@@ -735,15 +777,16 @@ internal sealed partial class PdfUAChecker
         }
 
         CosDictionary? descriptor = Dictionary(described, FontDescriptor);
-        if (descriptor is null || !FontFiles.Any(key => Resolve(descriptor.GetValueOrDefault(key)) is CosStream))
+        if (!EmbeddedFontFile.IsEmbedded(_document, descriptor, out string? problem))
         {
-            Report("7.21.4.1-1", $"the font {NameOf(font, BaseFont) ?? "(unnamed)"} is not embedded", value as CosReference);
+            Report("7.21.4.1-1", $"the font {NameOf(font, BaseFont) ?? "(unnamed)"} {problem}", value as CosReference);
         }
         else if (_part == 1 && subtype == "TrueType" && Resolve(descriptor.GetValueOrDefault(FontFiles[1])) is CosStream
             && !(Resolve(descriptor.GetValueOrDefault(FlagsKey)) is CosInteger { Value: var flags } && (flags & 4) != 0))
         {
             // ISO 14289-1 §7.21.6: a non-symbolic TrueType font names MacRomanEncoding or WinAnsiEncoding (Differences, if any, in AGL names).
-            string? encoding = Resolve(font.GetValueOrDefault(EncodingKey)) switch
+            CosObject entry = Resolve(font.GetValueOrDefault(EncodingKey));
+            string? encoding = entry switch
             {
                 CosName name => name.Value,
                 CosDictionary dictionary => NameOf(dictionary, BaseEncoding),
@@ -751,7 +794,23 @@ internal sealed partial class PdfUAChecker
             };
             if (encoding is not ("MacRomanEncoding" or "WinAnsiEncoding"))
             {
-                Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has no MacRomanEncoding or WinAnsiEncoding encoding", value as CosReference);
+                // Matterhorn 31-019: no Encoding; 31-020: an Encoding dictionary without BaseEncoding; 31-021: another encoding.
+                string checkpoint = entry switch { CosName => "31-021", CosDictionary when encoding is not null => "31-021", CosDictionary => "31-020", _ => "31-019" };
+                Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has no MacRomanEncoding or WinAnsiEncoding encoding", value as CosReference, checkpoint);
+            }
+            else if (entry is CosDictionary encodingDictionary && Resolve(encodingDictionary.GetValueOrDefault(Differences)) is CosArray differences)
+            {
+                // Differences only with names the Adobe Glyph List lists (Matterhorn 31-022) and a (3,1) cmap in the program (31-023).
+                string? unlisted = differences.Select(Resolve).OfType<CosName>().Select(name => name.Value)
+                    .FirstOrDefault(name => !AdobeGlyphList.TryGetUnicode(name, zapfDingbats: false, out _));
+                if (unlisted is not null)
+                {
+                    Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has a Differences array naming /{unlisted}, which the Adobe Glyph List does not list", value as CosReference, "31-022");
+                }
+                else if (_document.GetFont(value)?.Program is { } program && !program.CharacterMaps.Any(map => map is { PlatformId: 3, EncodingId: 1 }))
+                {
+                    Report("7.21.6-2", $"the non-symbolic TrueType font {NameOf(font, BaseFont) ?? "(unnamed)"} has a Differences array, but its program has no (3,1) cmap subtable", value as CosReference, "31-023");
+                }
             }
         }
     }
@@ -767,13 +826,17 @@ internal sealed partial class PdfUAChecker
         {
             ShownGlyph glyph = font.ReadShownGlyph(text);
             int written = font.ReadUnicode(text, buffer, out UnicodeSource source);
-            if (source is UnicodeSource.Unmapped or UnicodeSource.FontProgram)
+            if (source != UnicodeSource.ToUnicode && UnicodeMappingRules.ShowsNotdefByName(font, text))
+            {
+                // A reference to the .notdef glyph (7.21.8), not a glyph without Unicode.
+            }
+            else if (!UnicodeMappingRules.CountsAsMapped(font, text, source))
             {
                 Report("7.21.7-1", string.Create(CultureInfo.InvariantCulture, $"the font {resourceName}{Named(font)} maps the character code {glyph.Code} to no Unicode value"), font.Reference);
             }
             else if (buffer[..written].IndexOfAny('\0', '﻿', '￾') >= 0)
             {
-                Report("7.21.7-2", string.Create(CultureInfo.InvariantCulture, $"the font {resourceName}{Named(font)} maps the character code {glyph.Code} to U+0000, U+FEFF or U+FFFE"), font.Reference);
+                Report("7.21.7-2", string.Create(CultureInfo.InvariantCulture, $"the font {resourceName}{Named(font)} maps the character code {glyph.Code} to U+0000, U+FEFF or U+FFFE"), font.Reference, buffer[..written].Contains('\0') ? "31-028" : "31-029");
             }
 
             text = text[Math.Clamp(glyph.Length, 1, text.Length)..];
@@ -782,32 +845,162 @@ internal sealed partial class PdfUAChecker
         static string Named(PdfFont font) => font.BaseFont is { } name ? $" ({name})" : string.Empty;
     }
 
-    /// <summary>The marked content open at a point of a content stream, and the MCIDs its structure tree knows.</summary>
-    private sealed class ContentState(CosReference? page, IReadOnlyDictionary<int, PdfStructureElement>? tree, bool tagged = false, bool artifact = false)
+    /// <summary>
+    /// What a save writes, checked on the file as read (validation only): <c>MarkInfo</c> <c>Marked</c> (veraPDF rule 6.2-1, both
+    /// parts, ISO 14289-1 §6.2 by way of ISO 32000-1 §14.7.1; an untagged document fails it as well as 7.1-11), the catalog's metadata stream (7.1-8, PDF/UA-2 8.11.1-2) and
+    /// <c>DisplayDocTitle</c> true (7.1-10, PDF/UA-2 8.11.2-1; Matterhorn 07-001 when absent, 07-002 when false).
+    /// </summary>
+    private void CheckFileEntries()
     {
-        private readonly List<(bool Artifact, bool Tagged)> _open = [];
-        private readonly bool _baseTagged = tagged;
-        private readonly bool _baseArtifact = artifact;
-
-        public CosReference? Page { get; } = page;
-
-        public bool Tagged => _baseTagged || _open.Exists(mark => mark.Tagged);
-
-        public bool Artifact => _baseArtifact || _open.Exists(mark => mark.Artifact);
-
-        public bool IsInTree(int mcid) => tree is not null && tree.ContainsKey(mcid);
-
-        public void Begin(bool artifact, bool tagged) => _open.Add((artifact, tagged));
-
-        public void End()
+        if (!_document.MarkInfo.Marked)
         {
-            if (_open.Count > 0)
-            {
-                _open.RemoveAt(_open.Count - 1);
-            }
+            Report("6.2-1", "the catalog's MarkInfo does not have Marked true: the file does not say it is tagged");
         }
 
-        /// <summary>The state a form XObject drawn here starts in: inside what is open, with its own MCIDs.</summary>
-        public ContentState Inherited(IReadOnlyDictionary<int, PdfStructureElement>? formTree) => new(Page, formTree, Tagged, Artifact);
+        if (_document.Metadata is null)
+        {
+            Report("7.1-8", "the catalog has no Metadata stream (XMP)");
+        }
+
+        CosDictionary? preferences = Dictionary(_document.Catalog, new CosName("ViewerPreferences"));
+        switch (preferences is null ? null : Resolve(preferences.GetValueOrDefault(DisplayDocTitle)))
+        {
+            case CosBoolean { Value: true }:
+                break;
+            case CosBoolean:
+                Report("7.1-10", "the catalog's ViewerPreferences has DisplayDocTitle false: a viewer shows the file name, not the title", checkpoint: "07-002");
+                break;
+            default:
+                Report("7.1-10", "the catalog's ViewerPreferences has no DisplayDocTitle entry: a viewer shows the file name, not the title", checkpoint: "07-001");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A page with annotations has a <c>Tabs</c> entry (validation only): <c>S</c> in PDF/UA-1 (ISO 14289-1 §7.18.3, rule 7.18.3-1;
+    /// Matterhorn 28-008 when absent, 28-009 when another value), <c>A</c>, <c>W</c> or <c>S</c> in PDF/UA-2 (ISO 14289-2 §8.9.3.3).
+    /// </summary>
+    private void CheckTabs(PdfPage page)
+    {
+        if (Resolve(page.Dictionary.GetValueOrDefault(Annots)) is not CosArray { Count: > 0 })
+        {
+            return;
+        }
+
+        string? tabs = NameOf(page.Dictionary, Tabs);
+        if (tabs is null)
+        {
+            Report("7.18.3-1", "a page with annotations has no Tabs entry", page.Reference, "28-008");
+        }
+        else if (_part == 1 ? tabs != "S" : tabs is not ("A" or "W" or "S"))
+        {
+            Report("7.18.3-1", $"a page with annotations has Tabs {tabs}, not {(_part == 1 ? "S" : "A, W or S")}", page.Reference, "28-009");
+        }
+    }
+
+    /// <summary>
+    /// The PDF/UA identification in the XMP metadata (validation only). PDF/UA-1 (ISO 14289-1 clause 5): <c>pdfuaid:part</c> present
+    /// (veraPDF rule 5-1) and 1 (5-2), Matterhorn 06-002. PDF/UA-2 (ISO 14289-2 clause 5, Table 1): an identification (5-1),
+    /// <c>pdfuaid:part</c> present and 2 (5-2), <c>pdfuaid:rev</c> present and the four-digit year of an edition, 2024 or later (5-5).
+    /// Tested only in a metadata stream that exists, as veraPDF does. veraPDF's 5-3 and 5-4 test the namespace prefixes, which the
+    /// XMP model does not keep, so they are not checked.
+    /// </summary>
+    private void CheckIdentification()
+    {
+        // With no metadata stream there is no identification to test; 7.1-8 (PDF/UA-2 8.11.1-2) reports the stream.
+        if (_document.Metadata is null)
+        {
+            return;
+        }
+
+        XmpPacket? packet = _document.Metadata.Packet;
+        string? part = packet?.GetText(XmpNamespaces.PdfUAIdentification, "part")?.Trim();
+        if (_part == 1)
+        {
+            if (part is null)
+            {
+                Report("5-1", "the XMP metadata has no PDF/UA identification (pdfuaid:part)");
+            }
+            else if (part != "1")
+            {
+                Report("5-2", $"the XMP metadata identifies PDF/UA part {part}, not 1 (pdfuaid:part)");
+            }
+
+            return;
+        }
+
+        string? revision = packet?.GetText(XmpNamespaces.PdfUAIdentification, "rev")?.Trim();
+        if (part is null && revision is null)
+        {
+            Report("5-1", "the XMP metadata has no PDF/UA identification (pdfuaid:part and pdfuaid:rev)");
+            return;
+        }
+
+        if (part is null)
+        {
+            Report("5-2", "the XMP metadata has no pdfuaid:part, which is 2 for PDF/UA-2");
+        }
+        else if (part != "2")
+        {
+            Report("5-2", $"the XMP metadata identifies PDF/UA part {part}, not 2 (pdfuaid:part)");
+        }
+
+        if (revision is null)
+        {
+            Report("5-5", "the XMP metadata has no pdfuaid:rev, the four-digit year of an edition of ISO 14289-2");
+        }
+        else if (revision.Length != 4 || !int.TryParse(revision, NumberStyles.None, CultureInfo.InvariantCulture, out int year) || year < 2024)
+        {
+            Report("5-5", $"the XMP metadata's pdfuaid:rev '{revision}' is not the four-digit year of an edition of ISO 14289-2 (2024 or later)");
+        }
+    }
+
+    /// <summary>
+    /// Reports each repair of the structure tree made while reading it (<see cref="Diagnostics.StructureDiagnostics"/>) as a
+    /// violation of the rule it breaks (validation only): a broken tree or element is no structure hierarchy (7.1-11), a broken parent
+    /// tree or MCID leaves content untagged (7.1-3), an unknown or unresolved structure type is not standard (7.1-5), and an invalid
+    /// <c>MarkInfo</c> does not say the file is tagged (6.2-1). Repairs of IDs, attributes and conflicts break no rule by themselves.
+    /// </summary>
+    private void CheckRepairs()
+    {
+        foreach (Diagnostics.Diagnostic diagnostic in _document.Diagnostics)
+        {
+            string? rule = diagnostic.Code switch
+            {
+                nameof(Diagnostics.StructureDiagnostics.StructTreeRootInvalid) or nameof(Diagnostics.StructureDiagnostics.StructElemInvalid)
+                    or nameof(Diagnostics.StructureDiagnostics.StructElemParentMismatch) or nameof(Diagnostics.StructureDiagnostics.StructTreeCycle)
+                    or nameof(Diagnostics.StructureDiagnostics.StructTreeDepthExceeded) => "7.1-11",
+                nameof(Diagnostics.StructureDiagnostics.ParentTreeMissing) or nameof(Diagnostics.StructureDiagnostics.ParentTreeEntryInvalid)
+                    or nameof(Diagnostics.StructureDiagnostics.McidDuplicate) or nameof(Diagnostics.StructureDiagnostics.StructElemPageMissing) => "7.1-3",
+                nameof(Diagnostics.StructureDiagnostics.StructElemTypeUnknown) or nameof(Diagnostics.StructureDiagnostics.StructureTypeUnresolved)
+                    or nameof(Diagnostics.StructureDiagnostics.NamespaceInvalid) or nameof(Diagnostics.StructureDiagnostics.NamespaceNotDeclared) => "7.1-5",
+                nameof(Diagnostics.StructureDiagnostics.MarkInfoInvalid) => "6.2-1",
+                _ => null,
+            };
+            if (rule is not null)
+            {
+                Report(rule, $"the structure was repaired on reading ({diagnostic.Code}): {diagnostic.Message}", diagnostic.ObjectReference);
+            }
+        }
+    }
+
+    /// <summary>Forwards only the font checks of a walk (<see cref="CheckAppearanceFonts"/>).</summary>
+    private sealed class FontVisitor(PdfUAChecker checker) : ITaggedContentVisitor
+    {
+        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
+        {
+        }
+
+        public void Painted(TaggedContentState state)
+        {
+        }
+
+        public void FontSet(CosObject font) => checker.CheckFontEmbedded(font);
+
+        public void TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state) =>
+            checker.CheckUnicode(font, resourceName, text);
     }
 }
+
+/// <summary>A PDF/UA rule a document fails: the rule, what fails, the object, and the Matterhorn Protocol 1.1 checkpoint (PDF/UA-1).</summary>
+internal readonly record struct PdfUAFinding(string Rule, string Message, CosReference? Reference, string? Checkpoint);

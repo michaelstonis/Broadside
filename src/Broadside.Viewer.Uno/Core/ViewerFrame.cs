@@ -25,6 +25,12 @@ internal enum FrameItemKind
 
     /// <summary>A touch selection handle: a stem from A (top) to B (bottom) and a knob of radius <see cref="FrameItem.Stroke"/> below B.</summary>
     Handle,
+
+    /// <summary>A segment of the annotation tools' preview (#637): quad A, B, C, D filled with <see cref="FrameItem.Color"/>.</summary>
+    ToolStroke,
+
+    /// <summary>A measurement's live reading (#667): <see cref="FrameItem.Text"/> in a box beside the point A.</summary>
+    Readout,
 }
 
 /// <summary>One thing to draw, in device pixels from the view's top-left.</summary>
@@ -36,6 +42,8 @@ internal enum FrameItemKind
 /// <param name="C">The third corner (top-right).</param>
 /// <param name="D">The fourth corner (top-left).</param>
 /// <param name="Stroke">An outline's width or a handle's knob radius.</param>
+/// <param name="Color">A tool stroke's color, <c>0xAARRGGBB</c>.</param>
+/// <param name="Text">A readout's text.</param>
 internal readonly record struct FrameItem(
     FrameItemKind Kind,
     LayoutRectangle Bounds,
@@ -44,7 +52,9 @@ internal readonly record struct FrameItem(
     PathPoint B = default,
     PathPoint C = default,
     PathPoint D = default,
-    double Stroke = 0);
+    double Stroke = 0,
+    uint Color = 0,
+    string? Text = null);
 
 /// <summary>One composed frame: what the view shows, in device pixels, built on the UI thread by <see cref="ViewerController.Frame"/>.</summary>
 internal sealed class ViewerFrame
@@ -65,6 +75,9 @@ internal sealed class ViewerFrame
     /// <summary>Gets or sets whether the pages are drawn with the dark-mode color filter (black paper, dark surroundings).</summary>
     public bool IsDark { get; set; }
 
+    /// <summary>Gets or sets the colors the frame is shown with (#665): the app's theme, or Light or Dark by <see cref="IsDark"/>.</summary>
+    public ViewerTheme Theme { get; set; } = ViewerTheme.Light;
+
     public ReadOnlySpan<FrameItem> Items => _items.AsSpan(0, Count);
 
     public void Add(in FrameItem item)
@@ -82,6 +95,7 @@ internal sealed class ViewerFrame
         Array.Clear(_items, 0, Count);
         Count = 0;
         IsDark = false;
+        Theme = ViewerTheme.Light;
     }
 
     /// <summary>Rounds a destination to whole device pixels, so neighboring tiles share their edges exactly and no seam shows.</summary>

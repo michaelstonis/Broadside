@@ -33,11 +33,12 @@ namespace Broadside.Viewer;
 public sealed class DocumentSearch : IDisposable
 {
     private const int MaxWorkers = 2;
+    private const int ContextLength = 32;
 
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _disposed = new();
-    private readonly SearchablePage?[] _pages;
-    private readonly List<SearchMatch>?[] _pageMatches;
+    private SearchableText?[] _pages;
+    private List<SearchMatch>?[] _pageMatches;
     private readonly List<SearchMatch> _matches = [];
     private SearchMatch[]? _snapshot;
     private CancellationTokenSource? _pass;
@@ -49,7 +50,7 @@ public sealed class DocumentSearch : IDisposable
     private int _indexed;
     private int _failed;
     private int _running;
-    private string _needle = string.Empty;
+    private TextQuery? _textQuery;
     private TextSearchOptions _options = new();
 
     /// <summary>Creates a search over a session's pages; nothing is read until <see cref="Search"/> or <see cref="StartIndexing"/>.</summary>
@@ -58,8 +59,9 @@ public sealed class DocumentSearch : IDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
         Session = session;
-        _pages = new SearchablePage?[session.PageCount];
+        _pages = new SearchableText?[session.PageCount];
         _pageMatches = new List<SearchMatch>?[session.PageCount];
+        session.PagesChanging += OnPagesChanging;
     }
 
     /// <summary>Raised when matches arrive, when the current match moves, and as pages are indexed (so a shell shows progress and redraws).</summary>
@@ -140,6 +142,23 @@ public sealed class DocumentSearch : IDisposable
     /// <summary>Gets whether pages are being read or matched right now.</summary>
     public bool IsIndexing => Volatile.Read(ref _running) > 0;
 
+    /// <summary>Gets whether a page indexed so far has any text (a scanned document's pages have none).</summary>
+    internal bool HasText
+    {
+        get
+        {
+            for (int i = 0; i < _pages.Length; i++)
+            {
+                if (Volatile.Read(ref _pages[i]) is { Text.Length: > 0 })
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>
     /// Searches for <paramref name="query"/>: matches on pages already indexed arrive at once, the others as their pages are indexed,
     /// starting with <paramref name="startPage"/> and wrapping around. The first match found becomes current, preferring one at or after
@@ -157,18 +176,20 @@ public sealed class DocumentSearch : IDisposable
         options = options is null
             ? new TextSearchOptions()
             : new TextSearchOptions().WithMatchCase(options.MatchCase).WithWholeWord(options.WholeWord).WithMatchDiacritics(options.MatchDiacritics);
-        string needle = SearchablePage.FoldQuery(query, options);
+        TextQuery? textQuery = string.IsNullOrWhiteSpace(query)
+            ? null
+            : new TextQuery(query).WithMatchCase(options.MatchCase).WithWholeWord(options.WholeWord).WithMatchDiacritics(options.MatchDiacritics);
         int generation;
         lock (_lock)
         {
             generation = Reset();
-            Query = needle.Length == 0 ? string.Empty : query;
-            _needle = needle;
+            Query = textQuery is null ? string.Empty : query;
+            _textQuery = textQuery;
             _options = options;
             _startPage = _pages.Length == 0 ? 0 : Math.Clamp(startPage, 0, _pages.Length - 1);
         }
 
-        if (needle.Length > 0 || !IsIndexComplete)
+        if (textQuery is not null || !IsIndexComplete)
         {
             StartPass(generation);
         }
@@ -202,7 +223,7 @@ public sealed class DocumentSearch : IDisposable
         {
             Reset();
             Query = string.Empty;
-            _needle = string.Empty;
+            _textQuery = null;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -290,6 +311,38 @@ public sealed class DocumentSearch : IDisposable
         }
     }
 
+    /// <summary>
+    /// The document's pages changed (issue #654): the index and the results are dropped, and a query in force is searched again, its
+    /// pages indexed as the pass reaches them.
+    /// </summary>
+    private void OnPagesChanging(object? sender, PagesChangedEventArgs e)
+    {
+        int generation;
+        bool search;
+        lock (_lock)
+        {
+            if (_disposed.IsCancellationRequested)
+            {
+                return;
+            }
+
+            generation = Reset();
+            _pages = new SearchableText?[e.PageCount];
+            _pageMatches = new List<SearchMatch>?[e.PageCount];
+            Volatile.Write(ref _indexed, 0);
+            Volatile.Write(ref _failed, 0);
+            _startPage = e.PageCount == 0 ? 0 : Math.Clamp(e.Map(_startPage) is >= 0 and int mapped ? mapped : _startPage, 0, e.PageCount - 1);
+            search = _textQuery is not null;
+        }
+
+        if (search)
+        {
+            StartPass(generation);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Cancels the running pass and clears the results; returns the new generation. Called under the lock.</summary>
     private int Reset()
     {
@@ -375,9 +428,9 @@ public sealed class DocumentSearch : IDisposable
                 await SearchPageAsync(generation, page, token).ConfigureAwait(false);
             }
         }
-        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException || token.IsCancellationRequested)
         {
-            // A newer query, the search's disposal or the session's closing stopped the pass.
+            // A newer query, the search's disposal, the session's closing or a change of the pages stopped the pass.
         }
         finally
         {
@@ -388,11 +441,17 @@ public sealed class DocumentSearch : IDisposable
 
     private async Task SearchPageAsync(int generation, int pageIndex, CancellationToken token)
     {
-        SearchablePage? page = Volatile.Read(ref _pages[pageIndex]);
+        SearchableText?[] pages = _pages; // a page indexed as the pages changed fills the old array, which is dropped (issue #654)
+        if ((uint)pageIndex >= (uint)pages.Length)
+        {
+            return;
+        }
+
+        SearchableText? page = Volatile.Read(ref pages[pageIndex]);
         if (page is null)
         {
             page = await IndexPageAsync(pageIndex, token).ConfigureAwait(false);
-            if (Interlocked.CompareExchange(ref _pages[pageIndex], page, null) is { } raced)
+            if (Interlocked.CompareExchange(ref pages[pageIndex], page, null) is { } raced)
             {
                 page = raced;
             }
@@ -402,8 +461,7 @@ public sealed class DocumentSearch : IDisposable
             }
         }
 
-        string needle;
-        TextSearchOptions options;
+        TextQuery? query;
         lock (_lock)
         {
             if (generation != _generation)
@@ -411,12 +469,18 @@ public sealed class DocumentSearch : IDisposable
                 return;
             }
 
-            needle = _needle;
-            options = _options;
+            query = _textQuery;
         }
 
         List<SearchMatch> found = [];
-        page.Find(pageIndex, needle, options, found, token);
+        if (query is not null)
+        {
+            foreach (TextMatch match in page.Find(query, pageIndex, token))
+            {
+                found.Add(new SearchMatch(pageIndex, [.. match.Quads], match.Text, GetContext(page.Text, match.TextStart, match.TextStart + match.Text.Length), match.TextStart));
+            }
+        }
+
         lock (_lock)
         {
             if (generation != _generation)
@@ -468,11 +532,66 @@ public sealed class DocumentSearch : IDisposable
         }
     }
 
+    /// <summary>
+    /// The page text before and after a match, about <paramref name="characters"/> of each cut at whole words (for a list of results);
+    /// empty when the page's text is no longer held.
+    /// </summary>
+    internal (string Before, string After) GetSurroundings(SearchMatch match, int characters)
+    {
+        if (match.TextStart < 0 || Volatile.Read(ref _pages[match.PageIndex]) is not { } page || match.TextStart + match.Text.Length > page.Text.Length)
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        string text = page.Text;
+        int start = match.TextStart, end = start + match.Text.Length;
+        (int from, int to) = Around(text, start, end, characters);
+        return (
+            string.Concat(from > 0 ? "…" : string.Empty, text.AsSpan(from, start - from)),
+            string.Concat(text.AsSpan(end, to - end), to < text.Length ? "…" : string.Empty));
+    }
+
+    /// <summary>The match from <paramref name="start"/> to <paramref name="end"/> with a few whole words of the page's text around it.</summary>
+    private static string GetContext(string text, int start, int end)
+    {
+        int from = Math.Max(0, start - ContextLength);
+        int to = Math.Min(text.Length, end + ContextLength);
+        if (from > 0 && text.LastIndexOf(' ', start - 1, start - from) is int space and >= 0)
+        {
+            from = space + 1;
+        }
+
+        if (to < text.Length && text.IndexOf(' ', end, to - end) is int after and >= 0)
+        {
+            to = after;
+        }
+
+        return string.Concat(from > 0 ? "…" : string.Empty, text.AsSpan(from, to - from), to < text.Length ? "…" : string.Empty);
+    }
+
+    // Up to `characters` on each side of the match, cut back to whole words.
+    private static (int From, int To) Around(string text, int start, int end, int characters)
+    {
+        int from = Math.Max(0, start - characters);
+        int to = Math.Min(text.Length, end + characters);
+        if (from > 0 && text[from - 1] != ' ' && text.IndexOf(' ', from, start - from) is int space and >= 0)
+        {
+            from = space + 1;
+        }
+
+        if (to < text.Length && to > end && text[to] != ' ' && text.LastIndexOf(' ', to - 1, to - end) is int after && after >= end)
+        {
+            to = after;
+        }
+
+        return (from, to);
+    }
+
     /// <summary>How far after the start page a page comes in search order (wrapping around).</summary>
     private int Distance(int pageIndex) => (pageIndex - _startPage + _pages.Length) % _pages.Length;
 
     /// <summary>Reads a page's words: on a worker under the session's read lease, or on this thread after a yield (cooperative).</summary>
-    private async Task<SearchablePage> IndexPageAsync(int pageIndex, CancellationToken token)
+    private async Task<SearchableText> IndexPageAsync(int pageIndex, CancellationToken token)
     {
         CancellationTokenSource operation = Session.Enter(token);
         try
@@ -482,7 +601,7 @@ public sealed class DocumentSearch : IDisposable
             try
             {
                 return await Session.ReadAsync(
-                    readToken => SearchablePage.Create(Session.Document.Pages[pageIndex].ExtractText(new TextExtractionOptions()
+                    readToken => SearchableText.Create(Session.Document.Pages[pageIndex].ExtractText(new TextExtractionOptions()
                         .WithArtifacts()
                         .WithContentOptions(new ContentOptions().WithCancellation(readToken)))),
                     read).ConfigureAwait(false);
@@ -491,7 +610,7 @@ public sealed class DocumentSearch : IDisposable
             {
                 // A page whose content cannot be read still draws what it can; the search counts it and goes on.
                 Interlocked.Increment(ref _failed);
-                return SearchablePage.Empty;
+                return SearchableText.Empty;
             }
         }
         finally

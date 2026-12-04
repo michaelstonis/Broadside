@@ -19,14 +19,19 @@ namespace Broadside.Annotations;
 /// stand-in when Helvetica cannot encode it) from the size and colour of <c>DA</c>, aligned by <c>Q</c>; lines, polygons,
 /// polylines, ink paths, squares and circles stroked in <c>C</c> at the border width, filled in <c>IC</c>; highlights filled in
 /// <c>C</c> under the Multiply blend mode; underlines, strike-outs and squiggles along each quadrilateral, taking its points
-/// in the order most writers use (top left, top right, bottom left, bottom right); stamps as their name in a rounded frame.
-/// Line endings (<c>LE</c>), border styles other than solid and border effects are not drawn.
+/// in the order most writers use (top left, top right, bottom left, bottom right); stamps as their name in a rounded frame
+/// (a stamp whose appearance is its own, an image or a form, is kept); carets as a filled wedge, with a pilcrow for <c>Sy</c>
+/// <c>P</c>; file attachments as a 20 by 20 icon for <c>Name</c> (push pin, graph, paperclip or tag) in a form space of its own.
+/// A line's caption (<c>Cap</c>, its <c>Contents</c>) is drawn inline with a gap in the line, or on top for <c>CP</c> <c>Top</c>, and
+/// a polyline or polygon dimension (<c>IT</c> <c>PolyLineDimension</c>, <c>PolygonDimension</c>) shows its <c>Contents</c> at the
+/// middle of its path or its centroid, so a measurement reads the same in every processor (§12.5.6.7, §12.5.6.9, §12.9).
+/// Line endings (<c>LE</c>) other than the arrows, leader lines, border styles other than solid and border effects are not drawn.
 /// </para>
 /// <para>
 /// The constant opacity (<c>CA</c>) is not written into the stream: §12.5.5 applies the annotation's own to its appearance.
 /// </para>
 /// </remarks>
-internal static class AnnotationAppearances
+internal static partial class AnnotationAppearances
 {
     private const double Kappa = 0.5522847498307936;
 
@@ -38,12 +43,19 @@ internal static class AnnotationAppearances
     public static bool CanGenerate(PdfAnnotationKind kind) => kind is PdfAnnotationKind.Text or PdfAnnotationKind.Link
         or PdfAnnotationKind.FreeText or PdfAnnotationKind.Line or PdfAnnotationKind.Square or PdfAnnotationKind.Circle
         or PdfAnnotationKind.Polygon or PdfAnnotationKind.PolyLine or PdfAnnotationKind.Ink or PdfAnnotationKind.Highlight
-        or PdfAnnotationKind.Underline or PdfAnnotationKind.Squiggly or PdfAnnotationKind.StrikeOut or PdfAnnotationKind.Stamp;
+        or PdfAnnotationKind.Underline or PdfAnnotationKind.Squiggly or PdfAnnotationKind.StrikeOut or PdfAnnotationKind.Stamp
+        or PdfAnnotationKind.Redact or PdfAnnotationKind.Caret or PdfAnnotationKind.FileAttachment;
+
+    /// <summary>The form space of a file attachment's icon: 20 by 20 units, which §12.5.5 maps onto the annotation rectangle.</summary>
+    private static readonly PdfRectangle IconBox = new(0, 0, 20, 20);
+
+    private static readonly PdfDeviceColor Blue = new(0, 0, 1);
 
     /// <summary>The colour a new annotation of <paramref name="kind"/> is given when the caller chooses none.</summary>
     public static PdfDeviceColor? DefaultColor(PdfAnnotationKind kind) => kind switch
     {
         PdfAnnotationKind.Text or PdfAnnotationKind.Highlight => Yellow,
+        PdfAnnotationKind.Caret => Blue,
         PdfAnnotationKind.Link or PdfAnnotationKind.FreeText => null,
         _ => Red,
     };
@@ -55,7 +67,7 @@ internal static class AnnotationAppearances
     /// <returns><see langword="false"/> when the subtype has no generator; the annotation is then unchanged.</returns>
     public static bool Generate(PdfAnnotation annotation)
     {
-        if (!CanGenerate(annotation.Kind))
+        if (!CanGenerate(annotation.Kind) || (annotation is PdfStampAnnotation stamp && HasOwnAppearance(stamp)))
         {
             return false;
         }
@@ -73,16 +85,26 @@ internal static class AnnotationAppearances
             throw new InvalidOperationException("The annotation's rectangle has no area, so it has no appearance to draw (ISO 32000-2 §12.5.5).");
         }
 
-        PdfFormXObject form = document.CreateFormXObject(rect);
+        // A file attachment's icon is drawn in its own 20 by 20 space; the other subtypes in default user space.
+        PdfRectangle box = annotation.Kind == PdfAnnotationKind.FileAttachment ? IconBox : rect;
+        PdfFormXObject form = document.CreateFormXObject(box);
         using (PdfCanvas canvas = form.CreateCanvas())
         {
-            Draw(annotation, canvas, rect, width);
+            Draw(annotation, canvas, box, width);
         }
 
         annotation.Dictionary[AnnotationNames.AP] = new CosDictionary { [AnnotationNames.N] = form.Reference! };
         annotation.Dictionary.Remove(AnnotationNames.AS);
         return true;
     }
+
+    /// <summary>
+    /// Whether a stamp's appearance is its author's own drawing rather than an icon: its intent is present and not <c>Stamp</c>
+    /// (<c>StampImage</c>, <c>StampSnapshot</c>, Table 184), or it has an appearance and no <c>Name</c>, as the image and form stamps
+    /// Broadside creates have. Such a stamp is not redrawn as its icon name.
+    /// </summary>
+    private static bool HasOwnAppearance(PdfStampAnnotation stamp) =>
+        stamp.IconName is null || (!stamp.Dictionary.ContainsKey(AnnotationNames.Name) && stamp.Dictionary.ContainsKey(AnnotationNames.AP));
 
     /// <summary>The rectangle that bounds a geometric annotation's points and strokes; null for the subtypes whose rectangle the caller gives.</summary>
     private static PdfRectangle? FittedRectangle(PdfAnnotation annotation, double width)
@@ -94,6 +116,7 @@ internal static class AnnotationAppearances
             PdfPolyLineAnnotation polyline => polyline.Vertices,
             PdfInkAnnotation ink => ink.InkList.SelectMany(stroke => stroke),
             PdfTextMarkupAnnotation markup => markup.QuadPoints.SelectMany(quad => (PathPoint[])[quad.Point1, quad.Point2, quad.Point3, quad.Point4]),
+            PdfRedactAnnotation redact when redact.QuadPoints.Count > 0 => redact.QuadPoints.SelectMany(quad => (PathPoint[])[quad.Point1, quad.Point2, quad.Point3, quad.Point4]),
             _ => null,
         };
         if (points is null)
@@ -115,9 +138,25 @@ internal static class AnnotationAppearances
             return null;
         }
 
+        if (MeasureLabel(annotation, width) is { } label)
+        {
+            foreach (PathPoint corner in Corners(label))
+            {
+                left = Math.Min(left, corner.X);
+                bottom = Math.Min(bottom, corner.Y);
+                right = Math.Max(right, corner.X);
+                top = Math.Max(top, corner.Y);
+            }
+        }
+
         // A stroke reaches half its width past its points; a miter up to the default limit's ten widths, so lines get a full width
         // and round joins; the text markups draw inside their quadrilaterals.
         double margin = annotation is PdfTextMarkupAnnotation ? 0 : width + 1;
+        if (annotation is PdfLineAnnotation { StartLineEnding: PdfLineEnding.OpenArrow or PdfLineEnding.ClosedArrow } or PdfLineAnnotation { EndLineEnding: PdfLineEnding.OpenArrow or PdfLineEnding.ClosedArrow })
+        {
+            margin += ArrowLength(width);
+        }
+
         return new PdfRectangle(left - margin, bottom - margin, right + margin, top + margin);
     }
 
@@ -143,13 +182,34 @@ internal static class AnnotationAppearances
                 DrawFreeText(annotation.Document, freeText, canvas, rect, width, stroke);
                 break;
             case PdfLineAnnotation line:
-                DrawPath(canvas, [line.Start, line.End], close: false, width, stroke, fill: null, round: false);
-                break;
+                {
+                    Label? caption = MeasureLabel(annotation, width);
+                    DrawLine(canvas, line, caption, width, stroke);
+                    DrawArrow(canvas, line.End, line.Start, line.EndLineEnding, width, stroke, Interior(annotation));
+                    DrawArrow(canvas, line.Start, line.End, line.StartLineEnding, width, stroke, Interior(annotation));
+                    if (caption is not null)
+                    {
+                        DrawLabel(canvas, caption, stroke);
+                    }
+
+                    break;
+                }
+
             case PdfPolygonAnnotation polygon:
                 DrawPath(canvas, polygon.Vertices, close: true, width, stroke, Interior(annotation), round: false);
+                if (MeasureLabel(annotation, width) is { } area)
+                {
+                    DrawLabel(canvas, area, stroke);
+                }
+
                 break;
             case PdfPolyLineAnnotation polyline:
                 DrawPath(canvas, polyline.Vertices, close: false, width, stroke, fill: null, round: false);
+                if (MeasureLabel(annotation, width) is { } perimeter)
+                {
+                    DrawLabel(canvas, perimeter, stroke);
+                }
+
                 break;
             case PdfInkAnnotation ink:
                 foreach (IReadOnlyList<PathPoint> path in ink.InkList)
@@ -162,8 +222,34 @@ internal static class AnnotationAppearances
                 DrawMarkup(canvas, markup, stroke);
                 break;
             case PdfStampAnnotation stamp:
-                DrawStamp(annotation.Document, canvas, rect, Math.Max(width, 1), stroke ?? Red, stamp.Name);
+                DrawStamp(annotation.Document, canvas, rect, Math.Max(width, 1), stroke ?? Red, stamp.IconName);
                 break;
+            case PdfCaretAnnotation caret:
+                DrawCaret(canvas, rect, stroke ?? Blue, caret.Symbol);
+                break;
+            case PdfFileAttachmentAnnotation attachment:
+                DrawAttachmentIcon(canvas, stroke ?? Red, attachment.IconName);
+                break;
+            case PdfRedactAnnotation redact:
+                DrawRedact(canvas, redact, rect, width, stroke);
+                break;
+        }
+    }
+
+    /// <summary>A Redact annotation before it is applied: the outline of each marked area (§12.5.6.23), or of its rectangle.</summary>
+    private static void DrawRedact(PdfCanvas canvas, PdfRedactAnnotation redact, PdfRectangle rect, double width, PdfDeviceColor? stroke)
+    {
+        IReadOnlyList<PdfQuadrilateral> quads = redact.QuadPoints;
+        if (quads.Count == 0)
+        {
+            DrawFramed(canvas, rect, width, stroke, fill: null, ellipse: false);
+            return;
+        }
+
+        foreach (PdfQuadrilateral quad in quads)
+        {
+            Graphics.Quad hull = Redaction.RedactionGeometry.Hull(new Graphics.Quad(quad.Point1, quad.Point2, quad.Point3, quad.Point4));
+            DrawPath(canvas, [hull.BottomLeft, hull.BottomRight, hull.TopRight, hull.TopLeft], close: true, width, stroke, fill: null, round: false);
         }
     }
 
@@ -205,6 +291,140 @@ internal static class AnnotationAppearances
         }
 
         canvas.Stroke();
+    }
+
+    /// <summary>
+    /// A caret (§12.5.6.11): a filled wedge across the rectangle's width, rising from its foot to its top, with a notch in its foot;
+    /// with the paragraph symbol (<c>Sy</c> <c>P</c>), the wedge takes the left half and a filled pilcrow (¶) the right.
+    /// </summary>
+    private static void DrawCaret(PdfCanvas canvas, PdfRectangle rect, PdfDeviceColor color, PdfCaretSymbol symbol)
+    {
+        canvas.SetFillColor(ToColor(color));
+        double left = rect.Left, bottom = rect.Bottom, height = rect.Height;
+        double wedge = symbol == PdfCaretSymbol.Paragraph ? rect.Width / 2 : rect.Width;
+        canvas.MoveTo(left, bottom);
+        canvas.LineTo(left + (wedge / 2), rect.Top);
+        canvas.LineTo(left + wedge, bottom);
+        canvas.LineTo(left + (wedge / 2), bottom + (height * 0.3));
+        canvas.ClosePath();
+        canvas.Fill();
+        if (symbol != PdfCaretSymbol.Paragraph)
+        {
+            return;
+        }
+
+        // The pilcrow: a bowl on the left of two stems joined at the top, each shape filled on its own so none cancels another. The
+        // stems lie whole units from the rectangle's edges when it is wide enough, so on a whole-unit rectangle they cover whole
+        // pixels at 72 dpi.
+        double x = left + wedge + (rect.Width * 0.05), width = rect.Right - x, top = rect.Top;
+        double stem = width >= 7 ? Math.Round(width * 0.14) : Math.Max(width * 0.14, 0.5);
+        double first = width >= 7 ? rect.Right - Math.Round(rect.Right - (x + (width * 0.5))) : x + (width * 0.5), second = rect.Right - stem;
+        canvas.Rectangle(first, bottom, stem, height);
+        canvas.Fill();
+        canvas.Rectangle(second, bottom, stem, height);
+        canvas.Fill();
+        canvas.Rectangle(first, top - stem, rect.Right - first, stem);
+        canvas.Fill();
+        double rx = first + stem - x, ry = height / 4, cx = first + stem, cy = top - ry;
+        canvas.MoveTo(cx, cy - ry);
+        canvas.CurveTo(cx - (rx * Kappa), cy - ry, cx - rx, cy - (ry * Kappa), cx - rx, cy);
+        canvas.CurveTo(cx - rx, cy + (ry * Kappa), cx - (rx * Kappa), cy + ry, cx, cy + ry);
+        canvas.ClosePath();
+        canvas.Fill();
+    }
+
+    /// <summary>
+    /// A file attachment's icon in its 20 by 20 space (§12.5.6.15, Table 187): <c>Graph</c> a chart, <c>Paperclip</c> a clip,
+    /// <c>Tag</c> a label, and <c>PushPin</c> and every other name a pin; filled in the annotation's color with a black outline.
+    /// </summary>
+    private static void DrawAttachmentIcon(PdfCanvas canvas, PdfDeviceColor color, string name)
+    {
+        PdfColor ink = ToColor(color);
+        canvas.SetFillColor(ink);
+        canvas.SetStrokeColor(PdfColor.FromGray(0));
+        canvas.SetLineWidth(1);
+        switch (name)
+        {
+            case "Graph":
+                canvas.Rectangle(1.5, 1.5, 17, 17);
+                canvas.FillAndStroke();
+                canvas.SetFillColor(PdfColor.FromGray(0));
+                canvas.Rectangle(4, 4, 3, 6);
+                canvas.Rectangle(8.5, 4, 3, 11);
+                canvas.Rectangle(13, 4, 3, 8);
+                canvas.Fill();
+                break;
+            case "Paperclip":
+                canvas.SetStrokeColor(ink);
+                canvas.SetLineWidth(1.5);
+                canvas.SetLineCap(LineCap.Round);
+                canvas.MoveTo(11.5, 7);
+                canvas.LineTo(11.5, 14);
+                HalfCircle(canvas, 10, 14, 1.5, upper: true);
+                canvas.LineTo(8.5, 5);
+                HalfCircle(canvas, 11.25, 5, 2.75, upper: false);
+                canvas.LineTo(14, 15);
+                HalfCircle(canvas, 10, 15, 4, upper: true);
+                canvas.LineTo(6, 8);
+                canvas.Stroke();
+                break;
+            case "Tag":
+                canvas.MoveTo(1.5, 10);
+                canvas.LineTo(6.5, 15.5);
+                canvas.LineTo(18.5, 15.5);
+                canvas.LineTo(18.5, 4.5);
+                canvas.LineTo(6.5, 4.5);
+                canvas.ClosePath();
+                canvas.FillAndStroke();
+                canvas.SetFillColor(PdfColor.FromGray(1));
+                Circle(canvas, 6, 10, 1.5);
+                canvas.FillAndStroke();
+                canvas.MoveTo(9.5, 12.5);
+                canvas.LineTo(16, 12.5);
+                canvas.MoveTo(9.5, 10);
+                canvas.LineTo(16, 10);
+                canvas.MoveTo(9.5, 7.5);
+                canvas.LineTo(14, 7.5);
+                canvas.Stroke();
+                break;
+            default:
+                // PushPin: a needle from the foot left and a round head above it.
+                canvas.SetLineWidth(1.5);
+                canvas.SetLineCap(LineCap.Round);
+                canvas.MoveTo(2.5, 2.5);
+                canvas.LineTo(9.5, 9.5);
+                canvas.Stroke();
+                canvas.SetLineWidth(1);
+                Circle(canvas, 12.5, 12.5, 5.5);
+                canvas.FillAndStroke();
+                break;
+        }
+    }
+
+    /// <summary>A half circle continuing the current path: from the right of the center over the top to its left, or from the left under the foot to its right.</summary>
+    private static void HalfCircle(PdfCanvas canvas, double cx, double cy, double r, bool upper)
+    {
+        double k = r * Kappa;
+        if (upper)
+        {
+            canvas.CurveTo(cx + r, cy + k, cx + k, cy + r, cx, cy + r);
+            canvas.CurveTo(cx - k, cy + r, cx - r, cy + k, cx - r, cy);
+        }
+        else
+        {
+            canvas.CurveTo(cx - r, cy - k, cx - k, cy - r, cx, cy - r);
+            canvas.CurveTo(cx + k, cy - r, cx + r, cy - k, cx + r, cy);
+        }
+    }
+
+    private static void Circle(PdfCanvas canvas, double cx, double cy, double r)
+    {
+        canvas.MoveTo(cx + r, cy);
+        HalfCircle(canvas, cx, cy, r, upper: true);
+        double k = r * Kappa;
+        canvas.CurveTo(cx - r, cy - k, cx - k, cy - r, cx, cy - r);
+        canvas.CurveTo(cx + k, cy - r, cx + r, cy - k, cx + r, cy);
+        canvas.ClosePath();
     }
 
     /// <summary>A rectangle or ellipse inset by half the border width, so the border stays inside the rectangle (§12.5.6.8).</summary>
@@ -270,6 +490,34 @@ internal static class AnnotationAppearances
         }
 
         Finish(canvas, stroked ? stroke : null, fill);
+    }
+
+    private const double Cos30 = 0.8660254037844386;
+    private const double Sin30 = 0.5;
+
+    /// <summary>The length of an arrowhead's sides for a line of <paramref name="width"/>: three widths, at least six points.</summary>
+    private static double ArrowLength(double width) => Math.Max(3 * width, 6);
+
+    /// <summary>
+    /// An <c>OpenArrow</c> or <c>ClosedArrow</c> line ending (ISO 32000-2 §12.5.6.7, Table 179) at <paramref name="tip"/>, pointing away
+    /// from <paramref name="from"/>: two lines at 30° to the line, closed and filled with the interior colour for a closed arrow. The other
+    /// line endings are not drawn.
+    /// </summary>
+    private static void DrawArrow(PdfCanvas canvas, PathPoint tip, PathPoint from, PdfLineEnding ending, double width, PdfDeviceColor? stroke, PdfDeviceColor? interior)
+    {
+        double dx = tip.X - from.X, dy = tip.Y - from.Y;
+        double length = Math.Sqrt((dx * dx) + (dy * dy));
+        if (ending is not (PdfLineEnding.OpenArrow or PdfLineEnding.ClosedArrow) || stroke is null || !(width > 0) || !(length > 0))
+        {
+            return;
+        }
+
+        double side = ArrowLength(width);
+        double ux = dx / length, uy = dy / length;
+        var left = new PathPoint(tip.X - (side * ((ux * Cos30) - (uy * Sin30))), tip.Y - (side * ((uy * Cos30) + (ux * Sin30))));
+        var right = new PathPoint(tip.X - (side * ((ux * Cos30) + (uy * Sin30))), tip.Y - (side * ((uy * Cos30) - (ux * Sin30))));
+        bool closed = ending == PdfLineEnding.ClosedArrow;
+        DrawPath(canvas, [left, tip, right], close: closed, width, stroke, closed ? interior : null, round: false);
     }
 
     private static void SetPaint(PdfCanvas canvas, double width, PdfDeviceColor? stroke, PdfDeviceColor? fill)
@@ -386,7 +634,8 @@ internal static class AnnotationAppearances
 
         PdfDefaultAppearance? appearance = annotation.DefaultAppearance is { } da ? PdfDefaultAppearance.Parse(Encoding.Latin1.GetBytes(da)) : null;
         double size = appearance is { FontSize: > 0 and <= 1_000 } ? appearance.FontSize : 12;
-        PdfCanvasFont font = TextFont(document, Standard14Font.Helvetica, text);
+        // The font must cover the characters drawn: the line breaks are not drawn, they start new lines (#752).
+        PdfCanvasFont font = TextFont(document, Standard14Font.Helvetica, text.ReplaceLineEndings(" "));
         double padding = (stroke is not null ? width : 0) + 2;
         double left = rect.Left + padding, right = rect.Right - padding, top = rect.Top - padding;
         if (!(right > left))

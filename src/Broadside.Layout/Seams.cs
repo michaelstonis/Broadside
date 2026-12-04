@@ -16,8 +16,11 @@ internal sealed record FlowServices(ILineBreaker LineBreaker, ITextShaper Shaper
     public static FlowServices Default { get; } = new(UnicodeLineBreaker.Instance, CanvasFontShaper.Instance, UnicodeBidiResolver.Instance, null);
 }
 
-/// <summary>A position a line may (or, after a mandatory break, must) end at: the index the next line starts from.</summary>
-internal readonly record struct BreakOpportunity(int Position, bool Mandatory);
+/// <summary>
+/// A position a line may (or, after a mandatory break, must) end at: the index the next line starts from. <see cref="Hyphen"/> marks
+/// an automatic hyphenation point (<see cref="Hyphenation"/>), where a line ending shows a hyphen as at a soft hyphen.
+/// </summary>
+internal readonly record struct BreakOpportunity(int Position, bool Mandatory, bool Hyphen = false);
 
 /// <summary>Finds where lines may break. The last opportunity is always the end of the text, mandatory.</summary>
 internal interface ILineBreaker
@@ -192,6 +195,13 @@ internal interface IStructureSink
 
     /// <summary>The open <paramref name="block"/> (a drawing) occupies <paramref name="box"/> on its page, in default user space.</summary>
     void SetBoundingBox(FlowBlock block, PdfRectangle box);
+
+    /// <summary>
+    /// Adds an element of <paramref name="structureType"/> for <paramref name="owner"/> here, in reading order, before its content is drawn
+    /// (a float moved to the next page, a footnote drawn at the page foot): from now on a block or part of that owner begins in it, wherever
+    /// it is drawn. Here is beside the open paragraph, not inside it.
+    /// </summary>
+    void Reserve(string structureType, object owner, string? language);
 }
 
 /// <summary>

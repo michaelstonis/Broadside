@@ -29,6 +29,7 @@
     { "map": "iso-ts-32005.md", "name": "ISO/TS 32005", "document": "ISO/TS 32005(?::2023)?" },
     { "map": "iso-14289-1.md", "name": "ISO 14289-1", "document": "ISO 14289-1(?::2014)?" },
     { "map": "iso-14289-2.md", "name": "ISO 14289-2", "document": "ISO 14289-2(?::2024)?" },
+    { "map": "iso-19005-1.md", "name": "veraPDF PDF/A-1 profile", "document": "veraPDF PDF/A-1 profile" },
     { "map": "iso-19005-2.md", "name": "ISO 19005-2", "document": "ISO 19005-2(?::2011)?" },
     { "map": "iso-19005-3.md", "name": "ISO 19005-3", "document": "ISO 19005-3(?::2012)?" },
     { "map": "iso-19005-4.md", "name": "ISO 19005-4", "document": "ISO 19005-4(?::2020)?" },
@@ -46,6 +47,11 @@
     { "name": "Broadside.Fonts.Cmaps", "checked": true },
     { "name": "Broadside.Fonts.Standard14", "checked": true },
     { "name": "Broadside.Layout", "checked": true },
+    { "name": "Broadside.Layout.Hyphenation", "checked": true },
+    { "name": "Broadside.Layout.Charts", "checked": true },
+    { "name": "Broadside.Signatures.TrustedLists", "checked": true },
+    { "name": "Broadside.Signatures.EuTrust", "checked": true },
+    { "name": "Broadside.AI", "checked": false, "reason": "Language-model helpers over Microsoft.Extensions.AI: no specification governs them; the chunks they use cite their clauses in the core (LayoutTree.Chunk)." },
     { "name": "Broadside.Rendering", "checked": true },
     { "name": "Broadside.Rendering.Android", "checked": false, "reason": "Rendering backend: draws display lists through Android Canvas; the clauses are cited where the display list is produced." },
     { "name": "Broadside.Rendering.CoreGraphics", "checked": false, "reason": "Rendering backend: draws display lists through CoreGraphics; the clauses are cited where the display list is produced." },
@@ -57,6 +63,7 @@
     { "name": "Broadside.Viewer.Blazor", "checked": false, "reason": "Viewer: the Blazor host of the viewer." },
     { "name": "Broadside.Viewer.Maui", "checked": false, "reason": "Viewer: the .NET MAUI host of the viewer." },
     { "name": "Broadside.Viewer.Uno", "checked": false, "reason": "Viewer: the Uno Platform host of the viewer." },
+    { "name": "Broadside.Viewer.WinForms", "checked": false, "reason": "Viewer: the Windows Forms host of the viewer." },
     { "name": "Broadside.Viewer.WinUI", "checked": false, "reason": "Viewer: the WinUI 3 host of the viewer." },
     { "name": "Broadside.Viewer.Wpf", "checked": false, "reason": "Viewer: the WPF host of the viewer." }
   ],
@@ -77,6 +84,9 @@
     { "symbol": "Broadside.Rendering.ProgressiveRender", "reason": "Engine: time-sliced rendering of a page." },
     { "symbol": "Broadside.Rendering.HitTestItem", "reason": "Engine: a match of a hit-test query over rendered content." },
     { "symbol": "Broadside.Rendering.HitTestMatches", "reason": "Engine: the matches of a hit-test query over rendered content." },
+    { "symbol": "Broadside.Rendering.TiffOptions", "reason": "Raster export: options of the TIFF writer, whose format (TIFF 6.0) is not a citable document here; the writer cites ITU-T T.6 for Group 4." },
+    { "symbol": "Broadside.Rendering.TiffColor", "reason": "Raster export: the TIFF photometric interpretation written (TIFF 6.0), not a PDF concept." },
+    { "symbol": "Broadside.Rendering.Binarization", "reason": "Raster export: how a rendered page is reduced to bilevel pixels for TIFF output, a library policy." },
     { "symbol": "Microsoft.Extensions.DependencyInjection.*", "reason": "Hosting: registration with a dependency-injection container." }
   ]
 }

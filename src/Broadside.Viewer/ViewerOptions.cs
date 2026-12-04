@@ -1,3 +1,4 @@
+using System.Globalization;
 using Broadside.Content;
 using Broadside.Rendering;
 using Broadside.Security;
@@ -11,12 +12,16 @@ namespace Broadside.Viewer;
 /// </remarks>
 public sealed class ViewerOptions
 {
+    /// <summary>The default <see cref="MaxPasswordAttempts"/>: 3.</summary>
+    public const int DefaultMaxPasswordAttempts = 3;
+
     /// <summary>The default <see cref="SliceBudget"/>: 8 ms, half a 60 Hz frame.</summary>
     public static readonly TimeSpan DefaultSliceBudget = TimeSpan.FromMilliseconds(8);
 
     private TimeSpan _sliceBudget = DefaultSliceBudget;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
     private int _maxConcurrency = Math.Max(1, Environment.ProcessorCount - 1); // one core stays with the UI thread (#357)
+    private int _maxPasswordAttempts = DefaultMaxPasswordAttempts;
 
     /// <summary>Gets or sets the engine that opens the document; <see langword="null"/> (the default) builds one from <see cref="DocumentOptions"/>.</summary>
     public PdfEngine? Engine { get; set; }
@@ -103,6 +108,49 @@ public sealed class ViewerOptions
         return this;
     }
 
+    /// <summary>
+    /// Gets or sets what asks the user for the password of an encrypted document when the open fails without one, or with a wrong one;
+    /// <see langword="null"/> (the default) asks nothing, and the open fails with <see cref="PdfPasswordException"/> as before. A view
+    /// sets its own default prompt on options without one.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.6.4.1. See <see cref="IPasswordPrompt"/>. Issue #664.</remarks>
+    public IPasswordPrompt? PasswordPrompt { get; set; }
+
+    /// <summary>Gets or sets how many times <see cref="PasswordPrompt"/> is asked before the open fails (<see cref="DefaultMaxPasswordAttempts"/> by default).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <remarks>ISO 32000-2 §7.6.4.1. Issue #664.</remarks>
+    public int MaxPasswordAttempts
+    {
+        get => _maxPasswordAttempts;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxPasswordAttempts = value;
+        }
+    }
+
+    /// <summary>Selects <see cref="PasswordPrompt"/>.</summary>
+    /// <param name="prompt">The prompt.</param>
+    /// <returns>These options.</returns>
+    /// <remarks>ISO 32000-2 §7.6.4.1. Issue #664.</remarks>
+    public ViewerOptions UsePasswordPrompt(IPasswordPrompt prompt)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        PasswordPrompt = prompt;
+        return this;
+    }
+
+    /// <summary>Sets <see cref="MaxPasswordAttempts"/>.</summary>
+    /// <param name="attempts">How many times the prompt is asked, at least 1.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="attempts"/> is less than 1.</exception>
+    /// <remarks>ISO 32000-2 §7.6.4.1. Issue #664.</remarks>
+    public ViewerOptions WithMaxPasswordAttempts(int attempts)
+    {
+        MaxPasswordAttempts = attempts;
+        return this;
+    }
+
     /// <summary>Sets <see cref="Threading"/>.</summary>
     /// <param name="threading">Where the session works.</param>
     /// <returns>These options.</returns>
@@ -167,6 +215,79 @@ public sealed class ViewerOptions
     public ViewerOptions WithColorFilter(ColorFilter colorFilter)
     {
         ColorFilter = colorFilter;
+        return this;
+    }
+
+    /// <summary>
+    /// Gets or sets the table of the text the viewer shows (labels, tooltips, status lines, accessible names);
+    /// <see langword="null"/> (the default) uses <see cref="ViewerStrings.Default"/>.
+    /// </summary>
+    /// <remarks>Not a spec feature. See <see cref="IViewerStrings"/>; a key the table lacks falls back to English. Issue #665.</remarks>
+    public IViewerStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Gets or sets the culture the viewer's text is shown in, and numbers, dates and page counts are formatted with;
+    /// <see langword="null"/> (the default) follows <see cref="CultureInfo.CurrentUICulture"/>. A right-to-left culture lays the toolbar,
+    /// panels and dialogs out right to left; pages are never mirrored.
+    /// </summary>
+    /// <remarks>Not a spec feature. Text from the document itself is shown as it is, whatever the culture. Issue #665.</remarks>
+    public CultureInfo? Culture { get; set; }
+
+    /// <summary>
+    /// Gets or sets the colors the view draws with around and over the pages and in its chrome; <see langword="null"/> (the default)
+    /// uses <see cref="ViewerTheme.Light"/>, and <see cref="ViewerTheme.Dark"/> while <see cref="ColorFilter"/> is
+    /// <see cref="Rendering.ColorFilter.DarkMode"/>.
+    /// </summary>
+    /// <remarks>Not a spec feature. Issue #665.</remarks>
+    public ViewerTheme? Theme { get; set; }
+
+    /// <summary>Selects <see cref="Strings"/>.</summary>
+    /// <param name="strings">The table, usually <see cref="ViewerStrings.Default"/> with the app's text layered over it.</param>
+    /// <returns>These options.</returns>
+    public ViewerOptions UseStrings(IViewerStrings strings)
+    {
+        ArgumentNullException.ThrowIfNull(strings);
+        Strings = strings;
+        return this;
+    }
+
+    /// <summary>Sets <see cref="Culture"/>.</summary>
+    /// <param name="culture">The culture.</param>
+    /// <returns>These options.</returns>
+    public ViewerOptions WithCulture(CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        Culture = culture;
+        return this;
+    }
+
+    /// <summary>Sets <see cref="Theme"/>.</summary>
+    /// <param name="theme">The theme.</param>
+    /// <returns>These options.</returns>
+    public ViewerOptions WithTheme(ViewerTheme theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        Theme = theme;
+        return this;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a shell's signature dialog offers to create a self-signed digital ID (name, email
+    /// address, key type and password) to sign with, saved as a password-protected PKCS #12 file the user picks;
+    /// <see langword="false"/> by default. The browser cannot create certificates, so the Blazor viewer never offers it.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.8.3.3; see <see cref="Signatures.PdfDigitalId"/> and <see cref="SignatureDialogModel.CanCreateDigitalId"/>. A
+    /// self-signed ID is trusted by no one until they choose to trust it: enable this where that is what the app's users need.
+    /// </remarks>
+    public bool DigitalIdCreation { get; set; }
+
+    /// <summary>Sets <see cref="DigitalIdCreation"/>.</summary>
+    /// <param name="enabled">Whether the signature dialog offers to create a digital ID.</param>
+    /// <returns>These options.</returns>
+    public ViewerOptions WithDigitalIdCreation(bool enabled)
+    {
+        DigitalIdCreation = enabled;
         return this;
     }
 

@@ -80,14 +80,38 @@ internal static partial class ViewerInterop
     [JSImport("draw", Module)]
     public static partial void Draw(int id, [JSMarshalAs<JSType.MemoryView>] Span<double> commands);
 
+    [JSImport("reflowScrollTo", Module)]
+    public static partial void ReflowScrollTo(int id, string elementId);
+
+    [JSImport("reflowFirstVisible", Module)]
+    public static partial string? ReflowFirstVisible(int id);
+
     [JSImport("focusNode", Module)]
     public static partial bool FocusNode(int id, string elementId, bool follow);
 
     [JSImport("writeClipboard", Module)]
     public static partial void WriteClipboard(string text);
 
+    /// <summary>Clicks the viewer's hidden file input; resolves to whether a file was picked (issue #664).</summary>
+    [JSImport("pickFile", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.Boolean>>]
+    public static partial Task<bool> PickFile(string elementId);
+
+    /// <summary>Clicks the viewer's hidden data file input (XFDF, FDF); resolves to whether a file was picked (issue #663).</summary>
+    [JSImport("pickDataFile", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.Boolean>>]
+    public static partial Task<bool> PickDataFile(string elementId);
+
+    /// <summary>Hands the browser a file to download, through a <c>Blob</c>: the bytes are copied before the call returns (issue #664).</summary>
+    [JSImport("download", Module)]
+    public static partial void Download([JSMarshalAs<JSType.MemoryView>] Span<byte> bytes, string fileName, string mimeType);
+
     [JSImport("openEditor", Module)]
     public static partial void OpenEditor(int id, int kind, string value, int maxLength, [JSMarshalAs<JSType.Array<JSType.String>>] string[] options, string selected, string label, bool required);
+
+    /// <summary>Styles the open editor as a free text's appearance (#752): its font size in points, scaled to the box's rectangle in points.</summary>
+    [JSImport("styleEditor", Module)]
+    public static partial void StyleEditor(int id, double fontSize, string color, string align, double pointsWidth, double pointsHeight);
 
     [JSImport("closeEditor", Module)]
     public static partial void CloseEditor(int id);
@@ -112,8 +136,8 @@ internal static partial class ViewerInterop
         Get(id)?.Resize(width, height, pixelRatio);
 
     [JSExport]
-    internal static void OnPointerDown(int id, int pointerId, int kind, double x, double y, int clicks, int modifiers) =>
-        Get(id)?.PointerDown(pointerId, (PointerKind)kind, x, y, clicks, (InputModifiers)modifiers);
+    internal static void OnPointerDown(int id, int pointerId, int kind, double x, double y, int clicks, int modifiers, bool eraser) =>
+        Get(id)?.PointerDown(pointerId, (PointerKind)kind, x, y, clicks, (InputModifiers)modifiers, eraser);
 
     [JSExport]
     internal static int OnPointerMove(int id, int pointerId, double x, double y) => Get(id)?.PointerMove(pointerId, x, y) ?? 0;
@@ -136,6 +160,9 @@ internal static partial class ViewerInterop
 
     [JSExport]
     internal static void OnNodeFocused(int id, string elementId) => Get(id)?.NodeFocused(elementId);
+
+    [JSExport]
+    internal static void OnReflowScroll(int id, int pageIndex) => Get(id)?.Owner.OnReflowScroll(pageIndex);
 
     private static ViewerController? Get(int id) => Viewers.GetValueOrDefault(id);
 }

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
+    <ProjectReference Include="../../src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
+    <!-- Each chart kind is compared with its golden image, rendered by the software rasterizer (issue #689). -->
+    <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
+    <ProjectReference Include="../Broadside.TestSupport/Broadside.TestSupport.csproj" />
+    <ProjectReference Include="../Broadside.GoldenImages/Broadside.GoldenImages.csproj" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Broadside.Tests/Writing/ExternalTool.cs" Link="Shared/ExternalTool.cs" />
+    <Compile Include="../Broadside.Tests/Writing/VeraPdf.cs" Link="Shared/VeraPdf.cs" />
+  </ItemGroup>
+
+</Project>
