@@ -1273,15 +1273,14 @@ Broadside.Text.IndexOptions.WithFoldDiacritics(bool fold = true) -> Broadside.Te
 Broadside.Text.IndexOptions.WithJoinHyphenation(bool join = true) -> Broadside.Text.IndexOptions!
 Broadside.Text.IndexToken
 Broadside.Text.IndexToken.IndexToken() -> void
-Broadside.Text.IndexToken.IndexToken(string! Text, int PageIndex, int Start, int Length) -> void
+Broadside.Text.IndexToken.Deconstruct(out string! text, out int pageIndex, out int start, out int length) -> void
+Broadside.Text.IndexToken.Equals(Broadside.Text.IndexToken other) -> bool
+Broadside.Text.IndexToken.IndexToken(string! text, int pageIndex, int start, int length) -> void
 Broadside.Text.IndexToken.Length.get -> int
-Broadside.Text.IndexToken.Length.init -> void
 Broadside.Text.IndexToken.PageIndex.get -> int
-Broadside.Text.IndexToken.PageIndex.init -> void
+Broadside.Text.IndexToken.Span.get -> System.ReadOnlySpan<char>
 Broadside.Text.IndexToken.Start.get -> int
-Broadside.Text.IndexToken.Start.init -> void
 Broadside.Text.IndexToken.Text.get -> string!
-Broadside.Text.IndexToken.Text.init -> void
 Broadside.Text.PageIndexText
 Broadside.Text.PageIndexText.GetQuads(int start, int length) -> System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>!
 Broadside.Text.PageIndexText.PageIndex.get -> int
@@ -1300,3 +1299,8 @@ static Broadside.Diagnostics.FormDiagnostics.FormScriptOperandMissing.get -> Bro
 static Broadside.Diagnostics.FormDiagnostics.FormScriptResultNotStored.get -> Broadside.Diagnostics.DiagnosticCode!
 Broadside.PdfAConformance.PdfA1a = 11 -> Broadside.PdfAConformance
 Broadside.PdfAConformance.PdfA1b = 10 -> Broadside.PdfAConformance
+override Broadside.Text.IndexToken.Equals(object? obj) -> bool
+override Broadside.Text.IndexToken.GetHashCode() -> int
+override Broadside.Text.IndexToken.ToString() -> string!
+static Broadside.Text.IndexToken.operator !=(Broadside.Text.IndexToken left, Broadside.Text.IndexToken right) -> bool
+static Broadside.Text.IndexToken.operator ==(Broadside.Text.IndexToken left, Broadside.Text.IndexToken right) -> bool

@@ -780,6 +780,8 @@
     "Broadside.Benchmarks.Type3RenderingBenchmarks.Replay(Dpi: 72)": 0,
     "Broadside.Benchmarks.VisualComparisonBenchmarks.CompareRows": 0,
     "Broadside.Benchmarks.VisualComparisonBenchmarks.Difference": 0,
-    "Broadside.Benchmarks.VisualComparisonBenchmarks.DifferenceScalar": 0
+    "Broadside.Benchmarks.VisualComparisonBenchmarks.DifferenceScalar": 0,
+    "Broadside.Benchmarks.WordSegmentationBenchmarks.Segment": 0,
+    "Broadside.Benchmarks.WordSegmentationBenchmarks.Tokenize": 0
   }
 }

@@ -22,6 +22,8 @@
     <None Include="Images/jpx-corpus-references.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Images" />
     <!-- The EU list of trusted lists as published (#815), written by tools/EuLotlAnchors with the notice it was checked against. -->
     <None Include="Signatures/Data/eu-lotl.xml" CopyToOutputDirectory="PreserveNewest" LinkBase="Signatures/Data" />
+    <!-- UAX #29's conformance test, Unicode 16.0.0, without its per-line comments: written by tools/WordBreakData (#856). -->
+    <None Include="Text/Data/WordBreakTest-16.0.0.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Text/Data" />
   </ItemGroup>
 
 </Project>
