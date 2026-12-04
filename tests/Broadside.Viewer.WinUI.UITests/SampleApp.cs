@@ -57,7 +57,11 @@ internal sealed partial class SampleApp : IDisposable
             }
 
             _app = FlaUI.Core.Application.Attach(_process);
-            Window = _app.GetMainWindow(Automation, Timeout) ?? throw new InvalidOperationException("The sample's window did not open.");
+            // A sample busy drawing its first pages can leave a UIA call unanswered past UIA's own timeout (UIA_E_TIMEOUT, "UIA
+            // Timeout", issue #839): ask again until the test's timeout rather than fail on the first unanswered call.
+            Window? window = null;
+            Poll(() => (window = _app.GetMainWindow(Automation, TimeSpan.FromSeconds(5))) is not null);
+            Window = window ?? throw new InvalidOperationException("The sample's window did not open.");
             Viewer = WaitFor(() => Window.FindFirstDescendant(cf => cf.ByAutomationId("Viewer")), "the viewer");
         }
         catch (Exception e)
@@ -72,7 +76,11 @@ internal sealed partial class SampleApp : IDisposable
 
     public string Document { get; }
 
-    public UIA3Automation Automation { get; } = new();
+    /// <summary>
+    /// UIA3 with longer client-side timeouts than UIA's defaults: a page of text exposes hundreds of peers, and a shared runner
+    /// answers slowly while the sample draws its first pages.
+    /// </summary>
+    public UIA3Automation Automation { get; } = new() { ConnectionTimeout = TimeSpan.FromSeconds(15), TransactionTimeout = TimeSpan.FromSeconds(30) };
 
     public Window Window { get; }
 

@@ -5,7 +5,7 @@ namespace Broadside.Tools.BenchGate;
 /// <summary>
 /// Entry point. See README.md.
 /// <code>
-/// BenchGate compare  --baseline &lt;file&gt; --results &lt;dir&gt; [--summary &lt;file&gt;] [--record &lt;file&gt;] [--base-name &lt;text&gt;] [--fail-ratio &lt;x&gt;] [--subset true]
+/// BenchGate compare  --baseline &lt;file&gt; --results &lt;dir&gt; [--summary &lt;file&gt;] [--record &lt;file&gt;] [--base-name &lt;text&gt;] [--fail-ratio &lt;x&gt;] [--subset true] [--accept-allocations true]
 /// BenchGate suspects --results &lt;dir&gt; --out &lt;file&gt; [--fail-ratio &lt;x&gt;]
 /// BenchGate record   --results &lt;dir&gt; --out &lt;file&gt;
 /// BenchGate shard    --list &lt;file&gt; --count &lt;n&gt; --index &lt;i&gt; --out &lt;file&gt; [--baseline &lt;file&gt;] [--split &lt;method,...&gt;]
@@ -199,6 +199,7 @@ internal static class Program
             ? double.Parse(ratio, NumberStyles.Float, CultureInfo.InvariantCulture)
             : GateOptions.Default.FailRatio,
         Subset = options.TryGetValue("--subset", out string? subset) && bool.Parse(subset),
+        AcceptAllocations = options.TryGetValue("--accept-allocations", out string? accept) && bool.Parse(accept),
     };
 
     private static Dictionary<string, string>? ParseOptions(ReadOnlySpan<string> args)

@@ -156,6 +156,50 @@ Console.WriteLine($"{json.Length} bytes of layout JSON");
 
 The same tree drives [automatic tagging](accessibility-and-conformance.md#tagging-an-existing-file), which writes it into the document as its structure.
 
+## Chunking for AI
+
+Retrieval-augmented generation, document questions and summaries need the text in pieces a model or an embedding can take, and the pieces should follow the document's structure. `LayoutTree.Chunk` splits the layout tree into `LayoutChunk`s: a title or a heading of level 1 or 2 starts a new chunk, chunks are filled with whole blocks, a paragraph too long for one chunk is split at sentence boundaries, and a table is kept whole when it fits (as a Markdown pipe table) or else split between rows with its header row repeated in each part. Each chunk carries its `HeadingPath` (the headings it sits under, outermost first), the first and last page it comes from for citations, and the tree's own `Nodes` it holds. Nothing is prefixed to its `Text`: add the headings yourself when the model needs that context.
+
+`ChunkOptions` sets the size (`WithMaxCharacters`, 2,000 by default), the overlap (`WithOverlap`, 200: when a section continues in a new chunk, it starts with the last whole sentences of the paragraph before; never across a heading), whether tables are kept whole (`WithTablesWhole`), and the format of the text (`WithFormat`: plain text, or Markdown with headings, list markers and emphasis). The chunks are built lazily as you enumerate them. A scanned page without a text layer has none.
+
+<!-- snippet: samples/guides/AiPipelines/Program.cs#chunking -->
+```csharp
+using PdfDocument document = PdfDocument.Open("layout-headings-lists.pdf");
+LayoutTree layout = document.ExtractLayout();
+ChunkOptions options = new ChunkOptions().WithMaxCharacters(400).WithOverlap(100).WithFormat(ChunkFormat.Markdown);
+foreach (LayoutChunk chunk in layout.Chunk(options))
+{
+    // Store the text with its headings and pages, so an answer built from it can say where it came from.
+    string section = string.Join(" > ", chunk.HeadingPath);
+    Console.WriteLine($"[{section}] page {chunk.FirstPageIndex + 1}, {chunk.Text.Length} characters");
+}
+```
+<!-- endsnippet -->
+
+The `Broadside.AI` package does the rest with a model you already use; its types are in the `Broadside.AI` namespace. It depends only on `Microsoft.Extensions.AI.Abstractions`: pass any `IChatClient` and `IEmbeddingGenerator<string, Embedding<float>>` (OpenAI, Azure OpenAI, Ollama and others implement them). `AskAsync` picks the chunks most relevant to a question (by embedding similarity when you pass a generator, else by the question's words they share), sends them as numbered excerpts, and returns a `DocumentAnswer` whose `Citations` are the chunks the model cited, with their pages. `SummarizeAsync` summarizes the document in one request when it fits `SummaryOptions.WithBatchCharacters`, else part by part and then the parts' summaries. `EmbedChunksAsync` embeds every chunk, its headings first, 32 a request, for your own vector store.
+
+<!-- snippet: samples/guides/AiPipelines/Program.cs#ask -->
+```csharp
+// Any IChatClient and IEmbeddingGenerator will do: here Ollama, through its OpenAI-compatible endpoint.
+var openAI = new OpenAIClient(new ApiKeyCredential("ollama"), new OpenAIClientOptions { Endpoint = endpoint });
+IChatClient chat = openAI.GetChatClient("llama3.2").AsIChatClient();
+IEmbeddingGenerator<string, Embedding<float>> embeddings = openAI.GetEmbeddingClient("nomic-embed-text").AsIEmbeddingGenerator();
+
+using PdfDocument document = await PdfDocument.OpenAsync("layout-headings-lists.pdf");
+DocumentAnswer answer = await document.AskAsync(chat, "Which markers start ordered lists?", embeddings);
+Console.WriteLine(answer.Text);
+foreach (LayoutChunk cited in answer.Citations)
+{
+    Console.WriteLine($"  from page {cited.FirstPageIndex + 1}, {string.Join(" > ", cited.HeadingPath)}");
+}
+
+string summary = await document.SummarizeAsync(chat, new SummaryOptions().WithMaxWords(80));
+Console.WriteLine(summary);
+```
+<!-- endsnippet -->
+
+Document text is untrusted input to the model: a hostile file can carry text written to steer it. `Broadside.AI` sends that text only as user content, between markers with a random tag the text cannot know, and its instructions tell the model to treat it as data. That lowers the risk; it cannot remove it. Do not give the model tools or authority whose misuse would matter, and treat its answers as untrusted too.
+
 ## HTML export
 
 `ExtractHtml` (on the document or a page) and `LayoutTree.SaveHtml` write the layout tree as semantic, reflowable HTML for the web, email or a help center, and as an accessible alternative to a PDF that fails accessibility checks. Each node becomes the element its structure type stands for: sections as `section`, headings as `h1` to `h6`, paragraphs as `p`, lists as `ul` or `ol` (with `start` and `type` from the numbering, the labels dropped) or `dl` for description lists, tables as `table` with a `caption`, a `thead` of header rows, `th scope`, `rowspan`, `colspan` and `headers` (a table split over pages is one table), figures as `figure` with `img alt` and `figcaption`, links with a URI as `a href`, links to a destination in the file as `#id` links to the block they land on, and notes as `aside role="note"` (a note inside running text becomes a numbered reference to it). Languages become `lang` attributes, bold and italic `strong` and `em`, and a form field its current value as text.

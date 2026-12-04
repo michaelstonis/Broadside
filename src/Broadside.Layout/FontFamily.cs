@@ -108,6 +108,24 @@ public sealed class FontFamily
         return new FontFamily(Name, _programs, _standard, _resolve, [.. _fallbacks, fallback]);
     }
 
+    /// <summary>
+    /// Embeds the family's regular face in <paramref name="document"/>, for text drawn straight on a canvas of that document, such as in
+    /// a <see cref="ContainerBuilder.Drawing"/> callback or by a chart: the face the builder sets this family's regular text in. A family
+    /// found by name that the document's resolvers do not find falls back to Helvetica (embedded Liberation Sans), as in the builder.
+    /// </summary>
+    /// <param name="document">The document whose canvases show the text.</param>
+    /// <returns>The font.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <remarks>
+    /// ISO 32000-2 §9.9 (embedded font programs). A family of programs or a Standard 14 family returns fonts over one font of the document
+    /// however often it is called; the font is subset to the glyphs shown when the document is saved.
+    /// </remarks>
+    public PdfCanvasFont Embed(PdfDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Embed(document, FontFace.Regular) ?? Helvetica.Embed(document, FontFace.Regular)!;
+    }
+
     /// <inheritdoc/>
     public override string ToString() => Name;
 

@@ -18,6 +18,7 @@ WriteInputs(certificate);
 SaveIncrementally(certificate);
 SaveInFull();
 ReduceFileSize();
+CompressScans();
 EditPages();
 MergeAndSplit();
 DrawAPageOnAnotherPage();
@@ -104,6 +105,29 @@ static void ReduceFileSize()
     Console.WriteLine($"{before} bytes before, {after} after");
     using PdfDocument saved = PdfDocument.Open("brochure-small.pdf");
     Sample.Expect(after < before && saved.Pages[0].ExtractImages()[0].Image.Width == 300, "the photo is resampled to 150 dpi and the file is smaller");
+}
+
+static void CompressScans()
+{
+    #region compress-scans
+    using PdfDocument document = PdfDocument.Open("scan.pdf");
+    var mrc = new PdfMrcOptions()
+        .WithMaskResolution(300)           // the text mask: sharp, Group 4 compressed
+        .WithBackgroundResolution(100)     // the paper and the ink colors: low resolution JPEG
+        .WithBackgroundJpegQuality(50);
+    int replaced = 0;
+    foreach (PdfPage page in document.Pages)
+    {
+        replaced += page.CompressScannedImages(mrc);
+    }
+
+    document.Save("scan-small.pdf", new PdfSaveOptions().WithRemoveUnreachableObjects(true)); // drop the replaced scans
+    #endregion
+
+    long before = new FileInfo("scan.pdf").Length;
+    long after = new FileInfo("scan-small.pdf").Length;
+    Console.WriteLine($"{replaced} scan(s) split: {before} bytes before, {after} after");
+    Sample.Expect(replaced == 1 && after * 3 < before, "the scan is split into its layers and the file is several times smaller");
 }
 
 static void EditPages()
@@ -612,6 +636,32 @@ static void WriteInputs(X509Certificate2 certificate)
     }
 
     brochure.Save("brochure.pdf");
+
+    // A Letter page scanned in color at 150 dpi: dark text on tinted paper, with the scanner's noise.
+    using PdfDocument scan = PdfDocument.Create();
+    byte[] pixels = new byte[1275 * 1650 * 3];
+    uint grain = 7;
+    for (int y = 0; y < 1650; y++)
+    {
+        for (int x = 0; x < 1275; x++)
+        {
+            bool ink = y % 30 < 12 && x > 150 && x < 1125 && x % 14 < 3;
+            grain = (grain * 1664525) + 1013904223;            // the scanner's grain
+            int noise = (int)(grain >> 29) - 3;
+            int at = ((y * 1275) + x) * 3;
+            pixels[at] = (byte)((ink ? 30 : 240) + noise);
+            pixels[at + 1] = (byte)((ink ? 40 : 232) + noise);
+            pixels[at + 2] = (byte)((ink ? 90 : 205) + noise);
+        }
+    }
+
+    PdfImage page = scan.CreateImage(pixels, new PdfImageLayout(1275, 1650, PdfDeviceRgbColorSpace.Instance), PdfImageCompression.Flate);
+    using (PdfCanvas canvas = scan.Pages[0].CreateCanvas())
+    {
+        canvas.DrawImage(page, 0, 0, 612, 792);
+    }
+
+    scan.Save("scan.pdf");
 }
 
 static void WriteText(string path, params string[] pages)

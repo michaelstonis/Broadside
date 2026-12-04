@@ -52,6 +52,7 @@ public class OpenAndWalkBenchmarks
     }
 
     [Benchmark]
+    [BenchmarkCategory(GateAllocations.CorpusCase)]
     public long OpenAndWalk()
     {
         PdfEngine engine = _customHandlerEngine ?? _engine;

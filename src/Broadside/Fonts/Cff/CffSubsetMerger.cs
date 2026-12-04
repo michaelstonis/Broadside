@@ -27,6 +27,8 @@ namespace Broadside.Fonts.Cff;
 /// same only when they draw the same outline at the same size. A glyph whose charstring draws nothing (a blank a subset that keeps
 /// glyph ids writes for a glyph it left out, or a space) gives way to one that draws something. Every source must agree on the Top
 /// DICT FontMatrix and on whether it is CID-keyed. A name-keyed output has one Private DICT, so every source must have the same.
+/// It also has one glyph per name, so a name-keyed subset with two glyphs of one name (a charset may repeat a SID) that draw
+/// different outlines is refused.
 /// </para>
 /// <para>
 /// A CID-keyed output has Registry <c>Adobe</c>, Ordering <c>Identity</c> (as <see cref="CffSubsetter"/> writes it): a PDF reader
@@ -249,6 +251,24 @@ internal sealed class CffSubsetMerger
             if (glyph == 0)
             {
                 // .notdef is the first program's.
+                continue;
+            }
+
+            // Two glyphs of one subset can carry the same name (a charset that repeats a SID); the merged program keeps one glyph per
+            // name, so they must draw the same outline (issue #876).
+            if (added.TryGetValue(name, out Glyph? sibling))
+            {
+                if (!sibling.Blank && !flat.Blank && !sibling.SameAs(flat))
+                {
+                    refusal = $"two of its glyphs are named /{name} and draw different outlines";
+                    return false;
+                }
+
+                if (sibling.Blank && !flat.Blank)
+                {
+                    added[name] = flat;
+                }
+
                 continue;
             }
 

@@ -137,14 +137,21 @@ public static class BenchmarkGate
             long[] measured = [.. values.Distinct().Order()];
             if (!baseline.Allocations.TryGetValue(name, out long expected))
             {
-                findings.Add(new GateFinding(name, FindingKind.NotInBaseline, Invariant($"allocates {Bytes(measured)} per call and has no baseline entry"), Measured: measured[^1]));
+                if (results.Allocations.CorpusCases.Contains(name))
+                {
+                    findings.Add(new GateFinding(name, FindingKind.NewCorpusCase, Invariant($"a corpus file added since the baseline was recorded: allocates {Bytes(measured)} per call; recorded with the next baseline update"), Measured: measured[^1]));
+                    continue;
+                }
+
+                findings.Add(Accepted(options, new GateFinding(name, FindingKind.NotInBaseline, Invariant($"allocates {Bytes(measured)} per call and has no baseline entry"), Measured: measured[^1])));
                 continue;
             }
 
             if (measured.Length != 1 || measured[0] != expected)
             {
                 string varies = measured.Length > 1 ? " (it varies between processes: make it deterministic, see #288)" : string.Empty;
-                findings.Add(new GateFinding(name, FindingKind.AllocationChanged, Invariant($"allocates {Bytes(measured)} per call{varies}; the baseline is {expected} B"), expected, measured[^1]));
+                var changed = new GateFinding(name, FindingKind.AllocationChanged, Invariant($"allocates {Bytes(measured)} per call{varies}; the baseline is {expected} B"), expected, measured[^1]);
+                findings.Add(measured.Length == 1 ? Accepted(options, changed) : changed);
                 continue;
             }
 
@@ -159,10 +166,14 @@ public static class BenchmarkGate
         {
             if (!options.Subset && !head.Contains(name) && !results.Allocations.NotGated.Contains(name))
             {
-                findings.Add(new GateFinding(name, FindingKind.NotRun, "is in the baseline but did not run", expected));
+                findings.Add(Accepted(options, new GateFinding(name, FindingKind.NotRun, "is in the baseline but did not run", expected)));
             }
         }
     }
+
+    /// <summary>The finding as an accepted change when the run accepts its allocation figures (<see cref="GateOptions.AcceptAllocations"/>).</summary>
+    private static GateFinding Accepted(GateOptions options, GateFinding finding) =>
+        options.AcceptAllocations ? finding with { Kind = FindingKind.AllocationAccepted, Message = finding.Message + " (accepted)" } : finding;
 
     private static List<TimeComparison> CompareTimes(GateResults results, GateOptions options, List<GateFinding> findings)
     {
