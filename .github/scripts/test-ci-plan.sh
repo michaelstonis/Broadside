@@ -118,5 +118,16 @@ check "guide sample" pull_request spec/33-broadside-v1 x "samples/guides/Writing
   full=false linux=samples/guides/Writing/Writing.csproj verapdf=true aot=false fuzz=false
 check "guide samples script" pull_request spec/33-broadside-v1 x "samples/guides/run-samples.sh" "" full=false linux= verapdf=true
 
+# The light tier (#839): pull requests into release/* or integration/* from a feature branch; the integration merge and pull requests
+# into main are not light.
+check "light: feature into release" pull_request release/1.1.0 839-x "src/Broadside/A.cs" "src/Broadside/Broadside.csproj" light=true \
+  'size_probe_os=\["ubuntu-latest"\]'
+check "light: feature into integration" pull_request integration/1.1.0-batch-13 839-x "docs/a.md" "" light=true
+check "light: even when everything runs" pull_request release/1.1.0 839-x ".github/workflows/ci.yml" "" light=true full=true
+check "not light: integration merge" pull_request release/1.1.0 integration/1.1.0-batch-13 "src/Broadside/A.cs" "src/Broadside/Broadside.csproj" \
+  light=false 'size_probe_os=\["macos-latest","ubuntu-latest","windows-latest"\]'
+check "not light: into main" pull_request main release/1.1.0 "docs/a.md" "" light=false
+check "not light: push" push "" "" "" "" light=false
+
 echo "${cases} case(s), ${failures} failure(s)"
 [ "${failures}" -eq 0 ]

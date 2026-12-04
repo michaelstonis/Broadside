@@ -27,6 +27,22 @@ The nightly (04:37 UTC) tests the integration branch (`NIGHTLY_BRANCH`, `spec/33
 
 A newer push to the same PR or branch cancels the older run. `DiffEngine_Disabled=true` keeps Verify from launching a diff tool.
 
+### The light tier
+
+Issue #839 (adopted by the owner, 2026-12-04). A pull request into a `release/*` or `integration/*` branch from any branch that is
+neither (a feature branch) is on the light tier, whether its CI run is full or narrowed:
+
+| Left out on the light tier | Still runs |
+|---|---|
+| The benchmark gate's timing shards (`measure`, `measure, AVX-512 off`) when the change touches a hot path; allocations are still checked | the `perf` label (on this pull request); the integration branch's pull request into `release/*`; pull requests into `main`; the nightly |
+| The fuzz smoke of every target whose code the change does not touch (`tests/Broadside.Fuzz/smoke-areas.txt`; a change under `tests/Broadside.Fuzz/` still runs every target for 60 s) | the integration merge, `main`, the nightly (60 s each); `fuzz.yml` weekly |
+| `size-probes` on macOS and Windows (Linux still runs) | the integration merge, `main`, the nightly |
+| `android.yml`, `maui-android.yml`, `maui-ui.yml` (the emulators and simulators) | the integration merge, `main`, the weekly schedule, the button |
+
+The integration branch's own pull request into `release/*` (head `integration/*`) is not light: it runs everything its change
+affects, so each batch is measured once before it reaches the release branch. `ci-plan.sh` writes `light` and `size_probe_os`;
+`bench/gate-plan.sh` and the three emulator workflows apply the same rule to `github.base_ref` and `github.head_ref` themselves.
+
 ### What a pull request skips
 
 Issue #587. A pull request into the integration branch whose diff touches none of `global.json`, `nuget.config`, a solution or solution filter, `Directory.Solution.props`, `.github/workflows/**`, `.github/scripts/**`, `.github/actions/**`, `tests/Corpus/**` or `tests/Golden/**` (the corpus and golden images are read at run time by most test projects, which `dotnet-affected` cannot see) is narrowed to the projects `dotnet-affected` finds affected (project references, Central Package Management, `Directory.Build.props`/`.targets` and `.editorconfig` included). If the tool fails, the run is full. What a narrowed pull request leaves out, and where it still runs:

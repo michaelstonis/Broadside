@@ -10,6 +10,12 @@
 # (DOTNET_AFFECTED, the tool's path) lists the projects the merge commit's diff affects through project references, Central
 # Package Management, Directory.Build.props/targets and .editorconfig, and each job runs only if one of its projects is listed.
 #
+# The light tier (issue #839): a pull request into a release/* or integration/* branch from any branch but an integration/* or
+# release/* one runs neither the size probes on macOS and Windows (Linux still runs them) nor the fuzz targets whose code it does
+# not change (fuzz-build reads `light`). The integration branch's own pull request into release/*, pull requests into main,
+# pushes and the nightly run everything as before. The benchmark gate (bench/gate-plan.sh) and the emulator workflows apply the
+# same tier themselves.
+#
 # Reads EVENT, BASE_REF and HEAD_REF from the environment; writes the outputs ci.yml's jobs read to GITHUB_OUTPUT and a table
 # to GITHUB_STEP_SUMMARY (both default to stdout). For tests (.github/scripts/test-ci-plan.sh), CI_PLAN_CHANGED
 # (newline-separated paths) replaces the diff and CI_PLAN_AFFECTED (newline-separated project paths, or FAIL) replaces the
@@ -159,6 +165,13 @@ case "${EVENT}" in
 esac
 affected=$(grep -v '^$' <<< "${affected}" | sort -u || true)
 
+light=false
+if [ "${EVENT}" = pull_request ] && [[ "${BASE_REF}" == release/* || "${BASE_REF}" == integration/* ]] \
+  && [[ "${HEAD_REF}" != integration/* && "${HEAD_REF}" != release/* ]]; then
+  light=true
+fi
+if [ "${light}" = true ]; then size_probe_os='["ubuntu-latest"]'; else size_probe_os='["macos-latest","ubuntu-latest","windows-latest"]'; fi
+
 # in_list <path> <array...>: whether the path is one of the array's elements.
 in_list() {
   local needle="$1" item
@@ -212,6 +225,8 @@ fi
 
 {
   echo "full=${full}"
+  echo "light=${light}"
+  echo "size_probe_os=${size_probe_os}"
   echo "reason=${reason}"
   echo "linux=${linux_list}"
   echo "windows=${windows_list}"
@@ -223,6 +238,10 @@ fi
 {
   echo "## CI plan"
   echo
+  if [ "${light}" = true ]; then
+    echo "Light tier (a pull request into ${BASE_REF}): the size probes run on Linux only, and only the fuzz targets whose code changed run; the integration branch's merge runs the rest."
+    echo
+  fi
   if [ "${full}" = true ]; then
     echo "Everything builds and every test runs on every operating system: ${reason}."
   else
