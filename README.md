@@ -2,13 +2,13 @@
 
 A PDF library for .NET, written entirely in C#. Read, create, edit, sign and render PDF files, and show them in your app with a ready-made viewer.
 
-[![NuGet](https://img.shields.io/nuget/vpre/Broadside.svg?label=NuGet)](https://www.nuget.org/packages/Broadside)
+[![NuGet](https://img.shields.io/nuget/v/Broadside.svg?label=NuGet)](https://www.nuget.org/packages/Broadside)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **[Try the live demo](https://michaelstonis.github.io/Broadside/demo/)**. It runs in your browser, on a phone too. Open a PDF, search it, fill in its form, add notes, or create a new document.
 
 > [!NOTE]
-> Broadside is at its 1.0 release candidate; 1.0.0 follows once the owner is satisfied it is ready. The API is frozen for 1.0: only fixes land between now and 1.0.0. Every package, the viewers included, ships as 1.0.0.
+> Broadside 1.x is stable, and 1.1.0 is its first stable release (it follows the 1.0 release candidate; 1.0.0 itself was never published). There are no breaking changes within 1.x, and every package, the viewers included, ships under the same version.
 
 ## Why Broadside
 
@@ -36,13 +36,13 @@ Broadside reads JavaScript, 3D content, video and XFA forms and keeps them when 
 
 ## Install
 
-Broadside needs .NET 10. Until 1.0.0 is out the packages are release candidates, so add `--prerelease`:
+Broadside needs .NET 10.
 
 ```sh
-dotnet add package Broadside --prerelease                    # read, write and edit
-dotnet add package Broadside.Rendering --prerelease          # render pages to images
-dotnet add package Broadside.Fonts.Standard14 --prerelease   # the 14 standard PDF fonts (Helvetica, Times, Courier...)
-dotnet add package Broadside.Layout --prerelease             # build documents from paragraphs and tables
+dotnet add package Broadside                    # read, write and edit
+dotnet add package Broadside.Rendering          # render pages to images
+dotnet add package Broadside.Fonts.Standard14   # the 14 standard PDF fonts (Helvetica, Times, Courier...)
+dotnet add package Broadside.Layout             # build documents from paragraphs and tables
 ```
 
 ## Quick start
@@ -186,9 +186,9 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 
 **Done.** Reading, writing, editing, rendering, text extraction, forms, signatures, PDF/A and PDF/UA output, the document builder, and all six viewer controls.
 
-**1.0 release candidate:** the API is frozen, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.0.0 follows once the owner is satisfied it is ready ([notes on getting to 1.0.0](docs/release/ga-criteria.md)).
+**1.x, stable:** the public API follows Semantic Versioning with no breaking changes within 1.x, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.1.0 is the first stable release ([versioning and support](https://michaelstonis.github.io/Broadside/articles/versioning/)).
 
-**After 1.0:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
+**Next:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
 
 ## Documentation
 

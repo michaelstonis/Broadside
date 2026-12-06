@@ -1,1 +1,40 @@
 #nullable enable
+Broadside.AI.AskOptions
+Broadside.AI.AskOptions.AskOptions() -> void
+Broadside.AI.AskOptions.ChatOptions.get -> Microsoft.Extensions.AI.ChatOptions?
+Broadside.AI.AskOptions.Chunks.get -> Broadside.Layout.ChunkOptions!
+Broadside.AI.AskOptions.MaxExcerpts.get -> int
+Broadside.AI.AskOptions.WithChatOptions(Microsoft.Extensions.AI.ChatOptions? options) -> Broadside.AI.AskOptions!
+Broadside.AI.AskOptions.WithChunks(Broadside.Layout.ChunkOptions! options) -> Broadside.AI.AskOptions!
+Broadside.AI.AskOptions.WithMaxExcerpts(int count) -> Broadside.AI.AskOptions!
+Broadside.AI.DocumentAnswer
+Broadside.AI.DocumentAnswer.Citations.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>!
+Broadside.AI.DocumentAnswer.Citations.init -> void
+Broadside.AI.DocumentAnswer.DocumentAnswer(string! Text, System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>! Citations, System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>! Excerpts) -> void
+Broadside.AI.DocumentAnswer.Excerpts.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>!
+Broadside.AI.DocumentAnswer.Excerpts.init -> void
+Broadside.AI.DocumentAnswer.Text.get -> string!
+Broadside.AI.DocumentAnswer.Text.init -> void
+Broadside.AI.EmbeddedChunk
+Broadside.AI.EmbeddedChunk.Chunk.get -> Broadside.Layout.LayoutChunk!
+Broadside.AI.EmbeddedChunk.Chunk.init -> void
+Broadside.AI.EmbeddedChunk.EmbeddedChunk(Broadside.Layout.LayoutChunk! Chunk, Microsoft.Extensions.AI.Embedding<float>! Embedding) -> void
+Broadside.AI.EmbeddedChunk.Embedding.get -> Microsoft.Extensions.AI.Embedding<float>!
+Broadside.AI.EmbeddedChunk.Embedding.init -> void
+Broadside.AI.PdfDocumentAIExtensions
+Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!)
+Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).AskAsync(Microsoft.Extensions.AI.IChatClient! client, string! question, Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>? embeddings = null, Broadside.AI.AskOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.AI.DocumentAnswer!>!
+Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).EmbedChunksAsync(Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>! generator, Broadside.Layout.ChunkOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Broadside.AI.EmbeddedChunk!>!>!
+Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).SummarizeAsync(Microsoft.Extensions.AI.IChatClient! client, Broadside.AI.SummaryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Broadside.AI.SummaryOptions
+Broadside.AI.SummaryOptions.BatchCharacters.get -> int
+Broadside.AI.SummaryOptions.ChatOptions.get -> Microsoft.Extensions.AI.ChatOptions?
+Broadside.AI.SummaryOptions.Chunks.get -> Broadside.Layout.ChunkOptions!
+Broadside.AI.SummaryOptions.Focus.get -> string?
+Broadside.AI.SummaryOptions.MaxWords.get -> int
+Broadside.AI.SummaryOptions.SummaryOptions() -> void
+Broadside.AI.SummaryOptions.WithBatchCharacters(int characters) -> Broadside.AI.SummaryOptions!
+Broadside.AI.SummaryOptions.WithChatOptions(Microsoft.Extensions.AI.ChatOptions? options) -> Broadside.AI.SummaryOptions!
+Broadside.AI.SummaryOptions.WithChunks(Broadside.Layout.ChunkOptions! options) -> Broadside.AI.SummaryOptions!
+Broadside.AI.SummaryOptions.WithFocus(string? focus) -> Broadside.AI.SummaryOptions!
+Broadside.AI.SummaryOptions.WithMaxWords(int words) -> Broadside.AI.SummaryOptions!
