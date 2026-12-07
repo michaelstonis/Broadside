@@ -8,7 +8,7 @@ A PDF library for .NET, written entirely in C#. Read, create, edit, sign and ren
 **[Try the live demo](https://michaelstonis.github.io/Broadside/demo/)**. It runs in your browser, on a phone too. Open a PDF, search it, fill in its form, add notes, or create a new document.
 
 > [!NOTE]
-> Broadside 1.x is stable, and 1.1.0 is its first stable release (it follows the 1.0 release candidate; 1.0.0 itself was never published). There are no breaking changes within 1.x, and every package, the viewers included, ships under the same version.
+> Broadside 1.1.0, the first stable 1.x release, is in its release candidate, `1.1.0-rc.1` (it follows the 1.0 release candidate; 1.0.0 itself was never published). There are no breaking changes within 1.x, and every package, the viewers included, ships under the same version.
 
 ## Why Broadside
 
