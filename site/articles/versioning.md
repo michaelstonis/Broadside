@@ -22,10 +22,11 @@ after `v1.1.0`), which is never published.
 |---|---|---|---|
 | Release | `vMAJOR.MINOR.PATCH` | `v1.1.0`, `v1.2.1` | [Semantic Versioning 2.0](https://semver.org): see below. |
 | Preview (before 1.x) | `v0.N.0-preview.M` | `v0.1.0-preview.10` | Nothing about compatibility: any preview could change or remove public API. |
-| Release candidate (before 1.x) | `v1.0.0-rc.N` | `v1.0.0-rc.1` | The API intended for 1.x, published for testing before the first stable release. |
+| Release candidate | `vMAJOR.MINOR.PATCH-rc.N` | `v1.0.0-rc.1`, `v1.1.0-rc.1` | The API and features of the coming release, published for testing before it. Only fixes land between candidates. |
 
-Broadside 1.x is stable. Its first stable release is 1.1.0: `v1.0.0` was never tagged, so 1.1.0 followed the last candidate,
-`1.0.0-rc.1`, directly. The previews and the candidate are pre-releases (a `-` suffix): their GitHub releases are marked as
+Broadside 1.x is stable. Its first stable release is 1.1.0: `v1.0.0` was never tagged, so 1.1.0 follows the 1.0 candidate,
+`1.0.0-rc.1`, after a candidate of its own, `1.1.0-rc.1`. A minor or major release may ship one or more candidates first; a
+patch release does not. The previews and the candidates are pre-releases (a `-` suffix): their GitHub releases are marked as
 pre-releases and NuGet shows their packages as pre-release. Stable releases install without `--prerelease`.
 
 ## Semantic Versioning from 1.0
@@ -43,7 +44,7 @@ behavior. Reading untrusted files stays lenient as documented; a repair that rec
 
 Every `dotnet pack` also compares each package with the previous release on NuGet.org (package validation, with the baseline set by
 `PackageValidationBaselineVersion` in `src/Directory.Build.props`) and fails on a breaking change; within 1.x no break is
-suppressed. The baseline for 1.1.0 is `1.0.0-rc.1`, the last version published before it, which already carried the frozen 1.x
+suppressed. The baseline for 1.1.0 and its candidates is `1.0.0-rc.1`, the last version published before them, which already carried the frozen 1.x
 API; from 1.1.0 on it is the previous stable release. A package that has never been published leaves the baseline empty until its
 first release.
 
