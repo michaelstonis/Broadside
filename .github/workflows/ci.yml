@@ -165,9 +165,13 @@ jobs:
 
       - name: Set up .NET
         if: env.PROJECTS != ''
+        # Pinned on macOS to SDK 10.0.404: the 10.0.405 patch (2026-12-09) ships a libclrgc.dylib that codesign refuses to re-sign
+        # inside the macOS test and benchmark app bundles ("timestamps differ by 182 seconds - check your system clock"), which
+        # failed the v1.1.0-rc.1 release. Return to global.json once a later patch fixes it.
         uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
+          dotnet-version: ${{ runner.os == 'macOS' && '10.0.404' || '' }}
+          global-json-file: ${{ runner.os != 'macOS' && 'global.json' || '' }}
 
       # The NuGet cache, Windows only (issue #587; .github/workflows/README.md, "NuGet cache"): keyed on what decides the package
       # versions, not on every project file. Only this job's full runs save it, after restoring the whole solution, and only when
