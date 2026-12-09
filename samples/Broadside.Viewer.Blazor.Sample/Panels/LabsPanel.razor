@@ -1,0 +1,159 @@
+@inherits DemoPanel
+@inject HttpClient Http
+
+@if (_needsWholeFile)
+{
+  <NeedsWholeFile />
+}
+
+<div class="segmented wrap" role="tablist" aria-label="Recipe groups">
+  @foreach (string group in LabsRecipes.Groups)
+  {
+    <button role="tab" class="@(_group == group ? "active" : "")" aria-selected="@(_group == group ? "true" : "false")"
+            @onclick="() => _group = group" data-labs-group="@group.ToLowerInvariant()">@group</button>
+  }
+</div>
+
+@if (_running is not null)
+{
+  <p class="hint" role="status" data-labs-running="@_running.Id">Running “@_running.Title”…</p>
+}
+else if (_result is { } result)
+{
+  <section class="panel-section" data-labs-result="@result.Recipe.Id">
+    <h3>@result.Recipe.Title</h3>
+    <p data-labs-summary>@result.Output.Summary</p>
+    @if (result.Output.Pdf is { } pdf)
+    {
+      <p class="hint">@pdf.Name is open in the viewer: ⤓ downloads it.</p>
+    }
+    @if (result.Output.Image is { } image)
+    {
+      <img src="@image" alt="@($"{result.Recipe.Title}: preview")" data-labs-image
+           style="display: block; max-width: 100%; max-height: 420px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: #fff;" />
+    }
+    @if (result.Output.Html is { } html)
+    {
+      @* No scripts, forms or same-origin access: the exported HTML is shown, never run. *@
+      <iframe sandbox="" srcdoc="@html" title="HTML preview" data-labs-html
+              style="display: block; width: 100%; height: 360px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: #fff;"></iframe>
+    }
+    @if (result.Output.Text is { } text)
+    {
+      <pre data-labs-text style="max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 8px 0; padding: 8px; border-radius: 8px; background: var(--bg);">@LabsRecipes.Preview(text)</pre>
+    }
+    @if (result.Output.Files.Count > 0)
+    {
+      <div class="row" style="flex-wrap: wrap;">
+        @foreach (LabsFile file in result.Output.Files)
+        {
+          <button @onclick="() => DownloadAsync(file)" data-labs-download="@file.Name">⤓ @file.Name</button>
+        }
+      </div>
+    }
+    @if (result.Output.Details.Count > 0)
+    {
+      <ul class="problems" data-labs-details="@result.Output.Details.Count">
+        @foreach (string detail in result.Output.Details)
+        {
+          <li>@detail</li>
+        }
+      </ul>
+    }
+  </section>
+}
+
+<ul class="list" data-labs-recipes="@_group.ToLowerInvariant()">
+  @foreach (LabsRecipe recipe in LabsRecipes.All.Where(recipe => recipe.Group == _group))
+  {
+    <li>
+      <button class="list-item" @onclick="() => RunAsync(recipe)" disabled="@(_running is not null)" data-recipe="@recipe.Id">
+        <strong>@recipe.Title</strong>
+        <small>@recipe.Description @(recipe.Source == LabsSource.OpenDocument ? "Runs on the open document." : "Builds its own document.")</small>
+      </button>
+    </li>
+  }
+</ul>
+
+<p class="hint">Each recipe runs a feature of the 1.1 library in your browser, in WebAssembly, with no server. A PDF result opens in the
+  viewer, where ⤓ downloads it; other results are shown here with a download.</p>
+@if (_group == LabsRecipes.Groups[^1])
+{
+  <details class="hint">
+    <summary>Not in Labs</summary>
+    <ul class="problems">
+      @foreach ((string feature, string reason) in LabsRecipes.Skipped)
+      {
+        <li><strong>@feature.</strong> @reason</li>
+      }
+    </ul>
+  </details>
+}
+
+@code {
+  private string _group = LabsRecipes.Groups[0];
+  private LabsRecipe? _running;
+  private (LabsRecipe Recipe, LabsOutput Output)? _result;
+  private bool _needsWholeFile;
+  private int _version = -1;
+
+  protected override Task OnDemoChangedAsync()
+  {
+    if (_version != Demo.Version)
+    {
+      _version = Demo.Version;
+      _needsWholeFile = false;
+    }
+
+    return Task.CompletedTask;
+  }
+
+  private async Task RunAsync(LabsRecipe recipe)
+  {
+    _running = recipe;
+    _result = null;
+    _needsWholeFile = false;
+    StateHasChanged();
+    await Task.Yield(); // let the panel show the recipe running before it runs on this thread
+    try
+    {
+      byte[]? bytes = null;
+      if (recipe.Source == LabsSource.OpenDocument)
+      {
+        if (Demo.Document is not { } document)
+        {
+          Demo.Report("Open a document first (☰).");
+          return;
+        }
+
+        // The open document with its edits, saved to memory: the recipe works on its own copy, so the viewer's stays as it is.
+        using var stream = new MemoryStream();
+        await document.SaveAsync(stream, new PdfSaveOptions(), Demo.WorkToken);
+        bytes = stream.ToArray();
+      }
+
+      LabsOutput output = await recipe.Run(new LabsInput(bytes, Demo.Name, Demo.CurrentPage, Demo.Options.Engine!, Http));
+      _result = (recipe, output);
+      if (output.Pdf is { } pdf)
+      {
+        await Demo.OpenBytesAsync(pdf.Name, pdf.Bytes);
+      }
+    }
+    catch (PdfRangeNotLoadedException)
+    {
+      _needsWholeFile = true;
+    }
+#pragma warning disable CA1031 // shown to the user
+    catch (Exception exception)
+#pragma warning restore CA1031
+    {
+      Demo.Report($"{recipe.Title} failed: {exception.Message}");
+    }
+    finally
+    {
+      _running = null;
+    }
+  }
+
+  private async Task DownloadAsync(LabsFile file) => await Demo.DownloadAsync(file.Name, file.Bytes);
+}

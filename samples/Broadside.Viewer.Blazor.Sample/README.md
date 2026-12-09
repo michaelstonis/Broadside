@@ -41,6 +41,19 @@ how many tiles fell back to the rasterizer; see `docs/benchmarks/viewer-gpu-vs-s
 WebAssembly has no X.509 support, so in the browser the panel lists what each signature dictionary says, unchecked, and says why
 (the same code validates on a server or desktop).
 
+**Labs** (⚗) runs the 1.1 library features in one tap each (`LabsRecipes.cs`), grouped as the panel shows them. **Create** builds
+its own documents: Markdown to tagged PDF/UA-2, barcodes, QR codes and PDF417, footnotes and hyphenation, PDF/A-1b and PDF/A-2a, a Factur-X e-invoice attached and extracted again, and a PDF portfolio.
+**Pages** works on the open document: a 4-up handout, a booklet, poster tiles, resizing to A4 with a binding margin, a watermark
+and page numbers, Bates numbers and an SVG badge imported as a form XObject. **Edit** searches and redacts PII with the presets
+and a regex, replaces and deletes text in page content, converts colors to gray or CMYK, sanitizes the document and downsamples
+its images on save. **Check** reports PDF/A and PDF/UA violations without saving. **Export** writes the current page as SVG, up to
+four pages as a multipage TIFF, the layout tree as reflowable HTML, Markdown and JSON, tables as CSV, an invoice's fields by
+key-value extraction and form data as XFDF. **Compare** compares a contract with its revision by words and by pixels. A PDF result
+opens in the viewer, so ⤓ downloads it; SVG, HTML, text and the comparison overlay are shown in the panel, and every other file is
+offered as a download. Features that need native code, network keys or a certificate store (AI, signing, trusted lists, OCR) are
+listed under "Not in Labs" with the reason, as are charts, which fail in the AOT-compiled build; hyphenation uses its own word list
+instead of the 1.7 MB pattern package.
+
 Content tiles are drawn by the **render worker** (#357): `Program.cs` serves tiles when the app boots a second time inside a Web
 Worker, and each document the demo opens is sent there, so the page's thread only composes tiles and draws annotation and form
 overlays while you scroll. It needs no cross-origin isolation (any static host works); `?worker=0` draws every tile on the page's
