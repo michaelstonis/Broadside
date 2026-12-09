@@ -40,11 +40,13 @@
   </label>
   <div class="button-grid">
     <button @onclick="Sign" disabled="@(Demo.Viewer?.Signing is null)" data-action="sign">Sign…</button>
+    <button @onclick="MarkSelectionForRedaction" disabled="@(Demo.Viewer?.Selection is not { IsEmpty: false })" data-action="redact-selection">Redact selection</button>
     <button @onclick="ApplyRedactionsAsync" disabled="@(RedactionMarks == 0)" data-action="apply-redactions">Apply redactions</button>
   </div>
   <label class="check"><input type="checkbox" checked="@(Demo.Viewer?.Redaction?.IsPreviewing == true)" @onchange="e => SetPreview((bool)e.Value!)" data-input="preview-redactions" /> Preview redactions</label>
   <p class="hint" data-redaction-marks="@RedactionMarks">Drag on a page with a tool to draw, mark or erase; Ctrl+Z undoes it. Sign places a drawn, typed
-    or image signature with the next click; Redact marks areas, which only Apply removes from the file (ISO 32000-2 §12.5.6.23). Marked: @RedactionMarks.</p>
+    or image signature with the next click; Redact marks areas, Redact selection marks the selected text and the Search panel marks every
+    result. Only Apply removes the content from the file, after a confirmation that says what it changes (ISO 32000-2 §12.5.6.23). Marked: @RedactionMarks.</p>
 </section>
 
 <section class="panel-section">
@@ -52,9 +54,11 @@
   <label class="check"><input type="checkbox" checked="@(Demo.Viewer?.ContentEditing?.IsEditing == true)" @onchange="e => SetContentEditing((bool)e.Value!)" data-input="edit-content" /> Select, drag and delete text, images and paths; double-click text to edit it</label>
   <div class="button-grid">
     <button @onclick="EditFirstTextBlock" data-action="edit-content-text">Edit first text block</button>
+    <button @onclick="InsertContentText" data-action="insert-content-text">Insert text</button>
   </div>
   <p class="hint">Edits rewrite the page's content stream (ISO 32000-2 §7.8.2) and stay within each item's bounds: the page is not
-    reflowed. Ctrl+Z undoes each one.</p>
+    reflowed. Drag an item to move it, drag an image's handles to resize it, Delete removes the selection; Ctrl+Z undoes each one. On a
+    signed document the first change asks before it invalidates the signatures (try the signed agreement in the gallery).</p>
 </section>
 
 <section class="panel-section">
@@ -124,6 +128,14 @@
 
   // The viewer's signature dialog (#639) without a place: the next click on a page places the signature.
   private void Sign() => Demo.Viewer?.ShowSignatureDialog();
+
+  private void MarkSelectionForRedaction()
+  {
+    if (Demo.Viewer?.Redaction is { } redaction && redaction.MarkSelection().Count == 0 && redaction.LastError is { } error)
+    {
+      Demo.Report(error);
+    }
+  }
 
   private void SetPreview(bool on)
   {
@@ -234,6 +246,29 @@
     if (items.FirstOrDefault(item => item.Kind == ContentItemKind.TextBlock && item.CanEditText) is not { } block || !editing.BeginTextEdit(block))
     {
       Demo.Report("This page has no text block that can be edited.");
+    }
+  }
+
+  // Writes a line of new text into the page's content (not an annotation), near the top left of the page in view.
+  private async Task InsertContentText()
+  {
+    if (Demo.Viewer?.ContentEditing is not { } editing || Demo.Session is not { } session)
+    {
+      return;
+    }
+
+    editing.IsEditing = true;
+    int page = Demo.CurrentPage;
+    await editing.ReadPageAsync(page);
+    PdfRectangle crop = session.Document.Pages[page].CropBox;
+    var style = new TextEditStyle(null, 14, new PdfDeviceColor(0.1, 0.3, 0.8));
+    if (editing.InsertText(page, new PathPoint(crop.Left + 48, crop.Top - 48), "Inserted with Broadside", style) is { } item)
+    {
+      editing.Select(item);
+    }
+    else
+    {
+      Demo.Report("The text could not be inserted on this page.");
     }
   }
 

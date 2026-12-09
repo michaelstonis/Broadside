@@ -38,20 +38,19 @@
     <BroadsideAotProfile Condition="'$(BroadsideAotProfile)' == ''">$(MSBuildThisFileDirectory)hot-aot.aotprofile;$(MSBuildThisFileDirectory)hot-aot-worker.aotprofile</BroadsideAotProfile>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- No viewer translations ship with the demo: English and qps-ploc are compiled in, so trimming drops the resource reader (#665). -->
-    <RuntimeHostConfigurationOption Include="Broadside.Viewer.ViewerStrings.UseTranslations" Value="false" Trim="true" />
-  </ItemGroup>
-
   <!--
-    Nor their satellite assemblies (nine languages, about 315 KB on disk, which would take the site past its 42 MiB budget). An app that
-    references the Broadside.Viewer package keeps the languages it wants with SatelliteResourceLanguages (see site/articles/viewers.md);
-    the sample references the project, whose satellites that property does not filter, so they are dropped here.
+    The viewer's draft translations ship with the demo (#665): the View panel's language picker reloads the app with ?culture=, and
+    the runtime loads that language's satellite assembly (Broadside.Viewer.resources.dll) at startup, only that one. They keep the
+    resource reader that the UseTranslations feature switch would otherwise trim away. The two Chinese ones are dropped: with
+    invariant globalization .NET names their cultures zh-HANS and zh-HANT, and neither the runtime's satellite loader nor the
+    resource lookup finds the zh-hans and zh-hant assemblies under those names (see Panels/ViewPanel.razor).
   -->
-  <Target Name="BroadsideDropViewerTranslations" AfterTargets="ResolveAssemblyReferences">
+  <Target Name="BroadsideDropChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
-      <ReferenceSatellitePaths Remove="@(ReferenceSatellitePaths)" Condition="'%(Filename)%(Extension)' == 'Broadside.Viewer.resources.dll'" />
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'Broadside.Viewer.resources.dll'" />
+      <_BroadsideChineseTranslations Include="@(ReferenceSatellitePaths)"
+          Condition="'%(ReferenceSatellitePaths.Filename)%(ReferenceSatellitePaths.Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh'))" />
+      <ReferenceSatellitePaths Remove="@(_BroadsideChineseTranslations)" />
+      <ReferenceCopyLocalPaths Remove="@(_BroadsideChineseTranslations)" />
     </ItemGroup>
   </Target>
 

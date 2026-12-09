@@ -1,7 +1,6 @@
 @implements IDisposable
 @inject Demo Demo
 @inject NavigationManager Navigation
-@inject HttpClient Http
 
 <div class="app">
   <header class="topbar">
@@ -24,8 +23,18 @@
       <button class="icon" @onclick="() => Demo.Viewer?.ZoomBy(1.25)" aria-label="Zoom in">+</button>
       <button class="icon" @onclick="() => Demo.Viewer?.ZoomTo(ZoomMode.FitWidth)" aria-label="Fit width">↔</button>
     </div>
+    @* Undo and redo (#638) through the shipped toolbar model: PdfToolbar with only the edit.undo and edit.redo commands. *@
+    <PdfToolbar Viewer="Demo.Viewer" Options="HistoryCommands" Class="history" Label="Undo and redo" />
     <button class="icon" @onclick="() => Demo.DownloadAsync()" disabled="@(Demo.Document is null)" aria-label="Download the document with your edits" data-action="download">⤓</button>
   </header>
+
+  @if (Demo.IsComparing)
+  {
+    <div class="message compare-bar" role="status" data-compare-bar>
+      <span>Comparing two revisions of a contract: changes are listed and highlighted on both sides.</span>
+      <button class="link-cancel" @onclick="Demo.StopCompareAsync" data-action="close-compare">Close</button>
+    </div>
+  }
 
   @if (Demo.Link is not null)
   {
@@ -46,10 +55,10 @@
 
   <div class="workspace @(_panel == Panel.None ? "" : "with-sheet")">
     <main class="stage">
-      @if (_compareOriginal is not null && _compareRevised is not null)
+      @if (Demo.IsComparing)
       {
-        @* ?compare=1 shows the compare view (#680): a contract and its revision, side by side or overlaid. *@
-        <PdfCompareView Class="viewer" Original="_compareOriginal" Revised="_compareRevised" Options="Demo.Options" />
+        @* The compare view (#680), from the View panel or ?compare=1: a contract and its revision, side by side or overlaid. *@
+        <PdfCompareView Class="viewer" Original="Demo.CompareOriginal" Revised="Demo.CompareRevised" Options="Demo.Options" />
       }
       else if (Demo.Session is not null)
       {
@@ -76,6 +85,9 @@
         <div class="sheet-body">
           @switch (_panel)
           {
+            case Panel.Features:
+              <FeaturesPanel />
+              break;
             case Panel.Open:
               <OpenPanel />
               break;
@@ -125,10 +137,13 @@
 </div>
 
 @code {
-  private enum Panel { None, Open, Search, Outline, Pages, Annotate, Form, Info, Signatures, View, Create }
+  private enum Panel { None, Open, Search, Outline, Pages, Annotate, Form, Info, Signatures, View, Create, Features }
 
   private static readonly Panel[] Tabs =
-    [Panel.Search, Panel.Outline, Panel.Pages, Panel.Annotate, Panel.Form, Panel.Info, Panel.Signatures, Panel.View, Panel.Create];
+    [Panel.Features, Panel.Search, Panel.Outline, Panel.Pages, Panel.Annotate, Panel.Form, Panel.Info, Panel.Signatures, Panel.View, Panel.Create];
+
+  private static readonly ViewerToolbarOptions HistoryCommands =
+    new ViewerToolbarOptions().WithItems([.. ViewerCommandIds.Editing]).WithHonorHideToolbar(false);
 
   private PdfViewer? _viewer;
   private AnnotationLayer? _layer;
@@ -138,12 +153,11 @@
   private bool _showAnnotations = true;
   private bool _editAnnotations;
   private bool _darkMode;
-  private DocumentSession? _compareOriginal;
-  private DocumentSession? _compareRevised;
   private ViewMode _viewMode; // ?mode=reflow starts in the reading mode (#693)
 
   private static string Title(Panel panel) => panel switch
   {
+    Panel.Features => "New in 1.1",
     Panel.Open => "Documents",
     Panel.Search => "Search",
     Panel.Outline => "Outline",
@@ -159,6 +173,7 @@
 
   private static string Glyph(Panel panel) => panel switch
   {
+    Panel.Features => "★",
     Panel.Search => "⌕",
     Panel.Outline => "≡",
     Panel.Pages => "▦",
@@ -220,8 +235,7 @@
       else if (parts.Length == 2 && parts[0] == "compare" && parts[1] == "1")
       {
         // ?compare=1 compares the corpus pair compare-original.pdf and compare-revised.pdf in the compare view (#680).
-        _compareOriginal = DocumentSession.Open(await Http.GetByteArrayAsync("documents/compare-original.pdf"), Demo.Options);
-        _compareRevised = DocumentSession.Open(await Http.GetByteArrayAsync("documents/compare-revised.pdf"), Demo.Options);
+        await Demo.StartCompareAsync();
       }
       else if (parts.Length == 2 && parts[0] == "renderer" && parts[1] == "webgl")
       {
@@ -251,7 +265,7 @@
 
   protected override void OnAfterRender(bool firstRender)
   {
-    Demo.Viewer = _viewer;
+    Demo.Viewer = Demo.IsComparing ? null : _viewer; // the compare view replaces the viewer
     AnnotationLayer? layer = _viewer?.Annotations;
     if (!ReferenceEquals(layer, _layer))
     {
@@ -273,8 +287,6 @@
 
   public void Dispose()
   {
-    _compareOriginal?.Dispose();
-    _compareRevised?.Dispose();
     Demo.Changed -= OnDemoChanged;
     _layer?.Invalidated -= OnLayerInvalidated;
     _history?.Changed -= OnHistoryChanged;

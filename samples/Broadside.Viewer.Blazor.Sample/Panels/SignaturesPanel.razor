@@ -78,6 +78,10 @@ else
     trust anchors are configured in the demo, so a chain that ends at a root it does not know is indeterminate rather than valid.</p>
 }
 
+<p class="hint" data-digital-id-note>Sign from the Annotate panel (Sign…): the viewer's signature dialog draws, types or places an image
+  of a signature. Its create-digital-ID form, and signing with a certificate, are in the desktop and mobile viewers only: .NET on
+  WebAssembly has no X.509 certificate support.</p>
+
 @code {
   private const string NoX509 = "Signature validation needs X.509 certificate support, which .NET on WebAssembly does not have; run the same code on a server or desktop to validate. The signed fields are listed below.";
 

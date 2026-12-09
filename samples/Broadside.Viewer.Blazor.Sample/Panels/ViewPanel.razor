@@ -1,4 +1,5 @@
 @inject Demo Demo
+@inject NavigationManager Navigation
 
 <section class="panel-section" data-section="toolbar">
   <h3>Toolbar</h3>
@@ -12,6 +13,25 @@
   <PdfSidebar Viewer="Demo.Viewer" />
   <p class="hint">The built-in <code>PdfSidebar</code>: thumbnails, outline, search, attachments, layers and comments over the viewer
     core's shared panel models.</p>
+</section>
+
+<section class="panel-section" data-section="reading-mode">
+  <h3>Reading mode</h3>
+  <div class="button-grid">
+    <button @onclick="ToggleReadingMode" disabled="@(Demo.Viewer is null)" aria-pressed="@(Reading ? "true" : "false")" data-action="reading-mode">
+      @(Reading ? "Show pages" : "Reading mode")</button>
+  </div>
+  <p class="hint">The page's content reflowed as semantic HTML (headings, paragraphs, lists, tables, figures, links) from the tag tree, or
+    from the layout of an untagged page; it fits the screen's width and the browser's text size. Try “Novel, hardback edition (tagged)”.</p>
+</section>
+
+<section class="panel-section" data-section="compare">
+  <h3>Compare</h3>
+  <div class="button-grid">
+    <button @onclick="Demo.StartCompareAsync" disabled="@Demo.IsComparing" data-action="compare">Compare two revisions</button>
+  </div>
+  <p class="hint">The built-in <code>PdfCompareView</code> on a contract and its revision: side by side and scrolled together, or overlaid,
+    with each inserted, deleted and replaced passage listed and highlighted. Close it from the bar above the pages.</p>
 </section>
 
 <section class="panel-section">
@@ -32,6 +52,30 @@
     Dark mode</label>
   <p class="hint">Smart dark mode inverts the lightness of text and drawings and keeps their hue; images keep their colors. The
     tiles are redrawn from the cached display lists; the file is not changed.</p>
+</section>
+
+<section class="panel-section" data-section="localization">
+  <h3>Language and theme</h3>
+  <label class="field-label">Viewer language
+    <select value="@CurrentCulture" @onchange="SetCulture" data-input="language">
+      @foreach ((string name, string title) in Languages)
+      {
+        <option value="@name">@title</option>
+      }
+    </select>
+  </label>
+  <label class="field-label">Viewer theme
+    <select value="@CurrentTheme" @onchange="SetTheme" data-input="theme">
+      @foreach ((string name, string title) in Themes)
+      {
+        <option value="@name">@title</option>
+      }
+    </select>
+  </label>
+  <p class="hint">The viewer's own text (the toolbar, the sidebar, dialogs and announcements) comes from its localizable table: English, seven
+    draft translations, and a pseudo-locale that shows any text that bypasses the table. Arabic lays the controls out right to left
+    (in English: it has no translation yet) and leaves the pages as they are. A new language reloads the demo. The theme colors the
+    viewer's chrome, selection and highlights; the demo's own panels keep theirs.</p>
 </section>
 
 <section class="panel-section">
@@ -95,7 +139,99 @@
 
   private string? _rendererMessage;
 
+  // The viewer's languages (#665): English, the draft translations, Arabic (right to left, English text until it has a translation)
+  // and the pseudo-locale. The value is the ?culture= the demo reloads with. The two Chinese translations are left out: the demo runs
+  // with invariant globalization, where .NET spells their cultures zh-HANS and zh-HANT, and neither the runtime's satellite loader
+  // nor the resource lookup finds the zh-hans and zh-hant assemblies under those names.
+  private static readonly (string Name, string Title)[] Languages =
+  [
+    ("", "English"),
+    ("de", "Deutsch (draft)"),
+    ("es", "Español (draft)"),
+    ("fr", "Français (draft)"),
+    ("it", "Italiano (draft)"),
+    ("ja", "日本語 (draft)"),
+    ("ko", "한국어 (draft)"),
+    ("pt-BR", "Português do Brasil (draft)"),
+    ("ar", "العربية (right to left)"),
+    (ViewerStrings.PseudoCultureName, "Pseudo-locale"),
+  ];
+
+  private static readonly (string Name, string Title)[] Themes =
+  [
+    ("", "Automatic (follows dark mode)"),
+    ("light", "Light"),
+    ("dark", "Dark"),
+    ("highcontrast", "High contrast"),
+  ];
+
+  private bool Reading => (Demo.Viewer as IReflowViewer)?.ViewMode == ViewMode.Reflow;
+
+  private static string CurrentCulture => Demo.Options.Culture?.Name ?? "";
+
+  private static string CurrentTheme => ThemeName(Demo.Options.Theme);
+
+  private static string ThemeName(ViewerTheme? theme) =>
+    theme is null ? "" : ReferenceEquals(theme, ViewerTheme.HighContrast) ? "highcontrast" : ReferenceEquals(theme, ViewerTheme.Dark) ? "dark" : "light";
+
   private Task Change(PageLayoutOptions layout) => LayoutChanged.InvokeAsync(layout);
+
+  // The reading mode (#693) through the viewer's IReflowViewer, the same switch as the toolbar's ¶ command.
+  private void ToggleReadingMode()
+  {
+    if (Demo.Viewer is IReflowViewer viewer)
+    {
+      viewer.ViewMode = viewer.ViewMode == ViewMode.Reflow ? ViewMode.Pages : ViewMode.Reflow;
+    }
+  }
+
+  // The theme applies at once: the viewer and its components read ViewerOptions.Theme when they render.
+  private void SetTheme(ChangeEventArgs e)
+  {
+    Demo.Options.Theme = (e.Value as string) switch
+    {
+      "light" => ViewerTheme.Light,
+      "dark" => ViewerTheme.Dark,
+      "highcontrast" => ViewerTheme.HighContrast,
+      _ => null,
+    };
+    Demo.Viewer?.Redraw();
+    Demo.Refresh();
+  }
+
+  // A language reloads the demo with ?culture=: the browser loads a translation's satellite assembly when the app starts in its
+  // culture (wwwroot/js/start.js). The theme and the open gallery document come along.
+  private void SetCulture(ChangeEventArgs e)
+  {
+    string culture = e.Value as string ?? "";
+    var query = new List<string>();
+    foreach (string pair in new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+      string key = pair.Split('=', 2)[0];
+      if (key is not ("culture" or "theme" or "file"))
+      {
+        query.Add(pair);
+      }
+    }
+
+    if (culture.Length > 0)
+    {
+      query.Add("culture=" + Uri.EscapeDataString(culture));
+    }
+
+    if (CurrentTheme is { Length: > 0 } theme)
+    {
+      query.Add("theme=" + theme);
+    }
+
+    if (Demo.Address is { } address && address != Demo.Gallery[0].File)
+    {
+      query.Add("file=" + Uri.EscapeDataString(address));
+    }
+
+    string page = Navigation.Uri.Split('?', '#')[0];
+    Navigation.NavigateTo(query.Count == 0 ? page : page + "?" + string.Join('&', query), forceLoad: true);
+  }
 
   private async Task UseRenderer(bool webgl)
   {

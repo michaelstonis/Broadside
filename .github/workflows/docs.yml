@@ -76,6 +76,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          # MinVer versions the build from the git tags: the demo shows the Broadside version it runs (1.1.x, not 0.1.0-preview.0).
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
