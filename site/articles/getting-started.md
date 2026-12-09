@@ -4,7 +4,7 @@ title: "Getting started"
 
 # Getting started
 
-Broadside's packages are on [NuGet.org](https://www.nuget.org/packages/Broadside) as the 1.0 release candidate (`1.0.0-rc.N`); 1.0.0 follows once the owner is satisfied it is ready. The public API is frozen for 1.0: only fixes land between candidates. Every package, the viewers included, ships as 1.0.0, and the packages target `net10.0` only.
+Broadside's packages are on [NuGet.org](https://www.nuget.org/packages/Broadside). Broadside 1.x is stable, with no breaking changes within 1.x, and 1.1.0 is its first stable release. Every package, the viewers included, ships under the same version, and the packages target `net10.0` only.
 
 To see the library before installing anything, open the [live demo](/demo/): the Blazor WebAssembly viewer and the rest of the library running in your browser.
 
@@ -12,16 +12,14 @@ Every piece of code on this page comes from [`samples/guides/GettingStarted`](ht
 
 ## Install
 
-Until 1.0.0 is out the packages are release candidates, which NuGet treats as prereleases, so pass `--prerelease`:
-
 ```sh
 dotnet new console -o HelloBroadside && cd HelloBroadside
-dotnet add package Broadside --prerelease                    # read, write, edit; text extraction
-dotnet add package Broadside.Rendering --prerelease          # software rasterizer and PNG output
-dotnet add package Broadside.Fonts.Standard14 --prerelease   # glyphs for pages that use non-embedded Standard 14 fonts
+dotnet add package Broadside                    # read, write, edit; text extraction
+dotnet add package Broadside.Rendering          # software rasterizer and PNG output
+dotnet add package Broadside.Fonts.Standard14   # glyphs for pages that use non-embedded Standard 14 fonts
 ```
 
-Add the others when you need them: `Broadside.Layout` for the [document builder](building-documents.md), `Broadside.Fonts.Cmaps` for Chinese, Japanese and Korean text in files that do not embed their character maps, and one rendering backend per platform you draw with (SkiaSharp, CoreGraphics, Direct2D, Android or WebGL). The full list, with what each package contains, is in the [README](https://github.com/michaelstonis/Broadside#packages) and the [API coverage](api-coverage.md) page.
+Add the others when you need them: `Broadside.Layout` for the [document builder](building-documents.md) (with `Broadside.Layout.Hyphenation` for its hyphenation patterns), `Broadside.Fonts.Cmaps` for Chinese, Japanese and Korean text in files that do not embed their character maps, and one rendering backend per platform you draw with (SkiaSharp, CoreGraphics, Direct2D, Android or WebGL). The full list, with what each package contains, is in the [README](https://github.com/michaelstonis/Broadside#packages) and the [API coverage](api-coverage.md) page.
 
 ## Open a file
 

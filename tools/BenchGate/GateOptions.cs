@@ -39,4 +39,12 @@ public sealed record GateOptions
     /// not run are then not findings. CI never sets it.
     /// </summary>
     public bool Subset { get; init; }
+
+    /// <summary>
+    /// True when the run accepts its allocation figures (issue #839, the <c>accept-baselines</c> label as
+    /// <c>.github/scripts/accept-baselines.sh</c> honors it): a changed figure, a new case and a case that no longer runs are notices
+    /// (<see cref="FindingKind.AllocationAccepted"/>) whose lines the re-recorded baseline carries, not failures. A figure that varies
+    /// between processes, a missing figure and every time finding still fail.
+    /// </summary>
+    public bool AcceptAllocations { get; init; }
 }

@@ -9,18 +9,37 @@ let interop = null;
 // intrinsic height instead: a bare viewer in normal flow is min(80vh, 600px) tall, while anything the host sets (a height, flex or grid
 // sizing, insets) still decides, as it would for any content. The rule has no specificity (:where), so a host's own rule always wins.
 const STYLE = `
-.bs-viewer{position:relative;overflow:hidden;touch-action:none;outline:none;background:#e6e6e6;user-select:none;-webkit-user-select:none}
+.bs-viewer{position:relative;overflow:hidden;touch-action:none;outline:none;background:var(--broadside-background,#e8e8ec);user-select:none;-webkit-user-select:none}
 :where(.bs-viewer){contain:size;contain-intrinsic-block-size:min(80vh,600px)}
-.bs-viewer:focus-visible{box-shadow:inset 0 0 0 2px #1a73e8}
+.bs-viewer:focus-visible{box-shadow:inset 0 0 0 2px var(--broadside-focus,#3584e4)}
 .bs-viewer>canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-.bs-viewer>.bs-status{position:absolute;left:12px;top:12px;font:14px system-ui,sans-serif;color:#333}
+.bs-viewer>.bs-status{position:absolute;inset-inline-start:12px;top:12px;font:14px system-ui,sans-serif;color:var(--broadside-chrome-text,#1f1f23)}
 .bs-a11y{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;color:transparent}
 .bs-a11y>section{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
 .bs-a11y [data-bs-node]{white-space:pre;line-height:1;font-size:8px;margin:0;padding:0}
 .bs-a11y [data-bs-box]{position:absolute}
 .bs-a11y :focus{outline:none}
-.bs-a11y :focus-visible{outline:2px solid #1a73e8;outline-offset:0}
-.bs-viewer>.bs-field{position:absolute;display:none;box-sizing:border-box;margin:0;padding:0 2px;border:1px solid #1a73e8;background:#fff;color:#000;font-family:Helvetica,Arial,sans-serif;resize:none;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}`;
+.bs-a11y :focus-visible{outline:2px solid var(--broadside-focus,#3584e4);outline-offset:0}
+.bs-viewer>.bs-field{position:absolute;display:none;box-sizing:border-box;margin:0;padding:0 2px;border:1px solid var(--broadside-accent,#337aff);background:#fff;color:#000;font-family:Helvetica,Arial,sans-serif;resize:none;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+.bs-viewer>.bs-password{position:absolute;inset:0;margin:auto;max-width:360px;height:fit-content;box-sizing:border-box;padding:16px;background:var(--broadside-chrome,#f3f3f5);color:var(--broadside-chrome-text,#1f1f23);border:1px solid #888;box-shadow:0 4px 16px rgba(0,0,0,.3);z-index:11;font:14px system-ui,sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto}
+.bs-password>p{margin:0 0 8px}
+.bs-password>input{display:block;box-sizing:border-box;width:100%;margin:0 0 12px;padding:4px}
+.bs-password>div{display:flex;justify-content:flex-end;gap:8px}
+.bs-viewer.bs-reflowing>canvas,.bs-viewer.bs-reflowing>.bs-a11y{display:none}
+.bs-viewer>.bs-reflow{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:0 16px;touch-action:auto;user-select:text;-webkit-user-select:text;background:var(--broadside-chrome,#f3f3f5);color:var(--broadside-chrome-text,#1f1f23);font-family:system-ui,sans-serif;line-height:1.5;overflow-wrap:break-word}
+.bs-reflow>section{max-width:40em;margin:0 auto;padding:.5em 0;content-visibility:auto;contain-intrinsic-size:auto 40em}
+.bs-reflow a{color:var(--broadside-accent,#337aff)}
+.bs-reflow ul{list-style:none;padding:0}
+.bs-reflow figure{margin:1em 0}
+.bs-reflow img{display:block;max-width:100%;height:auto}
+.bs-reflow .bs-reflow-figure{min-height:4em;border:1px dashed currentColor;opacity:.4}
+.bs-reflow .bs-reflow-table{overflow-x:auto}
+.bs-reflow table{border-collapse:collapse}
+.bs-reflow td{border:1px solid currentColor;padding:.25em .5em;vertical-align:top}
+.bs-reflow .bs-reflow-page{margin:1em 0 0;font-size:.75em;opacity:.7;border-top:1px solid currentColor}
+.bs-reflow .bs-reflow-caption,.bs-reflow aside{font-size:.875em}
+.bs-reflow .bs-reflow-loading{opacity:.6;min-height:20em}
+.bs-reflow :focus-visible{outline:2px solid var(--broadside-focus,#3584e4)}`;
 
 async function exportsOf() {
   if (interop === null) {
@@ -78,13 +97,18 @@ export async function attach(id, elementId) {
   };
 
   const inEditor = (e) => v.editor && v.editor.contains(e.target);
+  const inDialog = (e) => e.target instanceof Element && e.target.closest(".bs-dialog") !== null; // the password box (#664), the signature dialog and the redaction confirmation
+  // The reading mode (#693) is native HTML: the browser scrolls, selects, copies and focuses it.
+  const inReflow = (e) => e.target instanceof Element && e.target.closest(".bs-reflow") !== null;
   host.addEventListener("pointerdown", (e) => {
-    if (inEditor(e)) return; // the field editor places its own caret (#218)
+    if (inEditor(e) || inDialog(e) || inReflow(e)) return; // the field editor places its own caret (#218)
     if (e.pointerType === "mouse" && e.button !== 0) return;
     host.setPointerCapture(e.pointerId);
     host.focus({ preventScroll: true });
     const [px, py] = point(e);
-    x.OnPointerDown(id, e.pointerId, pointerKind(e.pointerType), px, py, e.detail || 1, modifiers(e));
+    // A pen's eraser end (buttons bit 32) or barrel button (bit 2) erases whatever the annotation tool (#637).
+    const eraser = e.pointerType === "pen" && (e.buttons & 34) !== 0;
+    x.OnPointerDown(id, e.pointerId, pointerKind(e.pointerType), px, py, e.detail || 1, modifiers(e), eraser);
     e.preventDefault();
   }, { signal });
   host.addEventListener("pointermove", (e) => {
@@ -101,15 +125,17 @@ export async function attach(id, elementId) {
   }, { signal });
   host.addEventListener("pointercancel", (e) => x.OnPointerCancel(id, e.pointerId), { signal });
   host.addEventListener("wheel", (e) => {
+    if (inReflow(e)) return;
     const [px, py] = point(e);
     x.OnWheel(id, e.deltaX, e.deltaY, e.deltaMode, modifiers(e), px, py);
     e.preventDefault();
   }, { signal, passive: false });
   host.addEventListener("keydown", (e) => {
-    if (inEditor(e)) return; // handled by the field editor's own listener
+    if (inEditor(e) || inDialog(e) || inReflow(e)) return; // handled by the field editor's (or the dialog's) own listener
     if (x.OnKeyDown(id, e.key, modifiers(e))) e.preventDefault();
   }, { signal });
   host.addEventListener("copy", (e) => {
+    if (inReflow(e)) return;
     const text = x.OnCopy(id);
     if (text !== null && text !== undefined) {
       e.clipboardData.setData("text/plain", text);
@@ -117,8 +143,18 @@ export async function attach(id, elementId) {
     }
   }, { signal });
   host.addEventListener("focusin", (e) => {
-    if (e.target !== host && e.target.id && !inEditor(e)) x.OnNodeFocused(id, e.target.id);
+    if (e.target !== host && e.target.id && !inEditor(e) && !inReflow(e)) x.OnNodeFocused(id, e.target.id);
   }, { signal });
+  // The reading mode reports the first page in view as it scrolls, once a frame, so the pages near it are read (#693).
+  let reflowFrame = 0;
+  host.addEventListener("scroll", (e) => {
+    if (!(e.target instanceof Element) || !e.target.classList.contains("bs-reflow") || reflowFrame) return;
+    reflowFrame = requestAnimationFrame(() => {
+      reflowFrame = 0;
+      const first = firstVisible(e.target, "section[data-page]");
+      if (first) x.OnReflowScroll(id, Number(first.dataset.page));
+    });
+  }, { signal, capture: true, passive: true });
 
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -339,22 +375,42 @@ export function draw(id, commands) {
   d.searchHighlights = v.searchHighlights;
 }
 
+// The theme's colors as the host's computed CSS custom properties, with the light (or dark) defaults when a property is not set.
+function themeOf(v, dark) {
+  const s = getComputedStyle(v.host);
+  const read = (name, light, darkValue) => s.getPropertyValue(name).trim() || (dark ? darkValue : light);
+  return {
+    background: read("--broadside-background", "#e8e8ec", "#2b2b2b"),
+    paper: read("--broadside-paper", "#ffffff", "#000000"),
+    shadow: read("--broadside-shadow", "#00000028", "#00000028"),
+    selection: read("--broadside-selection", "#337aff55", "#337aff55"),
+    searchMatch: read("--broadside-search-match", "#ffd40066", "#ffd40066"),
+    currentMatch: read("--broadside-current-match", "#ff8c0099", "#ff8c0099"),
+    accent: read("--broadside-accent", "#337aff", "#337aff"),
+    chrome: read("--broadside-chrome", "#f5f5f7", "#2d2d30"),
+    chromeText: read("--broadside-chrome-text", "#1f1f1f", "#f0f0f0"),
+  };
+}
+
 // Returns the state of the link or field drawn live: "pressed", "hover" or "".
 function paint(v, c) {
   let link = "";
   let editor = false;
   v.searchHighlights = 0;
   const g = v.context;
-  // Dark mode (header 5, #219): the paper a page shows before its tiles arrive is black, as the filtered tiles' paper is.
+  // The theme's colors (#665), CSS custom properties the .NET side sets from the view's ViewerTheme (dark paper and surroundings
+  // under dark mode, header 5, #219) and an app may override with its own rule.
   const dark = c[5] === 1;
-  g.fillStyle = dark ? "#2b2b2b" : "#e6e6e6";
+  const theme = themeOf(v, dark);
+  g.fillStyle = theme.background;
   g.fillRect(0, 0, v.canvas.width, v.canvas.height);
   const records = c[0];
+  delete v.host.dataset.measureReadout;
   for (let i = 0, o = 9; i < records; i++, o += 9) {
     switch (c[o]) {
       case 1:
-        g.fillStyle = dark ? "#000000" : "#ffffff";
-        g.shadowColor = "rgba(0,0,0,0.25)";
+        g.fillStyle = theme.paper;
+        g.shadowColor = theme.shadow;
         g.shadowBlur = 4;
         g.fillRect(c[o + 1], c[o + 2], c[o + 3], c[o + 4]);
         g.shadowBlur = 0;
@@ -368,8 +424,51 @@ function paint(v, c) {
       case 3:
       case 6:
       case 7:
-        g.fillStyle = c[o] === 3 ? "rgba(26,115,232,0.3)" : c[o] === 6 ? "rgba(255,200,0,0.4)" : "rgba(255,120,0,0.55)";
+        g.fillStyle = c[o] === 3 ? theme.selection : c[o] === 6 ? theme.searchMatch : theme.currentMatch;
         if (c[o] === 6) v.searchHighlights++;
+        g.beginPath();
+        g.moveTo(c[o + 1], c[o + 2]);
+        g.lineTo(c[o + 3], c[o + 4]);
+        g.lineTo(c[o + 5], c[o + 6]);
+        g.lineTo(c[o + 7], c[o + 8]);
+        g.closePath();
+        g.fill();
+        break;
+      case 9: {
+        // The annotation tools' preview color, 0xAARRGGBB (#637).
+        const argb = c[o + 1];
+        v.toolColor = `rgba(${Math.floor(argb / 65536) % 256},${Math.floor(argb / 256) % 256},${argb % 256},${(Math.floor(argb / 16777216) % 256) / 255})`;
+        break;
+      }
+      case 14:
+        // A measurement's live reading (#667): where (x, y) and the pixel ratio; op 15 brings its text, op 16 draws it.
+        v.readout = { x: c[o + 1], y: c[o + 2], r: c[o + 3] || 1, t: "" };
+        break;
+      case 15:
+        if (v.readout) {
+          for (let k = 1; k <= 8 && c[o + k] !== 0; k++) v.readout.t += String.fromCharCode(c[o + k]);
+        }
+        break;
+      case 16: {
+        const ro = v.readout;
+        v.readout = null;
+        if (!ro || !ro.t) break;
+        const r = ro.r, pad = 4 * r, left = ro.x + 12 * r, top = ro.y + 12 * r;
+        g.font = `${12 * r}px system-ui, sans-serif`;
+        g.textBaseline = "top";
+        const w = g.measureText(ro.t).width + 2 * pad, h = 14 * r + 2 * pad;
+        g.fillStyle = theme.chrome;
+        g.fillRect(left, top, w, h);
+        g.strokeStyle = theme.chromeText;
+        g.lineWidth = r;
+        g.strokeRect(left, top, w, h);
+        g.fillStyle = theme.chromeText;
+        g.fillText(ro.t, left + pad, top + pad);
+        v.host.dataset.measureReadout = ro.t;
+        break;
+      }
+      case 10:
+        g.fillStyle = v.toolColor || "rgba(0,0,0,1)";
         g.beginPath();
         g.moveTo(c[o + 1], c[o + 2]);
         g.lineTo(c[o + 3], c[o + 4]);
@@ -391,11 +490,14 @@ function paint(v, c) {
       }
       case 5: {
         const pressed = c[o + 5] === 2;
-        g.fillStyle = pressed ? "rgba(26,115,232,0.28)" : "rgba(26,115,232,0.12)";
+        g.fillStyle = theme.accent;
+        g.globalAlpha = pressed ? 0.28 : 0.12;
         g.fillRect(c[o + 1], c[o + 2], c[o + 3], c[o + 4]);
-        g.strokeStyle = "rgba(26,115,232,0.8)";
+        g.strokeStyle = theme.accent;
+        g.globalAlpha = 0.8;
         g.lineWidth = Math.max(1, Math.round(window.devicePixelRatio || 1));
         g.strokeRect(c[o + 1], c[o + 2], c[o + 3], c[o + 4]);
+        g.globalAlpha = 1;
         link = pressed ? "pressed" : "hover";
         break;
       }
@@ -403,11 +505,41 @@ function paint(v, c) {
         editor = true;
         placeEditor(v, c[o + 1], c[o + 2], c[o + 3], c[o + 4]);
         break;
+      case 11:
+        // A resize handle of the content-editing mode's selected image or path (#807), in the theme's accent.
+        g.fillStyle = theme.accent;
+        g.fillRect(c[o + 1], c[o + 2], c[o + 3], c[o + 4]);
+        break;
     }
   }
 
   if (v.editor && v.editor.style.display !== "none" && !editor) v.editor.style.visibility = "hidden"; // its page is not drawn
   return link;
+}
+
+// The first element matching selector, in document order, whose bottom is below the top of the scrolled container.
+function firstVisible(container, selector) {
+  const items = container.querySelectorAll(selector);
+  const top = container.getBoundingClientRect().top;
+  let low = 0, high = items.length - 1, found = null;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (items[middle].getBoundingClientRect().bottom > top + 1) { found = items[middle]; high = middle - 1; } else low = middle + 1;
+  }
+  return found;
+}
+
+export function reflowScrollTo(id, elementId) {
+  const v = viewers.get(id);
+  const target = v && document.getElementById(elementId);
+  if (target) target.scrollIntoView({ block: "start" });
+}
+
+export function reflowFirstVisible(id) {
+  const v = viewers.get(id);
+  const container = v && v.host.querySelector(".bs-reflow");
+  const first = container && firstVisible(container, "[data-bs-block]");
+  return first ? first.id : null;
 }
 
 export function focusNode(id, elementId, follow) {
@@ -425,6 +557,58 @@ export function focusNode(id, elementId, follow) {
   if (active && active !== document.body && v && !v.host.contains(active)) return true;
   if (active !== element) element.focus({ preventScroll: true });
   return true;
+}
+
+// Issue #664: "Open file" clicks the viewer's hidden <input type=file> (Blazor's InputFile reads the file); resolves to whether one
+// was picked, false when the picker was dismissed.
+export function pickFile(elementId) {
+  const input = document.getElementById(elementId)?.querySelector("input.bs-file-input");
+  if (!input) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = (picked) => {
+      input.removeEventListener("change", changed);
+      input.removeEventListener("cancel", canceled);
+      resolve(picked);
+    };
+    const changed = () => done(input.files !== null && input.files.length > 0);
+    const canceled = () => done(false);
+    input.addEventListener("change", changed);
+    input.addEventListener("cancel", canceled);
+    input.value = "";
+    input.click();
+  });
+}
+
+// Issue #663: "Import data" clicks the viewer's hidden data input (XFDF, FDF), as pickFile does the PDF one.
+export function pickDataFile(elementId) {
+  const input = document.getElementById(elementId)?.querySelector("input.bs-data-input");
+  if (!input) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = (picked) => {
+      input.removeEventListener("change", changed);
+      input.removeEventListener("cancel", canceled);
+      resolve(picked);
+    };
+    const changed = () => done(input.files !== null && input.files.length > 0);
+    const canceled = () => done(false);
+    input.addEventListener("change", changed);
+    input.addEventListener("cancel", canceled);
+    input.value = "";
+    input.click();
+  });
+}
+
+// Issue #664: downloads a saved document. The bytes are a view over the WebAssembly heap, valid during the call only: slice() copies them.
+export function download(bytes, fileName, mimeType) {
+  const url = URL.createObjectURL(new Blob([bytes.slice()], { type: mimeType }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 export function writeClipboard(text) {
@@ -446,6 +630,11 @@ function placeEditor(v, x, y, w, h) {
   e.style.height = h / ratio + "px";
   const share = e.tagName === "INPUT" ? 0.65 : 0.35;
   e.style.fontSize = Math.max(8, Math.min((h / ratio) * share, 24)) + "px";
+  if (e.dataset.ftSize) {
+    // A free text's text area (#752): the page's points at the view's zoom.
+    const scale = Math.sqrt(((w / ratio) * (h / ratio)) / (Number(e.dataset.ftWidth) * Number(e.dataset.ftHeight)));
+    e.style.fontSize = Math.max(1, Number(e.dataset.ftSize) * scale) + "px";
+  }
 }
 
 async function makeEditor(v, id, tag) {
@@ -478,13 +667,20 @@ export async function openEditor(id, kind, value, maxLength, options, selected, 
   const tag = kind === 1 || kind === 3 ? "input" : kind === 2 ? "textarea" : "select";
   if (!v.editors) v.editors = {};
   let e = v.editors[tag];
+  v.pendingStyle = null;
   if (!e) {
+    v.opening = true;
     e = await makeEditor(v, id, tag);
+    v.opening = false;
     v.editors[tag] = e;
     v.host.appendChild(e);
   }
   if (v.editor && v.editor !== e) hideEditor(v);
   v.editor = e;
+  delete e.dataset.ftSize;
+  e.style.color = e.style.textAlign = e.style.fontFamily = "";
+  if (v.pendingStyle) applyFreeTextStyle(e, v.pendingStyle);
+  v.pendingStyle = null;
   v.host.dataset.fieldEditor = tag;
   e.setAttribute("aria-label", label);
   e.required = !!required;
@@ -512,6 +708,25 @@ export async function openEditor(id, kind, value, maxLength, options, selected, 
     e.focus({ preventScroll: true });
     if (tag !== "select") e.select();
   }
+}
+
+// Issue #752: the editor over a free text looks like its appearance (Helvetica, the DA color and justification).
+// The first open awaits the editor's creation, so a style that arrives meanwhile waits for it.
+export function styleEditor(id, fontSize, color, align, pointsWidth, pointsHeight) {
+  const v = viewers.get(id);
+  if (!v) return;
+  const style = { fontSize, color, align, pointsWidth, pointsHeight };
+  if (v.opening) v.pendingStyle = style;
+  else if (v.editor) applyFreeTextStyle(v.editor, style);
+}
+
+function applyFreeTextStyle(e, style) {
+  e.dataset.ftSize = String(style.fontSize);
+  e.dataset.ftWidth = String(style.pointsWidth);
+  e.dataset.ftHeight = String(style.pointsHeight);
+  e.style.color = style.color;
+  e.style.textAlign = style.align;
+  e.style.fontFamily = "Helvetica, Arial, sans-serif";
 }
 
 function hideEditor(v) {

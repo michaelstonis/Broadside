@@ -43,9 +43,11 @@ jobs:
         run: dotnet workload install wasm-tools
 
       - name: Install the desktop head's system packages (X11 under Xvfb)
+        timeout-minutes: 15
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libx11-6 libxcursor1 libxrandr2 libxi6 libfontconfig1 libgl1 libegl1
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
+          .github/scripts/retry.sh 3 300 sudo apt-get update
+          .github/scripts/retry.sh 3 300 sudo apt-get install -y xvfb libx11-6 libxcursor1 libxrandr2 libxi6 libfontconfig1 libgl1 libegl1
 
       - name: Publish the WebAssembly head
         run: dotnet publish samples/Broadside.Viewer.Uno.Sample -f net10.0-browserwasm -c Release -warnaserror -o artifacts/uno-sample-wasm
@@ -56,14 +58,29 @@ jobs:
       - name: Build the UI tests
         run: dotnet build tests/Broadside.Viewer.Uno.UITests -c Release -warnaserror
 
+      # Playwright's browsers, cached per Playwright version as blazor-wasm.yml does (issue #839: the WebKit install stalled past
+      # this step's 25 minutes). WebKit's system packages are not cached; their install and the browser download are each killed
+      # when they stall and started again, three times in all.
+      - name: Find Playwright's version
+        id: playwright
+        run: |
+          version=$(sed -n 's/.*Include="Microsoft.Playwright" Version="\([^"]*\)".*/\1/p' Directory.Packages.props)
+          [ -n "${version}" ] || { echo "::error::Microsoft.Playwright is not in Directory.Packages.props"; exit 1; }
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright's WebKit
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-uno-${{ runner.os }}-${{ steps.playwright.outputs.version }}-webkit.end
+
       - name: Install Playwright's WebKit
         timeout-minutes: 25
         shell: bash
         run: |
           playwright=artifacts/bin/Broadside.Viewer.Uno.UITests/release/playwright.ps1
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
-          pwsh "${playwright}" install-deps webkit
-          pwsh "${playwright}" install webkit
+          .github/scripts/retry.sh 3 420 pwsh "${playwright}" install-deps webkit
+          .github/scripts/retry.sh 3 240 pwsh "${playwright}" install webkit
 
       - name: UI tests
         env:

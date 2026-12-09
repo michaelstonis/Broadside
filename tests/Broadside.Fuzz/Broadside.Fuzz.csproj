@@ -18,9 +18,15 @@
     <ProjectReference Include="../../src/Broadside/Broadside.csproj" />
     <!-- The ICC engine (issue #117) and the software rasterizer (issue #95, the rasterize target) live in the rendering package. -->
     <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
+    <!-- The Markdown parser and its conversion through the document builder (issue #645, the markdown target). -->
+    <ProjectReference Include="../../src/Broadside.Layout/Broadside.Layout.csproj" />
+    <!-- The trusted list reader and its XML signature check (issue #677, the tsl-parse target). -->
+    <ProjectReference Include="../../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
     <PackageReference Include="SharpFuzz" />
     <!-- Shared corpus locator, linked as source so this project does not drag xunit and Verify in through Broadside.TestSupport. -->
     <Compile Include="../Broadside.TestSupport/CorpusLocator.cs" Link="CorpusLocator.cs" />
+    <Compile Include="../Broadside.TestSupport/ImportSamples.cs" Link="ImportSamples.cs" />
+    <Compile Include="../Broadside.TestSupport/CcittEncoder.cs" Link="CcittEncoder.cs" />
     <Compile Include="../Broadside.TestSupport/DocumentWalker.cs" Link="DocumentWalker.cs" />
     <!-- Annotation walker (issue #71): reads every annotation property through the public API; no test framework dependency. -->
     <Compile Include="../Broadside.TestSupport/AnnotationWalker.cs" Link="AnnotationWalker.cs" />
@@ -34,6 +40,7 @@
     <Compile Include="../Broadside.TestSupport/GposBuilder.cs" Link="GposBuilder.cs" />
     <Compile Include="../Broadside.TestSupport/ShapingTestFont.cs" Link="ShapingTestFont.cs" />
     <Compile Include="../Broadside.TestSupport/PositioningTestFont.cs" Link="PositioningTestFont.cs" />
+    <Compile Include="../Broadside.TestSupport/ColorTableBuilder.cs" Link="ColorTableBuilder.cs" />
     <!-- The folder props add a global using for xunit; this harness does not reference it. -->
     <Using Remove="Xunit" />
   </ItemGroup>

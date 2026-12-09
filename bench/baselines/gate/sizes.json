@@ -2,33 +2,36 @@
   "Probes": {
     "linux-x64": {
       "empty": 1147424,
-      "extract-text": 7290800,
-      "fill-form": 8428192,
-      "open-metadata": 5255088,
-      "open-metadata-no-image-codecs": 4345216,
-      "render": 8619376,
-      "save": 7879288,
-      "sign": 8576056
+      "extract-text": 7332272,
+      "fill-form": 8639280,
+      "open-metadata": 5292464,
+      "open-metadata-no-image-codecs": 4382576,
+      "render": 8714624,
+      "save": 8069672,
+      "sign": 8770584,
+      "trusted-list": 7559720
     },
     "osx-arm64": {
       "empty": 1102768,
-      "extract-text": 6622200,
-      "fill-form": 7749744,
-      "open-metadata": 4650824,
-      "open-metadata-no-image-codecs": 3788416,
-      "render": 7799600,
-      "save": 7218928,
-      "sign": 8001136
+      "extract-text": 6671896,
+      "fill-form": 7965056,
+      "open-metadata": 4700504,
+      "open-metadata-no-image-codecs": 3821600,
+      "render": 7899072,
+      "save": 7417616,
+      "sign": 8183312,
+      "trusted-list": 6865176
     },
     "win-x64": {
       "empty": 933376,
-      "extract-text": 6885888,
-      "fill-form": 8395776,
-      "open-metadata": 4669440,
-      "open-metadata-no-image-codecs": 3806720,
-      "render": 8269824,
-      "save": 7785472,
-      "sign": 8706560
+      "extract-text": 6934016,
+      "fill-form": 8623104,
+      "open-metadata": 4707840,
+      "open-metadata-no-image-codecs": 3843584,
+      "render": 8368128,
+      "save": 7994880,
+      "sign": 8921088,
+      "trusted-list": 6666752
     }
   }
 }

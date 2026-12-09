@@ -36,6 +36,11 @@ env:
 jobs:
   apple:
     name: ui (${{ matrix.platform }})
+    # Not on the light tier (#839): a pull request into a release/* or integration/* branch from a feature branch. The integration
+    # branch's own pull request, pull requests into main, the schedule and the button run it.
+    if: >-
+      github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') || startsWith(github.head_ref, 'release/')
+      || !(startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'integration/'))
     runs-on: macos-latest
     timeout-minutes: 75
     strategy:

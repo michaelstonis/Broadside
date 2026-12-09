@@ -1,0 +1,1 @@
+﻿PDF/A-1B | 6.2.10-1 | veraPDF fail on a file Broadside wrote | inline-image-ei-in-data.pdf | #823

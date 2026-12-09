@@ -110,6 +110,22 @@ public sealed class PdfType0Font : PdfFont
         return new CidGlyph(code, cid, glyphId, metrics.GetWidth(cid), metrics.GetVerticalMetrics(cid));
     }
 
+    /// <summary>
+    /// Reads the first code of <paramref name="text"/>, its CID and the glyph the non-embedded CIDFont's substitute draws it with
+    /// (<see cref="PdfCidFont.Substitute"/>), as <see cref="ReadGlyph"/> selects it but without the notdef and CID 0 fallbacks: the
+    /// glyphs <c>PdfDocument.EmbedFonts</c> embeds (issue #768).
+    /// </summary>
+    /// <returns>Whether the CIDFont is not embedded and its substitute has a glyph for the code.</returns>
+    internal bool TryReadSubstituteGlyph(ReadOnlySpan<byte> text, out CharacterCode code, out int cid, out int glyphId)
+    {
+        Type0FontState state = State;
+        code = state.Encoding.ReadCode(text);
+        cid = state.Encoding.GetCid(code);
+        glyphId = 0;
+        return state.Descendant is { IsEmbedded: false } descendant
+            && (descendant.TryGetGlyphId(cid, out glyphId) || TryGetSubstituteGlyphThroughToUnicode(descendant, state, code, out glyphId));
+    }
+
     /// <inheritdoc/>
     internal override bool IsVertical => WritingMode == WritingMode.Vertical;
 
@@ -156,6 +172,10 @@ public sealed class PdfType0Font : PdfFont
     /// <inheritdoc/>
     internal override int MapUnicode(CharacterCode code, Span<char> destination, out UnicodeSource source) =>
         GetUnicodeState(State).Map(this, code, destination, out source);
+
+    /// <summary>Gets the font's ToUnicode CMap, or <see langword="null"/>: read without recording anything, for reverse lookups (issue #641).</summary>
+    /// <remarks>ISO 32000-2 §9.10.3.</remarks>
+    internal ToUnicodeMap? ToUnicodeMap => GetUnicodeState(State).ToUnicode;
 
     /// <summary>The font's Unicode state for its current CMap and descendant, rebuilt when they or the ToUnicode stream change.</summary>
     private Type0FontUnicode GetUnicodeState(Type0FontState state)

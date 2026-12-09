@@ -110,6 +110,50 @@ public sealed class TileScheduler : IDisposable
         _maxConcurrency = options.MaxConcurrency;
         _observer = options.Observer;
         _separateOverlays = options.SeparateOverlays;
+        session.OptionalContentChanged += OnOptionalContentChanged;
+        session.PagesChanging += OnPagesChanging;
+    }
+
+    /// <summary>
+    /// The document's pages changed (issue #654): tiles of an index that now shows another page, or a rotated one, come off the surface
+    /// and their renders stop. Tiles of pages that kept their index stay. Set the new layout (<see cref="SetLayout"/>) next.
+    /// </summary>
+    private void OnPagesChanging(object? sender, PagesChangedEventArgs e)
+    {
+        List<CancellationTokenSource>? cancel = null;
+        lock (_gate)
+        {
+            if (_stopped)
+            {
+                return;
+            }
+
+            foreach (TileJob job in _jobs.Values)
+            {
+                if (e.IsChanged(job.Tile.PageIndex))
+                {
+                    _stale.Add(job);
+                }
+            }
+
+            var removed = new HashSet<TileJob>();
+            foreach (TileJob job in _stale)
+            {
+                Drop(job, ref cancel);
+                if (job.State is not (TileState.Drawing or TileState.Presenting))
+                {
+                    // Not on the surface any more and not drawing: forgotten, so the page now at the index is drawn afresh.
+                    _jobs.Remove(job.Tile);
+                    removed.Add(job);
+                }
+            }
+
+            _stale.Clear();
+            _wanted.RemoveAll(removed.Contains);
+            _replan = true;
+        }
+
+        CancelAll(cancel);
     }
 
     /// <summary>
@@ -195,6 +239,20 @@ public sealed class TileScheduler : IDisposable
     /// <remarks>Spec #33 viewer capability 6.</remarks>
     public int Invalidate(int pageIndex, DisplayLayers layers) => Invalidate(pageIndex, default, layers, wholePage: true);
 
+    // The session's optional-content state changed (ISO 32000-2 §8.11.4): every tile of every page draws again under it.
+    private void OnOptionalContentChanged(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            if (_stopped)
+            {
+                return;
+            }
+        }
+
+        _ = Invalidate(-1, default, DisplayLayers.All, wholePage: true);
+    }
+
     private int Invalidate(int pageIndex, PdfRectangle area, DisplayLayers layers, bool wholePage)
     {
         _session.DropSlicedBuilds(pageIndex); // a list built in part before the change is not finished (issue #365)
@@ -207,7 +265,7 @@ public sealed class TileScheduler : IDisposable
             foreach (TileJob job in _jobs.Values)
             {
                 Tile tile = job.Tile;
-                if (tile.PageIndex != pageIndex || (tile.Layers & layers) == 0 || job.State is not (TileState.Resident or TileState.Drawing))
+                if ((pageIndex >= 0 && tile.PageIndex != pageIndex) || (tile.Layers & layers) == 0 || job.State is not (TileState.Resident or TileState.Drawing))
                 {
                     continue;
                 }
@@ -572,6 +630,7 @@ public sealed class TileScheduler : IDisposable
     /// <summary>Cancels every render; tiles already on the surface stay there.</summary>
     public void Dispose()
     {
+        _session.OptionalContentChanged -= OnOptionalContentChanged;
         List<CancellationTokenSource>? cancel = null;
         lock (_gate)
         {
@@ -581,6 +640,7 @@ public sealed class TileScheduler : IDisposable
             }
 
             _stopped = true;
+            _session.PagesChanging -= OnPagesChanging;
             foreach (TileJob job in _wanted)
             {
                 if (job.IsDrawing)

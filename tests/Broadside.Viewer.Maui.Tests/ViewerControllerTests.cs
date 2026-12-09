@@ -52,7 +52,7 @@ public sealed class ViewerControllerTests
 
         using SKBitmap frame = shell.Draw();
         LayoutRectangle page = shell.Layout.PageToViewport(viewport, 0, shell.Layout.GetPageMetrics(0).CropBox);
-        Assert.Equal(ViewerFrame.Background, frame.GetPixel(1, 1));
+        Assert.Equal(new SKColor(ViewerTheme.Light.Background), frame.GetPixel(1, 1));
         int dark = 0;
         int white = 0;
         for (int y = (int)page.Y + 4; y < Math.Min(page.Bottom, frame.Height) - 4; y += 3)
@@ -288,7 +288,7 @@ public sealed class ViewerControllerTests
         using (SKBitmap frame = shell.Draw())
         {
             // The background around the page and the page's own text: nothing black, nothing blank.
-            Assert.Equal(ViewerFrame.Background, frame.GetPixel(0, 0));
+            Assert.Equal(new SKColor(ViewerTheme.Light.Background), frame.GetPixel(0, 0));
             int dark = 0;
             int black = 0;
             for (int y = 0; y < frame.Height; y += 4)
@@ -343,6 +343,30 @@ public sealed class ViewerControllerTests
         Assert.Equal(zoom * 1.5, shell.Viewport.Zoom, 6);
 
         Assert.False(shell.Controller.KeyDown("F13", InputModifiers.None));
+    });
+
+    [Fact]
+    public void Undo_and_redo_keys_drive_the_views_edit_history() => UiThread.Run(async () =>
+    {
+        // Ctrl+Z (Cmd+Z) undoes the latest edit; Ctrl+Y and Ctrl+Shift+Z redo it (#638).
+        using Shell shell = await Shell.OpenAsync(AnnotationSamples.Grid(3, 1));
+        AnnotationLayer layer = shell.Controller.Annotations!;
+        Assert.NotNull(layer.History);
+        Assert.False(shell.Controller.KeyDown("z", InputModifiers.Control)); // nothing to undo yet
+        await layer.ReadPageAsync(0, TestContext.Current.CancellationToken);
+        AnnotationTarget square = Assert.NotNull(layer.HitTest(new PagePoint(0, 234, 30)));
+        PdfRectangle rect = layer.GetRectangle(square);
+        Assert.True(layer.Move(square, 20, 0));
+
+        Assert.True(shell.Controller.KeyDown("z", InputModifiers.Control));
+        Assert.Equal(rect, layer.GetRectangle(square));
+        Assert.True(shell.Controller.KeyDown("y", InputModifiers.Control));
+        Assert.Equal(rect.Left + 20, layer.GetRectangle(square).Left, 6);
+        Assert.True(shell.Controller.KeyDown("z", InputModifiers.Meta));
+        Assert.Equal(rect, layer.GetRectangle(square));
+        Assert.True(shell.Controller.KeyDown("Z", InputModifiers.Meta | InputModifiers.Shift));
+        Assert.Equal(rect.Left + 20, layer.GetRectangle(square).Left, 6);
+        Assert.False(shell.Controller.KeyDown("y", InputModifiers.Control)); // nothing left to redo
     });
 
     [Fact]
@@ -410,7 +434,7 @@ public sealed class ViewerControllerTests
         shell.Controller.Frame();
         Assert.Empty(shell.Controller.Surface.Retired);
         using SKBitmap frame = shell.Draw();
-        Assert.Equal(ViewerFrame.Background, frame.GetPixel(frame.Width / 2, frame.Height / 2));
+        Assert.Equal(new SKColor(ViewerTheme.Light.Background), frame.GetPixel(frame.Width / 2, frame.Height / 2));
     });
 
     private static int TileItems(Shell shell) => CountItems(shell, _ => true);

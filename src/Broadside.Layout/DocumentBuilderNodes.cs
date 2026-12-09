@@ -27,7 +27,13 @@ internal sealed class BuildContext(PdfDocument document, bool appending)
 
     public string? Language { get; set; }
 
+    /// <summary>The automatic hyphenation of the document's paragraphs (<see cref="DocumentBuilder.WithHyphenation"/>), or null for none.</summary>
+    public Hyphenation? Hyphenation { get; set; }
+
     public bool Tagging { get; set; } = true;
+
+    /// <summary>How footnotes are numbered and separated (<see cref="DocumentBuilder.WithFootnotes"/>).</summary>
+    public FootnoteStyle Footnotes { get; set; } = FootnoteStyle.Default;
 
     /// <summary>The deepest heading level the outline lists; 0 for no outline.</summary>
     public int OutlineDepth { get; set; } = 3;
@@ -64,6 +70,9 @@ internal sealed class BuildContext(PdfDocument document, bool appending)
     /// <summary>True once the build has finished: a handle used after that throws.</summary>
     public bool Closed { get; set; }
 
+    /// <summary>True once a Markdown conversion reported the raw HTML it ignored, so the document reports it once.</summary>
+    public bool MarkdownHtmlReported { get; set; }
+
     public static BuildContext Check(BuildContext? context)
     {
         if (context is null)
@@ -91,6 +100,8 @@ internal sealed class SectionNode
     public PageSize? Size { get; set; }
 
     public bool? Landscape { get; set; }
+
+    public FlowWritingMode WritingMode { get; set; }
 
     public PageMargins? Margins { get; set; }
 
@@ -183,6 +194,15 @@ internal sealed class SpanNode
     public string? PageOf { get; init; }
 
     public bool LineBreak { get; init; }
+
+    /// <summary>Whether the span stands upright across a vertical column (tate-chu-yoko).</summary>
+    public bool Upright { get; set; }
+
+    /// <summary>The span's structure type instead of <c>Span</c> (<c>Em</c>, <c>Strong</c>, <c>Code</c>), or null; a link stays <c>Link</c>.</summary>
+    public string? StructureType { get; init; }
+
+    /// <summary>The note of a footnote span (whose text is empty: the marker is its number), or null.</summary>
+    public ContainerNode? Note { get; init; }
 }
 
 /// <summary>A list and its items.</summary>
@@ -209,6 +229,15 @@ internal sealed class ItemNode
     public string? Text { get; init; }
 
     public ContainerNode? Content { get; init; }
+
+    /// <summary>The item's marker instead of the list's, or null.</summary>
+    public string? Marker { get; init; }
+
+    /// <summary>The marker used when the list's marker font cannot encode <see cref="Marker"/>, or null.</summary>
+    public string? MarkerFallback { get; init; }
+
+    /// <summary>The replacement text of the item's label (<c>ActualText</c>), or null.</summary>
+    public string? MarkerActualText { get; init; }
 }
 
 /// <summary>An image, described or decorative.</summary>
@@ -217,6 +246,9 @@ internal sealed class ImageNode : BlockNode
     public required ImageSource Source { get; init; }
 
     public string? AlternateText { get; init; }
+
+    /// <summary>Whether the image is a <c>Figure</c> even without alternate text (a Markdown image with empty alt text), so tagging reports it; otherwise such an image is an artifact.</summary>
+    public bool Figure { get; init; }
 
     public Length? Width { get; set; }
 
@@ -238,6 +270,9 @@ internal sealed class GroupNode : BlockNode
 
     /// <summary>The structure type the group is tagged as, or null for a group that adds no element.</summary>
     public string? Role { get; set; }
+
+    /// <summary>How far the group's content is indented from the left, or null for none.</summary>
+    public Length? Indent { get; set; }
 }
 
 /// <summary>A table: columns, header rows, body rows and its options.</summary>
@@ -375,6 +410,58 @@ internal sealed class DrawingNode : BlockNode
     public TextAlignment Alignment { get; set; }
 
     public string? Caption { get; set; }
+
+    /// <summary>The barcode the drawing paints, when <see cref="ContainerBuilder.Barcode"/> added it: its text takes the style's font.</summary>
+    public Barcode? Barcode { get; set; }
+
+    public BarcodeOptions? BarcodeOptions { get; set; }
+
+    /// <summary>The SVG the drawing paints, when <see cref="ContainerBuilder.Svg"/> added it (or an image source holds SVG); its size comes from the SVG unless given.</summary>
+    public ImageSource? Svg { get; init; }
+
+    /// <summary>The width asked for an SVG drawing, or null for the SVG's own (or its height times the SVG's aspect ratio).</summary>
+    public Length? SvgWidth { get; init; }
+
+    /// <summary>The height asked for an SVG drawing, or null for the SVG's own (or its width over the SVG's aspect ratio).</summary>
+    public Length? SvgHeight { get; init; }
+}
+
+/// <summary>A float: content at one side that the following text flows beside.</summary>
+internal sealed class FloatNode(FloatSide side, Length width) : BlockNode
+{
+    public FloatSide Side { get; } = side;
+
+    public Length Width { get; } = width;
+
+    public ContainerNode Content { get; } = new();
+
+    public Length? Gap { get; set; }
+}
+
+/// <summary>A grid: its columns, cells at rows and columns, and gaps.</summary>
+internal sealed class GridNode : BlockNode
+{
+    public ColumnWidth[] Columns { get; set; } = [];
+
+    public List<GridCellNode> Cells { get; } = [];
+
+    public Length RowGap { get; set; }
+
+    public Length ColumnGap { get; set; }
+}
+
+/// <summary>One cell of a grid: its place, spans and content.</summary>
+internal sealed class GridCellNode(int row, int column, int rowSpan, int columnSpan)
+{
+    public int Row { get; } = row;
+
+    public int Column { get; } = column;
+
+    public int RowSpan { get; } = rowSpan;
+
+    public int ColumnSpan { get; } = columnSpan;
+
+    public ContainerNode Content { get; } = new();
 }
 
 /// <summary>Columns side by side, each its own scope of content.</summary>

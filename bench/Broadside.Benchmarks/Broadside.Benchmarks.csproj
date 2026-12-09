@@ -11,6 +11,7 @@
     <ProjectReference Include="../../src/Broadside/Broadside.csproj" />
     <ProjectReference Include="../../src/Broadside.Fonts.Cmaps/Broadside.Fonts.Cmaps.csproj" />
     <ProjectReference Include="../../src/Broadside.Layout/Broadside.Layout.csproj" />
+    <ProjectReference Include="../../src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" />
     <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
     <ProjectReference Include="../../src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
     <ProjectReference Include="../../src/Broadside.Rendering.Skia/Broadside.Rendering.Skia.csproj" />
@@ -22,9 +23,14 @@
     <Compile Include="../../tests/Broadside.TestSupport/CorpusLocator.cs" Link="CorpusLocator.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/FilterEncoders.cs" Link="FilterEncoders.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/CcittEncoder.cs" Link="CcittEncoder.cs" />
+    <Compile Include="../../tests/Broadside.TestSupport/ScanSamples.cs" Link="ScanSamples.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/PngSamples.cs" Link="PngSamples.cs" />
+    <Compile Include="../../tests/Broadside.TestSupport/ImportSamples.cs" Link="ImportSamples.cs" />
+    <Compile Include="../../tests/Broadside.TestSupport/WebPSamples.cs" Link="WebPSamples.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/ManyPagesDocument.cs" Link="ManyPagesDocument.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/DocumentWalker.cs" Link="DocumentWalker.cs" />
+    <Compile Include="../../tests/Broadside.TestSupport/CustomHandlerCorpus.cs" Link="CustomHandlerCorpus.cs" />
+    <Compile Include="../../tests/Broadside.TestSupport/CustomHandlerCorpusHandler.cs" Link="CustomHandlerCorpusHandler.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/AnnotationWalker.cs" Link="AnnotationWalker.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/ActionWalker.cs" Link="ActionWalker.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/FormWalker.cs" Link="FormWalker.cs" />

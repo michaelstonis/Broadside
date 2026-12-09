@@ -8,6 +8,11 @@ namespace Broadside.Benchmarks;
 /// parser and renderer benchmarks as those land; keep <see cref="MemoryDiagnoserAttribute"/> on every benchmark class so
 /// allocation regressions on hot paths are visible (see CLAUDE.md, "Code conventions").
 /// </summary>
+/// <remarks>
+/// Out of the exact allocation comparison (<see cref="GateAllocations.NoAllocationGate"/>): it allocates every corpus file's bytes,
+/// so its figure is the corpus's size and changed with every pull request that added a corpus file, which then failed the gate
+/// once and conflicted with every other such pull request on the same baseline line (issue #839). Its time is still compared.
+/// </remarks>
 [MemoryDiagnoser]
 public class CorpusBenchmarks
 {
@@ -17,6 +22,7 @@ public class CorpusBenchmarks
     public void Setup() => _files = CorpusLocator.CorpusFiles();
 
     [Benchmark]
+    [BenchmarkCategory(GateAllocations.NoAllocationGate)]
     public long ReadAllCorpusFiles()
     {
         long total = 0;

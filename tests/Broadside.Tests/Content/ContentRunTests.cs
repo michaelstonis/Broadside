@@ -107,6 +107,61 @@ public sealed class ContentRunTests
     }
 
     [Fact]
+    public void A_composite_whose_processors_all_skip_a_Type_3_glyph_still_reports_what_follows()
+    {
+        // Issue #748: the composite counted the skipped glyph as entered and, with no end event to come, dropped every later event.
+        var first = new RecordingProcessor();
+        var second = new RecordingProcessor();
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            "/Font << /T3 5 0 R >>",
+            "BT /T3 12 Tf (aa) Tj [(a)] TJ ET 0 0 m 1 1 l S",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 6 0 R >> "
+                + "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>",
+            ContentPdf.Stream("1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")));
+
+        document.Pages[0].ProcessContent(new CompositeContentProcessor(first, second));
+
+        foreach (RecordingProcessor processor in (RecordingProcessor[])[first, second])
+        {
+            Assert.Equal(3, processor.Count("ShowGlyph"));
+            Assert.Equal(1, processor.Count("PaintPath"));
+            Assert.Contains("ET", processor.Body);
+        }
+    }
+
+    [Fact]
+    public void A_composite_whose_processors_all_skip_a_form_still_reports_what_follows()
+    {
+        var first = new FormSkipper();
+        var second = new FormSkipper();
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            "/XObject << /Fm 5 0 R >>",
+            "/Fm Do 0 0 m 1 1 l S /Fm Do 2 2 m 3 3 l S",
+            ContentPdf.Stream("0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 100 100]")));
+
+        document.Pages[0].ProcessContent(new CompositeContentProcessor(first, second));
+
+        Assert.Equal((2, 2), (first.Forms, first.Paints));
+        Assert.Equal((2, 2), (second.Forms, second.Paints));
+    }
+
+    [Fact]
+    public void A_form_every_processor_of_a_composite_skips_leaves_the_operators_after_it_reported()
+    {
+        // An editor runs behind a composite (with its operator recorder); both skip forms, and the operators after the Do still arrive.
+        byte[] file = Broadside.TestSupport.ContentSamples.OnePage(
+            "/Fm0 Do 0 0 m 1 1 l S"u8.ToArray(),
+            "/XObject << /Fm0 5 0 R >>",
+            Broadside.TestSupport.ContentSamples.Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 1 1]"));
+        using PdfDocument document = PdfDocument.Open(file);
+        var editor = new FormSkippingEditor();
+
+        document.Pages[0].RewriteContent(editor);
+
+        Assert.Equal(["0 PaintXObject", "1 MoveTo", "2 LineTo", "3 Stroke"], editor.Seen);
+    }
+
+    [Fact]
     public void A_processor_can_run_another_page_from_inside_a_callback()
     {
         using PdfDocument document = PdfDocument.Open(ContentPdf.Build("0 0 m 1 1 l S 2 2 m 3 3 l S"));
@@ -134,6 +189,17 @@ public sealed class ContentRunTests
 }
 
 /// <summary>Records what the context says at the start of a run.</summary>
+internal sealed class FormSkippingEditor : ContentEditor
+{
+    public List<string> Seen { get; } = [];
+
+    public override ContentEvents Events => ContentEvents.Operators | ContentEvents.Forms;
+
+    public override ContentVisit BeginForm(in FormEvent form, ContentContext context) => ContentVisit.Skip;
+
+    public override void VisitOperator(in ContentOperator op, ContentContext context) => Seen.Add($"{CurrentOperator} {op.Code}");
+}
+
 internal sealed class ContextProbe : ContentProcessor
 {
     public PdfDocument? Document { get; private set; }
@@ -175,4 +241,22 @@ internal sealed class ReentrantProcessor(PdfPage page, ContentProcessor inner) :
         page.ProcessContent(inner);
         Assert.Equal(2, path.Path.Verbs.Length);
     }
+}
+
+/// <summary>Counts forms, which it skips, and the paths painted outside them.</summary>
+internal sealed class FormSkipper : ContentProcessor
+{
+    public int Forms { get; private set; }
+
+    public int Paints { get; private set; }
+
+    public override ContentEvents Events => ContentEvents.Forms | ContentEvents.Paths;
+
+    public override ContentVisit BeginForm(in FormEvent form, ContentContext context)
+    {
+        Forms++;
+        return ContentVisit.Skip;
+    }
+
+    public override void PaintPath(in PathEvent path, ContentContext context) => Paints++;
 }

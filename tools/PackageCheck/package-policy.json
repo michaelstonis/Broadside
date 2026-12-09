@@ -27,6 +27,14 @@
         "licenses/ijg/README.ijg"
       ]
     },
+    "Broadside.Layout": {
+      "license": "MIT AND Apache-2.0",
+      "files": [
+        "THIRD-PARTY-NOTICES.txt",
+        "licenses/zxing/LICENSE",
+        "licenses/zxing/NOTICE"
+      ]
+    },
     "Broadside.Fonts.Standard14": {
       "license": "MIT AND OFL-1.1 AND BSD-3-Clause AND Apache-2.0",
       "files": [
@@ -43,6 +51,27 @@
         "licenses/cmap-resources/LICENSE.md",
         "licenses/mapping-resources-pdf/LICENSE.txt"
       ]
+    },
+    "Broadside.Layout.Hyphenation": {
+      "license": "MIT AND BSD-3-Clause AND FSFAP AND Unlicense",
+      "files": [
+        "THIRD-PARTY-NOTICES.txt",
+        "licenses/hyph-utf8/LICENSE.md"
+      ]
+    },
+    "Broadside.Signatures.TrustedLists": {
+      "$comment": "Issue #677: XML signatures of trusted lists need System.Security.Cryptography.Xml, kept out of the core (ADR 0001 allows it; #545 keeps System.Xml out of the core).",
+      "dependencies": [ "@microsoft-managed", "System.Security.Cryptography.Xml" ]
+    },
+    "Broadside.Signatures.EuTrust": {
+      "$comment": "Issue #815: the European Commission's LOTL signing-certificate digests from the Official Journal, credited in THIRD-PARTY-NOTICES.txt. Versioned on its own (the notice's date), so it depends on Broadside.Signatures.TrustedLists at the core's version, not its own; that package's System.Security.Cryptography.Xml flows through.",
+      "dependencies": [ "@microsoft-managed", "System.Security.Cryptography.Xml" ],
+      "files": [ "THIRD-PARTY-NOTICES.txt" ],
+      "independentVersion": true
+    },
+    "Broadside.AI": {
+      "$comment": "Issue #673: the IChatClient and IEmbeddingGenerator contracts, Microsoft-shipped with no native component, kept out of the core.",
+      "dependencies": [ "@microsoft-managed", "Microsoft.Extensions.AI.Abstractions" ]
     },
     "Broadside.Rendering.Skia": {
       "$comment": "A backend may depend on its platform library and nothing else.",

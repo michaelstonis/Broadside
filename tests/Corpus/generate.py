@@ -577,13 +577,15 @@ def _checksum(data: bytes) -> int:
     return sum(struct.unpack(">%dI" % (len(data) // 4), data)) & 0xFFFFFFFF
 
 
-def minimal_truetype() -> tuple[bytes, dict[int, int]]:
+def minimal_truetype(keep: list[int] | None = None) -> tuple[bytes, dict[int, int]]:
     """Builds a TrueType font with .notdef, 'H' and 'I' drawn from rectangles.
 
     Returns the font program and a map of character code to advance width
     (1000 units per em). Only the tables FreeType, Windows and macOS need to
     load a bare TrueType are present: head, hhea, maxp, OS/2, hmtx, cmap, loca,
-    glyf, name, post.
+    glyf, name, post. With ``keep`` (glyph ids, .notdef first), a subset as a
+    CIDFontType2 embeds it (9.9.2): only those glyphs, renumbered in that order,
+    and no cmap (9.7.4.2).
     """
     upem = 1000
     glyphs = [
@@ -594,6 +596,10 @@ def minimal_truetype() -> tuple[bytes, dict[int, int]]:
     ]
     advances = [500, 800, 400]
     chars = {0x48: 1, 0x49: 2}
+    if keep is not None:
+        glyphs = [glyphs[g] for g in keep]
+        advances = [advances[g] for g in keep]
+        chars = {c: keep.index(g) for c, g in chars.items() if g in keep}
 
     glyf = bytearray()
     loca = []
@@ -642,6 +648,8 @@ def minimal_truetype() -> tuple[bytes, dict[int, int]]:
 
     tables = {b"OS/2": os2, b"cmap": cmap, b"glyf": bytes(glyf), b"head": head, b"hhea": hhea,
               b"hmtx": hmtx, b"loca": loca_tbl, b"maxp": maxp, b"name": name, b"post": post}
+    if keep is not None:
+        del tables[b"cmap"]
     tags = sorted(tables)
     n = len(tags)
     es = n.bit_length() - 1
@@ -2418,6 +2426,44 @@ def gen_encrypted_crypt_filters(name: str = "encrypted-crypt-filters") -> bytes:
     return f.finish_classic(b"<< /Size 11 /Root 1 0 R /Info 9 0 R /Encrypt 6 0 R /ID [<%s> <%s>] >>" % ((id0.hex().encode(),) * 2))
 
 
+CUSTOM_HANDLER_LICENSE = b"BroadsideTestLicense;rights=VIEW,PRINT,EXTRACT"
+
+
+def gen_encrypted_custom_handler(name: str = "encrypted-custom-handler") -> bytes:
+    """7.6.2 custom security handler: /Filter /MicrosoftIRMServices (the name Microsoft's
+    rights-management handler uses, which no standard reader implements), no /R, a /PublishingLicense string standing in for the rights-management
+    license a real handler decrypts (the layout Microsoft uses is not public; this is a placeholder, plain text, so
+    test handlers can read the granted rights from it). /V 5 with two crypt filters (7.6.6, Table 25): /IrmCF (StmF
+    and StrF, AESV3 with the file encryption key) and /AttachmentCF (AESV3 with a key of its own, which the handler
+    supplies), selected by the second content stream through /Filter /Crypt (7.4.10). The handler's keys are
+    fixed_bytes(name + ":file-key", 32) and fixed_bytes(name + ":attachment-key", 32)."""
+    id0 = file_id(name)
+    key = fixed_bytes(name + ":file-key", 32)
+    attachment_key = fixed_bytes(name + ":attachment-key", 32)
+
+    def encrypt(k: bytes, num: int, label: str, data: bytes) -> bytes:  # 7.6.3.3 Algorithm 1.A
+        iv = fixed_bytes("%s:iv:%d:%s" % (name, num, label), 16)
+        return iv + aes_cbc_encrypt(k, iv, data, pad=True)
+
+    def text(y: int, label: bytes) -> bytes:
+        return b"BT /F1 24 Tf 72 %d Td (%s) Tj ET" % (y, label)
+
+    f = File("2.0", binary=True)
+    f.add(1, catalog())
+    f.add(2, pages())
+    f.add(3, page(contents=None, font=5, extra=b" /Contents [4 0 R 7 0 R]"))
+    f.add(4, stream(b"", encrypt(key, 4, "stream", text(700, b"Custom security handler"))))
+    f.add(5, HELVETICA)
+    f.add(6, b"<< /Filter /MicrosoftIRMServices /V 5 /Length 256 /PublishingLicense %s"
+             b" /CF << /IrmCF << /Type /CryptFilter /CFM /AESV3 /Length 32 >>"
+             b" /AttachmentCF << /Type /CryptFilter /CFM /AESV3 /Length 32 >> >> /StmF /IrmCF /StrF /IrmCF >>"
+             % hex_string(CUSTOM_HANDLER_LICENSE))
+    f.add(7, stream(b"/Filter /Crypt /DecodeParms << /Type /CryptFilterDecodeParms /Name /AttachmentCF >>",
+                    encrypt(attachment_key, 7, "stream", text(660, b"Second crypt filter"))))
+    f.add(8, b"<< /Title %s >>" % hex_string(encrypt(key, 8, "title", b"Rights-managed")))
+    return f.finish_classic(b"<< /Size 9 /Root 1 0 R /Info 8 0 R /Encrypt 6 0 R /ID [<%s> <%s>] >>" % ((id0.hex().encode(),) * 2))
+
+
 MAC_TAMPER_TARGET = b"% Integrity check target: original\n"
 
 
@@ -2590,6 +2636,54 @@ def gen_page_tree_inherited() -> bytes:
         (5, page(parent=3, mediabox=None, contents=7, resources=False)),
         (6, stream(b"", text_content(b"Page 1"))),
         (7, stream(b"", text_content(b"Page 2"))),
+        (8, HELVETICA),
+    ])
+
+
+def gen_pdfa4e_3d() -> bytes:
+    """A PDF 2.0 page with a 3D annotation (ISO 32000-2 13.6.2 Table 309, 13.6.3 Table 311), the content PDF/A-4e keeps (ISO 19005-4
+    Annex B, issue #650). The 3D stream's Subtype is U3D (13.6.3; veraPDF PDF/A-4E rule 6.1.6.1-3) and its data a stand-in, not a
+    U3D scene: nothing in Broadside reads it. The annotation is printed (F 4) and has a normal appearance, the poster a viewer shows
+    when the 3D content is not active (13.6.2), as PDF/A requires (6.3.2, 6.3.3). The page draws a blue square in DeviceRGB."""
+    poster = b"q 0.8 g 0 0 200 200 re f Q"
+    id0 = file_id("pdfa4e-3d").hex().encode()
+    return simple_file([
+        (1, catalog(b" /Version /2.0")),
+        (2, pages()),
+        (3, page(contents=4, extra=b" /Annots [5 0 R]")),
+        (4, stream(b"", b"0 0 1 rg 72 72 100 100 re f")),
+        (5, b"<< /Type /Annot /Subtype /3D /Rect [72 500 272 700] /P 3 0 R /F 4 /Contents (A 3D model) "
+            b"/3DD 6 0 R /3DA << /A /PO /D /PC >> /AP << /N 7 0 R >> >>"),
+        (6, stream(b"/Type /3D /Subtype /U3D", b"U3D stand-in: not a scene")),
+        (7, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << >>", poster)),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_measure_viewport() -> bytes:
+    """A plan drawn at 1 in = 10 ft with a measured dimension line (12.9.1 Tables 265 to 268; 12.5.6.7 Table 178; issues #531, #667).
+    The page's VP holds one viewport, BBox [36 36 576 756], named Plan, whose rectilinear measure (Subtype RL, R (1 in = 10 ft))
+    converts x by C 0.1388889 (10/72) into ft, distances into ft (two decimal places) and areas into sq ft. The content strokes a
+    288 x 216 room (40 ft by 30 ft) at [72 120 360 336] and labels it in Helvetica. Line annotation 6 runs along the room's top edge
+    from (72 400) to (360 400): IT LineDimension, Cap true, Contents (40 ft), the same measure (object 5), and a normal appearance
+    that draws the caption inline in a gap of the line, as Broadside's generator does."""
+    content = (b"0 0 0 RG 1 w 72 120 288 216 re S"
+               b" BT /F1 10 Tf 160 220 Td (ROOM 40 x 30 ft) Tj ET"
+               b" BT /F1 8 Tf 72 60 Td (PLAN 1 in = 10 ft) Tj ET")
+    appearance = (b"1 0 0 RG 1 w 72 400 m 205.25 400 l S 226.75 400 m 360 400 l S"
+                  b" 1 0 0 rg BT /F1 9 Tf 207.243 396.769 Td (40 ft) Tj ET")
+    measure = (b"<< /Type /Measure /Subtype /RL /R (1 in = 10 ft)"
+               b" /X [<< /Type /NumberFormat /U (ft) /C 0.1388889 /D 100 >>]"
+               b" /D [<< /Type /NumberFormat /U (ft) /C 1 /D 100 >>]"
+               b" /A [<< /Type /NumberFormat /U (sq ft) /C 1 /D 100 >>] >>")
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, font=8, extra=b" /Annots [6 0 R] /VP [<< /Type /Viewport /BBox [36 36 576 756] /Name (Plan) /Measure 5 0 R >>]")),
+        (4, stream(b"", content)),
+        (5, measure),
+        (6, b"<< /Type /Annot /Subtype /Line /Rect [60 388 372 412] /P 3 0 R /F 4 /C [1 0 0] /L [72 400 360 400]"
+            b" /IT /LineDimension /Cap true /Contents (40 ft) /Measure 5 0 R /AP << /N 7 0 R >> >>"),
+        (7, stream(b"/Type /XObject /Subtype /Form /BBox [60 388 372 412] /Resources << /Font << /F1 8 0 R >> >>", appearance)),
         (8, HELVETICA),
     ])
 
@@ -3265,6 +3359,380 @@ def gen_acroform_xfa() -> bytes:
     return simple_file(objects)
 
 
+XFA_HYBRID_TEMPLATE = (
+    b'<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1">'
+    b'<field name="name"/>'
+    b'<field name="city"><bind match="dataRef" ref="$record.address.city"/></field>'
+    b'<field name="agree"><items><integer>1</integer><integer>0</integer></items></field>'
+    b'<field name="notes"><bind match="none"/></field>'
+    b'<subform><field name="phone"/></subform>'
+    b'</subform></template>')
+
+
+def xfa_hybrid_fields() -> list[tuple[int, bytes]]:
+    """The AcroForm half of the hybrid XFA corpus files: non-terminal 10 form1[0] with kids name[0] (Ada), city[0] (Paris),
+    agree[0] (check box, on state /1, checked), notes[0] (Draft) and the unnamed-subform container 15 #subform[0] with
+    phone[0] (empty). Every terminal field is merged with its widget; text widgets share an empty appearance 6."""
+    def text(num: int, parent: int, name: bytes, rect: bytes, value: bytes | None) -> tuple[int, bytes]:
+        v = b"" if value is None else b" /V (" + value + b")"
+        return (num, b"<< /Type /Annot /Subtype /Widget /Rect [" + rect + b"] /P 3 0 R /F 4 /AP << /N 6 0 R >>"
+                     b" /Parent %d 0 R /FT /Tx /T (" % parent + name + b")" + v + b" >>")
+    return [
+        (5, HELVETICA),
+        (6, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 200 20]", b"/Tx BMC EMC")),
+        (7, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 20 20]", b"0 g 4 4 12 12 re f")),
+        (8, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 20 20]", b"")),
+        (10, b"<< /T (form1[0]) /Kids [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R] >>"),
+        text(11, 10, b"name[0]", b"50 700 250 720", b"Ada"),
+        text(12, 10, b"city[0]", b"50 670 250 690", b"Paris"),
+        (13, b"<< /Type /Annot /Subtype /Widget /Rect [50 640 70 660] /P 3 0 R /F 4 /AP << /N << /1 7 0 R /Off 8 0 R >> >>"
+             b" /AS /1 /Parent 10 0 R /FT /Btn /T (agree[0]) /V /1 >>"),
+        text(14, 10, b"notes[0]", b"50 610 250 630", b"Draft"),
+        (15, b"<< /T (#subform[0]) /Parent 10 0 R /Kids [16 0 R] >>"),
+        text(16, 15, b"phone[0]", b"50 580 250 600", None),
+    ]
+
+
+def gen_xfa_hybrid() -> bytes:
+    """Annex K hybrid XFA form (12.7.3 Table 224 XFA; XFA 3.3 data binding): the AcroForm fields of xfa_hybrid_fields and an
+    XFA array of packets [(xdp:xdp) 20 (template) 21 (datasets) 22 (</xdp:xdp>) 23]. The template binds name by name, city
+    through bind match="dataRef" ref="$record.address.city", agree with items 1/0, notes with match="none", and phone in an
+    unnamed subform. The datasets packet 22 is Flate-encoded and holds the same values as the AcroForm, an empty-element
+    phone, an xfa:dataNode="dataGroup" attribute and a dd:dataDescription. No NeedsRendering: a static form. PDF 1.7."""
+    datasets = (
+        b'<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">\n'
+        b'  <xfa:data>\n'
+        b'    <form1>\n'
+        b'      <name>Ada</name>\n'
+        b'      <address xfa:dataNode="dataGroup"><city>Paris</city></address>\n'
+        b'      <agree>1</agree>\n'
+        b'      <notes>Draft</notes>\n'
+        b'      <phone/>\n'
+        b'    </form1>\n'
+        b'  </xfa:data>\n'
+        b'  <dd:dataDescription xmlns:dd="http://ns.adobe.com/data-description/" dd:name="form1">'
+        b'<form1><name/><address><city/></address></form1></dd:dataDescription>\n'
+        b'</xfa:datasets>\n')
+    objects: list[tuple[int, bytes]] = [
+        (1, catalog(b" /AcroForm 4 0 R")),
+        (2, pages()),
+        (3, page(extra=b" /Annots [11 0 R 12 0 R 13 0 R 14 0 R 16 0 R]")),
+        (4, b"<< /Fields [10 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >>"
+            b" /XFA [(xdp:xdp) 20 0 R (template) 21 0 R (datasets) 22 0 R (</xdp:xdp>) 23 0 R] >>"),
+        *xfa_hybrid_fields(),
+        (20, stream(b"", b'<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">')),
+        (21, stream(b"", XFA_HYBRID_TEMPLATE)),
+        (22, stream(b"/Filter /FlateDecode", flate(datasets))),
+        (23, stream(b"", b"</xdp:xdp>")),
+    ]
+    return simple_file(objects)
+
+
+def gen_xfa_single_stream() -> bytes:
+    """Annex K hybrid XFA form whose XFA entry is one Flate-encoded stream 20 holding the whole XDP document (12.7.3 Table 224
+    XFA): an XML declaration, a config packet, the template of xfa-hybrid.pdf, the datasets packet and a trailing comment,
+    with CR LF line ends throughout. The AcroForm fields are those of xfa-hybrid.pdf; the datasets packet holds the same
+    values. No NeedsRendering: a static form. PDF 1.7."""
+    xdp = (
+        b'<?xml version="1.0" encoding="UTF-8"?>\r\n'
+        b'<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">\r\n'
+        b'<config xmlns="http://www.xfa.org/schema/xci/3.1/"><present><pdf><version>1.7</version></pdf></present></config>\r\n'
+        + XFA_HYBRID_TEMPLATE + b'\r\n'
+        b'<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">\r\n'
+        b'<xfa:data>\r\n'
+        b'<form1><name>Ada</name><address><city>Paris</city></address><agree>1</agree><notes>Draft</notes><phone/></form1>\r\n'
+        b'</xfa:data>\r\n'
+        b'</xfa:datasets>\r\n'
+        b'<!-- localeSet, connectionSet and other packets would follow -->\r\n'
+        b'</xdp:xdp>\r\n')
+    objects: list[tuple[int, bytes]] = [
+        (1, catalog(b" /AcroForm 4 0 R")),
+        (2, pages()),
+        (3, page(extra=b" /Annots [11 0 R 12 0 R 13 0 R 14 0 R 16 0 R]")),
+        (4, b"<< /Fields [10 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> /XFA 20 0 R >>"),
+        *xfa_hybrid_fields(),
+        (20, stream(b"/Filter /FlateDecode", flate(xdp))),
+    ]
+    return simple_file(objects)
+
+
+def gen_form_calculated() -> bytes:
+    """12.6.3 Table 199 field triggers and 12.7.3 Table 224 CO: an order line whose calculated fields hold stale values, as a
+    form filled without running its scripts leaves them. PDF 2.0, one page, every field a text field (12.7.5.3) merged with
+    its widget, each with a stale appearance 7. AcroForm 4: Fields, DA, DR (Helv 5), CO [12 0 R 14 0 R]. 10 `qty` (V (3),
+    format AFNumber_Format(0, 0, 0, 0, "", true)); 11 `price` (V (12.5), format AFNumber_Format(2, 0, 0, 0, "$", true));
+    12 `amount` (Ff 1 ReadOnly, V (0), calculate AFSimple_Calculate("PRD", new Array("qty", "price")), the $ format);
+    13 `shipping` (V (4.25), the $ format); 14 `total` (Ff 1, V (0), calculate AFSimple_Calculate("SUM", new Array("amount",
+    "shipping")), the $ format). The calculate and format actions are ECMAScript actions (12.6.4.17) of the Acrobat AF
+    functions; the correct values are amount 37.5 and total 41.75."""
+    money = b"/F << /S /JavaScript /JS (AFNumber_Format\\(2, 0, 0, 0, \"$\", true\\);) >>"
+
+    def field(num: int, y: int, name: bytes, extra: bytes, actions: bytes) -> tuple[int, bytes]:
+        return (num, b"<< /Type /Annot /Subtype /Widget /Rect [150 %d 300 %d] /P 3 0 R /F 4 /AP << /N 7 0 R >>"
+                     b" /FT /Tx /T (%s)%s /DA (/Helv 12 Tf 0 g) /Q 2 /AA << %s >> >>" % (y, y + 20, name, extra, actions))
+
+    objects: list[tuple[int, bytes]] = [
+        (1, catalog(b" /AcroForm 4 0 R")),
+        (2, pages()),
+        (3, page(contents=6, font=5, extra=b" /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R]")),
+        (4, b"<< /Fields [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >>"
+            b" /CO [12 0 R 14 0 R] >>"),
+        (5, HELVETICA),
+        (6, stream(b"", b"BT /F1 12 Tf 50 705 Td (Quantity) Tj 0 -30 Td (Price) Tj 0 -30 Td (Amount) Tj"
+                        b" 0 -30 Td (Shipping) Tj 0 -30 Td (Total) Tj ET")),
+        (7, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 150 20] /Resources << /Font << /Helv 5 0 R >> >>",
+                   b"/Tx BMC EMC")),
+        field(10, 700, b"qty", b" /V (3)", b"/F << /S /JavaScript /JS (AFNumber_Format\\(0, 0, 0, 0, \"\", true\\);) >>"),
+        field(11, 670, b"price", b" /V (12.5)", money),
+        field(12, 640, b"amount", b" /Ff 1 /V (0)",
+              b"/C << /S /JavaScript /JS (AFSimple_Calculate\\(\"PRD\", new Array\\(\"qty\", \"price\"\\)\\);) >> " + money),
+        field(13, 610, b"shipping", b" /V (4.25)", money),
+        field(14, 580, b"total", b" /Ff 1 /V (0)",
+              b"/C << /S /JavaScript /JS (AFSimple_Calculate\\(\"SUM\", new Array\\(\"amount\", \"shipping\"\\)\\);) >> " + money),
+    ]
+    id0 = file_id("form-calculated").hex().encode()
+    return simple_file(objects, version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def fdf_file(objects: list[tuple[int, bytes]], xref: bool = False) -> bytes:
+    """12.7.8.2 FDF file structure: a %FDF-1.2 header (12.7.8.2.2), the body, an optional cross-reference table (12.7.8.1)
+    and a trailer whose Root is the catalog (12.7.8.2.4, Table 244). Without ``xref`` the file ends as Acrobat writes it:
+    the trailer and %%EOF, no table and no startxref."""
+    buf = bytearray(b"%FDF-1.2\n%\xe2\xe3\xcf\xd3\n")
+    offsets: dict[int, int] = {}
+    for num, body in objects:
+        offsets[num] = len(buf)
+        buf += obj(num, body)
+    if not xref:
+        buf += b"trailer\n<< /Root 1 0 R >>\n%%EOF\n"
+        return bytes(buf)
+    start = len(buf)
+    size = max(offsets) + 1
+    buf += xref_table(offsets, size, b"<< /Size %d /Root 1 0 R >>" % size, 0)
+    buf += b"startxref\n%d\n%%%%EOF\n" % start
+    return bytes(buf)
+
+
+def gen_form_data_fdf() -> bytes:
+    """12.7.8 Forms data format, as an interactive PDF processor exports it: no cross-reference table (12.7.8.1). The
+    FDF dictionary (Table 246) names the source file (F) and holds Fields (Table 249: a hierarchy through direct Kids,
+    a text value, check box and radio button states, a combo box export value, two list box values, and a field the
+    target form does not have) and Annots (12.7.8.3.4, Table 254: a text annotation with its pop-up and a highlight
+    that replies to it, each with its 0-based Page). Fits FormDataFixture in the tests."""
+    return fdf_file([
+        (1, b"<< /FDF << /F (form.pdf) /Fields ["
+            b" << /T (person) /Kids [ << /T (name) /V (Ada Lovelace) >> << /T (address) /Kids [ << /T (city) /V (London) >> ] >> ] >>"
+            b" << /T (check) /V /Yes >> << /T (radio) /V /Blue >> << /T (combo) /V (ca) >>"
+            b" << /T (list) /V [ (Olives) (Peppers) ] >> << /T (unknown) /V (not in the form) >> ]"
+            b" /Annots [ 2 0 R 3 0 R 4 0 R ] >> >>"),
+        (2, b"<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /Page 0 /NM (note-1) /T (Ada)"
+            b" /Contents (Check the totals.) /C [1 1 0] /F 28 /Name /Comment /M (D:20250101120000Z) /Popup 3 0 R >>"),
+        (3, b"<< /Type /Annot /Subtype /Popup /Rect [320 600 500 700] /Page 0 /Parent 2 0 R /Open false /F 28 >>"),
+        (4, b"<< /Type /Annot /Subtype /Highlight /Rect [72 740 272 760] /Page 0 /NM (highlight-1) /T (Bob)"
+            b" /Contents (Agreed.) /C [1 1 0] /F 4 /QuadPoints [72 760 272 760 72 740 272 740] /IRT 2 0 R >>"),
+    ])
+
+
+XFDF_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+  <f href="form.pdf"/>
+  <ids original="0123456789ABCDEF0123456789ABCDEF" modified="FEDCBA9876543210FEDCBA9876543210"/>
+  <fields>
+    <field name="person">
+      <field name="name">
+        <value>Ada Lovelace</value>
+      </field>
+      <field name="address">
+        <field name="city">
+          <value>London</value>
+        </field>
+      </field>
+    </field>
+    <field name="check">
+      <value>Yes</value>
+    </field>
+    <field name="radio">
+      <value>Blue</value>
+    </field>
+    <field name="combo">
+      <value>ca</value>
+    </field>
+    <field name="list">
+      <value>Olives</value>
+      <value>Peppers</value>
+    </field>
+    <field name="unknown">
+      <value>not in the form</value>
+    </field>
+  </fields>
+  <annots>
+    <text page="0" rect="300,700,320,720" name="note-1" title="Ada" subject="Comment" color="#FFFF00" date="D:20250101120000Z" creationdate="D:20250101115500Z" flags="print,nozoom,norotate" icon="Comment">
+      <contents>Check the totals.</contents>
+      <popup page="0" rect="320,600,500,700" open="no" flags="print,nozoom,norotate"/>
+    </text>
+    <text page="0" rect="300,700,320,720" name="reply-1" title="Bob" color="#FFFF00" flags="print,nozoom,norotate" icon="Comment" inreplyto="note-1">
+      <contents>Done.</contents>
+    </text>
+    <highlight page="0" rect="72,740,272,760" name="highlight-1" title="Bob" color="#FFFF00" flags="print" coords="72,760,272,760,72,740,272,740">
+      <contents-richtext><body xmlns="http://www.w3.org/1999/xhtml"><p>Agreed, <b>see</b> page 2.</p></body></contents-richtext>
+    </highlight>
+    <ink page="0" rect="98,98,142,132" name="ink-1" title="Ada" color="#FF0000" width="2" flags="print">
+      <inklist>
+        <gesture>100,100;120,130;140,100</gesture>
+      </inklist>
+    </ink>
+  </annots>
+</xfdf>
+"""
+
+
+def gen_form_data_xfdf() -> bytes:
+    """XFDF (ISO 19444-1; Adobe XFDF 3.0) in the shape of Adobe's samples: the same field values as form-data.fdf as nested
+    field elements, and markup annotations: a text note with its pop-up, a reply to it named by inreplyto, a highlight
+    with rich text contents, and an ink annotation with one gesture. UTF-8, no byte order mark."""
+    return XFDF_SAMPLE.encode("utf-8")
+
+
+HOCR_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+ <head>
+  <title></title>
+  <meta http-equiv="Content-Type" content="text/html;charset=utf-8"/>
+  <meta name='ocr-system' content='tesseract 5.3.0' />
+  <meta name='ocr-capabilities' content='ocr_page ocr_carea ocr_par ocr_line ocrx_word ocrp_wconf'/>
+ </head>
+ <body>
+  <div class='ocr_page' id='page_1' title='image "scan.png"; bbox 0 0 2480 3508; ppageno 0; scan_res 300 300'>
+   <div class='ocr_carea' id='block_1_1' title="bbox 300 400 1200 520">
+    <p class='ocr_par' id='par_1_1' lang='eng' title="bbox 300 400 1200 520">
+     <span class='ocr_line' id='line_1_1' title="bbox 300 400 1200 450; baseline 0 -10; x_size 50; x_descenders 10; x_ascenders 12">
+      <span class='ocrx_word' id='word_1_1' title='bbox 300 400 520 450; x_wconf 96'>Invoice</span>
+      <span class='ocrx_word' id='word_1_2' title='bbox 540 400 700 450; x_wconf 91'><strong>No.</strong></span>
+      <span class='ocrx_word' id='word_1_3' title='bbox 720 400 800 450; x_wconf 42'>A&amp;B</span>
+     </span>
+     <span class='ocr_line' id='line_1_2' title="bbox 300 470 1200 520; textangle 90; x_size 50">
+      <span class='ocrx_word' id='word_1_4' title='bbox 300 470 340 520; x_wconf 88'>vertical</span>
+     </span>
+    </p>
+   </div>
+  </div>
+ </body>
+</html>
+"""
+
+
+def gen_ocr_page_hocr() -> bytes:
+    """hOCR 1.2 in the shape Tesseract 5 writes (tesseract scan.png out hocr), cut down to one page of two lines: an
+    ocr_page with bbox, ocr_carea and ocr_par (lang eng), ocr_line elements with baseline and x_size, the second with
+    textangle 90, and ocrx_word elements with bbox and x_wconf, one wrapped in strong and one with an entity. XHTML 1.0,
+    UTF-8, no byte order mark. Issue #649."""
+    return HOCR_SAMPLE.encode("utf-8")
+
+
+ALTO_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
+<alto xmlns="http://www.loc.gov/standards/alto/ns-v2#" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <Description>
+    <MeasurementUnit>pixel</MeasurementUnit>
+    <sourceImageInformation><fileName>scan.tif</fileName></sourceImageInformation>
+    <OCRProcessing ID="OCR_0"><ocrProcessingStep><processingSoftware><softwareCreator>ABBYY</softwareCreator><softwareName>ABBYY FineReader Engine</softwareName><softwareVersion>12</softwareVersion></processingSoftware></ocrProcessingStep></OCRProcessing>
+  </Description>
+  <Styles><TextStyle ID="font0" FONTFAMILY="Times New Roman" FONTSIZE="11"/></Styles>
+  <Layout>
+    <Page ID="Page1" PHYSICAL_IMG_NR="1" HEIGHT="3300" WIDTH="2550">
+      <TopMargin HPOS="0" VPOS="0" WIDTH="2550" HEIGHT="200"/>
+      <PrintSpace HPOS="200" VPOS="200" WIDTH="2150" HEIGHT="2900">
+        <TextBlock ID="TB1" HPOS="200" VPOS="200" WIDTH="1000" HEIGHT="120" LANG="de">
+          <TextLine HPOS="200" VPOS="200" WIDTH="1000" HEIGHT="50">
+            <String STYLEREFS="font0" HPOS="200" VPOS="200" WIDTH="240" HEIGHT="50" CONTENT="Rechnung" WC="0.97"/>
+            <SP HPOS="440" VPOS="200" WIDTH="20"/>
+            <String HPOS="460" VPOS="200" WIDTH="120" HEIGHT="50" CONTENT="Nr." WC="0.81"/>
+            <SP HPOS="580" VPOS="200" WIDTH="20"/>
+            <String HPOS="600" VPOS="200" WIDTH="100" HEIGHT="50" CONTENT="17&amp;4"/>
+            <HYP CONTENT="-"/>
+          </TextLine>
+          <TextLine HPOS="200" VPOS="270" WIDTH="1000" HEIGHT="50" LANG="en">
+            <String HPOS="200" VPOS="270" WIDTH="200" HEIGHT="50" CONTENT="Invoice"/>
+          </TextLine>
+        </TextBlock>
+      </PrintSpace>
+    </Page>
+  </Layout>
+</alto>
+"""
+
+
+def gen_ocr_page_alto() -> bytes:
+    """ALTO 2 (http://www.loc.gov/standards/alto/ns-v2#) in the shape ABBYY FineReader writes, pixel units, cut down to one
+    page: Description with MeasurementUnit and OCRProcessing, Styles, a Page with WIDTH and HEIGHT, TopMargin, PrintSpace,
+    one TextBlock (LANG de) of two TextLines (the second LANG en) whose String elements carry HPOS, VPOS, WIDTH, HEIGHT,
+    CONTENT and WC, with SP and HYP between them and an entity in one CONTENT. UTF-8. Issue #649."""
+    return ALTO_SAMPLE.encode("utf-8")
+
+
+SVG_FEATURES = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="120" viewBox="0 0 200 120">
+  <defs>
+    <linearGradient id="lin" x1="0" y1="0" x2="1" y2="0" spreadMethod="reflect">
+      <stop offset="0" stop-color="#0a5fff"/>
+      <stop offset="1" stop-color="white" stop-opacity="0.5"/>
+    </linearGradient>
+    <radialGradient id="rad" href="#lin" cx="0.5" cy="0.5" r="0.5" fx="0.3" fy="0.3"/>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="2" fill="crimson"/>
+    </pattern>
+    <clipPath id="clip" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath>
+    <mask id="mask"><rect width="200" height="120" fill="white"/><circle cx="160" cy="90" r="10" fill="black"/></mask>
+    <symbol id="tick" viewBox="0 0 10 10"><path d="M1 5l3 3 5-7" fill="none" stroke="green" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="200" height="120" fill="url(#lin)"/>
+  <circle cx="40" cy="40" r="30" fill="url(#rad)" stroke="navy" stroke-width="2" stroke-dasharray="4 2"/>
+  <rect x="80" y="10" width="50" height="50" fill="url(#dots)" clip-path="url(#clip)"/>
+  <g opacity="0.7" transform="translate(140 10) rotate(10)">
+    <ellipse cx="20" cy="20" rx="20" ry="10" fill="orange"/>
+    <polygon points="0,40 40,40 20,10" fill="purple" fill-rule="evenodd"/>
+  </g>
+  <path d="M10 100 Q 40 70 70 100 T 130 100 A 20 20 0 0 1 150 80" fill="none" stroke="black" stroke-linecap="round"/>
+  <rect x="140" y="70" width="40" height="40" fill="teal" mask="url(#mask)" style="mix-blend-mode: multiply"/>
+  <use xlink:href="#tick" x="10" y="60" width="20" height="20"/>
+  <text x="100" y="115" font-family="sans-serif" font-size="10" text-anchor="middle">SVG <tspan font-weight="bold" fill="red">import</tspan></text>
+</svg>
+"""
+
+SVG_STYLED = """<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+  <style type="text/css"><![CDATA[
+    /* type, class, id, attribute, descendant and child selectors */
+    rect { fill: #cccccc; stroke: black }
+    .warn { fill: orange !important }
+    #main { stroke-width: 3 }
+    g.row > rect[data-state="on"] { fill: lime }
+    g text { font: italic bold 12px serif; fill: #333 }
+    rect:first-child { stroke: blue }
+    @media print { rect { fill: white } }
+  ]]></style>
+  <g class="row">
+    <rect x="5" y="5" width="20" height="20"/>
+    <rect x="30" y="5" width="20" height="20" data-state="on"/>
+    <rect id="main" class="warn" x="55" y="5" width="20" height="20" style="fill: red"/>
+    <text x="5" y="50">Styled</text>
+  </g>
+</svg>
+"""
+
+
+def gen_svg_features() -> bytes:
+    """An SVG 1.1 image using every element group the importer supports (issue #643): gradients with href inheritance,
+    reflect spread and stop opacity, a tiling pattern, a clip path in bounding box units, a luminance mask, group opacity
+    with transforms, path data with quadratic, smooth and arc commands, a blend mode, use of a symbol, and text."""
+    return SVG_FEATURES.encode("utf-8")
+
+
+def gen_svg_styled() -> bytes:
+    """An SVG styled by a style sheet (issue #643): type, class, id, attribute, descendant and child selectors,
+    :first-child, !important against the style attribute, the font shorthand, and an @media block the importer skips."""
+    return SVG_STYLED.encode("utf-8")
+
+
 def gen_metadata_xmp() -> bytes:
     return simple_file([
         (1, catalog(b" /Metadata 4 0 R")),
@@ -3441,6 +3909,50 @@ def gen_optional_content_pages() -> bytes:
         (12, b"<< /Type /OCG /Name (Unused) >>"),
     ])
 
+
+def gen_optional_content_pattern() -> bytes:
+    """8.11.3.2 optional content inside a tiling pattern's cell (8.7.3.1, issue #750). One 200 x 200 page; groups Shown (ON)
+    and Hidden (OFF in D). Pattern /P (PaintType 1, BBox [0 0 20 20], XStep and YStep 20) has its own Resources with the
+    property lists /s (Shown) and /h (Hidden); its cell paints a blue 10 x 10 square in /OC /s and a red one beside it in
+    /OC /h, so only blue squares show. The page fills 20 20 160 160 with the pattern."""
+    cell = (b"/OC /s BDC 0 0 1 rg 0 0 10 10 re f EMC\n"
+            b"/OC /h BDC 1 0 0 rg 10 10 10 10 re f EMC\n")
+    return simple_file([
+        (1, catalog(b" /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] >> >>")),
+        (2, pages()),
+        (3, page(mediabox=b"[0 0 200 200]", contents=4, resources=False,
+                 extra=b" /Resources << /Pattern << /P 7 0 R >> >>")),
+        (4, stream(b"", b"/Pattern cs /P scn 20 20 160 160 re f\n")),
+        (5, b"<< /Type /OCG /Name (Shown) >>"),
+        (6, b"<< /Type /OCG /Name (Hidden) >>"),
+        (7, stream(b"/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] /XStep 20 /YStep 20"
+                   b" /Resources << /Properties << /s 5 0 R /h 6 0 R >> >>", cell)),
+    ], version="1.5")
+
+
+def gen_optional_content_type3() -> bytes:
+    """8.11.3.2 optional content inside a Type 3 glyph description (9.6.4, issue #750). Two 200 x 200 pages share Type 3
+    font 5, which has no Resources (Table 110: names resolve in the resources of the page that shows it). Glyph a (d0)
+    paints its left half and, in /OC /L, its right half. Page 1 maps /L to Hidden (OFF in D), page 2 to Shown (ON), so page 1
+    shows a half-width bar and page 2 a square. Each page shows (a) at 100 pt from (50, 50)."""
+    glyph = b"1000 0 d0 0 0 500 1000 re f /OC /L BDC 500 0 500 1000 re f EMC"
+    content = b"BT /T 100 Tf 50 50 Td (a) Tj ET\n"
+    return simple_file([
+        (1, catalog(b" /OCProperties << /OCGs [8 0 R 9 0 R] /D << /OFF [9 0 R] >> >>")),
+        (2, pages([3, 4])),
+        (3, page(mediabox=b"[0 0 200 200]", contents=6, resources=False,
+                 extra=b" /Resources << /Font << /T 5 0 R >> /Properties << /L 9 0 R >> >>")),
+        (4, page(mediabox=b"[0 0 200 200]", contents=6, resources=False,
+                 extra=b" /Resources << /Font << /T 5 0 R >> /Properties << /L 8 0 R >> >>")),
+        (5, b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0]"
+            b" /CharProcs << /a 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >>"
+            b" /FirstChar 97 /LastChar 97 /Widths [1000] >>"),
+        (6, stream(b"", content)),
+        (7, stream(b"", glyph)),
+        (8, b"<< /Type /OCG /Name (Shown) >>"),
+        (9, b"<< /Type /OCG /Name (Hidden) >>"),
+    ], version="1.5")
+
 def utf16_text(text: str) -> bytes:
     """7.9.2.2 text string as a hexadecimal string: FEFF byte order mark, then UTF-16BE."""
     return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
@@ -3500,6 +4012,46 @@ def gen_collection_portfolio() -> bytes:
         (12, stream(b"/Type /EmbeddedFile /Subtype /text#2Fplain", b"Revenue up.")),
         (13, stream(b"/Type /EmbeddedFile /Subtype /text#2Fplain", b"Remember the milk.")),
     ])
+
+
+def gen_collection_folders_nested() -> bytes:
+    """12.3.5 portable collection with nested folders, in the shape PdfDocument.CreateCollection writes: View /T,
+    Schema (from S, received D, amount N, file F, size Size, O 0 to 4), Sort with S and A arrays (Table 156),
+    D naming a file in the root folder, and a PDF 2.0 Folders tree (12.3.5.2, Table 159): root ID 0 with
+    Free [4 2147483647]; children Estimates (ID 2) and Photos (ID 1) linked by Next in name order, each with
+    Parent; Photos has a child Exterior (ID 3). EmbeddedFiles keys <2>estimate.txt, <3>roof.txt and
+    claim.txt (root folder). Collection items (7.11.6, Tables 46 and 47) are indirect, with a text subitem
+    prefix, a date, an integer and a real. A PDF 2.0 trailer has an ID (7.5.5)."""
+    collection = (b"<< /Type /Collection /View /T /D (claim.txt)"
+                  b" /Schema << /Type /CollectionSchema"
+                  b" /from << /Type /CollectionField /Subtype /S /N (From) /O 0 /V true /E false >>"
+                  b" /received << /Type /CollectionField /Subtype /D /N (Received) /O 1 /V true /E false >>"
+                  b" /amount << /Type /CollectionField /Subtype /N /N (Amount) /O 2 /V true /E true >>"
+                  b" /file << /Type /CollectionField /Subtype /F /N (File) /O 3 /V true /E false >>"
+                  b" /size << /Type /CollectionField /Subtype /Size /N (Size) /O 4 /V false /E false >> >>"
+                  b" /Sort << /Type /CollectionSort /S [/received /from] /A [false false] >>"
+                  b" /Folders 10 0 R >>")
+    return simple_file([
+        (1, catalog(b" /Names << /EmbeddedFiles << /Names [(<2>estimate.txt) 5 0 R (<3>roof.txt) 6 0 R"
+                    b" (claim.txt) 7 0 R] >> >> /Collection 9 0 R")),
+        (2, pages()),
+        (3, page()),
+        (5, b"<< /Type /Filespec /F (estimate.txt) /UF (estimate.txt) /EF << /F 14 0 R /UF 14 0 R >> /CI 17 0 R >>"),
+        (6, b"<< /Type /Filespec /F (roof.txt) /UF (roof.txt) /EF << /F 15 0 R /UF 15 0 R >> /CI 18 0 R >>"),
+        (7, b"<< /Type /Filespec /F (claim.txt) /UF (claim.txt) /EF << /F 16 0 R /UF 16 0 R >> /CI 19 0 R >>"),
+        (9, collection),
+        (10, b"<< /Type /Folder /ID 0 /Name (Claim 1042) /Free [4 2147483647] /Child 12 0 R >>"),
+        (11, b"<< /Type /Folder /ID 1 /Name (Photos) /Parent 10 0 R /Child 13 0 R >>"),
+        (12, b"<< /Type /Folder /ID 2 /Name (Estimates) /Parent 10 0 R /Desc (Contractor bids) /Next 11 0 R >>"),
+        (13, b"<< /Type /Folder /ID 3 /Name (Exterior) /Parent 11 0 R >>"),
+        (14, stream(b"/Type /EmbeddedFile /Subtype /text#2Fplain /Params << /Size 18 >>", b"Roof: 12,400 USD.\n")),
+        (15, stream(b"/Type /EmbeddedFile /Subtype /text#2Fplain /Params << /Size 18 >>", b"Shingles missing.\n")),
+        (16, stream(b"/Type /EmbeddedFile /Subtype /text#2Fplain /Params << /Size 15 >>", b"Claim 1042 v1.\n")),
+        (17, b"<< /Type /CollectionItem /from << /Type /CollectionSubitem /D (Roofer) /P (Bid: ) >>"
+             b" /received (D:20240305120000Z) /amount 12400.5 >>"),
+        (18, b"<< /Type /CollectionItem /from (Adjuster) /received (D:20240301093000Z) /amount 3 >>"),
+        (19, b"<< /Type /CollectionItem /from (Policyholder) >>"),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % ((file_id("collection-folders-nested").hex().encode(),) * 2))
 
 
 WRAPPER_PAYLOAD_NAME = b"Standard Protected PDF.pdf"
@@ -3604,6 +4156,65 @@ def gen_associated_files() -> bytes:
         (32, stream(b"/Type /EmbeddedFile /Subtype /application#2Fmathml+xml /Params << /ModDate (D:20240101000000Z) >>",
                     b"<math><mi>x</mi></math>")),
     ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+FACTURX_INVOICE = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                   b'<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"'
+                   b' xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">\n'
+                   b' <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter>'
+                   b'<ram:ID>urn:factur-x.eu:1p0:minimum</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter>'
+                   b'</rsm:ExchangedDocumentContext>\n'
+                   b' <rsm:ExchangedDocument><ram:ID>INV-42</ram:ID><ram:TypeCode>380</ram:TypeCode></rsm:ExchangedDocument>\n'
+                   b'</rsm:CrossIndustryInvoice>\n')
+
+FACTURX_XMP = (b'<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+               b'<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+               b' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+               b'  <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="3" pdfaid:conformance="B"/>\n'
+               b'  <rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">\n'
+               b'   <fx:DocumentType>INVOICE</fx:DocumentType>\n'
+               b'   <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n'
+               b'   <fx:Version>1.0</fx:Version>\n'
+               b'   <fx:ConformanceLevel>MINIMUM</fx:ConformanceLevel>\n'
+               b'  </rdf:Description>\n'
+               b'  <rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"'
+               b' xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">\n'
+               b'   <pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">\n'
+               b'    <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\n'
+               b'    <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>\n'
+               b'    <pdfaSchema:prefix>fx</pdfaSchema:prefix>\n'
+               b'    <pdfaSchema:property><rdf:Seq>\n'
+               + b''.join(b'     <rdf:li rdf:parseType="Resource"><pdfaProperty:name>%s</pdfaProperty:name>'
+                          b'<pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category>'
+                          b'<pdfaProperty:description>%s</pdfaProperty:description></rdf:li>\n' % pair for pair in [
+                              (b"DocumentFileName", b"The name of the embedded XML document"),
+                              (b"DocumentType", b"The type of the hybrid document in capital letters, e.g. INVOICE or ORDER"),
+                              (b"Version", b"The actual version of the standard applying to the embedded XML document"),
+                              (b"ConformanceLevel", b"The conformance level of the embedded XML document")])
+               + b'    </rdf:Seq></pdfaSchema:property>\n'
+               b'   </rdf:li></rdf:Bag></pdfaExtension:schemas>\n'
+               b'  </rdf:Description>\n'
+               b' </rdf:RDF>\n'
+               b'</x:xmpmeta>\n'
+               b'<?xpacket end="w"?>')
+
+
+def gen_factur_x_minimal() -> bytes:
+    """Factur-X 1.0 / ZUGFeRD 2.x hybrid invoice, MINIMUM profile: a CII XML file (text/xml, Params ModDate and Size) listed
+    in EmbeddedFiles (7.7.4, 7.11.4) and in the catalog AF with AFRelationship /Data (14.13.3), and a catalog XMP packet
+    (14.3.2) with the fx properties and the PDF/A extension schema describing them (ISO 19005-3 6.6). Not a complete
+    PDF/A-3 file (no output intent): a fixture for reading the invoice back."""
+    return simple_file([
+        (1, catalog(b" /Metadata 4 0 R /Names << /EmbeddedFiles 5 0 R >> /AF [6 0 R]")),
+        (2, pages()),
+        (3, page()),
+        (4, stream(b"/Type /Metadata /Subtype /XML", FACTURX_XMP)),
+        (5, b"<< /Names [(factur-x.xml) 6 0 R] >>"),
+        (6, b"<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) /Desc (Factur-X invoice) /AFRelationship /Data"
+            b" /EF << /F 7 0 R /UF 7 0 R >> >>"),
+        (7, stream(b"/Type /EmbeddedFile /Subtype /text#2Fxml /Params << /Size %d /ModDate (D:20260102030405Z) >>"
+                   % len(FACTURX_INVOICE), FACTURX_INVOICE)),
+    ], version="1.7")
 
 
 def gen_object_metadata() -> bytes:
@@ -4065,6 +4676,28 @@ def gen_layout_tables() -> bytes:
     ])
 
 
+def gen_layout_type3_shows() -> bytes:
+    """Auto-tagging a Type 3 show sequence (issue #748): an untagged page whose one text object (9.4.1) shows (AA) with Tj
+    and then [(A) -250 (A)] with TJ (9.4.3, Table 107) in a Type 3 font (9.6.4, Tables 110, 111) at 24 pt from (72, 700).
+    Glyph A is a 750-unit square declared with d1 (FontMatrix 0.001, width 750); a ToUnicode CMap (9.10.3) maps code 65
+    to U+0041. Every shown glyph runs a glyph description, so a tagging walk that loses its place after the first one
+    leaves the TJ outside any marked-content sequence (14.6, 14.8.2)."""
+    content = b"BT /T3 24 Tf 72 700 Td (AA) Tj [(A) -250 (A)] TJ ET\n"
+    tounicode = to_unicode(b"1 begincodespacerange\n<00> <FF>\nendcodespacerange\n",
+                           b"1 beginbfchar\n<41> <0041>\nendbfchar\n")
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=b" /Resources << /Font << /T3 5 0 R >> >>")),
+        (4, stream(b"", content)),
+        (5, b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 750 750] /FontMatrix [0.001 0 0 0.001 0 0]"
+            b" /CharProcs << /A 6 0 R >> /Encoding << /Type /Encoding /Differences [65 /A] >>"
+            b" /FirstChar 65 /LastChar 65 /Widths [750] /Resources << >> /ToUnicode 7 0 R >>"),
+        (6, stream(b"", b"750 0 0 0 750 750 d1 0 0 750 750 re f")),
+        (7, tounicode),
+    ])
+
+
 def gen_layout_figures() -> bytes:
     """Figure and caption detection (spec story 36, issue #190) over two untagged pages in Helvetica 10 (headings in
     Helvetica-Bold). Page 1: a bar chart drawn with paths (8.5.2 m/l/re, 8.5.3 S/f: two axis lines, four filled bars, tick marks)
@@ -4129,6 +4762,587 @@ def gen_layout_figures() -> bytes:
         (12, stream(b"", b"1000 0 0 0 750 750 d1 0 0 750 750 re f")),
         (13, stream(b"", b"1000 0 0 0 750 750 d1 0 0 m 375 750 l 750 0 l f")),
     ])
+
+
+# ---------------------------------------------------------------------------
+# Borderless tables (issue #659): a measured corpus for table detection from white space
+# ---------------------------------------------------------------------------
+
+# Helvetica advance widths (AFM, 1/1000 em) for printable ASCII 32-126, in code order; used to align text right or centre.
+HELVETICA_ASCII_WIDTHS = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+]
+
+
+def helvetica_width(text: str, size: float) -> float:
+    return sum(HELVETICA_ASCII_WIDTHS[ord(c) - 32] for c in text) * size / 1000
+
+
+def pdf_literal(text: str) -> bytes:
+    """7.3.4.2 literal string: backslash, parentheses escaped."""
+    return text.encode("ascii").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+
+
+class BCell:
+    """A cell of a borderless table: its text (lines split by a line feed), how many columns it spans, an indent, bold."""
+
+    def __init__(self, text: str, span: int = 1, indent: float = 0, bold: bool | None = None):
+        self.text, self.span, self.indent, self.bold = text, span, indent, bold
+
+
+class BTable:
+    """A table drawn from white space alone. ``columns`` are (anchor, align): the left edge for "l", the right edge for "r", the
+    centre for "c". Each row is (cells, bold) with a cell per column (or fewer, spans covering the rest); a cell is a str, None
+    (empty) or a BCell. ``header`` rows are drawn bold and repeated at the top of each later page. ``csv`` is False for content
+    that only looks like it may be a table (the ground truth then has no table)."""
+
+    def __init__(self, columns, rows, header=1, size=10, pitch=14, bold_header=True, csv_table=True):
+        self.columns, self.rows, self.header, self.size, self.pitch = columns, rows, header, size, pitch
+        self.bold_header, self.csv_table = bold_header, csv_table
+
+    def truth(self) -> list[list[str]]:
+        """The grid a reader sees: header once, spanned positions empty after the first, cell lines joined by a space."""
+        grid = []
+        for cells, _ in self.rows:
+            out = []
+            for cell in cells:
+                c = cell if isinstance(cell, BCell) else BCell(cell or "")
+                out.append(" ".join(c.text.split("\n")))
+                out.extend([""] * (c.span - 1))
+            out.extend([""] * (len(self.columns) - len(out)))
+            grid.append(out)
+        return grid
+
+
+def draw_cells(table: BTable, cells, bold_row: bool, y: float) -> tuple[list[bytes], int]:
+    """Draws one row at baseline y; returns the content and how many lines it took."""
+    parts, column, lines = [], 0, 1
+    for cell in cells:
+        c = cell if isinstance(cell, BCell) else BCell(cell or "")
+        bold = c.bold if c.bold is not None else bold_row
+        first_anchor, align = table.columns[column]
+        last_anchor, last_align = table.columns[column + c.span - 1]
+        for index, text in enumerate(c.text.split("\n") if c.text else []):
+            width = helvetica_width(text, table.size)
+            if c.span > 1:
+                # A cell over several columns is centred over them: from the first column's left to the last column's right.
+                left = first_anchor if align == "l" else first_anchor - (width if align == "r" else width / 2)
+                right = last_anchor if last_align == "r" else last_anchor + (helvetica_width("0000", table.size) if last_align == "l" else 0)
+                x = (left + right) / 2 - width / 2
+            elif align == "l":
+                x = first_anchor + c.indent
+            elif align == "r":
+                x = first_anchor - width
+            else:
+                x = first_anchor - width / 2
+            parts.append(b"BT /F%d %g Tf %.2f %.2f Td (%s) Tj ET" % (2 if bold else 1, table.size, x, y - index * table.pitch, pdf_literal(text)))
+            lines = max(lines, index + 1)
+        column += c.span
+    return parts, lines
+
+
+def text_lines(lines: list[str], x: float, y: float, size: float = 10, pitch: float = 13) -> tuple[list[bytes], float]:
+    parts = [b"BT /F1 %g Tf %.2f %.2f Td (%s) Tj ET" % (size, x, y - i * pitch, pdf_literal(line)) for i, line in enumerate(lines)]
+    return parts, y - len(lines) * pitch
+
+
+def borderless_file(title: str, before: list[str], table: BTable | None, after: list[str], rows_per_page: int | None = None,
+                    extra=None) -> tuple[bytes, bytes]:
+    """An untagged Letter file in Helvetica 10 (header rows in Helvetica-Bold): a title, a paragraph, a table drawn from white space
+    alone (no rulings, 8.5), a closing paragraph. With ``rows_per_page`` the body rows continue on further pages under a repeated
+    header. ``extra(page_index)`` returns more content for a page. Returns the file and its ground-truth CSV (RFC 4180, CR LF)."""
+    pages_content: list[list[bytes]] = [[b"BT /F2 14 Tf 72 730 Td (%s) Tj ET" % pdf_literal(title)]]
+    body, y = text_lines(before, 72, 704)
+    pages_content[0] += body
+    if table is not None:
+        header_rows, body_rows = table.rows[:table.header], table.rows[table.header:]
+        chunks = [body_rows] if rows_per_page is None else [body_rows[i:i + rows_per_page] for i in range(0, len(body_rows), rows_per_page)]
+        y -= 16
+        for page_index, chunk in enumerate(chunks):
+            if page_index > 0:
+                pages_content.append([])
+                y = 740
+            for cells, bold in header_rows:
+                parts, lines = draw_cells(table, cells, bold, y)
+                pages_content[-1] += parts
+                y -= table.pitch * lines
+            for cells, bold in chunk:
+                parts, lines = draw_cells(table, cells, bold, y)
+                pages_content[-1] += parts
+                y -= table.pitch * lines
+        y -= 16
+    body, y = text_lines(after, 72, y)
+    pages_content[-1] += body
+    if extra is not None:
+        for index, content in enumerate(pages_content):
+            content += extra(index)
+    fonts = b" /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >>"
+    count = len(pages_content)
+    font1, font2 = 3 + 2 * count, 4 + 2 * count
+    objects = [(1, catalog()), (2, pages([3 + 2 * i for i in range(count)]))]
+    for i, content in enumerate(pages_content):
+        objects.append((3 + 2 * i, page(contents=4 + 2 * i, resources=False, extra=fonts % (font1, font2))))
+        objects.append((4 + 2 * i, stream(b"", b"\n".join(content))))
+    objects += [(font1, HELVETICA), (font2, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")]
+    csv_text = ""
+    if table is not None and table.csv_table:
+        import csv
+        import io
+        out = io.StringIO()
+        csv.writer(out, lineterminator="\r\n").writerows(table.truth())
+        csv_text = out.getvalue()
+    return simple_file(objects), csv_text.encode("ascii")
+
+
+def money(cents: int, parens: bool = False) -> str:
+    sign = "-" if cents < 0 else ""
+    text = "{:,}.{:02d}".format(abs(cents) // 100, abs(cents) % 100)
+    return ("(%s)" % text) if (parens and cents < 0) else sign + text
+
+
+PROSE = [
+    "The figures below are illustrative and were generated for testing; they describe",
+    "no real account, company or person.",
+]
+CLOSING = ["The table ends above; this closing paragraph is running text."]
+
+
+def bt_bank_statement(two_pages: bool = False) -> tuple[bytes, bytes]:
+    """A bank statement: date, description, debit, credit, balance; empty debit or credit cells; amounts right-aligned. On one page
+    the descriptions start 5 points after the dates, the tightest gutter of the corpus; the two-page statement leaves 25."""
+    columns = [(72, "l"), (150 if two_pages else 130, "l"), (380, "r"), (450, "r"), (530, "r")]
+    descriptions = ["Opening balance", "Grocery store", "Salary deposit", "Electric utility", "Coffee shop", "Rent payment",
+                    "Interest earned", "Bookshop", "Transfer from savings", "Pharmacy", "Restaurant", "Fuel station",
+                    "Phone bill", "Refund received", "Cinema tickets", "Hardware store", "Insurance premium", "Bakery",
+                    "Gift received", "Water utility", "Parking", "Bank fee", "Online order", "Dividend"]
+    count = 24 if two_pages else 12
+    balance, rows = 152034, [(["Date", "Description", "Debit", "Credit", "Balance"], True)]
+    for n in range(count):
+        amount = ((n * 7919) % 24000) + 350
+        credit = n % 4 == 2 or n == 0
+        if n == 0:
+            rows.append((["2026-03-01", descriptions[0], None, None, money(balance)], False))
+            continue
+        balance += amount if credit else -amount
+        rows.append((["2026-03-%02d" % (1 + n), descriptions[n], None if credit else money(amount), money(amount) if credit else None,
+                      money(balance)], False))
+    table = BTable(columns, rows)
+    title = "Statement of Account, March 2026" + (" (two pages)" if two_pages else "")
+    return borderless_file(title, PROSE, table, CLOSING if not two_pages else [], rows_per_page=14 if two_pages else None)
+
+
+def bt_price_list() -> tuple[bytes, bytes]:
+    columns = [(72, "l"), (150, "l"), (400, "l"), (530, "r")]
+    names = ["Hex bolt M6 x 20", "Hex bolt M8 x 30", "Washer M6", "Washer M8", "Wing nut M6", "Wood screw 4 x 40",
+             "Wall plug 6 mm", "Cable tie 200 mm", "Hinge 75 mm", "Shelf bracket", "Door handle", "Hook 50 mm",
+             "Chain 5 mm", "Rope 8 mm", "Padlock 40 mm"]
+    units = ["box 100", "box 50", "box 200", "box 200", "box 50", "box 100", "box 100", "pack 100", "pair", "each", "each",
+             "pack 10", "metre", "metre", "each"]
+    rows = [(["Code", "Description", "Unit", "Price"], True)]
+    for n, (name, unit) in enumerate(zip(names, units)):
+        rows.append((["HW-%04d" % (101 + n * 3), name, unit, money(199 + (n * 3571) % 4500)], False))
+    return borderless_file("Hardware Price List, Spring 2026", PROSE, BTable(columns, rows), CLOSING)
+
+
+def bt_financial_statement() -> tuple[bytes, bytes]:
+    """An income statement: line items, sub-items indented under them, totals in bold, two years right-aligned."""
+    columns = [(72, "l"), (430, "r"), (520, "r")]
+    rows = [(["", "2026", "2025"], True),
+            (["Revenue", "", ""], True),
+            ([BCell("Product sales", indent=12), "1,204.5", "1,098.2"], False),
+            ([BCell("Services", indent=12), "310.8", "287.4"], False),
+            ([BCell("Total revenue", bold=True), BCell("1,515.3", bold=True), BCell("1,385.6", bold=True)], False),
+            (["Operating expenses", "", ""], True),
+            ([BCell("Cost of sales", indent=12), "(612.0)", "(574.9)"], False),
+            ([BCell("Salaries", indent=12), "(402.7)", "(371.3)"], False),
+            ([BCell("Depreciation", indent=12), "(58.1)", "(55.0)"], False),
+            ([BCell("Other", indent=12), "(41.6)", "(39.8)"], False),
+            ([BCell("Total expenses", bold=True), BCell("(1,114.4)", bold=True), BCell("(1,041.0)", bold=True)], False),
+            ([BCell("Operating profit", bold=True), BCell("400.9", bold=True), BCell("344.6", bold=True)], False),
+            ([BCell("Finance costs", indent=12), "(22.3)", "(25.1)"], False),
+            ([BCell("Profit before tax", bold=True), BCell("378.6", bold=True), BCell("319.5", bold=True)], False)]
+    return borderless_file("Income Statement (in thousands)", PROSE, BTable(columns, rows), CLOSING)
+
+
+def bt_merged_header() -> tuple[bytes, bytes]:
+    """Two header rows: Revenue and Costs each centred over their Q1 and Q2 columns."""
+    columns = [(72, "l"), (250, "r"), (310, "r"), (400, "r"), (460, "r")]
+    rows = [(["Region", BCell("Revenue", span=2), BCell("Costs", span=2)], True),
+            (["", "Q1", "Q2", "Q1", "Q2"], True)]
+    for n, region in enumerate(["North", "South", "East", "West", "Central", "Islands"]):
+        rows.append(([region] + [str(100 + (n * 37 + k * 53) % 400) for k in range(4)], False))
+    return borderless_file("Quarterly Revenue and Costs by Region", PROSE, BTable(columns, rows, header=2), CLOSING)
+
+
+def bt_two_column_prose() -> tuple[bytes, bytes]:
+    """Not a table: a page of running text in two columns, whose gutter crosses every line."""
+    left = ["Two columns of running text share this", "page. The gutter between them is wide",
+            "and crosses every line, as it would in", "a table, but each line is a run of words", "that wraps into the next one.",
+            "A reader goes down the left column", "first and then down the right one.", "Nothing here lines up in cells."]
+    right = ["The right column goes on with the", "same text. Its lines are as long as the", "lines on the left, and they wrap the",
+             "same way: words fill a line, then the", "next line takes over.", "Detection should read this page as", "two columns of paragraphs and find",
+             "no table on it at all."]
+    def extra(index):
+        a, _ = text_lines(left, 72, 680)
+        b, _ = text_lines(right, 320, 680)
+        return a + b
+    return borderless_file("Two Columns, No Table", [], None, [], extra=extra)
+
+
+def bt_definition_list() -> tuple[bytes, bytes]:
+    """Not a table: terms in a left column and multi-line definitions of running text beside them."""
+    terms = [("Ledger", ["The book of accounts in which every transaction", "is recorded under the account it affects."]),
+             ("Journal", ["The book of first entry, where transactions are", "written down in the order they happen."]),
+             ("Accrual", ["Revenue or expense recognized when it is earned", "or incurred, not when cash changes hands."]),
+             ("Reconciliation", ["The comparison of two records of the same", "account to make sure that they agree."])]
+    def extra(index):
+        parts, y = [], 680
+        for term, lines in terms:
+            parts.append(b"BT /F2 10 Tf 72 %d Td (%s) Tj ET" % (y, pdf_literal(term)))
+            body, _ = text_lines(lines, 180, y)
+            parts += body
+            y -= 13 * len(lines) + 10
+        return parts
+    return borderless_file("Glossary", [], None, [], extra=extra)
+
+
+def bt_simple(title, columns, header, body, header_rows=1, size=10, pitch=14, bold_header=True, before=None, after=None):
+    rows = [(h, bold_header) for h in header] + [(r, False) for r in body]
+    return borderless_file(title, PROSE if before is None else before, BTable(columns, rows, header=header_rows, size=size, pitch=pitch,
+                                                                              bold_header=bold_header), CLOSING if after is None else after)
+
+
+def bt_timetable():
+    stops = ["Central Station", "Market Square", "Hospital", "University", "Riverside", "Airport"]
+    times = [[(6 * 60 + 10 + 30 * k + 7 * s) for k in range(6)] for s in range(len(stops))]
+    columns = [(72, "l")] + [(250 + 52 * k, "r") for k in range(6)]
+    body = [[stop] + ["%02d:%02d" % divmod(t, 60) for t in row] for stop, row in zip(stops, times)]
+    return bt_simple("Bus Line 7, Weekday Departures", columns, [["Stop"] + ["Trip %d" % (k + 1) for k in range(6)]], body)
+
+
+def bt_grade_report():
+    columns = [(72, "l"), (260, "r"), (330, "r"), (410, "r"), (490, "r")]
+    names = ["Avery", "Blake", "Casey", "Devon", "Emery", "Finley", "Gray", "Harper", "Indigo", "Jordan"]
+    body = []
+    for n, name in enumerate(names):
+        marks = [55 + (n * 13 + k * 29) % 45 for k in range(3)]
+        body.append([name] + [str(m) for m in marks] + ["%.1f" % (sum(marks) / 3)])
+    return bt_simple("Term Grades", columns, [["Student", "Math", "Physics", "Chemistry", "Average"]], body)
+
+
+def bt_inventory():
+    columns = [(72, "l"), (140, "l"), (340, "r"), (410, "r"), (440, "l")]
+    items = ["Copy paper A4", "Toner black", "Toner color", "Stapler", "Staples box", "Envelopes C5", "Folders", "Markers",
+             "Notebooks", "Labels"]
+    body = [["SKU-%03d" % (10 + n), item, str((n * 47) % 120), str(10 + (n * 5) % 30), "Aisle %d, bin %d" % (1 + n % 4, 1 + n)]
+            for n, item in enumerate(items)]
+    return bt_simple("Stationery Inventory", columns, [["SKU", "Name", "On hand", "Reorder", "Location"]], body)
+
+
+def bt_invoice_lines():
+    columns = [(90, "r"), (110, "l"), (440, "r"), (530, "r")]
+    lines = [("Consulting, March", 12, 15000), ("Travel expenses", 1, 48210), ("Software license", 3, 9900),
+             ("Training session", 2, 35000), ("Support plan", 1, 120000)]
+    body, total = [], 0
+    for desc, qty, unit in lines:
+        body.append([str(qty), desc, money(unit), money(qty * unit)])
+        total += qty * unit
+    body += [["", "Subtotal", "", money(total)], ["", "Tax 8%", "", money(total * 8 // 100)], ["", "Total", "", money(total + total * 8 // 100)]]
+    return bt_simple("Invoice 2026-0412", columns, [["Qty", "Description", "Unit price", "Amount"]], body)
+
+
+def bt_currency_rates():
+    columns = [(72, "l"), (250, "l"), (400, "r"), (500, "r")]
+    rates = [("Euro", "EUR", 0.9132), ("Pound sterling", "GBP", 0.7811), ("Yen", "JPY", 151.42), ("Swiss franc", "CHF", 0.8854),
+             ("Canadian dollar", "CAD", 1.3627), ("Australian dollar", "AUD", 1.5240), ("Krona", "SEK", 10.481), ("Rand", "ZAR", 18.233)]
+    body = [[name, code, "%.4f" % (rate * 0.99), "%.4f" % (rate * 1.01)] for name, code, rate in rates]
+    return bt_simple("Exchange Rates per US Dollar", columns, [["Currency", "Code", "Buy", "Sell"]], body)
+
+
+def bt_standings():
+    columns = [(72, "l"), (260, "r"), (290, "r"), (320, "r"), (350, "r"), (390, "r")]
+    teams = ["Harbor City", "Northfield", "Lakeside", "Westbrook", "Pinecrest", "Riverton", "Stonebridge", "Elmwood"]
+    body = []
+    for n, team in enumerate(teams):
+        w, d = 12 - n, (n * 3) % 5
+        lost = 20 - w - d
+        body.append([team, "20", str(w), str(d), str(lost), str(3 * w + d)])
+    return bt_simple("League Standings", columns, [["Team", "P", "W", "D", "L", "Pts"]], body)
+
+
+def bt_multiline_cells():
+    """A description column whose cells wrap onto a second line, the other columns on the first line only."""
+    columns = [(72, "l"), (140, "l"), (400, "r"), (490, "r")]
+    body = [["2026-01", BCell("Annual maintenance of the\nheating system"), "1", money(42000)],
+            ["2026-02", BCell("Window cleaning"), "4", money(6000)],
+            ["2026-03", BCell("Replacement of two exterior\ndoor locks and keys"), "2", money(18550)],
+            ["2026-04", BCell("Garden service"), "1", money(9000)],
+            ["2026-05", BCell("Roof inspection after the\nspring storm, with report"), "1", money(25000)],
+            ["2026-06", BCell("Pest control"), "1", money(7500)]]
+    return bt_simple("Maintenance Log", columns, [["Month", "Work", "Visits", "Cost"]], body)
+
+
+def bt_quoting():
+    """Cell text holding commas and quotation marks, which the CSV must quote."""
+    columns = [(72, "l"), (230, "l"), (420, "r")]
+    body = [["Smith, Jane", 'Said "yes" at once', "12"], ["Ito, Ken", "Asked for more time", "7"],
+            ["O'Neil, Pat", 'Quoted "fair, but late"', "9"], ["Garcia, Luz", "No reply", "0"],
+            ["Novak, Eva", 'Marked "urgent"', "15"]]
+    return bt_simple("Survey Replies", columns, [["Name", "Comment", "Score"]], body)
+
+
+def bt_distance_matrix():
+    cities = ["Aston", "Bexley", "Corby", "Dover", "Exeter", "Frome"]
+    columns = [(72, "l")] + [(200 + 60 * k, "r") for k in range(len(cities))]
+    body = [[a] + ["-" if i == j else str(10 + (i * 31 + j * 17 + abs(i - j) * 23) % 290) for j in range(len(cities))]
+            for i, a in enumerate(cities)]
+    return bt_simple("Road Distances (km)", columns, [[""] + cities], body)
+
+
+def bt_sparse():
+    """Many empty cells: a schedule where most slots are free."""
+    columns = [(72, "l")] + [(190 + 80 * k, "l") for k in range(5)]
+    slots = {(0, 0): "Standup", (0, 2): "Standup", (1, 1): "Review", (2, 4): "Demo", (3, 0): "Planning", (3, 3): "1:1",
+             (4, 2): "Workshop", (5, 1): "Lunch talk", (5, 4): "Retro"}
+    body = [["%02d:00" % (9 + h)] + [slots.get((h, d)) for d in range(5)] for h in range(6)]
+    return bt_simple("Team Calendar, Week 14", columns, [["Time", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]], body)
+
+
+def bt_accounting_negatives():
+    columns = [(72, "l"), (330, "r"), (420, "r"), (510, "r")]
+    accounts = ["Cash", "Receivables", "Inventory", "Prepaid", "Payables", "Accrued wages", "Deferred revenue", "Loans"]
+    body = []
+    for n, account in enumerate(accounts):
+        opening = (n * 2741 % 9000 + 500) * (1 if n < 4 else -1)
+        change = ((n * 1913) % 3000 - 1500)
+        body.append([account, money(opening * 100, parens=True), money(change * 100, parens=True), money((opening + change) * 100, parens=True)])
+    return bt_simple("Balance Movements", columns, [["Account", "Opening", "Change", "Closing"]], body)
+
+
+def bt_wide_table():
+    columns = [(50, "l")] + [(170 + 56 * k, "r") for k in range(7)]
+    metrics = ["Visitors", "Sign-ups", "Orders", "Returns", "Tickets", "Refunds", "Reviews", "Shares", "Bounces"]
+    body = [[m] + [str((i * 997 + k * 131) % 9000 + 100) for k in range(7)] for i, m in enumerate(metrics)]
+    return bt_simple("Weekly Metrics", columns, [["Metric", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]], body, size=8, pitch=11)
+
+
+def bt_footnotes():
+    columns = [(72, "l"), (300, "r"), (400, "r")]
+    body = [["Wheat", "3.2", "4.1"], ["Barley", "2.7", "3.0"], ["Oats", "1.9", "2.2"], ["Rye", "1.1", "1.4"], ["Maize", "5.6", "6.3"]]
+    after = ["1 Yields in tonnes per hectare, averaged over all reporting farms.", "2 The 2026 figures are provisional."]
+    return bt_simple("Crop Yields", columns, [["Crop", "2025 (1)", "2026 (2)"]], body, after=after)
+
+
+def bt_plain_header():
+    """A header row in the body font: only its words over columns of numbers set it apart."""
+    columns = [(72, "l"), (280, "r"), (370, "r"), (460, "r")]
+    body = [["Alpine", "1,820", "2,105", "2,390"], ["Coastal", "960", "1,040", "1,215"], ["Desert", "430", "512", "601"],
+            ["Forest", "2,210", "2,330", "2,480"], ["Prairie", "1,105", "1,190", "1,322"], ["Tundra", "88", "97", "104"]]
+    return bt_simple("Visitors by Park Type", columns, [["Park type", "2024", "2025", "2026"]], body, bold_header=False)
+
+
+def bt_centered_columns():
+    columns = [(72, "l"), (280, "c"), (380, "c"), (480, "c")]
+    body = [["Monday", "Open", "Open", "Closed"], ["Tuesday", "Open", "Closed", "Open"], ["Wednesday", "Closed", "Open", "Open"],
+            ["Thursday", "Open", "Open", "Open"], ["Friday", "Open", "Closed", "Closed"], ["Saturday", "Closed", "Closed", "Open"]]
+    return bt_simple("Branch Opening Days", columns, [["Day", "Downtown", "Harbor", "Hillside"]], body)
+
+
+def bt_tight_gutters():
+    """Columns only about 10 points apart, the narrowest white space the table has."""
+    columns = [(72, "l"), (150, "r"), (190, "r"), (230, "r"), (270, "r"), (310, "r")]
+    body = [["Batch %d" % (n + 1)] + [str(100 + (n * 41 + k * 67) % 900) for k in range(5)] for n in range(8)]
+    return bt_simple("Sensor Readings", columns, [["Batch", "S1", "S2", "S3", "S4", "S5"]], body)
+
+
+def bt_nutrition():
+    """A label and value table of two columns, the values with units."""
+    columns = [(72, "l"), (300, "r")]
+    body = [["Energy", "1,046 kJ"], ["Fat", "8.2 g"], ["Saturated fat", "1.1 g"], ["Carbohydrate", "36.4 g"], ["Sugars", "4.9 g"],
+            ["Fibre", "6.0 g"], ["Protein", "9.7 g"], ["Salt", "0.8 g"]]
+    return bt_simple("Nutrition per 100 g", columns, [["Nutrient", "Amount"]], body)
+
+
+def bt_fund_summary():
+    """A short table of three columns, percentages right-aligned."""
+    first_cols = [(72, "l"), (300, "r"), (400, "r")]
+    first = [(["Fund", "Return", "Fee"], True)] + [([f, "%.1f%%" % r, "%.2f%%" % fee], False)
+                                                  for f, r, fee in [("Growth", 7.4, 0.45), ("Income", 4.1, 0.30), ("Balanced", 5.6, 0.38),
+                                                                    ("Index", 6.9, 0.05)]]
+    return borderless_file("Fund Summary", PROSE, BTable(first_cols, first), CLOSING)
+
+
+def bt_long_list():
+    """A long table of 30 rows filling most of the page."""
+    columns = [(72, "l"), (200, "l"), (420, "r"), (520, "r")]
+    body = [["%04d" % (7000 + n * 13), ["Pending", "Shipped", "Delivered", "Returned"][n % 4], "2026-04-%02d" % (1 + n % 28),
+             money(1999 + (n * 7333) % 50000)] for n in range(30)]
+    return bt_simple("Order Status Report", columns, [["Order", "Status", "Date", "Total"]], body, pitch=13)
+
+
+BORDERLESS_TABLES = {
+    "bank-statement": bt_bank_statement,
+    "bank-statement-two-pages": lambda: bt_bank_statement(two_pages=True),
+    "price-list": bt_price_list,
+    "financial-statement": bt_financial_statement,
+    "merged-header": bt_merged_header,
+    "two-column-prose": bt_two_column_prose,
+    "definition-list": bt_definition_list,
+    "timetable": bt_timetable,
+    "grade-report": bt_grade_report,
+    "inventory": bt_inventory,
+    "invoice-lines": bt_invoice_lines,
+    "currency-rates": bt_currency_rates,
+    "standings": bt_standings,
+    "multiline-cells": bt_multiline_cells,
+    "quoting": bt_quoting,
+    "distance-matrix": bt_distance_matrix,
+    "sparse-schedule": bt_sparse,
+    "accounting-negatives": bt_accounting_negatives,
+    "wide-table": bt_wide_table,
+    "footnotes": bt_footnotes,
+    "plain-header": bt_plain_header,
+    "centered-columns": bt_centered_columns,
+    "tight-gutters": bt_tight_gutters,
+    "nutrition": bt_nutrition,
+    "fund-summary": bt_fund_summary,
+    "order-status": bt_long_list,
+}
+
+
+def borderless_files() -> dict:
+    """The borderless-table corpus: for each name, the PDF and its ground-truth CSV in tests/Corpus/borderless-tables/."""
+    files = {}
+    for name, gen in BORDERLESS_TABLES.items():
+        files["borderless-tables/%s.pdf" % name] = (lambda g=gen: g()[0])
+        files["borderless-tables/%s.csv" % name] = (lambda g=gen: g()[1])
+    return files
+
+
+def extraction_file(items: list[tuple], rules: list[tuple[int, int, int, int]] = ()) -> bytes:
+    """An untagged Letter page in Helvetica (F1) and Helvetica-Bold (F2) for data extraction (issue #683). ``items`` are
+    (font, size, x, y, text, align): align "r" puts the text's right edge at x (9.6.2.2 AFM widths). ``rules`` are lines
+    (x1, y1, x2, y2) stroked 0.5 wide (8.5.2, 8.5.3.2)."""
+    content = []
+    for font, size, x, y, text, align in items:
+        left = x - helvetica_width(text, size) if align == "r" else x
+        content.append(b"BT /F%d %d Tf %.2f %d Td (%s) Tj ET" % (font, size, left, y, pdf_literal(text)))
+    if rules:
+        content.append(b"0.5 w")
+        content += [b"%d %d m %d %d l S" % rule for rule in rules]
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=b" /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >>")),
+        (4, stream(b"", b"\n".join(content))),
+        (5, HELVETICA),
+        (6, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+    ])
+
+
+def gen_extraction_invoice_a() -> bytes:
+    """Invoice layout A: labels with their values to the right ("Invoice No.:", "Date:", "Due Date:" top right; "Subtotal",
+    "Tax (8%)", "Total Due" under the table, amounts right-aligned), a "Bill To" block below its heading, and a ruled line-item
+    table (Description, Qty, Unit Price, Amount). 9.6.2.2; 8.5.2; 14.8.4.8.3 (what table detection recovers)."""
+    items = [
+        (2, 16, 72, 730, "Acme Supplies Ltd.", "l"),
+        (1, 10, 72, 714, "400 Industrial Way, Springfield", "l"),
+        (2, 20, 72, 680, "INVOICE", "l"),
+        (2, 10, 360, 730, "Invoice No.:", "l"), (1, 10, 440, 730, "INV-2026-0042", "l"),
+        (2, 10, 360, 716, "Date:", "l"), (1, 10, 440, 716, "2026-03-14", "l"),
+        (2, 10, 360, 702, "Due Date:", "l"), (1, 10, 440, 702, "2026-04-13", "l"),
+        (2, 10, 72, 650, "Bill To", "l"),
+        (1, 10, 72, 636, "Northwind Traders", "l"),
+        (1, 10, 72, 622, "12 Harbor Road", "l"),
+        (1, 10, 72, 608, "Portsmouth, NH 03801", "l"),
+    ]
+    rows = [("Description", "Qty", "Unit Price", "Amount"), ("Copy paper, A4, box", "4", "21.50", "86.00"),
+            ("Toner cartridge", "2", "64.00", "128.00"), ("Desk organizer", "3", "12.25", "36.75")]
+    top, pitch, xs = 570, 18, (72, 300, 360, 450, 540)
+    rules = []
+    for index in range(len(rows) + 1):
+        rules.append((xs[0], top - pitch * index, xs[-1], top - pitch * index))
+    for x in xs:
+        rules.append((x, top, x, top - pitch * len(rows)))
+    for index, cells in enumerate(rows):
+        font, y = (2 if index == 0 else 1), top - pitch * index - 13
+        items.append((font, 10, xs[0] + 5, y, cells[0], "l"))
+        for column in (1, 2, 3):
+            items.append((font, 10, xs[column + 1] - 5, y, cells[column], "r"))
+    y = top - pitch * len(rows) - 24
+    for label, amount in (("Subtotal", "250.75"), ("Tax (8%)", "20.06"), ("Total Due", "USD 270.81")):
+        items += [(2, 10, 360, y, label, "l"), (1, 10, 535, y, amount, "r")]
+        y -= 14
+    items.append((1, 9, 72, 380, "Payment is due within 30 days. Thank you for your business.", "l"))
+    return extraction_file(items, rules)
+
+
+def gen_extraction_invoice_b() -> bytes:
+    """Invoice layout B, the same kind of data placed differently: labels above their values in a band ("Invoice Number",
+    "Invoice Date", "Amount Due"), the customer under "Customer", an unruled line-item table whose columns are Item, Quantity,
+    Price and Total, and the total as "Balance Due" to the right of its label. 9.6.2.2; 14.8.4.8.3."""
+    items = [
+        (2, 18, 72, 730, "Globex Corporation", "l"),
+        (1, 9, 72, 716, "Invoice", "l"),
+        (2, 9, 72, 680, "Invoice Number", "l"), (1, 11, 72, 666, "B-77810", "l"),
+        (2, 9, 230, 680, "Invoice Date", "l"), (1, 11, 230, 666, "March 14, 2026", "l"),
+        (2, 9, 400, 680, "Amount Due", "l"), (1, 11, 400, 666, "$1,234.50", "l"),
+        (2, 9, 72, 630, "Customer", "l"),
+        (1, 10, 72, 616, "Initech LLC", "l"),
+        (1, 10, 72, 602, "4120 Freidrich Lane, Austin, TX", "l"),
+    ]
+    rows = [("Item", "Quantity", "Price", "Total"), ("Consulting hours", "10", "95.00", "950.00"),
+            ("Travel expenses", "1", "184.50", "184.50"), ("Report binding", "4", "25.00", "100.00")]
+    for index, cells in enumerate(rows):
+        font, y = (2 if index == 0 else 1), 560 - 16 * index
+        items.append((font, 10, 72, y, cells[0], "l"))
+        for x, cell in zip((330, 420, 520), cells[1:]):
+            items.append((font, 10, x, y, cell, "r"))
+    items += [(2, 10, 360, 480, "Balance Due", "l"), (1, 10, 520, 480, "$1,234.50", "r"),
+              (1, 9, 72, 440, "Please quote the invoice number with your payment.", "l")]
+    return extraction_file(items)
+
+
+def gen_extraction_statement() -> bytes:
+    """An account statement: "Account Number" and "Statement Period" with values to the right, opening and closing balances, and
+    an unruled transaction table (Date, Description, Debit, Credit, Balance) with empty debit or credit cells. 9.6.2.2;
+    14.8.4.8.3."""
+    items = [
+        (2, 16, 72, 730, "First Example Bank", "l"),
+        (2, 12, 72, 706, "Account Statement", "l"),
+        (2, 10, 72, 680, "Account Number:", "l"), (1, 10, 200, 680, "0012-3456-7890", "l"),
+        (2, 10, 72, 666, "Statement Period:", "l"), (1, 10, 200, 666, "2026-02-01 to 2026-02-28", "l"),
+        (2, 10, 360, 680, "Opening Balance", "l"), (1, 10, 540, 680, "1,000.00", "r"),
+        (2, 10, 360, 666, "Closing Balance", "l"), (1, 10, 540, 666, "1,245.10", "r"),
+    ]
+    rows = [("Date", "Description", "Debit", "Credit", "Balance"),
+            ("2026-02-03", "Salary deposit", "", "2,400.00", "3,400.00"),
+            ("2026-02-05", "Rent payment", "1,850.00", "", "1,550.00"),
+            ("2026-02-11", "Grocery store", "212.40", "", "1,337.60"),
+            ("2026-02-19", "Electric utility", "96.50", "", "1,241.10"),
+            ("2026-02-27", "Interest earned", "", "4.00", "1,245.10")]
+    for index, cells in enumerate(rows):
+        font, y = (2 if index == 0 else 1), 620 - 16 * index
+        items += [(font, 10, 72, y, cells[0], "l"), (font, 10, 150, y, cells[1], "l")]
+        for x, cell in zip((380, 460, 540), cells[2:]):
+            if cell:
+                items.append((font, 10, x, y, cell, "r"))
+    items.append((1, 9, 72, 500, "Report any discrepancy within 60 days of the statement date.", "l"))
+    return extraction_file(items)
+
+
+def data_extraction_files() -> dict:
+    """The data-extraction corpus (issue #683) in tests/Corpus/data-extraction/: two invoice layouts and a statement."""
+    return {
+        "data-extraction/invoice-a.pdf": gen_extraction_invoice_a,
+        "data-extraction/invoice-b.pdf": gen_extraction_invoice_b,
+        "data-extraction/statement.pdf": gen_extraction_statement,
+    }
 
 
 def gen_functions() -> bytes:
@@ -5607,6 +6821,68 @@ def gen_image_smask_matte() -> bytes:
     ])
 
 
+def compare_page(first: bytes, second: bytes, image_x: int) -> bytes:
+    """A Letter page of two Helvetica 12 lines at (72, 700) and a 4 x 4 RGB ramp image XObject painted 100 x 100 at
+    (``image_x``, 400): one version of the pair compare-old.pdf and compare-new.pdf."""
+    content = (b"BT /F1 12 Tf 14 TL 72 700 Td (" + first + b") Tj T* (" + second + b") Tj ET "
+               b"q 100 0 0 100 %d 400 cm /Im0 Do Q" % image_x)
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=b" /Resources << /Font << /F1 5 0 R >> /XObject << /Im0 6 0 R >> >>")),
+        (4, stream(b"", content)),
+        (5, HELVETICA),
+        (6, stream(b"/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+                   pack_samples(rgb_ramp_4x4(), 8))),
+    ], binary=True)
+
+
+def gen_compare_old() -> bytes:
+    """The old version of a document pair to compare (issue #644): 14.8.2.6.2 words, 8.9.5 an image XObject. Against
+    compare-new.pdf, "brown" changes to "red", "very" is deleted, "exactly" is inserted and the image moves from x = 72 to 300."""
+    return compare_page(b"The quick brown fox jumps over the very lazy dog.", b"Second line stays the same.", 72)
+
+
+def gen_compare_new() -> bytes:
+    """The new version of compare-old.pdf: one change, one deletion and one insertion of words, and the image moved."""
+    return compare_page(b"The quick red fox jumps over the lazy dog.", b"Second line stays exactly the same.", 300)
+
+
+def compare_document(page_lines: list[list[bytes]]) -> bytes:
+    """Letter pages of Helvetica 12 lines from (72, 700), 14 points apart, one list of lines per page: one version of the pair
+    compare-original.pdf and compare-revised.pdf."""
+    objects = [(1, catalog()), (3, HELVETICA)]
+    kids = []
+    for i, lines in enumerate(page_lines):
+        num = 4 + 2 * i
+        kids.append(num)
+        content = b"BT /F1 12 Tf 14 TL 72 700 Td " + b" T* ".join(b"(" + line + b") Tj" for line in lines) + b" ET"
+        objects.append((num, page(contents=num + 1, font=3)))
+        objects.append((num + 1, stream(b"", content)))
+    objects.insert(1, (2, pages(kids)))
+    return simple_file(objects)
+
+
+def gen_compare_original() -> bytes:
+    """The original of a two-document comparison in the viewers (issue #680): 14.8.2.6.2 words on two pages. Against
+    compare-revised.pdf, "delivery" is replaced by "acceptance", a paragraph is inserted after the first and a page is
+    inserted between the two."""
+    return compare_document([
+        [b"The buyer pays the full price on delivery.", b"Payment is due within thirty days."],
+        [b"Either party may end this agreement in writing."],
+    ])
+
+
+def gen_compare_revised() -> bytes:
+    """The revision of compare-original.pdf: one word replaced, one paragraph inserted on page 1, and a new page 2."""
+    return compare_document([
+        [b"The buyer pays the full price on acceptance.", b"Payment is due within thirty days.",
+         b"Late payments carry a fee of two percent."],
+        [b"This page was added in the revision."],
+        [b"Either party may end this agreement in writing."],
+    ])
+
+
 def gen_image_1bpc() -> bytes:
     """8.9.3 sample layout at 1 bit: a 10 x 3 DeviceGray image, 2 bytes per row with 6 padding bits (set to 1); also
     /Interpolate true (8.9.5.3) and /Intent /Perceptual (8.6.5.8)."""
@@ -6109,6 +7385,83 @@ def gen_jpx_smask_in_data() -> bytes:
                                            for channel, typ, asoc in [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)])
     data = jp2_file(j2k_codestream(comps, 8, 2, mct=True), width, height, 4, 8, 16, jp2_box(b"cdef", cdef))
     return one_image(b"/Width 15 /Height 11 /SMaskInData 1 /Filter /JPXDecode", data, version="1.5")
+
+
+def gen_image_oversampled() -> bytes:
+    """8.9.5.3 reduction and 8.9.4 placement (issue #625): a 1200 x 1200 DeviceRGB 8-bit image (Flate) painted into a 72 x 72
+    point square, so 1200 pixels per inch at its only placement: what the save-time image pass resamples. Red ramps left to right,
+    green top to bottom, blue is 128."""
+    rows = bytearray()
+    previous = bytes(3600)
+    for y in range(1200):
+        green = y * 255 // 1199
+        row = bytes(b for x in range(1200) for b in (x * 255 // 1199, green, 128))
+        # PNG filter type 2 (Up) on every row: the data is Predictor 15 Flate as a PDF writer makes it, and small.
+        rows.append(2)
+        rows += bytes((a - b) & 0xFF for a, b in zip(row, previous))
+        previous = row
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=b" /Resources << /XObject << /Im0 5 0 R >> >>")),
+        (4, stream(b"", b"q 72 0 0 72 72 600 cm /Im0 Do Q")),
+        (5, stream(b"/Type /XObject /Subtype /Image /Width 1200 /Height 1200 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                   b"/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns 1200 >>",
+                   flate(bytes(rows)))),
+    ], binary=True)
+
+
+def gen_scan_color_text() -> bytes:
+    """8.9.5 image XObject and 8.9.4 placement (issue #695): a 4 x 3 inch page that one 400 x 300 DeviceRGB 8-bit image (Flate,
+    no predictor) covers exactly, 100 pixels per inch, as a color scan of a printed form: lines of dark blue "words" of
+    3-pixel strokes on a cream background shaded toward the bottom right, with +-1 noise from a fixed linear congruential
+    generator. The input of mixed raster content compression (PdfPage.CompressScannedImages), which splits it into a text
+    mask (7.4.6 CCITTFaxDecode, 8.9.6.3 explicit masking) and two JPEG color layers (7.4.8)."""
+    width, height = 400, 300
+    text = bytearray(width * height)
+    state = 977
+    top = 16
+    while top + 12 < height - 12:
+        x = 16
+        while x + 40 < width - 16:
+            state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+            letters = 2 + (state >> 16) % 6
+            letter = 0
+            while letter < letters and x + 9 < width - 16:
+                state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                shape = (state >> 16) % 4
+                bars = [(x, top, 3, 12)]
+                if shape in (0, 2):
+                    bars.append((x + 6, top, 3, 12))
+                if shape in (1, 2):
+                    bars.append((x, top, 9, 3))
+                if shape in (0, 3):
+                    bars.append((x, top + 9, 9, 3))
+                for left, upper, w, h in bars:
+                    for y in range(upper, upper + h):
+                        text[y * width + left:y * width + left + w] = b"\x01" * w
+                x += 12
+                letter += 1
+            x += 9
+        top += 24
+    samples = bytearray(width * height * 3)
+    state = 12345
+    for y in range(height):
+        for x in range(width):
+            shade = x * 12 // width + y * 12 // height
+            state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
+            jitter = (state >> 24) % 3 - 1
+            colour = (28, 40, 92) if text[y * width + x] else (244 - shade, 236 - shade, 212 - shade)
+            at = (y * width + x) * 3
+            samples[at:at + 3] = bytes(max(0, min(255, c + jitter)) for c in colour)
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(mediabox=b"[0 0 288 216]", contents=4, resources=False, extra=b" /Resources << /XObject << /Im0 5 0 R >> >>")),
+        (4, stream(b"", b"q 288 0 0 216 0 0 cm /Im0 Do Q")),
+        (5, stream(b"/Type /XObject /Subtype /Image /Width 400 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                   b"/Filter /FlateDecode", flate(bytes(samples)))),
+    ], binary=True)
 
 
 def gen_jpx_lossless() -> bytes:
@@ -7245,6 +8598,252 @@ def gen_clip_before_path() -> bytes:
     ])
 
 
+def gen_duplicate_images() -> bytes:
+    """7.3.10, 7.5.3 (issue #634): one page painting three image XObjects that are the same baseline JPEG (``dct_gray_jpeg``,
+    37 x 21 DeviceGray, 7.4.8) stored as three identical indirect objects, as a merge of documents that share a logo leaves them.
+    A save that merges duplicates writes the image once."""
+    gray = dct_gray_jpeg()
+    image = b"/Type /XObject /Subtype /Image /Width 37 /Height 21 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode"
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=b" /Resources << /XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R >> >>")),
+        (4, stream(b"", b"q 148 0 0 84 72 600 cm /Im0 Do Q q 148 0 0 84 240 600 cm /Im1 Do Q q 148 0 0 84 408 600 cm /Im2 Do Q")),
+        (5, stream(image, gray)),
+        (6, stream(image, gray)),
+        (7, stream(image, gray)),
+    ], binary=True)
+
+
+def gen_duplicate_font_subsets() -> bytes:
+    """9.9.2, 9.7.4.2, 9.7.6, 9.10.3 (issue #731): three pages, as a merge of three documents leaves them, each showing text in its
+    own subset of ``minimal_truetype()`` as a Type 0 font (Identity-H) over a CIDFontType2 whose CIDs are the program's glyph ids.
+    Page 1: ``ABCDEF+BroadsideMinimal`` shows "H" (CID 1) from a subset of .notdef and H, CIDToGIDMap stream CID 1 -> 1. Page 2:
+    ``GHIJKL+BroadsideMinimal`` shows "I" (CID 2) from a subset of .notdef and I, CIDToGIDMap stream CID 2 -> 1. Page 3:
+    ``MNOPQR+BroadsideMinimal`` shows "HI" from the whole program with CIDToGIDMap /Identity. Every font has W and a ToUnicode
+    CMap. A save that merges font subsets writes one font for the three pages."""
+    codespace = b"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+    fonts = [
+        (b"ABCDEF", [0, 1], b"\x00\x00\x00\x01", b"<0001>", b"1 [800]", b"1 beginbfchar\n<0001> <0048>\nendbfchar\n"),
+        (b"GHIJKL", [0, 2], b"\x00\x00\x00\x00\x00\x01", b"<0002>", b"2 [400]", b"1 beginbfchar\n<0002> <0049>\nendbfchar\n"),
+        (b"MNOPQR", None, None, b"<00010002>", b"1 [800 400]", b"2 beginbfchar\n<0001> <0048>\n<0002> <0049>\nendbfchar\n"),
+    ]
+    kids = [3 + 10 * index for index in range(len(fonts))]
+    objects = [(1, catalog()), (2, pages(kids))]
+    for index, (tag, keep, cid_map, shown, widths, mappings) in enumerate(fonts):
+        n = 3 + 10 * index
+        name = tag + b"+BroadsideMinimal"
+        program, _ = minimal_truetype(keep)
+        map_entry = b"/CIDToGIDMap %d 0 R" % (n + 7) if cid_map is not None else b"/CIDToGIDMap /Identity"
+        objects += [
+            (n, page(contents=n + 1, font=n + 2)),
+            (n + 1, stream(b"", b"BT /F1 24 Tf 72 700 Td %s Tj ET" % shown)),
+            (n + 2, b"<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] "
+                    b"/ToUnicode %d 0 R >>" % (name, n + 3, n + 6)),
+            (n + 3, b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s "
+                    b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R "
+                    b"/W [%s] %s >>" % (name, n + 4, widths, map_entry)),
+            (n + 4, b"<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [0 0 700 700] /ItalicAngle 0 "
+                    b"/Ascent 800 /Descent -200 /CapHeight 700 /StemV 200 /FontFile2 %d 0 R >>" % (name, n + 5)),
+            (n + 5, stream(b"/Length1 %d" % len(program), program)),
+            (n + 6, to_unicode(codespace, mappings)),
+        ]
+        if cid_map is not None:
+            objects.append((n + 7, stream(b"", cid_map)))
+    return simple_file(objects, binary=True)
+
+
+def gen_duplicate_simple_font_subsets() -> bytes:
+    """9.9.2, 9.6.2, 9.6.3, 9.6.5, 9.9 Tables 124 and 125 (issue #731): two pages, as a merge of two documents leaves them, each
+    showing three lines in its own copies of three simple fonts: a TrueType font over ``minimal_truetype()`` (WinAnsiEncoding,
+    nonsymbolic), a Type 1 font over ``minimal_cff()`` (FontFile3 /Type1C, symbolic, no Encoding: the program's custom encoding,
+    with subroutines, flex and an endchar accent) and a Type 1 font over ``minimal_type1()`` (FontFile, no Encoding: the built-in
+    encoding, with Subrs, hint replacement and seac). Page 1 uses the ``AAAAAA+``, ``BBBBBB+`` and ``CCCCCC+`` subsets and shows
+    "H", "HIO" and "H"; page 2 the ``DDDDDD+``, ``EEEEEE+`` and ``FFFFFF+`` subsets and shows "I", Aacute, "a" (A) and "S", and
+    Aacute. A save that merges font subsets writes one font of each kind for both pages."""
+    tt_program, _ = minimal_truetype()
+    cff_program, cff_glyphs = minimal_cff()
+    cff_widths = {code: advance for _, code, advance in cff_glyphs}
+    cff_widths[0x61] = 600
+    cff_first, cff_last = min(cff_widths), max(cff_widths)
+    cff_w = b" ".join(b"%d" % cff_widths.get(c, 0) for c in range(cff_first, cff_last + 1))
+    clear, cipher, fixed = minimal_type1()
+    t1_program = clear + cipher + fixed
+    t1_names = dict(T1_ENCODING)
+    t1_width_of = {"H": 800, "I": 400, "O": 800, "F": 300, "E": 600, "T": 500, "A": 740, "Aacute": 740, "acute": 400}
+    t1_first, t1_last = min(T1_TEXT), max(T1_TEXT)
+    t1_w = b" ".join(b"%d" % t1_width_of.get(t1_names.get(c, ""), 0) for c in range(t1_first, t1_last + 1))
+    shown = [(b"H", b"HIO", b"H"), (b"I", b"\xc1aS", b"I\xc1")]
+    tags = [(b"AAAAAA", b"BBBBBB", b"CCCCCC"), (b"DDDDDD", b"EEEEEE", b"FFFFFF")]
+    kids = [3 + 20 * index for index in range(2)]
+    objects = [(1, catalog()), (2, pages(kids))]
+    for index in range(2):
+        n = 3 + 20 * index
+        tt_name = tags[index][0] + b"+BroadsideMinimal"
+        cff_name = tags[index][1] + b"+BroadsideCff"
+        t1_name = tags[index][2] + b"+BroadsideT1"
+        objects += [
+            (n, b"<< /Type /Page /Parent 2 0 R /MediaBox %s /Contents %d 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R "
+                b"/F3 %d 0 R >> >> >>" % (LETTER, n + 1, n + 2, n + 5, n + 8)),
+            (n + 1, stream(b"", codes_content([("F1", shown[index][0]), ("F2", shown[index][1]), ("F3", shown[index][2])]))),
+            (n + 2, b"<< /Type /Font /Subtype /TrueType /BaseFont /%s /FirstChar 72 /LastChar 73 /Widths [800 400] "
+                    b"/Encoding /WinAnsiEncoding /FontDescriptor %d 0 R >>" % (tt_name, n + 3)),
+            (n + 3, b"<< /Type /FontDescriptor /FontName /%s /Flags 32 /FontBBox [0 0 700 700] /ItalicAngle 0 /Ascent 800 "
+                    b"/Descent -200 /CapHeight 700 /StemV 200 /FontFile2 %d 0 R >>" % (tt_name, n + 4)),
+            (n + 4, stream(b"/Length1 %d" % len(tt_program), tt_program)),
+            (n + 5, b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /FirstChar %d /LastChar %d /Widths [%s] "
+                    b"/FontDescriptor %d 0 R >>" % (cff_name, cff_first, cff_last, cff_w, n + 6)),
+            (n + 6, b"<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [0 0 700 850] /ItalicAngle 0 /Ascent 800 "
+                    b"/Descent -200 /CapHeight 700 /StemV 200 /FontFile3 %d 0 R >>" % (cff_name, n + 7)),
+            (n + 7, stream(b"/Subtype /Type1C", cff_program)),
+            (n + 8, b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /FirstChar %d /LastChar %d /Widths [%s] "
+                    b"/FontDescriptor %d 0 R >>" % (t1_name, t1_first, t1_last, t1_w, n + 9)),
+            (n + 9, b"<< /Type /FontDescriptor /FontName /%s /Flags 32 /FontBBox [0 -10 750 850] /ItalicAngle 0 "
+                    b"/Ascent 850 /Descent -10 /CapHeight 700 /StemV 100 /FontFile %d 0 R >>" % (t1_name, n + 10)),
+            (n + 10, stream(b"/Length1 %d /Length2 %d /Length3 %d" % (len(clear), len(cipher), len(fixed)), t1_program)),
+        ]
+    return simple_file(objects, binary=True)
+
+
+def gen_redact_pii() -> bytes:
+    """Personal data for search and redact (issue #633): an email address, a US Social Security number and a card number split
+    across kerned TJ elements (9.4.3 Table 107), a card number broken across two lines, and an email address and a number in an
+    invisible OCR-style layer (9.3.6 Table 104, mode 3). Every value is a reserved or test value: example.com, the SSN 123-45-6789
+    and 078-05-1120, and the published test card numbers 4111 1111 1111 1111 and 5555 5555 5555 4444."""
+    content = (
+        b"BT /F1 14 Tf 72 720 Td (Customer record) Tj ET\n"
+        b"BT /F1 11 Tf 72 690 Td [(Email: jane.d) -15 (oe@exam) 10 (ple.com) -30 ( \\(primary\\))] TJ ET\n"
+        b"BT /F1 11 Tf 72 670 Td [(SSN: 123-4) -20 (5-6789)] TJ ET\n"
+        b"BT /F1 11 Tf 72 650 Td [(Card: 4111 11) -10 (11 1111 1111)] TJ ET\n"
+        b"BT /F1 11 Tf 72 630 Td (Backup card: 5555 5555) Tj 0 -14 Td (5555 4444 on file) Tj ET\n"
+        b"BT 3 Tr /F1 11 Tf 72 560 Td (Scanned: ocr.copy@example.com 078-05-1120) Tj ET"
+    )
+    return text_file(stream(b"", content))
+
+
+def gen_redact_mixed() -> bytes:
+    """Area redaction over every kind of content (issue #624, 12.5.6.23 Table 195). Page 1 has one Redact annotation, a band from
+    x 60 to 126 with no IC (so no overlay fill), and content that straddles its right edge: Helvetica text under a Span whose
+    ActualText repeats it (14.9.4); a Type 0 font (Identity-H over CIDFontType2, 9.7.6.1); a Type 3 font of one square glyph (9.6.4);
+    an 8 x 8 DeviceRGB Flate image with an 8 x 8 DeviceGray SMask (11.6.5.2); a 16 x 16 DeviceGray baseline JPEG (7.4.8); a 4 x 4
+    DeviceGray inline image (8.9.7); a filled rectangle (8.5.3); and a form XObject (8.10.1) that page 2 paints too, whole."""
+    font, _ = minimal_truetype()
+    rgb = [[c for x in range(8) for c in (32 * x, 32 * y, 128)] for y in range(8)]
+    alpha = [[255 - 16 * y for _ in range(8)] for y in range(8)]
+    gray = [[16 * x for x in range(16)] for _ in range(16)]
+    inline = bytes([0x30, 0x70, 0xB0, 0xF0] * 4)
+    content = (
+        b"/Span << /ActualText (Secret Public) >> BDC BT /F1 18 Tf 72 720 Td (Secret Public) Tj ET EMC\n"
+        b"BT /F2 18 Tf 72 680 Td <000100020001000200010002> Tj ET\n"
+        b"BT /F3 18 Tf 70 640 Td (aaaaa) Tj ET\n"
+        b"q 80 0 0 80 90 520 cm /Im0 Do Q\n"
+        b"q 80 0 0 80 90 420 cm /Im1 Do Q\n"
+        b"q 80 0 0 80 90 320 cm BI /W 4 /H 4 /CS /G /BPC 8 ID " + inline + b" EI Q\n"
+        b"0 0 1 rg 72 250 120 40 re f\n"
+        b"q 1 0 0 1 72 120 cm /Fm0 Do Q"
+    )
+    page2 = b"BT /F1 18 Tf 72 720 Td (Page two paints the form whole) Tj ET\nq 1 0 0 1 72 600 cm /Fm0 Do Q"
+    form = b"0.85 g 0 0 200 100 re f BT 0 g /F1 14 Tf 10 40 Td (Shared Secret) Tj ET"
+    cid_tu = to_unicode(b"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+                        b"2 beginbfchar\n<0001> <0048>\n<0002> <0049>\nendbfchar\n")
+    t3_tu = to_unicode(b"1 begincodespacerange\n<00> <FF>\nendcodespacerange\n", b"1 beginbfchar\n<61> <25A0>\nendbfchar\n")
+    return simple_file([
+        (1, catalog()),
+        (2, pages([3, 4])),
+        (3, page(contents=5, resources=False,
+                 extra=b" /Resources << /Font << /F1 10 0 R /F2 11 0 R /F3 16 0 R >> /XObject << /Im0 20 0 R /Im1 22 0 R /Fm0 23 0 R >> >>"
+                       b" /Annots [24 0 R]")),
+        (4, page(contents=6, resources=False, extra=b" /Resources << /Font << /F1 10 0 R >> /XObject << /Fm0 23 0 R >> >>")),
+        (5, stream(b"", content)),
+        (6, stream(b"", page2)),
+        (10, HELVETICA),
+        (11, b"<< /Type /Font /Subtype /Type0 /BaseFont /BroadsideMinimal /Encoding /Identity-H /DescendantFonts [14 0 R] "
+             b"/ToUnicode 15 0 R >>"),
+        (12, b"<< /Type /FontDescriptor /FontName /BroadsideMinimal /Flags 4 /FontBBox [0 0 700 700] /ItalicAngle 0 "
+             b"/Ascent 800 /Descent -200 /CapHeight 700 /StemV 200 /FontFile2 13 0 R >>"),
+        (13, stream(b"/Length1 %d" % len(font), font)),
+        (14, b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /BroadsideMinimal "
+             b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 12 0 R "
+             b"/CIDToGIDMap /Identity /DW 1000 /W [1 [800 400]] >>"),
+        (15, cid_tu),
+        (16, b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 750 750] /FontMatrix [0.001 0 0 0.001 0 0]"
+             b" /CharProcs << /square 17 0 R >> /Encoding << /Type /Encoding /Differences [97 /square] >>"
+             b" /FirstChar 97 /LastChar 97 /Widths [1000] /ToUnicode 18 0 R >>"),
+        (17, stream(b"", b"1000 0 0 0 750 750 d1 0 0 750 750 re f")),
+        (18, t3_tu),
+        (20, stream(b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                    b"/SMask 21 0 R /Filter /FlateDecode", flate(pack_samples(rgb, 8)))),
+        (21, stream(b"/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 "
+                    b"/Filter /FlateDecode", flate(pack_samples(alpha, 8)))),
+        (22, stream(b"/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceGray /BitsPerComponent 8 "
+                    b"/Filter /DCTDecode", jpeg_encode(16, 16, [gray], [(1, 1)]))),
+        (23, stream(b"/Type /XObject /Subtype /Form /BBox [0 0 200 100] /Resources << /Font << /F1 10 0 R >> >>", form)),
+        (24, b"<< /Type /Annot /Subtype /Redact /Rect [60 100 126 760] /QuadPoints [60 760 126 760 60 100 126 100] /F 4 >>"),
+    ], binary=True)
+
+
+def replace_program(kept: str | None) -> bytes:
+    """A TrueType program whose cmap maps printable ASCII 32-126 to glyphs 1-95, each a rectangle of its own height, the space
+    empty; with ``kept``, only those characters have outlines (the others are empty, as a subset that keeps glyph ids leaves them)."""
+    glyphs = [TtfGlyph()]
+    for code in range(32, 127):
+        keep = code != 32 and (kept is None or chr(code) in kept)
+        glyphs.append(ttf_rect(60, 0, 440, 500 + (code % 6) * 40) if keep else TtfGlyph())
+    metrics = [(500, 0)] + [(500, 60)] * 95
+    cmap = cmap_table([(3, 1, cmap_format4([(32, 126, 1 - 32, None)]))])
+    return ttf_font(glyphs, metrics, len(metrics), cmap, post_table(0x00030000), "BroadsideReplace")
+
+
+def gen_text_replace() -> bytes:
+    """Find and replace in existing content (issue #641). Page 1: a heading in a kerned TJ (9.4.3 Table 107) and a total under a
+    Span whose ActualText repeats it (14.9.4), both in /F1, a TrueType font with WinAnsiEncoding whose embedded program has
+    outlines only for the characters the file shows (a subset, 9.9.2); a customer line in /F2, a Type 0 font (Identity-H,
+    9.7.6.1) over the full program with CIDToGIDMap Identity (9.7.4.2) and a ToUnicode CMap for the shown codes only (9.10.3);
+    and a form XObject (8.10) that page 2 paints too, showing a status in /F1."""
+    shown = "Invoice No. 1234Total: 99 USDStatus: Draft"
+    subset = replace_program(shown)
+    full = replace_program(None)
+    customer = "Customer: Jane Doe"
+    codes = "".join("%04X" % (ord(c) - 31) for c in customer)
+    used = sorted(set(customer))
+    tu = to_unicode(b"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+                    b"%d beginbfchar\n" % len(used)
+                    + b"".join(b"<%04X> <%04X>\n" % (ord(c) - 31, ord(c)) for c in used) + b"endbfchar\n")
+    widths = b" ".join([b"500"] * 95)
+    content = (
+        b"BT /F1 14 Tf 72 720 Td [(Invoice ) -40 (No. 1234)] TJ ET\n"
+        b"BT /F2 12 Tf 72 690 Td <" + codes.encode() + b"> Tj ET\n"
+        b"/Span << /ActualText (Total: 99 USD) >> BDC BT /F1 12 Tf 72 660 Td (Total: 99 USD) Tj ET EMC\n"
+        b"q 1 0 0 1 72 600 cm /Fx Do Q"
+    )
+    resources = b"/Font << /F1 6 0 R /F2 9 0 R >> /XObject << /Fx 15 0 R >>"
+    objects = [
+        (1, catalog()),
+        (2, pages([3, 4])),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox %s /Contents 5 0 R /Resources << %s >> >>" % (LETTER, resources)),
+        (4, b"<< /Type /Page /Parent 2 0 R /MediaBox %s /Contents 14 0 R /Resources << %s >> >>" % (LETTER, resources)),
+        (5, stream(b"", content)),
+        (6, b"<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+BroadsideReplace /FirstChar 32 /LastChar 126 /Widths [" + widths
+            + b"] /Encoding /WinAnsiEncoding /FontDescriptor 7 0 R >>"),
+        (7, b"<< /Type /FontDescriptor /FontName /ABCDEF+BroadsideReplace /Flags 32 /FontBBox [0 0 500 740] /ItalicAngle 0 "
+            b"/Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R >>"),
+        (8, stream(b"/Length1 %d" % len(subset), subset)),
+        (9, b"<< /Type /Font /Subtype /Type0 /BaseFont /BroadsideReplace /Encoding /Identity-H /DescendantFonts [10 0 R] "
+            b"/ToUnicode 13 0 R >>"),
+        (10, b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /BroadsideReplace "
+             b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 11 0 R /DW 500 "
+             b"/CIDToGIDMap /Identity >>"),
+        (11, b"<< /Type /FontDescriptor /FontName /BroadsideReplace /Flags 32 /FontBBox [0 0 500 740] /ItalicAngle 0 "
+             b"/Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 12 0 R >>"),
+        (12, stream(b"/Length1 %d" % len(full), full)),
+        (13, tu),
+        (14, stream(b"", b"q 1 0 0 1 72 600 cm /Fx Do Q")),
+        (15, stream(b"/Type /XObject /Subtype /Form /BBox [0 -5 300 20] /Resources << /Font << /F1 6 0 R >> >>",
+                    b"BT /F1 12 Tf 0 0 Td (Status: Draft) Tj ET")),
+    ]
+    return simple_file(objects, binary=True)
+
+
 FILES = {
     "empty-page.pdf": gen_empty_page,
     "pdf20-header.pdf": gen_pdf20_header,
@@ -7303,6 +8902,7 @@ FILES = {
         "encrypted-mac-sha3", b"Integrity MAC SHA3-256 (R6)", OID_SHA3_256, hashlib.sha3_256),
     "encrypted-empty-owner-password.pdf": gen_encrypted_empty_owner_password,
     "encrypted-embedded-file-open.pdf": gen_encrypted_embedded_file_open,
+    "encrypted-custom-handler.pdf": gen_encrypted_custom_handler,
     "encrypted-user-password.pdf": gen_encrypted_user_password,
     "encrypted-rc4-user-password.pdf": gen_encrypted_rc4_user_password,
     "encrypted-mac-tampered.pdf": gen_encrypted_mac_tampered,
@@ -7349,15 +8949,22 @@ FILES = {
     "layout-headings-lists.pdf": gen_layout_headings_lists,
     "layout-tables.pdf": gen_layout_tables,
     "layout-figures.pdf": gen_layout_figures,
+    "layout-type3-shows.pdf": gen_layout_type3_shows,
+    **borderless_files(),
+    **data_extraction_files(),
     "destinations-all.pdf": gen_destinations_all,
     "outline-full.pdf": gen_outline_full,
     "outline-broken.pdf": gen_outline_broken,
     "functions.pdf": gen_functions,
     "optional-content.pdf": gen_optional_content,
     "optional-content-pages.pdf": gen_optional_content_pages,
+    "optional-content-pattern.pdf": gen_optional_content_pattern,
+    "optional-content-type3.pdf": gen_optional_content_type3,
     "embedded-files.pdf": gen_embedded_files,
     "collection-portfolio.pdf": gen_collection_portfolio,
+    "collection-folders-nested.pdf": gen_collection_folders_nested,
     "associated-files.pdf": gen_associated_files,
+    "factur-x-minimal.pdf": gen_factur_x_minimal,
     "encrypted-wrapper.pdf": gen_encrypted_wrapper,
     "object-metadata.pdf": gen_object_metadata,
     "declarations.pdf": gen_declarations,
@@ -7366,6 +8973,15 @@ FILES = {
     "acroform-fields.pdf": gen_acroform_fields,
     "acroform-filling.pdf": gen_acroform_filling,
     "acroform-xfa.pdf": gen_acroform_xfa,
+    "xfa-hybrid.pdf": gen_xfa_hybrid,
+    "xfa-single-stream.pdf": gen_xfa_single_stream,
+    "form-calculated.pdf": gen_form_calculated,
+    "form-data.fdf": gen_form_data_fdf,
+    "form-data.xfdf": gen_form_data_xfdf,
+    "ocr-page.hocr": gen_ocr_page_hocr,
+    "ocr-page.alto.xml": gen_ocr_page_alto,
+    "svg-features.svg": gen_svg_features,
+    "svg-styled.svg": gen_svg_styled,
     "colorspace-families.pdf": gen_colorspace_families,
     "color-operators.pdf": gen_color_operators,
     "default-colorspaces.pdf": gen_default_colorspaces,
@@ -7393,6 +9009,12 @@ FILES = {
     "image-16bpc.pdf": gen_image_16bpc,
     "image-decode-inverted.pdf": gen_image_decode_inverted,
     "image-alternates.pdf": gen_image_alternates,
+    "image-oversampled.pdf": gen_image_oversampled,
+    "scan-color-text.pdf": gen_scan_color_text,
+    "compare-old.pdf": gen_compare_old,
+    "compare-new.pdf": gen_compare_new,
+    "compare-original.pdf": gen_compare_original,
+    "compare-revised.pdf": gen_compare_revised,
     "jpx-lossless.pdf": gen_jpx_lossless,
     "jpx-subsampled.pdf": gen_jpx_subsampled,
     "jpx-smask-in-data.pdf": gen_jpx_smask_in_data,
@@ -7436,6 +9058,14 @@ FILES = {
     "paths-strokes.pdf": gen_paths_strokes,
     "clipping-paths.pdf": gen_clipping_paths,
     "clip-before-path.pdf": gen_clip_before_path,
+    "duplicate-images.pdf": gen_duplicate_images,
+    "duplicate-font-subsets.pdf": gen_duplicate_font_subsets,
+    "duplicate-simple-font-subsets.pdf": gen_duplicate_simple_font_subsets,
+    "redact-pii.pdf": gen_redact_pii,
+    "redact-mixed.pdf": gen_redact_mixed,
+    "text-replace.pdf": gen_text_replace,
+    "pdfa4e-3d.pdf": gen_pdfa4e_3d,
+    "measure-viewport.pdf": gen_measure_viewport,
 }
 
 
@@ -7516,6 +9146,7 @@ def main(argv: list[str]) -> int:
     out_dir = argv[1] if len(argv) > 1 else os.path.dirname(os.path.abspath(__file__))
     for name, gen in FILES.items():
         data = gen()
+        os.makedirs(os.path.dirname(os.path.join(out_dir, name)), exist_ok=True)
         with open(os.path.join(out_dir, name), "wb") as fh:
             fh.write(data)
         print("%-28s %6d bytes" % (name, len(data)))

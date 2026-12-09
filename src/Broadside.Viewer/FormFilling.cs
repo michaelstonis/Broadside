@@ -46,6 +46,8 @@ public sealed class FormFilling
         _layer = layer;
         layer.Changed += (_, _) => Sync();
         layer.ActionRequested += OnActionRequested;
+        layer.HistoryRestoring += () => Cancel();
+        layer.HistoryRestored += OnHistoryRestored;
         Sync();
     }
 
@@ -54,6 +56,30 @@ public sealed class FormFilling
 
     /// <summary>Gets the annotation layer.</summary>
     public AnnotationLayer Layer => _layer;
+
+    /// <summary>
+    /// Gets or sets the undo and redo history each <see cref="Commit"/>, toggle and reset is recorded in: the layer's
+    /// <see cref="AnnotationLayer.History"/>, which this property reads and sets. Undoing or redoing abandons the edit not yet committed
+    /// and restarts the focused field's edit from its restored value.
+    /// </summary>
+    /// <exception cref="ArgumentException">The history is for another session.</exception>
+    /// <remarks>Not a spec feature; the steps capture field dictionaries (ISO 32000-2 §12.7.4.1).</remarks>
+    public EditHistory? History
+    {
+        get => _layer.History;
+        set => _layer.History = value;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each <see cref="Commit"/> that changes a field also runs
+    /// <see cref="PdfAcroForm.Recalculate"/>, so calculated totals and formatted values update as the user fills the form; off by
+    /// default. The edit and the recalculation are one undo step.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.7.3, Table 224 (<c>CO</c>), and §12.6.3, Table 199: only the recognized Acrobat calls are evaluated, in C#
+    /// with no interpreter; no JavaScript runs. Toggling a check box or radio button does not recalculate.
+    /// </remarks>
+    public bool RecalculatesOnCommit { get; set; }
 
     /// <summary>Gets the focused widget when it belongs to a form field, or <see langword="null"/>.</summary>
     public AnnotationTarget? Target { get; private set; }
@@ -280,15 +306,15 @@ public sealed class FormFilling
         bool changed;
         if (Kind == FieldEditKind.Text)
         {
-            changed = _layer.SetFieldText(target, _text);
+            changed = _layer.SetFieldText(target, _text, RecalculatesOnCommit);
         }
         else if (IsEditableCombo && _selected.Count == 0)
         {
-            changed = _layer.SetFieldChoice(target, _text.Length == 0 ? null : _text);
+            changed = _layer.SetFieldChoice(target, _text.Length == 0 ? null : _text, RecalculatesOnCommit);
         }
         else
         {
-            changed = _layer.SetFieldSelection(target, _selected);
+            changed = _layer.SetFieldSelection(target, _selected, RecalculatesOnCommit);
         }
 
         Begin(target, keepCaret: true);
@@ -336,6 +362,16 @@ public sealed class FormFilling
     {
         // A reset-form action is the form's own: performed here, never a script (§12.7.6.3). Submit and import stay with the shell.
         if (e.Action is PdfResetFormAction reset && _layer.ResetFields(reset.SelectFields()) > 0 && Target is { } target)
+        {
+            Begin(target, keepCaret: false);
+            Raise();
+        }
+    }
+
+    private void OnHistoryRestored()
+    {
+        // The focused field's value may be the one restored: its edit starts again from it.
+        if (Target is { } target && _layer.Focused == target && _layer.GetAnnotation(target) is PdfWidgetAnnotation { Field: not null })
         {
             Begin(target, keepCaret: false);
             Raise();

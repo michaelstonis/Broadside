@@ -1,9 +1,12 @@
 // RS0026: the open entry points follow the core's rule (every asynchronous overload ends in a defaulted cancellation token), so
 // several overloads of OpenAsync carry an optional parameter. Options are overloads, never optional.
-#pragma warning disable RS0026
+#pragma warning disable RS0026, RS0027
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.ExceptionServices;
 using Broadside.Content;
 using Broadside.Graphics;
 using Broadside.Rendering;
+using Broadside.Security;
 
 namespace Broadside.Viewer;
 
@@ -36,7 +39,12 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     /// <summary>The most paused list builds a cooperative session keeps (issue #365).</summary>
     private const int MaxSlicedBuilds = 4;
 
+    /// <summary>The most display lists built under a non-default optional-content state the session keeps.</summary>
+    private const int MaxStateLists = 16;
+
     private readonly bool _remote;
+    private readonly string? _path; // the file the document reads from, which a save must not replace (issue #664)
+    private readonly List<EditHistory> _histories = [];
     private readonly bool _cooperative;
     private readonly TimeSpan _sliceBudget;
     private readonly DisplayIntent _intent;
@@ -50,7 +58,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _slots;
     private readonly Stack<ITileBackend> _idleBackends = new();
-    private readonly PageMetrics?[] _metrics;
+    private PageMetrics?[] _metrics;
     private readonly Dictionary<(int Page, DisplayLayers Layers), PendingBuild> _builds = [];
     private readonly Dictionary<(int Page, DisplayLayers Layers), DisplayListBuild> _slicedBuilds = [];
     private readonly Queue<(int Page, DisplayLayers Layers)> _slicedOrder = new();
@@ -63,13 +71,20 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     private long _presented;
     private long _cancelled;
     private long _edits;
+    private long _savedEdits; // EditCount at open or at the last save: IsModified compares them (issue #664)
+    private long _pageVersion; // advances when the page list changes (ReloadPages, issue #654)
     private int _liveBackends;
     private volatile ColorFilter _colorFilter;
+    private volatile PdfOptionalContentState? _optionalContentState;
+    private volatile bool _redactionPreview;
+    private readonly Dictionary<(int Page, DisplayLayers Layers), (DisplayList List, long Edits, PdfOptionalContentState State)> _stateLists = [];
+    private readonly Queue<(int Page, DisplayLayers Layers)> _stateListOrder = new();
 
-    private DocumentSession(PdfDocument document, ViewerOptions options, bool remote)
+    private DocumentSession(PdfDocument document, ViewerOptions options, bool remote, string? path = null)
     {
         Document = document;
         _remote = remote;
+        _path = path is null ? null : Path.GetFullPath(path);
         _cooperative = options.IsCooperative;
         _sliceBudget = options.SliceBudget;
         _intent = options.Intent;
@@ -84,7 +99,20 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         _reads = _cooperative ? null : new DocumentGate();
         RemoteRenderer = options.RemoteRenderer;
         _colorFilter = options.ColorFilter;
+        Strings = options.Strings ?? ViewerStrings.Default;
+        Culture = options.Culture;
     }
+
+    /// <summary>Gets the table of the text the session's components show (the options' <see cref="ViewerOptions.Strings"/>, or the default).</summary>
+    /// <remarks>Not a spec feature. Issue #665.</remarks>
+    public IViewerStrings Strings { get; }
+
+    /// <summary>Gets the culture the session's components show text in, or <see langword="null"/> to follow <see cref="System.Globalization.CultureInfo.CurrentUICulture"/>.</summary>
+    /// <remarks>Not a spec feature. Issue #665.</remarks>
+    public System.Globalization.CultureInfo? Culture { get; }
+
+    /// <summary>Gets the text for a key in the session's table and culture (see <see cref="ViewerStrings.Resolve"/>).</summary>
+    internal string Text(string key, params ReadOnlySpan<object?> arguments) => ViewerStrings.Resolve(Strings, key, Culture, arguments);
 
     /// <summary>Gets the document. The session owns it and disposes it when it closes.</summary>
     public PdfDocument Document { get; }
@@ -118,7 +146,23 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     internal int LiveBackends => Volatile.Read(ref _liveBackends);
 
     /// <summary>Gets the number of pages.</summary>
-    public int PageCount => _metrics.Length;
+    public int PageCount => Volatile.Read(ref _metrics).Length;
+
+    /// <summary>
+    /// Raised on the editing thread after the document's pages were moved, rotated, inserted or removed (a <see cref="PageOrganizer"/>
+    /// edit, or its undo and redo): every cache keyed by page index is out of date. Lay the pages out again
+    /// (<see cref="PageLayout.Anchor(PageLayout, in Viewport, IReadOnlyList{int})"/> keeps the page in view), and read the page labels
+    /// and the outline again. The session's own components (the tile scheduler, the annotation layer, the search, the selection and
+    /// the accessibility bridge) reset themselves first.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.7.3 (the page tree). Issue #654.</remarks>
+    public event EventHandler<PagesChangedEventArgs>? PagesChanged;
+
+    /// <summary>Raised before <see cref="PagesChanged"/>, for the session's own components, so they are reset before the app hears of it.</summary>
+    internal event EventHandler<PagesChangedEventArgs>? PagesChanging;
+
+    /// <summary>Gets a number that changes whenever the page list does: a render started before a change is dropped, not presented.</summary>
+    internal long PageVersion => Interlocked.Read(ref _pageVersion);
 
     /// <summary>
     /// Gets or sets the color filter tiles are drawn with from now on, such as <see cref="Rendering.ColorFilter.DarkMode"/>; the
@@ -144,6 +188,48 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         get => _colorFilter;
         set => _colorFilter = value;
     }
+
+    /// <summary>
+    /// Gets or sets the optional-content state display lists are built with from now on: which layers (optional content groups) show.
+    /// <see langword="null"/>, the default, uses the default configuration's states (<see cref="PdfOptionalContentProperties.GetDefaultStates"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §8.11.2 (groups) and §8.11.4 (configurations). Layer toggles change only the content options of the display-list
+    /// build: a change drops the lists built under the old state, paused builds included, and every
+    /// <see cref="TileScheduler"/> of the session invalidates all its tiles, so they draw again under the new state; every
+    /// <see cref="AnnotationLayer"/> reads its loaded pages again, so an annotation whose <c>OC</c> is now hidden stops taking part
+    /// (<see cref="Broadside.Annotations.PdfAnnotation.IsVisible(PdfOptionalContentState)"/>). The document's own list cache keeps no
+    /// list built with a state (<see cref="PdfPage.CreateDisplayList(Content.ContentOptions)"/>); the session keeps a few of them until
+    /// the state or the document changes.
+    /// </para>
+    /// <para>The state must come from this session's document (<see cref="PdfDocument.OptionalContent"/>). Set it on the UI thread.</para>
+    /// </remarks>
+    public PdfOptionalContentState? OptionalContentState
+    {
+        get => _optionalContentState;
+        set
+        {
+            if (ReferenceEquals(value, _optionalContentState))
+            {
+                return;
+            }
+
+            _optionalContentState = value;
+            DropSlicedBuilds(-1);
+            lock (_gate)
+            {
+                _stateLists.Clear();
+                _stateListOrder.Clear();
+                _builds.Clear(); // a build under way keeps its waiters; new requests build under the new state
+            }
+
+            OptionalContentChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised on the setter's thread after <see cref="OptionalContentState"/> changed: the schedulers and layers of the session follow it.</summary>
+    internal event EventHandler? OptionalContentChanged;
 
     /// <summary>Gets a value indicating whether the session has been closed.</summary>
     public bool IsClosed
@@ -214,8 +300,12 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(path);
         options ??= new ViewerOptions();
         PdfEngine engine = EngineOf(options);
-        PdfDocument document = options.Credentials is { } credentials ? engine.Open(path, credentials) : engine.Open(path);
-        return new DocumentSession(document, options, remote: false);
+        PdfDocument document = OpenWithPrompt(
+            options,
+            Path.GetFileName(path),
+            options.Credentials,
+            credentials => credentials is null ? engine.Open(path) : engine.Open(path, credentials));
+        return new DocumentSession(document, options, remote: false, path);
     }
 
     /// <summary>Opens a document from a stream, which the caller keeps open for the session's lifetime and disposes after it.</summary>
@@ -228,7 +318,26 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(stream);
         options ??= new ViewerOptions();
         PdfEngine engine = EngineOf(options);
-        PdfDocument document = options.Credentials is { } credentials ? engine.Open(stream, credentials) : engine.Open(stream);
+        string? name = NameOf(stream);
+        if (options.PasswordPrompt is not null && !stream.CanSeek)
+        {
+            // A retry reads the file again: a stream that cannot seek is read once, into memory.
+            var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            ReadOnlyMemory<byte> bytes = copy.GetBuffer().AsMemory(0, (int)copy.Length);
+            return new DocumentSession(OpenWithPrompt(options, name, options.Credentials, credentials => OpenBytes(engine, bytes, credentials)), options, remote: false);
+        }
+
+        long start = stream.CanSeek ? stream.Position : -1;
+        PdfDocument document = OpenWithPrompt(options, name, options.Credentials, credentials =>
+        {
+            if (start >= 0)
+            {
+                stream.Position = start;
+            }
+
+            return credentials is null ? engine.Open(stream) : engine.Open(stream, credentials);
+        });
         return new DocumentSession(document, options, remote: false);
     }
 
@@ -241,7 +350,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     {
         options ??= new ViewerOptions();
         PdfEngine engine = EngineOf(options);
-        PdfDocument document = options.Credentials is { } credentials ? engine.Open(bytes, credentials) : engine.Open(bytes);
+        PdfDocument document = OpenWithPrompt(options, null, options.Credentials, credentials => OpenBytes(engine, bytes, credentials));
         return new DocumentSession(document, options, remote: false);
     }
 
@@ -259,19 +368,60 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(stream);
         options ??= new ViewerOptions();
         PdfEngine engine = EngineOf(options);
-        PdfDocument document;
-        if (options.Credentials is { } credentials)
+        string? name = NameOf(stream);
+        Func<PdfCredentials?, CancellationToken, Task<PdfDocument>> open;
+        if (options.Credentials is not null || (options.PasswordPrompt is not null && !stream.CanSeek))
         {
+            // Read once into memory: credentials open bytes, and a retry after a prompt reads the file again.
             var copy = new MemoryStream();
             await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
-            document = engine.Open(copy.GetBuffer().AsMemory(0, (int)copy.Length), credentials);
+            ReadOnlyMemory<byte> bytes = copy.GetBuffer().AsMemory(0, (int)copy.Length);
+            open = (credentials, _) => Task.FromResult(OpenBytes(engine, bytes, credentials));
         }
         else
         {
-            document = await engine.OpenAsync(stream, cancellationToken).ConfigureAwait(false);
+            long start = stream.CanSeek ? stream.Position : -1;
+            open = (credentials, token) =>
+            {
+                if (start >= 0)
+                {
+                    stream.Position = start;
+                }
+
+                return credentials is null ? engine.OpenAsync(stream, token) : engine.OpenAsync(stream, credentials, token);
+            };
         }
 
+        PdfDocument document = await OpenWithPromptAsync(options, name, options.Credentials, canPrompt: true, open, cancellationToken).ConfigureAwait(false);
         return new DocumentSession(document, options, remote: false);
+    }
+
+    /// <summary>
+    /// Opens the document at a path asynchronously: the file is opened on a worker, and an encrypted file the options' credentials do
+    /// not open is prompted for (<see cref="ViewerOptions.PasswordPrompt"/>) on the calling thread, which is how a view opens its
+    /// <c>Source</c>.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">The session's options, or <see langword="null"/> for defaults.</param>
+    /// <param name="cancellationToken">Cancels the open.</param>
+    /// <returns>The session; the caller closes it.</returns>
+    /// <exception cref="PdfPasswordException">
+    /// The document has a user password and neither the credentials nor the prompt's answers opened it, or the prompt canceled.
+    /// </exception>
+    /// <remarks>ISO 32000-2 §7.5 and §7.6.4.1. Issue #664.</remarks>
+    public static async Task<DocumentSession> OpenAsync(string path, ViewerOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        options ??= new ViewerOptions();
+        PdfEngine engine = EngineOf(options);
+        PdfDocument document = await OpenWithPromptAsync(
+            options,
+            Path.GetFileName(path),
+            options.Credentials,
+            canPrompt: true,
+            (credentials, token) => Task.Run(() => credentials is null ? engine.Open(path) : engine.Open(path, credentials), token),
+            cancellationToken).ConfigureAwait(false);
+        return new DocumentSession(document, options, remote: false, path);
     }
 
     /// <summary>
@@ -289,7 +439,15 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(uri);
         options ??= new ViewerOptions();
-        PdfDocument document = await EngineOf(options).OpenAsync(httpClient, uri, cancellationToken).ConfigureAwait(false);
+        PdfEngine engine = EngineOf(options);
+        string? name = uri.IsAbsoluteUri && uri.Segments is [.., var last] && last.Length > 1 ? Uri.UnescapeDataString(last.TrimEnd('/')) : null;
+        PdfDocument document = await OpenWithPromptAsync(
+            options,
+            name,
+            credentials: null,
+            canPrompt: options.Engine is null, // a prompted password goes into an engine built from the document options
+            (credentials, token) => (credentials is null ? engine : RemoteEngine(options, credentials)).OpenAsync(httpClient, uri, token),
+            cancellationToken).ConfigureAwait(false);
         return new DocumentSession(document, options, remote: true);
     }
 
@@ -305,7 +463,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, PageCount);
         lock (_gate)
         {
-            if (_metrics[pageIndex] is { } known)
+            if ((uint)pageIndex < (uint)_metrics.Length && _metrics[pageIndex] is { } known)
             {
                 metrics = known;
                 return true;
@@ -412,6 +570,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
 
         CancellationTokenSource operation = Enter(cancellationToken);
         CancellationToken token = operation.Token;
+        long version = PageVersion;
         bool slot = false;
         ITileBackend? backend = null;
         try
@@ -423,6 +582,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
             {
                 // An overlay with nothing on it: the scheduler keeps it without pixels (#357).
                 token.ThrowIfCancellationRequested();
+                ThrowIfPagesChanged(version, token);
                 empty.PresentEmpty(tile);
                 Interlocked.Increment(ref _presented);
                 return;
@@ -431,7 +591,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
             await _slots.WaitAsync(token).ConfigureAwait(true);
             slot = true;
             backend = RentBackend();
-            await DrawAndPresentAsync(tile, surface, backend, list, transform, token).ConfigureAwait(true);
+            await DrawAndPresentAsync(tile, surface, backend, list, transform, version, token).ConfigureAwait(true);
             Interlocked.Increment(ref _presented);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -483,6 +643,189 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     /// caller's thread, so the scope does nothing.
     /// </remarks>
     public IDisposable BeginEdit()
+    {
+        bool modified = IsModified;
+        IDisposable scope = BeginEditCore();
+        if (!modified)
+        {
+            try
+            {
+                ModifiedChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch
+            {
+                scope.Dispose();
+                throw;
+            }
+        }
+
+        return scope;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the document was edited (<see cref="BeginEdit"/>) since it was opened or last saved with
+    /// <see cref="SaveAsync(Stream, CancellationToken)"/>.
+    /// </summary>
+    /// <remarks>
+    /// Not a spec feature (issue #664). Every edit made through the session's components counts, an undo or a redo included, so an
+    /// edit undone back to the saved state still counts as a change; <see cref="EditHistory.IsModified"/> tells those apart.
+    /// </remarks>
+    public bool IsModified => EditCount != Interlocked.Read(ref _savedEdits);
+
+    /// <summary>Raised on the editing thread when <see cref="IsModified"/> changes: at the first edit after an open or a save, and after a save.</summary>
+    /// <remarks>Not a spec feature (issue #664). A view raises its own <c>Closing</c> event with the value before it replaces the document.</remarks>
+    public event EventHandler? ModifiedChanged;
+
+    /// <summary>
+    /// Saves the document to a stream: by default as an incremental update after the file's bytes (§7.5.6), so a signed file keeps its
+    /// signatures, or as a complete file where an update cannot be written (a file whose cross-reference information was rebuilt) and
+    /// for a remote document.
+    /// </summary>
+    /// <param name="output">Where to write, from its current position; not disposed.</param>
+    /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <returns>A task that completes, on the caller's context, once the file is written.</returns>
+    /// <exception cref="ObjectDisposedException">The session is closed.</exception>
+    /// <exception cref="NotSupportedException">The document cannot be saved as asked (see <see cref="PdfDocument.Save(Stream, PdfSaveOptions)"/>).</exception>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §7.5 (the file structure) and §7.5.6 (incremental updates). Call it on the editing thread (the UI thread): it writes
+    /// the live document inside <see cref="BeginEdit"/>, so no worker reads it meanwhile (appearances may be generated as it writes),
+    /// and a paused cooperative build is dropped. A remote document's missing bytes are fetched first (<see cref="PdfDocument.ReadAsync{T}"/>).
+    /// </para>
+    /// <para>
+    /// Once written, <see cref="IsModified"/> is <see langword="false"/> and every <see cref="EditHistory"/> of the session is marked
+    /// saved (<see cref="EditHistory.MarkSaved"/>). A save that fails leaves both as they were. Reading repairs are in the document's
+    /// diagnostics already; the save adds or hides none.
+    /// </para>
+    /// </remarks>
+    public Task SaveAsync(Stream output, CancellationToken cancellationToken = default) => SaveToStreamAsync(output, null, cancellationToken);
+
+    /// <summary>Saves the document to a stream as <paramref name="options"/> say (see <see cref="SaveAsync(Stream, CancellationToken)"/>).</summary>
+    /// <param name="output">Where to write, from its current position; not disposed.</param>
+    /// <param name="options">How to lay the file out.</param>
+    /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <returns>A task that completes, on the caller's context, once the file is written.</returns>
+    /// <remarks>ISO 32000-2 §7.5 and §7.5.6. Issue #664.</remarks>
+    public Task SaveAsync(Stream output, PdfSaveOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return SaveToStreamAsync(output, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Saves the document to a file, replacing it: written to a temporary file beside it and moved over it once complete, as
+    /// <see cref="SaveAsync(Stream, CancellationToken)"/> writes it.
+    /// </summary>
+    /// <param name="path">The file. Not the file the session reads the document from.</param>
+    /// <param name="cancellationToken">Cancels the writes; a canceled save leaves an existing file as it was.</param>
+    /// <returns>A task that completes, on the caller's context, once the file is written.</returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or names the file the session reads from.</exception>
+    /// <exception cref="ObjectDisposedException">The session is closed.</exception>
+    /// <remarks>ISO 32000-2 §7.5 and §7.5.6. Issue #664.</remarks>
+    public Task SaveAsync(string path, CancellationToken cancellationToken = default) => SaveToFileAsync(path, null, cancellationToken);
+
+    /// <summary>Saves the document to a file as <paramref name="options"/> say (see <see cref="SaveAsync(string, CancellationToken)"/>).</summary>
+    /// <param name="path">The file. Not the file the session reads the document from.</param>
+    /// <param name="options">How to lay the file out.</param>
+    /// <param name="cancellationToken">Cancels the writes; a canceled save leaves an existing file as it was.</param>
+    /// <returns>A task that completes, on the caller's context, once the file is written.</returns>
+    /// <remarks>ISO 32000-2 §7.5 and §7.5.6. Issue #664.</remarks>
+    public Task SaveAsync(string path, PdfSaveOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return SaveToFileAsync(path, options, cancellationToken);
+    }
+
+    /// <summary>Takes in an <see cref="EditHistory"/> of this session, which a save marks saved.</summary>
+    internal void AttachHistory(EditHistory history)
+    {
+        lock (_gate)
+        {
+            _histories.Add(history);
+        }
+    }
+
+    private Task SaveToStreamAsync(Stream output, PdfSaveOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return SaveCoreAsync(
+            chosen => _remote ? WriteRemoteAsync(chosen, (bytes, token) => output.WriteAsync(bytes, token).AsTask(), cancellationToken) : Document.SaveAsync(output, chosen, cancellationToken),
+            options);
+    }
+
+    private Task SaveToFileAsync(string path, PdfSaveOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (_path is { } source && string.Equals(source, Path.GetFullPath(path), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("The session reads the document from this file; save to another file.", nameof(path));
+        }
+
+        return SaveCoreAsync(
+            chosen => _remote ? WriteRemoteAsync(chosen, (bytes, token) => File.WriteAllBytesAsync(path, bytes, token), cancellationToken) : Document.SaveAsync(path, chosen, cancellationToken),
+            options);
+    }
+
+    private async Task SaveCoreAsync(Func<PdfSaveOptions, Task> write, PdfSaveOptions? options)
+    {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
+        bool fallback = options is null && Document.DefaultSaveOptions is null && !_remote;
+        PdfSaveOptions chosen = options ?? Document.DefaultSaveOptions ?? new PdfSaveOptions().WithIncrementalUpdate(!_remote);
+        bool modified = IsModified;
+        long edits;
+        using (BeginEditCore())
+        {
+            edits = EditCount;
+            try
+            {
+                await write(chosen).ConfigureAwait(true);
+            }
+            catch (NotSupportedException) when (fallback)
+            {
+                // The default incremental update cannot be written (a rebuilt cross-reference table): planned before any byte is
+                // written, so the output is untouched and a complete file goes there instead.
+                await write(new PdfSaveOptions()).ConfigureAwait(true);
+            }
+        }
+
+        Interlocked.Exchange(ref _savedEdits, edits);
+        if (IsModified)
+        {
+            return; // an edit started while the file was written: it is not in the file
+        }
+
+        EditHistory[] histories;
+        lock (_gate)
+        {
+            histories = [.. _histories];
+        }
+
+        foreach (EditHistory history in histories)
+        {
+            history.MarkSaved();
+        }
+
+        if (modified)
+        {
+            ModifiedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private async Task WriteRemoteAsync(PdfSaveOptions options, Func<byte[], CancellationToken, Task> write, CancellationToken cancellationToken)
+    {
+        // The writer reads the whole file synchronously: each range it misses is fetched and the save runs again.
+        byte[] bytes = await Document.ReadAsync(
+            document =>
+            {
+                using var buffer = new MemoryStream();
+                document.Save(buffer, options);
+                return buffer.ToArray();
+            },
+            cancellationToken).ConfigureAwait(true);
+        await write(bytes, cancellationToken).ConfigureAwait(true);
+    }
+
+    private EditScope BeginEditCore()
     {
         DropSlicedBuilds(-1); // a paused list build must not continue over an edit (issue #365)
         Interlocked.Increment(ref _edits); // nor a paused extraction (issue #546)
@@ -596,6 +939,68 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         return result(work);
     }
 
+    /// <summary>
+    /// Takes in a change of the document's page list (issue #654), made inside <see cref="BeginEdit"/> on the editing thread: the page
+    /// geometry of pages that only moved is kept under their new index (never read again), that of changed pages is read now, list
+    /// builds keyed by the old indices are forgotten, renders already started are dropped instead of presented, and
+    /// <see cref="PagesChanged"/> is raised.
+    /// </summary>
+    /// <param name="oldToNew">For each page before the change, its index after it, or -1 when it was removed.</param>
+    /// <param name="changed">The indices, after the change, of pages that were not there before or whose geometry changed (a rotation).</param>
+    internal void ReloadPages(IReadOnlyList<int> oldToNew, IReadOnlyCollection<int> changed)
+    {
+        ArgumentNullException.ThrowIfNull(oldToNew);
+        ArgumentNullException.ThrowIfNull(changed);
+        PdfPageCollection pages = Document.Pages;
+        int count = pages.Count;
+        var metrics = new PageMetrics?[count];
+        var args = new PagesChangedEventArgs(oldToNew, count, changed);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            PageMetrics?[] previous = _metrics;
+            for (int old = 0; old < previous.Length && old < oldToNew.Count; old++)
+            {
+                int index = oldToNew[old];
+                if (index >= 0 && index < count && previous[old] is { } known && !args.IsModified(index))
+                {
+                    metrics[index] = known with { Index = index };
+                }
+            }
+
+            // Builds in progress for the old indices finish for whoever waits on them, but no new request joins them.
+            _builds.Clear();
+            Interlocked.Increment(ref _pageVersion);
+            Volatile.Write(ref _metrics, metrics);
+        }
+
+        foreach (int index in changed)
+        {
+            if ((uint)index < (uint)count && !_remote)
+            {
+                PageMetrics read = PageMetrics.Of(index, pages[index]);
+                lock (_gate)
+                {
+                    metrics[index] = read;
+                }
+            }
+        }
+
+        DropSlicedBuilds(-1);
+        PagesChanging?.Invoke(this, args);
+        PagesChanged?.Invoke(this, args);
+    }
+
+    private void ThrowIfPagesChanged(long version, CancellationToken token)
+    {
+        if (Interlocked.Read(ref _pageVersion) != version)
+        {
+            // The tile's page index names another page now (or none): the render is dropped, never presented (issue #654).
+            Interlocked.Increment(ref _cancelled);
+            throw new OperationCanceledException("The document's pages changed while the tile rendered.", token);
+        }
+    }
+
     /// <summary>Closes the session: cancels pending work; the backends and the document are released once that work has stopped.</summary>
     public void Dispose() => _ = CloseAsync();
 
@@ -606,9 +1011,155 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     private static PdfEngine EngineOf(ViewerOptions options) =>
         options.Engine ?? new PdfEngine(options.DocumentOptions ?? new PdfOptions());
 
+    private static PdfDocument OpenBytes(PdfEngine engine, ReadOnlyMemory<byte> bytes, PdfCredentials? credentials) =>
+        credentials is null ? engine.Open(bytes) : engine.Open(bytes, credentials);
+
+    private static string? NameOf(Stream stream) => stream is FileStream file ? Path.GetFileName(file.Name) : null;
+
+    /// <summary>An engine like <see cref="EngineOf"/>'s that opens a remote document with a prompted password, which it does not keep.</summary>
+    private static PdfEngine RemoteEngine(ViewerOptions options, PdfCredentials credentials)
+    {
+        // The engine copies its options: the password is on them only while it is built.
+        PdfOptions document = options.DocumentOptions ?? new PdfOptions();
+        document.WithCredentials(credentials);
+        try
+        {
+            return new PdfEngine(document);
+        }
+        finally
+        {
+            document.WithCredentials(null);
+        }
+    }
+
+    /// <summary>
+    /// Opens with <paramref name="credentials"/> and, when the document wants a password the options' prompt can give, asks it and opens
+    /// again (ISO 32000-2 §7.6.4.1), up to <see cref="ViewerOptions.MaxPasswordAttempts"/> times. Synchronous: the prompt is asked on the
+    /// calling thread and waited for.
+    /// </summary>
+    private static PdfDocument OpenWithPrompt(ViewerOptions options, string? name, PdfCredentials? credentials, Func<PdfCredentials?, PdfDocument> open)
+    {
+        if (PromptOf(options, credentials, canPrompt: true) is not { } prompt)
+        {
+            return open(credentials);
+        }
+
+        PdfPasswordException failed;
+        try
+        {
+            return open(credentials);
+        }
+        catch (PdfPasswordException exception)
+        {
+            failed = exception;
+        }
+
+        for (int attempt = 1; ; attempt++)
+        {
+            ValueTask<string?> asked = prompt.RequestAsync(name, failed.Failure, attempt, CancellationToken.None);
+            string? password = asked.IsCompleted ? asked.Result : asked.AsTask().GetAwaiter().GetResult();
+            if (password is null)
+            {
+                ExceptionDispatchInfo.Throw(failed); // canceled: the open fails as it did without a prompt
+            }
+
+            try
+            {
+                return open(new PdfPassword(password)); // used for this open and dropped
+            }
+            catch (PdfPasswordException exception) when (attempt < options.MaxPasswordAttempts)
+            {
+                failed = exception;
+            }
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="OpenWithPrompt"/>, asynchronously: the prompt is asked on the synchronization context the open started on (the
+    /// UI thread), whatever thread the failed attempt ended on.
+    /// </summary>
+    private static async Task<PdfDocument> OpenWithPromptAsync(
+        ViewerOptions options,
+        string? name,
+        PdfCredentials? credentials,
+        bool canPrompt,
+        Func<PdfCredentials?, CancellationToken, Task<PdfDocument>> open,
+        CancellationToken cancellationToken)
+    {
+        if (PromptOf(options, credentials, canPrompt) is not { } prompt)
+        {
+            return await open(credentials, cancellationToken).ConfigureAwait(false);
+        }
+
+        SynchronizationContext? context = SynchronizationContext.Current;
+        int limit = options.MaxPasswordAttempts;
+        PdfPasswordException failed;
+        try
+        {
+            return await open(credentials, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PdfPasswordException exception)
+        {
+            failed = exception;
+        }
+
+        for (int attempt = 1; ; attempt++)
+        {
+            string? password = await AskAsync(prompt, context, name, failed.Failure, attempt, cancellationToken).ConfigureAwait(false);
+            if (password is null)
+            {
+                ExceptionDispatchInfo.Throw(failed); // canceled: the open fails as it did without a prompt
+            }
+
+            try
+            {
+                return await open(new PdfPassword(password), cancellationToken).ConfigureAwait(false); // used for this open and dropped
+            }
+            catch (PdfPasswordException exception) when (attempt < limit)
+            {
+                failed = exception;
+            }
+        }
+    }
+
+    private static IPasswordPrompt? PromptOf(ViewerOptions options, PdfCredentials? credentials, bool canPrompt) =>
+        canPrompt && credentials is not PdfCertificateCredentials ? options.PasswordPrompt : null;
+
+    private static Task<string?> AskAsync(
+        IPasswordPrompt prompt, SynchronizationContext? context, string? name, PdfPasswordFailure failure, int attempt, CancellationToken cancellationToken)
+    {
+        if (context is null || ReferenceEquals(SynchronizationContext.Current, context))
+        {
+            return prompt.RequestAsync(name, failure, attempt, cancellationToken).AsTask();
+        }
+
+        var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Post(_ => _ = AskOnContextAsync(prompt, answer, name, failure, attempt, cancellationToken), null);
+        return answer.Task;
+    }
+
+    private static async Task AskOnContextAsync(
+        IPasswordPrompt prompt, TaskCompletionSource<string?> answer, string? name, PdfPasswordFailure failure, int attempt, CancellationToken cancellationToken)
+    {
+        try
+        {
+            answer.TrySetResult(await prompt.RequestAsync(name, failure, attempt, cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException exception)
+        {
+            answer.TrySetCanceled(exception.CancellationToken);
+        }
+#pragma warning disable CA1031 // the prompt's failure is the open's
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            answer.TrySetException(exception);
+        }
+    }
+
     private static async ValueTask YieldAsync(CancellationToken cancellationToken) => await Task.Yield();
 
-    private async Task DrawAndPresentAsync(Tile tile, IRenderSurface surface, ITileBackend backend, DisplayList list, Matrix transform, CancellationToken token)
+    private async Task DrawAndPresentAsync(Tile tile, IRenderSurface surface, ITileBackend backend, DisplayList list, Matrix transform, long version, CancellationToken token)
     {
         ColorFilter filter = _colorFilter;
         using var target = new Bitmap(tile.Region.Width, tile.Region.Height);
@@ -635,6 +1186,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
 
                 // A render cancelled after its last slice still never reaches the surface.
                 token.ThrowIfCancellationRequested();
+                ThrowIfPagesChanged(version, token);
                 if (!surface.AcceptsDevicePixels)
                 {
                     rendering.ReadBack();
@@ -653,6 +1205,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
                     },
                     token).ConfigureAwait(true);
                 token.ThrowIfCancellationRequested();
+                ThrowIfPagesChanged(version, token);
                 surface.Present(tile, target);
             }
         }
@@ -666,6 +1219,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, PageCount);
+        long version = PageVersion;
         PdfPage page;
         PageMetrics metrics;
         if (_reads is { } reads && _remote)
@@ -706,7 +1260,10 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
 
         lock (_gate)
         {
-            _metrics[pageIndex] ??= metrics;
+            if (version == _pageVersion)
+            {
+                _metrics[pageIndex] ??= metrics; // a page read before the pages changed is not the page at that index now
+            }
         }
 
         return page;
@@ -776,13 +1333,37 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     private static Task<Matrix> ReadTileTransformAsync(DocumentGate reads, PdfPage page, Tile tile, CancellationToken token) =>
         reads.ReadAsync(_ => GetTileTransform(page, tile), token);
 
-    private Task<DisplayList> BuildOnWorkerAsync(PdfPage page, DisplayLayers layers, CancellationToken token) =>
-        _reads!.ReadAsync(read => page.CreateDisplayList(layers, _intent, ListOptions(read)), token);
+    private Task<DisplayList> BuildOnWorkerAsync(PdfPage page, DisplayLayers layers, PdfOptionalContentState? state, CancellationToken token) =>
+        _reads!.ReadAsync(read => page.CreateDisplayList(layers, _intent, ListOptions(state, read)), token);
 
     /// <summary>Builds (or takes from the document's cache) a page's list on the calling thread: the tile scheduler's cooperative path.</summary>
     // Form-field widgets without an appearance draw a transient one (#218): display only, the document is left as it is.
-    private ContentOptions ListOptions(CancellationToken token) =>
-        new ContentOptions().WithCancellation(token).WithTransientFieldAppearances(_transientFieldAppearances);
+    private ContentOptions ListOptions(CancellationToken token) => ListOptions(_optionalContentState, token);
+
+    private ContentOptions ListOptions(PdfOptionalContentState? state, CancellationToken token) =>
+        new ContentOptions().WithCancellation(token).WithTransientFieldAppearances(_transientFieldAppearances).WithOptionalContentState(state)
+            .WithRedactionPreview(_redactionPreview);
+
+    /// <summary>
+    /// Gets or sets whether display lists draw Redact annotations as they will look once applied (<see cref="ContentOptions.RedactionPreview"/>);
+    /// set by <see cref="RedactionSession.IsPreviewing"/>, which then redraws the annotation tiles. A change stops the paused list builds
+    /// and the lists kept for an optional-content state, as an edit does.
+    /// </summary>
+    internal bool RedactionPreview
+    {
+        get => _redactionPreview;
+        set
+        {
+            if (_redactionPreview == value)
+            {
+                return;
+            }
+
+            _redactionPreview = value;
+            DropSlicedBuilds(-1);
+            Interlocked.Increment(ref _edits);
+        }
+    }
 
     internal DisplayList CreateDisplayList(PdfPage page, DisplayLayers layers, CancellationToken token) =>
         page.CreateDisplayList(layers, _intent, ListOptions(token));
@@ -796,13 +1377,19 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     {
         token.ThrowIfCancellationRequested();
         (int, DisplayLayers) key = (pageIndex, layers);
+        if (TryGetStateList(key, out DisplayList? kept))
+        {
+            return kept;
+        }
+
         DisplayListBuild? build;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             if (!_slicedBuilds.TryGetValue(key, out build))
             {
-                build = page.BeginDisplayList(layers, _intent, new ContentOptions().WithCancellation(_closing.Token));
+                build = page.BeginDisplayList(layers, _intent, new ContentOptions().WithCancellation(_closing.Token).WithOptionalContentState(_optionalContentState)
+                    .WithRedactionPreview(_redactionPreview));
                 if (!build.IsCompleted)
                 {
                     while (_slicedBuilds.Count >= MaxSlicedBuilds && _slicedOrder.Count > 0)
@@ -838,7 +1425,62 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         }
 
         ForgetSlicedBuild(key, build);
+        KeepStateList(key, build.Result, EditCount, _optionalContentState);
         return build.Result;
+    }
+
+    /// <summary>
+    /// A list built under <see cref="OptionalContentState"/> that the session kept (the document's cache keeps none), or none when the
+    /// state is the default, changed or the document was edited since.
+    /// </summary>
+    private bool TryGetStateList((int, DisplayLayers) key, [NotNullWhen(true)] out DisplayList? list)
+    {
+        list = null;
+        PdfOptionalContentState? state = _optionalContentState;
+        if (state is null)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            if (_stateLists.TryGetValue(key, out var kept) && ReferenceEquals(kept.State, state) && kept.Edits == EditCount)
+            {
+                list = kept.List;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Keeps a list built under a non-default state, the last few of them, while the state and the document stay as they were.</summary>
+    private void KeepStateList((int, DisplayLayers) key, DisplayList list, long edits, PdfOptionalContentState? state)
+    {
+        if (state is null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(state, _optionalContentState) || edits != EditCount)
+            {
+                return;
+            }
+
+            if (!_stateLists.ContainsKey(key))
+            {
+                while (_stateLists.Count >= MaxStateLists && _stateListOrder.TryDequeue(out (int, DisplayLayers) oldest))
+                {
+                    _stateLists.Remove(oldest);
+                }
+
+                _stateListOrder.Enqueue(key);
+            }
+
+            _stateLists[key] = (list, edits, state);
+        }
     }
 
     /// <summary>Drops the paused list builds of a page (all pages when <paramref name="pageIndex"/> is negative): after an edit.</summary>
@@ -893,6 +1535,11 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         // Requests for the same list while it is being built share one build (the tiles of a page arrive together). The build stops
         // when every requester has stopped waiting, or when the session closes.
         (int, DisplayLayers) key = (pageIndex, layers);
+        if (TryGetStateList(key, out DisplayList? kept))
+        {
+            return kept;
+        }
+
         PendingBuild? build;
         bool start = false;
         lock (_gate)
@@ -946,7 +1593,11 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     {
         try
         {
-            build.Completion.TrySetResult(await BuildCoreAsync(page, layers, build.Cancellation.Token).ConfigureAwait(false));
+            long edits = EditCount;
+            PdfOptionalContentState? state = _optionalContentState;
+            DisplayList list = await BuildCoreAsync(page, layers, state, build.Cancellation.Token).ConfigureAwait(false);
+            KeepStateList(key, list, edits, state);
+            build.Completion.TrySetResult(list);
         }
         catch (OperationCanceledException exception)
         {
@@ -972,9 +1623,9 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         }
     }
 
-    private async ValueTask<DisplayList> BuildCoreAsync(PdfPage page, DisplayLayers layers, CancellationToken token)
+    private async ValueTask<DisplayList> BuildCoreAsync(PdfPage page, DisplayLayers layers, PdfOptionalContentState? state, CancellationToken token)
     {
-        ContentOptions options = ListOptions(token);
+        ContentOptions options = ListOptions(state, token);
         for (int attempt = 0; ; attempt++)
         {
             try
@@ -995,7 +1646,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
                 }
 
                 // A read: an edit stops the build and it starts again after the edit.
-                return await BuildOnWorkerAsync(page, layers, token).ConfigureAwait(false);
+                return await BuildOnWorkerAsync(page, layers, state, token).ConfigureAwait(false);
             }
             catch (PdfRangeNotLoadedException) when (_remote && attempt == 0)
             {

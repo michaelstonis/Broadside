@@ -97,6 +97,34 @@ public readonly ref struct DocumentBuilder
         return this;
     }
 
+    /// <summary>
+    /// Hyphenates the document's paragraphs automatically: a word that does not fit its line may break at a hyphenation point of the
+    /// hyphenator for its language, showing a hyphen. <c>Hyphenate(false)</c> on an element or group turns it off there. The
+    /// <c>Broadside.Layout.Hyphenation</c> package ships patterns for many languages (<c>HyphenationPatterns.Default</c>).
+    /// </summary>
+    /// <param name="hyphenation">The hyphenators and limits; <see cref="Hyphenation.None"/> for none (the default).</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hyphenation"/> is null.</exception>
+    /// <remarks>ISO 32000-2 §14.9.2 (the language that picks the hyphenator) and §14.9.4 (broken words read back whole).</remarks>
+    public DocumentBuilder WithHyphenation(Hyphenation hyphenation)
+    {
+        ArgumentNullException.ThrowIfNull(hyphenation);
+        Context.Hyphenation = hyphenation;
+        return this;
+    }
+
+    /// <summary>Sets how footnotes (<see cref="TextBuilder.Footnote(Action{ContainerBuilder})"/>) are numbered and separated from the text.</summary>
+    /// <param name="style">The footnote style; <see cref="FootnoteStyle.Default"/> numbers 1, 2, 3 through the document.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
+    /// <remarks>ISO 32000-2 §14.8.4.5 (<c>FENote</c>).</remarks>
+    public DocumentBuilder WithFootnotes(FootnoteStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        Context.Footnotes = style;
+        return this;
+    }
+
     /// <summary>Sets the theme: fonts, sizes, colors, element styles and the default page setup.</summary>
     /// <param name="theme">The theme.</param>
     /// <returns>This builder.</returns>
@@ -306,6 +334,22 @@ public readonly ref struct SectionBuilder
     public SectionBuilder Landscape()
     {
         Section.Landscape = true;
+        return this;
+    }
+
+    /// <summary>Sets the direction the section's body is written in: horizontal lines (the default) or vertical columns from right to left.</summary>
+    /// <param name="mode">The writing mode.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined value.</exception>
+    /// <remarks>ISO 32000-2 §14.8.5.4.2 (<c>WritingMode</c> <c>TbRl</c>); see <see cref="PageTemplate.WritingMode"/>.</remarks>
+    public SectionBuilder WritingMode(FlowWritingMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The writing mode shall be a defined value.");
+        }
+
+        Section.WritingMode = mode;
         return this;
     }
 

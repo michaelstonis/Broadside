@@ -7,7 +7,7 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 ## Reading and the document model
 
 - **Typed views of preserved data.** Articles and threads, thumbnails, measurement and geospatial dictionaries, page-piece dictionaries, web capture and document parts are kept as stored but have no typed view; some output intent entries are not read and output intents are written only by PDF/A saves; stream data in external files (`F`, `FFilter`) is not read. [#531](https://github.com/michaelstonis/Broadside/issues/531)
-- **Forms.** The page's annotation tab order (`Tabs`) is not exposed; rich text field values appear as plain text, and an existing field appearance is replaced rather than updated; FDF import and export are not implemented. [#532](https://github.com/michaelstonis/Broadside/issues/532)
+- **Forms.** The page's annotation tab order (`Tabs`) is not exposed; rich text field values appear as plain text, and an existing field appearance is replaced rather than updated. [#532](https://github.com/michaelstonis/Broadside/issues/532)
 - **Linearization.** Thumbnail, generic, extended generic and embedded file hint tables are neither read nor written (the outline table is written), part ordering is not validated, and an updated linearized file is read as an ordinary one. [#530](https://github.com/michaelstonis/Broadside/issues/530)
 - **Remote reading of a missing page tree.** When the catalog's `Pages` entry is missing or names an object the cross-reference information does not list, a local read rebuilds the cross-reference information by scanning the whole file for a catalog with a page tree; a remote read through range requests does not, so it can find different pages, or none, in such a damaged file. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 
@@ -38,17 +38,22 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 
 - **Algorithms.** EdDSA (Ed25519, Ed448), SHAKE256 and brainpool curves for signing are not supported. [#525](https://github.com/michaelstonis/Broadside/issues/525)
 - **Signature features.** Seed value dictionaries have no typed view; `Changes`, `Prop_Build` and `Cert` are not written; usage rights signatures and PKCS #1 (`adbe.x509.rsa_sha1`) signatures are not validated; signing embeds no revocation data in the CMS; CAdES signature policies and signer location are not handled; validation does not restrict a signature to its VRI entries; DocMDP is enforced at validation but other edits of a certified document are not refused; legal content attestations are not read. [#526](https://github.com/michaelstonis/Broadside/issues/526)
+- **Windows Forms next to WPF.** The Windows Forms shell has what the WPF shell has (the view, the toolbar, the side panels, the file flows, the reading mode, signing, redaction, data exchange, the compare view, the page organizer and the form designer's property pane), with these differences. Its accessible objects have no scroll pattern (Windows Forms gives a control's accessible object no public way to add a UI Automation pattern). In the reading mode a block is one link label, so a run in bold or italic shows so only when the whole block is, and a heading says its level in its accessible description rather than as a UI Automation heading level. Toolbar items take no XAML-style templates (an `ItemFactory` replaces an item instead), and the theme colors are applied to the toolbar and panels directly rather than published as resources. [#833](https://github.com/michaelstonis/Broadside/issues/833)
 - **Signatures in the browser.** .NET on WebAssembly has no X.509 support, so signatures are listed but not validated there.
 
 ## Viewers
 
-The viewer packages (`Broadside.Viewer` and its Blazor, MAUI, Avalonia, Uno, WinUI and WPF controls) are part of 1.0. What they do not do:
+The viewer packages (`Broadside.Viewer` and its Blazor, MAUI, Avalonia, Uno, WinUI and WPF controls) are part of 1.0; the Windows Forms control is new in 1.1. What they do not do:
 
 - **Actions.** A viewer never performs an action itself: links and form widgets raise `ActionRequested` for the app to act on, and JavaScript actions are reported but never run. An annotation's additional actions (`AA`: the pointer entering, leaving, pressing or releasing it, or the field gaining or losing focus) are not raised.
-- **XFA forms.** A form that carries XFA shows and fills only its AcroForm fields; the viewer raises an event so the app can explain why.
+- **XFA forms.** A form that carries XFA shows and fills only its AcroForm fields; the viewer raises an event so the app can explain why. The XFA data can be read and written without rendering: `PdfXfaForm.Data` sets values in the `datasets` packet, and `PdfAcroForm.SynchronizeXfaData` copies AcroForm values into it for fields bound by name or by a simple `dataRef` path (other bindings, rich text values and multi-value list boxes are skipped with a diagnostic). `PdfXfaForm.RemoveFromDocument` removes XFA from a hybrid form on request. XFA layout, scripts and template changes are not supported.
 - **WebGL 2 in the browser.** The WebGL backend is opt-in, and pages or regions its GPU path does not draw (and every tile in smart dark mode) fall back to the software rasterizer, tile by tile, with a diagnostic.
 - **SkiaSharp next to Avalonia and Uno.** Avalonia and Uno bring SkiaSharp 3.x, and `Broadside.Rendering.Skia` is built on SkiaSharp 4.x, so an app that uses one of those frameworks' Skia renderers cannot also use the Skia backend: an app loads one `SkiaSharp.dll`. The Avalonia viewer draws its tiles with the software rasterizer for this reason.
 - **Signatures in the browser.** The Blazor viewer lists signatures without validating them (see Signatures above).
+
+## Conversion
+
+- **Other formats.** Broadside converts PDF to and from the formats listed in the roadmap's [formats section](https://michaelstonis.github.io/Broadside/articles/roadmap/#formats), which also says what to use for the formats it does not convert (PostScript, PCL, Excel and PowerPoint to PDF, CAD, DICOM and others). HTML, Word and EPUB conversions are planned there; XPS is a candidate if users ask for it. [#842](https://github.com/michaelstonis/Broadside/issues/842)
 
 ## Packaging
 

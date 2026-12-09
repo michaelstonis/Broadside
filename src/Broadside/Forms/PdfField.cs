@@ -248,6 +248,34 @@ public abstract class PdfField
     public PdfFieldAdditionalActions? AdditionalActions =>
         Dictionary.TryGetValue(FormNames.AA, out CosObject? value) ? Document.GetFieldAdditionalActions(value, DiagnosticReference) : null;
 
+    /// <summary>Sets the action for one of the field's trigger events (its <c>AA</c>: keystroke, format, validate, calculate), or removes it.</summary>
+    /// <param name="trigger">The event.</param>
+    /// <param name="action">
+    /// An action of this field's document, usually an ECMAScript action from <see cref="PdfDocument.CreateJavaScriptAction"/> holding
+    /// a script from <see cref="PdfFieldScripts"/>; <see langword="null"/> removes the trigger.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trigger"/> is not a defined value.</exception>
+    /// <exception cref="ArgumentException"><paramref name="action"/> belongs to another document.</exception>
+    /// <remarks>
+    /// ISO 32000-2 §12.6.3, Table 199 (PDF 1.3), and §12.7.4.1, Table 226. The field's own additional-actions dictionary is created
+    /// when absent and removed when its last trigger is; <see cref="AdditionalActions"/> reads the change at once. A field merged with
+    /// its single widget shares the dictionary with the widget's annotation triggers (<see cref="PdfWidgetAnnotation.SetAction"/>).
+    /// A calculated field also belongs in the form's calculation order (<see cref="PdfAcroForm.SetCalculationOrder"/>). A damaged
+    /// <c>AA</c> is replaced with an <c>AdditionalActionsInvalid</c> diagnostic. Nothing is run. A mutation.
+    /// </remarks>
+    public void SetAction(PdfFieldTrigger trigger, PdfAction? action)
+    {
+        CosName key = trigger switch
+        {
+            PdfFieldTrigger.Keystroke => new CosName("K"),
+            PdfFieldTrigger.Format => new CosName("F"),
+            PdfFieldTrigger.Validate => new CosName("V"),
+            PdfFieldTrigger.Calculate => new CosName("C"),
+            _ => throw new ArgumentOutOfRangeException(nameof(trigger), trigger, "Not a field trigger."),
+        };
+        AdditionalActionsWriter.Set(Document, Dictionary, DiagnosticReference, key, action, Writing.VersionedFeatures.FieldAdditionalActions);
+    }
+
     /// <summary>Gets the document the field belongs to.</summary>
     internal PdfDocument Document => Form.Document;
 
@@ -300,6 +328,38 @@ public abstract class PdfField
 
         return null;
     }
+
+    /// <summary>
+    /// Returns the dictionary that holds the inheritable entry <paramref name="key"/> as stored (present, whatever its value): the
+    /// field's, an unnamed dictionary's above it, or the nearest ancestor's; <see langword="null"/> when none has it.
+    /// </summary>
+    internal CosDictionary? Holder(CosName key)
+    {
+        for (PdfField? current = this; current is not null; current = current.Parent)
+        {
+            if (current.Dictionary.ContainsKey(key))
+            {
+                return current.Dictionary;
+            }
+
+            for (int index = current._intermediates.Length - 1; index >= 0; index--)
+            {
+                if (current._intermediates[index].ContainsKey(key))
+                {
+                    return current._intermediates[index];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns the dictionaries whose <c>Kids</c> may list the field: its parent's and the unnamed levels between them.</summary>
+    /// <remarks>
+    /// A method, not a property: reflection over the views (<c>Type.GetProperties</c>) sizes its working list by every property a type
+    /// declares, internal ones included, so an internal property costs every such call an allocation.
+    /// </remarks>
+    internal IEnumerable<CosDictionary> Containers() => Parent is null ? _intermediates : [Parent.Dictionary, .. _intermediates];
 
     /// <summary>Returns the field's own entry <paramref name="key"/>, resolved; <see langword="null"/> when absent or null.</summary>
     internal CosObject? Own(CosName key) => FieldTree.Get(Document, Dictionary, key);

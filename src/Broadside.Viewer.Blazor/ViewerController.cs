@@ -13,6 +13,13 @@ namespace Broadside.Viewer.Blazor;
 [SupportedOSPlatform("browser")]
 internal sealed class ViewerController : IAsyncDisposable
 {
+    // The kinds of compare change drawn, in drawing order: whole pages under the words on them (#680).
+    private static readonly CompareChangeKind[] CompareKinds =
+    [
+        CompareChangeKind.PageInserted, CompareChangeKind.PageDeleted, CompareChangeKind.VisualOnly,
+        CompareChangeKind.Replaced, CompareChangeKind.Inserted, CompareChangeKind.Deleted,
+    ];
+
     /// <summary>The time a frame gives the tile scheduler; the rest of a 60 Hz frame is left to composing and the browser.</summary>
     private static readonly TimeSpan FrameBudget = TimeSpan.FromMilliseconds(8);
 
@@ -30,6 +37,9 @@ internal sealed class ViewerController : IAsyncDisposable
     private const DisplayLayers AllLayers = DisplayLayers.Content | DisplayLayers.Annotations | DisplayLayers.FormFields;
 
     private readonly PdfViewer _owner;
+
+    /// <summary>The view, for its text and culture (#665).</summary>
+    internal PdfViewer Owner => _owner;
     private readonly CancellationTokenSource _closing = new();
     private readonly CanvasSurface _surface;
     private readonly HashSet<int> _requested = [];
@@ -37,6 +47,9 @@ internal sealed class ViewerController : IAsyncDisposable
     private FramePart[] _parts = new FramePart[64];
     private VisiblePage[] _visible = new VisiblePage[8];
     private Quad[] _quads = new Quad[64];
+    private DocumentComparison? _comparison; // a compare view's highlights over this view's pages (#680)
+    private DocumentSide _comparisonSide;
+    private ViewerTheme _comparisonTheme = ViewerTheme.Light;
     private double[] _commands = new double[Stride * 256];
 
     private double _width = 1;
@@ -46,6 +59,10 @@ internal sealed class ViewerController : IAsyncDisposable
     private DocumentSession? _session;
     private bool _remoteRendering;
     private Viewport _lastViewport;
+    private Viewport _reportedViewport;
+    private PageLayout? _reportedLayout;
+    private double _reportedRatio;
+    private bool _pagesHidden;
     private long _lastMove;
     private bool _ownsSession;
     private int _generation;
@@ -59,9 +76,20 @@ internal sealed class ViewerController : IAsyncDisposable
     private TextSelection? _selection;
     private DocumentSearch? _search;
     private AnnotationLayer? _annotations;
+    private AnnotationTools? _tools;
+    private MeasureTools? _measure;
+    private FormDesigner? _designer;
+    private int _designPointer = -1;
+    private ContentEditing? _content;
+    private readonly LayoutRectangle[] _contentHandles = new LayoutRectangle[ContentEditing.HandleCount];
+    private ContentItem? _editorContent;
+    private int _toolPointer = -1;
+    private SigningFlow? _signing;
+    private long? _placementPointer;
     private AccessibilityBridge? _bridge;
     private FormFilling? _filling;
     private AnnotationTarget? _editorTarget;
+    private FreeTextEdit? _editorFreeText;
     private string _editorShown = string.Empty;
     private bool _fromEditor;
     private bool _showAnnotations = true;
@@ -91,6 +119,9 @@ internal sealed class ViewerController : IAsyncDisposable
         Pan,
         Select,
         Annotation,
+        Tool,
+        Design,
+        Content,
     }
 
     /// <summary>Gets the id the JavaScript side knows this viewer by.</summary>
@@ -144,6 +175,7 @@ internal sealed class ViewerController : IAsyncDisposable
         }
 
         _session = session;
+        session.PagesChanged += OnPagesChanged; // a page organizer's edits relayout the view (#654)
         _ownsSession = ownsSession;
         if (_colorFilter is { } filter)
         {
@@ -204,8 +236,25 @@ internal sealed class ViewerController : IAsyncDisposable
         _search = new DocumentSearch(session);
         _search.Changed += (_, _) => Wake();
         _annotations = new AnnotationLayer(session, _scheduler);
+        _annotations.History = new EditHistory(session); // Ctrl+Z and Ctrl+Y undo and redo the view's edits (#638)
+        _signing = new SigningFlow(_annotations); // electronic and digital signatures (#639)
+        _signing.FieldRequested += (_, e) => SignatureFieldRequested?.Invoke(this, e);
+        _signing.Placed += (_, e) => SignaturePlaced?.Invoke(this, e);
         _annotations.ActionRequested += OnActionRequested;
         _annotations.Changed += (_, _) => Wake();
+        _tools = new AnnotationTools(_annotations, _selection);
+        _tools.PreviewChanged += (_, _) => Wake(); // the preview is an overlay over the frame (ADR 0006)
+        _tools.Changed += (_, _) => Wake();
+        _tools.EditingChanged += OnToolsEditingChanged; // a free text edit opens the field editor over its box (#752)
+        _content = new ContentEditing(_annotations); // the content-editing mode (#679)
+        _content.Changed += (_, _) => Wake();
+        _content.EditingChanged += OnContentEditingChanged; // a text block edited in place opens the field editor over it
+        _content.SignedDocumentEditing += (_, e) => SignedDocumentEditing?.Invoke(this, e); // the view shows the warning (#807)
+        _tools.Redaction.Changed += (_, _) => Wake(); // marks, the preview and an apply redraw the overlay tiles (#653)
+        _measure = new MeasureTools(_tools) { CalibrationPrompt = request => CalibrationPrompt?.Invoke(request) ?? Task.FromResult<MeasureScale?>(null) };
+        _measure.Changed += (_, _) => Wake(); // the live reading is drawn with the tools' preview (#667)
+        _designer = new FormDesigner(_annotations, _tools);
+        _designer.Changed += (_, _) => Wake(); // the design chrome is an overlay over the frame (#678)
         _bridge = new AccessibilityBridge(session, _annotations) { Viewer = _zoom, Observer = OnAccessibilityChange };
         _annotations.Accessibility = _bridge;
         _annotations.XfaFormDetected += (_, e) => _owner.RaiseXfaForm(e);
@@ -258,6 +307,66 @@ internal sealed class ViewerController : IAsyncDisposable
         Wake();
     }
 
+    /// <summary>
+    /// Signs the open document digitally and opens the signed file in its place, at the same page and zoom (#639). A failure (the
+    /// signer's, or a refusal) is thrown with the document unchanged; the view reports it through its Error event.
+    /// </summary>
+    public async Task SignAsync(Broadside.Signatures.IPdfSigner signer, SigningRequest request, ViewerOptions? options, CancellationToken cancellationToken)
+    {
+        SigningFlow signing = _signing ?? throw new InvalidOperationException("No document is open.");
+        (int page, double zoom) = (_state.PageIndex, _state.Zoom);
+        byte[] signed;
+        using (var output = new System.IO.MemoryStream())
+        {
+            await signing.SignAsync(output, signer, request, cancellationToken).ConfigureAwait(true);
+            signed = output.ToArray();
+        }
+
+        await OpenAsync(_ => Task.FromResult(DocumentSession.Open(signed, options ?? new ViewerOptions())), ownsSession: true, _layoutOptions).ConfigureAwait(true);
+        GoToPage(page);
+        if (zoom > 0 && _state.Zoom > 0 && Math.Abs(zoom - _state.Zoom) > 1e-9)
+        {
+            ZoomBy(zoom / _state.Zoom);
+        }
+    }
+
+    /// <summary>The redaction mode of the open document (#653): the tools' Redact tool and the search panel mark through it.</summary>
+    public RedactionSession? Redaction => _tools?.Redaction;
+
+    /// <summary>
+    /// Applies the redaction marks, writes the redacted file to <paramref name="output"/> (a full save, never an incremental update) and
+    /// opens it in place of the document, at the same page and zoom (#653). A failure is thrown with nothing opened.
+    /// </summary>
+    public async Task<RedactionResult> ApplyRedactionsAsync(System.IO.Stream output, ViewerOptions? options, CancellationToken cancellationToken)
+    {
+        RedactionSession redaction = Redaction ?? throw new InvalidOperationException("No document is open.");
+        (int page, double zoom) = (_state.PageIndex, _state.Zoom);
+        byte[] redacted;
+        RedactionResult result;
+        using (var file = new System.IO.MemoryStream())
+        {
+            result = await redaction.ApplyAsync(file, cancellationToken).ConfigureAwait(true);
+            redacted = file.ToArray();
+        }
+
+        await output.WriteAsync(redacted, cancellationToken).ConfigureAwait(true);
+        await OpenAsync(_ => Task.FromResult(DocumentSession.Open(redacted, options ?? new ViewerOptions())), ownsSession: true, _layoutOptions).ConfigureAwait(true);
+        GoToPage(page);
+        if (zoom > 0 && _state.Zoom > 0 && Math.Abs(zoom - _state.Zoom) > 1e-9)
+        {
+            ZoomBy(zoom / _state.Zoom);
+        }
+
+        return result;
+    }
+
+    /// <summary>The part of the current page in view, for the reading mode to start at (#693).</summary>
+    internal (int PageIndex, PdfRectangle? Area) VisibleArea() =>
+        _zoom is { } zoom ? ReflowFlow.VisibleArea(zoom.Layout, zoom.Viewport) : (_state.PageIndex, null);
+
+    /// <summary>The view's width in device pixels: the width the reading mode draws figures at (#693).</summary>
+    internal double PixelWidth => _width * _ratio;
+
     public void GoToPage(int pageIndex)
     {
         _input?.GoToPage(pageIndex);
@@ -300,6 +409,9 @@ internal sealed class ViewerController : IAsyncDisposable
         }
     }
 
+    /// <summary>Gets the open document's session, or null.</summary>
+    public DocumentSession? Session => _session;
+
     /// <summary>Gets the text selection of the open document.</summary>
     public TextSelection? Selection => _selection;
 
@@ -308,6 +420,38 @@ internal sealed class ViewerController : IAsyncDisposable
 
     /// <summary>Gets the annotation layer of the open document.</summary>
     public AnnotationLayer? Annotations => _annotations;
+
+    /// <summary>The annotation tools of the open document (#637): pointer input goes to them first while one is active.</summary>
+    public AnnotationTools? Tools => _tools;
+
+    /// <summary>The form designer of the open document (#678): pointer and key input go to it first while it designs.</summary>
+    public FormDesigner? Designer => _designer;
+
+    /// <summary>The measurement tools of the open document (#667): they draw through <see cref="Tools"/>, so pointer input reaches them the same way.</summary>
+    public MeasureTools? Measure => _measure;
+
+    /// <summary>What the measurement tools ask for a calibration line's real length (the view's dialog), set on each document's tools.</summary>
+    public Func<MeasureCalibrationEventArgs, Task<MeasureScale?>>? CalibrationPrompt { get; set; }
+    /// <summary>Gets the content-editing mode (#679): set <see cref="Viewer.ContentEditing.IsEditing"/> to edit text, images and paths in place.</summary>
+    public ContentEditing? ContentEditing => _content;
+
+    /// <summary>Gets the signing flow of the open document (#639), or null.</summary>
+    public SigningFlow? Signing => _signing;
+
+    /// <summary>Raised when the user activates an unsigned signature field: the view opens its signature dialog (#639).</summary>
+    public event EventHandler<SignaturePlacementEventArgs>? SignatureFieldRequested;
+
+    /// <summary>Raised before the first change to a signed document's content (#807): the view asks the user, or its app does.</summary>
+    public event EventHandler<SignedDocumentEditingEventArgs>? SignedDocumentEditing;
+
+    /// <summary>Raised when a placement the signature dialog started ends on a page (#639).</summary>
+    public event EventHandler<SignaturePlacementEventArgs>? SignaturePlaced;
+
+    /// <summary>
+    /// Raised after a frame that shows the pages somewhere else than the frame before it (#817): the viewport, the page layout or
+    /// the open document changed, so <see cref="TryGetPagePoint"/> and <see cref="TryGetPageTransform"/> may answer differently.
+    /// </summary>
+    public event EventHandler? ViewportChanged;
 
     /// <summary>Gets the form filling of the open document.</summary>
     public FormFilling? Forms => _filling;
@@ -380,14 +524,74 @@ internal sealed class ViewerController : IAsyncDisposable
         Wake();
     }
 
-    public void PointerDown(int pointerId, PointerKind kind, double x, double y, int clicks, InputModifiers modifiers)
+    public void PointerDown(int pointerId, PointerKind kind, double x, double y, int clicks, InputModifiers modifiers, bool eraser = false)
     {
+        // A placement the signature dialog started takes the next press on a page (#639).
+        if (_signing is { IsPlacing: true } placing && TryGetPagePoint(x, y, out PagePoint placed) && placing.PlacementPointerDown(placed))
+        {
+            _placementPointer = pointerId;
+            return;
+        }
+
         if (_input is null)
         {
             return;
         }
 
         _touched = kind != PointerKind.Mouse; // a finger leaves no hover behind: only a mouse's hover is drawn
+
+        if (_mode is PointerMode.Tool or PointerMode.Design)
+        {
+            // A second finger during a stroke or a design gesture: it is abandoned (#637, #678).
+            _tools?.PointerCancel();
+            _designer?.PointerCancel();
+            _mode = PointerMode.None;
+            _toolPointer = -1;
+            _designPointer = -1;
+            Wake();
+            return;
+        }
+
+        if (_mode == PointerMode.None && _designer is { IsDesigning: true } designer && TryGetPagePoint(x, y, out PagePoint designPoint))
+        {
+            // The form designer takes the press before the annotation layer: fields stop taking input while it designs (#678).
+            designer.Zoom = _input.Viewport.Zoom;
+            designer.Constrain = (modifiers & InputModifiers.Shift) != 0;
+            if (designer.PointerDown(designPoint))
+            {
+                _designPointer = pointerId;
+                _mode = PointerMode.Design;
+                Wake();
+                return;
+            }
+        }
+
+        if (_mode == PointerMode.None && _content is { IsEditing: true } content && TryGetPagePoint(x, y, out PagePoint contentPoint))
+        {
+            // The content-editing mode takes presses on pages before the annotation tools and the text selection (#679); a press on
+            // a handle of the selected image or path resizes it, keeping its aspect ratio while Shift is held (#807).
+            content.Zoom = _input.Viewport.Zoom;
+            content.Constrain = (modifiers & InputModifiers.Shift) != 0;
+            content.PointerDown(contentPoint, clicks);
+            _toolPointer = pointerId;
+            _mode = PointerMode.Content;
+            Wake();
+            return;
+        }
+
+        if (_mode == PointerMode.None && _tools is { } tools && (tools.Active != AnnotationToolKind.None || eraser) && TryGetPagePoint(x, y, out PagePoint toolPoint))
+        {
+            // The annotation tools take the press before the annotation layer, the text selection and the input model (#637).
+            tools.Zoom = _input.Viewport.Zoom;
+            tools.Constrain = (modifiers & InputModifiers.Shift) != 0;
+            if (tools.PointerDown(toolPoint, kind, eraser: eraser))
+            {
+                _toolPointer = pointerId;
+                _mode = PointerMode.Tool;
+                Wake();
+                return;
+            }
+        }
 
         if (_mode == PointerMode.Pan)
         {
@@ -400,6 +604,13 @@ internal sealed class ViewerController : IAsyncDisposable
 
         if (TryGetPagePoint(x, y, out PagePoint point))
         {
+            if (clicks == 2 && AllowAnnotationEditing && _tools is { } editTools && _annotations!.HitTest(point) is { } freeText && editTools.BeginEdit(freeText))
+            {
+                // A double click on a free text edits its text in place (#752).
+                Wake();
+                return;
+            }
+
             if (_annotations!.HitTest(point) is { } target
                 && (AllowAnnotationEditing || _annotations.GetRole(target) != AnnotationRole.Annotation)
                 && _annotations.PointerDown(point))
@@ -446,6 +657,11 @@ internal sealed class ViewerController : IAsyncDisposable
     /// <summary>A move; returns the cursor: 0 default, 1 pointer (link or field), 2 text, 3 grabbing.</summary>
     public int PointerMove(int pointerId, double x, double y)
     {
+        if (pointerId == _placementPointer)
+        {
+            return 0;
+        }
+
         if (_input is null)
         {
             return 0;
@@ -471,6 +687,28 @@ internal sealed class ViewerController : IAsyncDisposable
                 }
 
                 return 1;
+            case PointerMode.Design:
+                if (pointerId == _designPointer && _designer?.GesturePage is int designPage)
+                {
+                    _designer.PointerMove(ToolPoint(designPage, x, y));
+                }
+
+                return 3;
+            case PointerMode.Content:
+                if (pointerId == _toolPointer && TryGetPagePoint(x, y, out PagePoint contentMove))
+                {
+                    _content?.PointerMove(contentMove);
+                }
+
+                return 0;
+            case PointerMode.Tool:
+            case PointerMode.None when _tools?.GesturePage is not null: // a polygon's next edge follows the pointer between taps
+                if (_tools?.GesturePage is int toolPage && (pointerId == _toolPointer || _mode == PointerMode.None))
+                {
+                    _tools.PointerMove(ToolPoint(toolPage, x, y));
+                }
+
+                return 0;
         }
 
         if (!TryGetPagePoint(x, y, out PagePoint point))
@@ -489,6 +727,22 @@ internal sealed class ViewerController : IAsyncDisposable
 
     public void PointerUp(int pointerId, double x, double y)
     {
+        if (pointerId == _placementPointer)
+        {
+            _placementPointer = null;
+            if (TryGetPagePoint(x, y, out PagePoint placedAt))
+            {
+                _signing?.PlacementPointerUp(placedAt);
+            }
+            else
+            {
+                _signing?.CancelPlacement();
+            }
+
+            Wake();
+            return;
+        }
+
         if (_input is null)
         {
             return;
@@ -498,6 +752,43 @@ internal sealed class ViewerController : IAsyncDisposable
         _mode = mode == PointerMode.Pan && --_panPointers > 0 ? PointerMode.Pan : PointerMode.None;
         switch (mode)
         {
+            case PointerMode.Content when pointerId == _toolPointer:
+                _toolPointer = -1;
+                if (TryGetPagePoint(x, y, out PagePoint contentUp))
+                {
+                    _content?.PointerUp(contentUp);
+                }
+                else
+                {
+                    _content?.PointerCancel();
+                }
+
+                break;
+            case PointerMode.Content:
+                _mode = PointerMode.Content; // another pointer's release: the mode's own press is still down
+                break;
+            case PointerMode.Tool when pointerId == _toolPointer:
+                _toolPointer = -1;
+                if (_tools?.GesturePage is int toolPage)
+                {
+                    _tools.PointerUp(ToolPoint(toolPage, x, y));
+                }
+
+                break;
+            case PointerMode.Tool:
+                _mode = PointerMode.Tool; // another pointer's release: the tool's own press is still down
+                break;
+            case PointerMode.Design when pointerId == _designPointer:
+                _designPointer = -1;
+                if (_designer?.GesturePage is int designPage)
+                {
+                    _designer.PointerUp(ToolPoint(designPage, x, y));
+                }
+
+                break;
+            case PointerMode.Design:
+                _mode = PointerMode.Design; // another pointer's release: the designer's own press is still down
+                break;
             case PointerMode.Annotation:
                 if (TryGetPagePoint(x, y, out PagePoint point))
                 {
@@ -528,7 +819,43 @@ internal sealed class ViewerController : IAsyncDisposable
 
     public void PointerCancel(int pointerId)
     {
-        if (_mode == PointerMode.Annotation)
+        if (pointerId == _placementPointer)
+        {
+            _placementPointer = null;
+            _signing?.CancelPlacement();
+            return;
+        }
+
+        if (_mode == PointerMode.Content)
+        {
+            if (pointerId == _toolPointer)
+            {
+                _content?.PointerCancel();
+                _toolPointer = -1;
+                _mode = PointerMode.None;
+                Wake();
+            }
+
+            return;
+        }
+
+        if ((_mode == PointerMode.Tool && pointerId != _toolPointer) || (_mode == PointerMode.Design && pointerId != _designPointer))
+        {
+            return;
+        }
+
+        if (_mode == PointerMode.Design)
+        {
+            _designer?.PointerCancel();
+            _designPointer = -1;
+        }
+
+        if (_mode == PointerMode.Tool)
+        {
+            _tools?.PointerCancel();
+            _toolPointer = -1;
+        }
+        else if (_mode == PointerMode.Annotation)
         {
             _annotations?.PointerCancel();
         }
@@ -555,6 +882,12 @@ internal sealed class ViewerController : IAsyncDisposable
     /// <summary>A key press; returns whether the viewer handled it (the browser's default action is then prevented).</summary>
     public bool KeyDown(string key, InputModifiers modifiers)
     {
+        if (key == "Escape" && _signing is { IsPlacing: true } placement)
+        {
+            placement.CancelPlacement(); // Escape abandons a signature placement (#639)
+            return true;
+        }
+
         if (_input is null)
         {
             return false;
@@ -562,6 +895,13 @@ internal sealed class ViewerController : IAsyncDisposable
 
         bool shift = (modifiers & InputModifiers.Shift) != 0;
         bool command = (modifiers & (InputModifiers.Control | InputModifiers.Meta)) != 0;
+        if (!command && _designer is { IsDesigning: true } designer && designer.KeyDown(DesignKey(key), modifiers))
+        {
+            // Arrows nudge the selected widget, Delete removes it, Escape steps back (#678).
+            Wake();
+            return true;
+        }
+
         bool handled = HandleKey(key, shift, command, modifiers);
         if (handled)
         {
@@ -570,6 +910,35 @@ internal sealed class ViewerController : IAsyncDisposable
 
         return handled;
     }
+
+    // Ctrl+Z (Cmd+Z) undoes the latest edit, Ctrl+Y and Ctrl+Shift+Z redo (#638); typing not yet committed is abandoned first.
+
+    private bool UndoKey(bool redo)
+
+    {
+
+        if (_annotations?.History is not { } history)
+
+        {
+
+            return false;
+
+        }
+
+
+        if (!redo && _filling is { IsDirty: true } filling)
+
+        {
+
+            return filling.Cancel();
+
+        }
+
+
+        return redo ? history.Redo() : history.Undo();
+
+    }
+
 
     private bool HandleKey(string key, bool shift, bool command, InputModifiers modifiers)
     {
@@ -601,12 +970,30 @@ internal sealed class ViewerController : IAsyncDisposable
             case "Enter" when _annotations!.Focused is { } focused:
                 _annotations.Activate(focused);
                 return true;
+            case "Delete" or "Backspace" when _content is { IsEditing: true, Selected: not null, Editing: null } content:
+                return content.DeleteSelected(); // the content-editing mode deletes the selected item (#679)
+            case "Escape" when _content is { IsEditing: true, Selected: not null } content:
+                content.Select(null);
+                return true;
+            case "Enter" when _tools is { Active: AnnotationToolKind.Polygon or AnnotationToolKind.PolyLine, GesturePage: not null } tools:
+                tools.Finish();
+                return true;
+            case "Escape" when _tools is { Editing: not null } editing:
+                editing.CancelEdit();
+                return true;
+            case "Escape" when _tools is { GesturePage: not null } tools:
+                tools.PointerCancel();
+                return true;
             case "Escape":
                 _selection!.Clear();
                 _annotations!.Focus(null);
                 _bridge!.SetFocus(null);
                 _focusHost = true;
                 return true;
+            case "z" or "Z" when command:
+                return UndoKey(redo: shift);
+            case "y" or "Y" when command:
+                return UndoKey(redo: true);
             case "a" or "A" when command:
                 _selection!.SelectAll();
                 return true;
@@ -715,6 +1102,18 @@ internal sealed class ViewerController : IAsyncDisposable
     public void EditorInput(string value, int caret)
     {
         // The editor already shows the text: the change it raises must not write it back (that would move the caret).
+        if (_editorContent is not null)
+        {
+            _content?.SetEditText(value); // the block's text, replaced when the edit ends (#679)
+            return;
+        }
+
+        if (_editorFreeText is not null)
+        {
+            _tools?.SetEditText(value); // the free text's text, written when the edit ends (#752)
+            return;
+        }
+
         _fromEditor = true;
         try
         {
@@ -754,6 +1153,20 @@ internal sealed class ViewerController : IAsyncDisposable
     /// <summary>The native editor lost focus: its edit is written through the form API.</summary>
     public void EditorCommit()
     {
+        if (_editorContent is not null)
+        {
+            _content?.CommitTextEdit(); // one step of the edit history (#679)
+            Wake();
+            return;
+        }
+
+        if (_editorFreeText is not null)
+        {
+            _tools?.CommitEdit(); // one step of the edit history (#752)
+            Wake();
+            return;
+        }
+
         _filling?.Commit();
         Wake();
     }
@@ -761,6 +1174,32 @@ internal sealed class ViewerController : IAsyncDisposable
     /// <summary>A key in the native editor that the viewer handles: Tab, Enter in a single line, Escape.</summary>
     public bool EditorKey(string key, InputModifiers modifiers)
     {
+        if (_editorContent is not null && _content is { } content)
+        {
+            // Escape abandons the block's edit; Enter and Tab end it (#679).
+            bool done = key switch
+            {
+                "Escape" => content.CancelTextEdit(),
+                "Enter" or "Tab" => content.CommitTextEdit() is not null,
+                _ => false,
+            };
+            Wake();
+            return done;
+        }
+
+        if (_editorFreeText is not null && _tools is { } tools)
+        {
+            // Escape abandons the free text's edit, Tab ends it (#752); Enter is a line break in its text area.
+            bool ended = key switch
+            {
+                "Escape" => tools.CancelEdit(),
+                "Tab" => tools.CommitEdit() || true,
+                _ => false,
+            };
+            Wake();
+            return ended;
+        }
+
         if (_filling is null)
         {
             return false;
@@ -783,6 +1222,53 @@ internal sealed class ViewerController : IAsyncDisposable
         return handled;
     }
 
+    private void OnContentEditingChanged(object? sender, EventArgs e)
+    {
+        if (_content?.Editing is { } block)
+        {
+            // The field editor's input over the block, at its font size (#679).
+            _editorContent = block;
+            _editorShown = string.Empty;
+            ViewerInterop.OpenEditor(Id, 1, _content.EditText, 0, [], string.Empty, block.Text ?? string.Empty, false);
+            ViewerInterop.StyleEditor(Id, block.FontSize, "#000000", "left", block.Bounds.Width, block.Bounds.Height);
+        }
+        else if (_editorContent is not null)
+        {
+            _editorContent = null;
+            ViewerInterop.CloseEditor(Id);
+        }
+
+        Wake();
+    }
+
+    private void OnToolsEditingChanged(object? sender, EventArgs e)
+    {
+        if (_tools?.Editing is { } edit)
+        {
+            // The field editor's text area over the box, styled as its appearance (#752): font size, DA color, justification.
+            _editorTarget = edit.Target;
+            _editorFreeText = edit;
+            _editorShown = string.Empty;
+            ViewerInterop.OpenEditor(Id, 2, edit.Text, 0, [], string.Empty, _annotations!.GetAccessibleName(edit.Target), false);
+            string align = edit.Justification switch
+            {
+                Broadside.Annotations.PdfTextJustification.Centered => "center",
+                Broadside.Annotations.PdfTextJustification.Right => "right",
+                _ => "left",
+            };
+            string color = "#" + (edit.TextColor & 0xFFFFFF).ToString("x6", System.Globalization.CultureInfo.InvariantCulture);
+            ViewerInterop.StyleEditor(Id, edit.FontSize, color, align, edit.Rect.Width, edit.Rect.Height);
+        }
+        else if (_editorFreeText is not null)
+        {
+            _editorFreeText = null;
+            _editorTarget = null;
+            ViewerInterop.CloseEditor(Id);
+        }
+
+        Wake();
+    }
+
     private void OnFillingChanged(object? sender, EventArgs e)
     {
         FormFilling filling = _filling!;
@@ -791,6 +1277,12 @@ internal sealed class ViewerController : IAsyncDisposable
             FieldEditKind.Text or FieldEditKind.Choice => filling.Target,
             _ => null,
         };
+        if (target is null && _editorFreeText is not null)
+        {
+            Wake(); // the editor shows a free text's edit, not a field's (#752)
+            return;
+        }
+
         string shown = target is null ? string.Empty : filling.Text + "\u0001" + string.Join(',', filling.SelectedOptions);
         if (target == _editorTarget && (target is null || shown == _editorShown || _fromEditor))
         {
@@ -848,7 +1340,8 @@ internal sealed class ViewerController : IAsyncDisposable
 
             try
             {
-                _needsFrame |= Frame();
+                bool more = Frame();
+                _needsFrame |= more;
             }
 #pragma warning disable CA1031 // a failing frame is reported, and the next event runs another
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -858,6 +1351,18 @@ internal sealed class ViewerController : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Shows a comparison's changes on this view's side over its pages (a compare view's, #680); <see langword="null"/> hides them.</summary>
+    internal void SetComparison(DocumentComparison? comparison, DocumentSide side, ViewerTheme theme)
+    {
+        _comparison = comparison;
+        _comparisonSide = side;
+        _comparisonTheme = theme;
+        Wake();
+    }
+
+    /// <summary>Draws the frame again without rendering tiles: the comparison's highlights changed.</summary>
+    internal void RepaintOverlays() => Wake();
 
     private void Wake()
     {
@@ -874,6 +1379,7 @@ internal sealed class ViewerController : IAsyncDisposable
             Span<double> empty = _commands.AsSpan(0, Stride);
             empty.Clear();
             ViewerInterop.Draw(Id, empty);
+            ReportViewport(default, null, _ratio, _pagesHidden);
             return false;
         }
 
@@ -907,8 +1413,67 @@ internal sealed class ViewerController : IAsyncDisposable
         }
 
         Compose(viewport);
+
+        // The state and viewport reports run the host's handlers, which may close or replace the document: what the frame still
+        // needs from it is read first.
+        PageLayout layout = _zoom.Layout;
+        double ratio = _ratio;
+        bool hidden = _pagesHidden;
+        bool again = more || unloaded || _metricsDirty || _input.IsAnimating;
         SetState(new PdfViewerState(_input.CurrentPage, _metrics.Length, viewport.Zoom / _input.ActualSize, false));
-        return more || unloaded || _metricsDirty || _input.IsAnimating;
+        ReportViewport(viewport, layout, ratio, hidden);
+        return again;
+    }
+
+    /// <summary>
+    /// The document's pages were moved, rotated, inserted or removed (a page organizer's edit, or its undo or redo; issue #654): the
+    /// pages are laid out again with the page in view kept in view wherever it went, and what the view knew per page (links, text,
+    /// accessibility nodes, page sizes) is read again. The session's own components and the tile scheduler have reset themselves.
+    /// </summary>
+    private void OnPagesChanged(object? sender, PagesChangedEventArgs e)
+    {
+        if (_session is not { } session || !ReferenceEquals(sender, session) || _scheduler is null || _zoom is null)
+        {
+            return;
+        }
+
+        // The render worker draws from its copy of the file as it was opened, which no longer matches the pages: every tile from
+        // now on is drawn here (#654).
+        if (session.RemoteRenderer is WorkerTileRenderer worker)
+        {
+            worker.IsBroken = true;
+        }
+
+        int generation = ++_generation;
+        PageMetrics[] previousMetrics = _metrics;
+        var metrics = new PageMetrics[e.PageCount];
+        for (int old = 0; old < previousMetrics.Length && old < e.OldToNew.Count; old++)
+        {
+            if (e.OldToNew[old] is >= 0 and int index && index < metrics.Length)
+            {
+                metrics[index] = previousMetrics[old] with { Index = index };
+            }
+        }
+
+        PageMetrics placeholder = previousMetrics.Length > 0 ? previousMetrics[0] : default;
+        for (int i = 0; i < metrics.Length; i++)
+        {
+            metrics[i] = session.TryGetPageMetrics(i, out PageMetrics known) ? known
+                : metrics[i].CropBox.Width > 0 ? metrics[i]
+                : placeholder with { Index = i };
+        }
+
+        _metrics = metrics;
+        _metricsDirty = false;
+        _requested.Clear();
+        _accessiblePages.Clear();
+        PageLayout previous = _zoom.Layout;
+        PageLayout layout = PageLayout.Create(_metrics, _layoutOptions);
+        _scheduler.SetLayout(layout);
+        _zoom.SetViewport(layout.Anchor(previous, _zoom.Viewport, e.OldToNew));
+        SetState(_state with { PageCount = e.PageCount });
+        _ = SweepMetricsAsync(session, generation);
+        Wake();
     }
 
     private void Relayout()
@@ -1051,7 +1616,9 @@ internal sealed class ViewerController : IAsyncDisposable
         _accessiblePages.Clear();
         if (_bridge is not null)
         {
-            for (int page = 0; page < _metrics.Length; page++)
+            // While the pages change (#654) the bridge already has the new page count and the metrics still the old one.
+            int count = Math.Min(_metrics.Length, _session?.PageCount ?? 0);
+            for (int page = 0; page < count; page++)
             {
                 if (_bridge.IsPageLoaded(page))
                 {
@@ -1159,6 +1726,40 @@ internal sealed class ViewerController : IAsyncDisposable
             }
         }
 
+        // A compare view's changes on this view's side (#680): op 9 sets each kind's theme color, op 10 fills a quad, like a tool preview.
+        if (_comparison is { } comparison)
+        {
+            int visible = Math.Min(layout.GetVisiblePages(viewport, _visible), _visible.Length);
+            foreach (CompareChangeKind kind in CompareKinds)
+            {
+                bool colored = false;
+                foreach (VisiblePage page in _visible.AsSpan(0, visible))
+                {
+                    int quads = comparison.GetQuads(_comparisonSide, page.PageIndex, kind, _quads);
+                    if (quads > _quads.Length)
+                    {
+                        _quads = new Quad[quads * 2];
+                        quads = comparison.GetQuads(_comparisonSide, page.PageIndex, kind, _quads);
+                    }
+
+                    if (quads > 0 && !colored)
+                    {
+                        Add(ref records, 9, _comparisonTheme.GetCompareColor(kind));
+                        colored = true;
+                    }
+
+                    foreach (Quad quad in _quads.AsSpan(0, quads))
+                    {
+                        PathPoint a = layout.PageToViewport(viewport, page.PageIndex, quad.BottomLeft.X, quad.BottomLeft.Y);
+                        PathPoint b = layout.PageToViewport(viewport, page.PageIndex, quad.BottomRight.X, quad.BottomRight.Y);
+                        PathPoint c = layout.PageToViewport(viewport, page.PageIndex, quad.TopRight.X, quad.TopRight.Y);
+                        PathPoint e = layout.PageToViewport(viewport, page.PageIndex, quad.TopLeft.X, quad.TopLeft.Y);
+                        Add(ref records, 10, a.X, a.Y, b.X, b.Y, c.X, c.Y, e.X, e.Y);
+                    }
+                }
+            }
+        }
+
         if (!_selection!.IsEmpty)
         {
             int visible = Math.Min(layout.GetVisiblePages(viewport, _visible), _visible.Length);
@@ -1182,6 +1783,54 @@ internal sealed class ViewerController : IAsyncDisposable
             }
         }
 
+        // The annotation tools' stroke or rubber band in progress (#637): op 9 sets its color (0xAARRGGBB), op 10 fills a segment's quad.
+        if (_tools?.Preview is { } preview)
+        {
+            int strokes = preview.GetStrokeQuads(layout, viewport, _quads);
+            if (strokes > _quads.Length)
+            {
+                _quads = new Quad[strokes * 2];
+                strokes = preview.GetStrokeQuads(layout, viewport, _quads);
+            }
+
+            Add(ref records, 9, preview.Argb);
+            foreach (Quad quad in _quads.AsSpan(0, strokes))
+            {
+                Add(ref records, 10, quad.BottomLeft.X, quad.BottomLeft.Y, quad.BottomRight.X, quad.BottomRight.Y, quad.TopRight.X, quad.TopRight.Y, quad.TopLeft.X, quad.TopLeft.Y);
+            }
+
+            // A measurement's live reading (#667): op 14 starts it beside the pointer (x, y, pixel ratio), op 15 carries its UTF-16
+            // code units eight at a time (0 pads), op 16 draws it in the theme's chrome colors.
+            ReadOnlySpan<char> label = preview.Label;
+            if (!label.IsEmpty)
+            {
+                PathPoint at = preview.GetLabelPoint(layout, viewport);
+                Add(ref records, 14, at.X, at.Y, _ratio);
+                for (int i = 0; i < label.Length; i += 8)
+                {
+                    Add(ref records, 15, Code(label, i), Code(label, i + 1), Code(label, i + 2), Code(label, i + 3), Code(label, i + 4), Code(label, i + 5), Code(label, i + 6), Code(label, i + 7));
+                }
+
+                Add(ref records, 16);
+            }
+        }
+
+        // The form designer's outlines, handles and rubber band (#678): drawn as selection quads (op 3), over the tiles.
+        if (_designer is { IsDesigning: true } designer)
+        {
+            int chrome = designer.GetChromeQuads(layout, viewport, _quads);
+            if (chrome > _quads.Length)
+            {
+                _quads = new Quad[chrome * 2];
+                chrome = designer.GetChromeQuads(layout, viewport, _quads);
+            }
+
+            foreach (Quad quad in _quads.AsSpan(0, chrome))
+            {
+                Add(ref records, 3, quad.BottomLeft.X, quad.BottomLeft.Y, quad.BottomRight.X, quad.BottomRight.Y, quad.TopRight.X, quad.TopRight.Y, quad.TopLeft.X, quad.TopLeft.Y);
+            }
+        }
+
         // Links and fields show they are live: pressed while a pointer holds them, hovered under a mouse (#350).
         AnnotationLayer annotations = _annotations!;
         if (annotations.Pressed is { } pressed && annotations.GetRole(pressed) != AnnotationRole.Annotation)
@@ -1193,6 +1842,27 @@ internal sealed class ViewerController : IAsyncDisposable
         {
             LayoutRectangle r = annotations.GetScreenRectangle(hovered, layout, viewport);
             Add(ref records, 5, r.X, r.Y, r.Width, r.Height, 1);
+        }
+
+        // The content-editing mode's selected item, moved by a drag in progress (#679): op 5 frames it over the tiles (ADR 0006).
+        if (_content is { IsEditing: true, Selected: { } selectedItem, Editing: null } content)
+        {
+            LayoutRectangle r = content.GetScreenRectangle(selectedItem, layout, viewport);
+            Add(ref records, 5, r.X, r.Y, r.Width, r.Height, 2);
+
+            // The resize handles of an image or a path (#807): op 11 fills each square in the theme's accent.
+            int handles = Math.Min(content.GetHandles(selectedItem, layout, viewport, _contentHandles), _contentHandles.Length);
+            foreach (LayoutRectangle handle in _contentHandles.AsSpan(0, handles))
+            {
+                Add(ref records, 11, handle.X, handle.Y, handle.Width, handle.Height);
+            }
+        }
+
+        // A text block edited in place has the editor over it (#679).
+        if (_editorContent is { } block && _content is { } blockOwner)
+        {
+            LayoutRectangle r = blockOwner.GetScreenRectangle(block, layout, viewport);
+            Add(ref records, 8, r.X, r.Y, r.Width, r.Height);
         }
 
         // The native field editor sits over its widget (#218): op 8 (x, y, w, h) in canvas pixels.
@@ -1232,6 +1902,8 @@ internal sealed class ViewerController : IAsyncDisposable
         }
     }
 
+    private static double Code(ReadOnlySpan<char> text, int index) => index < text.Length ? text[index] : 0;
+
     private void Add(ref int records, double op, double a = 0, double b = 0, double c = 0, double d = 0, double e = 0, double f = 0, double g = 0, double h = 0)
     {
         int offset = (records + 1) * Stride;
@@ -1253,7 +1925,23 @@ internal sealed class ViewerController : IAsyncDisposable
         records++;
     }
 
-    private bool TryGetPagePoint(double x, double y, out PagePoint point)
+    private static InputKey DesignKey(string key) => key switch
+    {
+        "ArrowLeft" => InputKey.ArrowLeft,
+        "ArrowRight" => InputKey.ArrowRight,
+        "ArrowUp" => InputKey.ArrowUp,
+        "ArrowDown" => InputKey.ArrowDown,
+        "Delete" => InputKey.Delete,
+        "Backspace" => InputKey.Backspace,
+        "Escape" => InputKey.Escape,
+        _ => InputKey.None,
+    };
+
+    /// <summary>A view point on the page of the tools' gesture, on or off the page (the tools clamp it to the crop box).</summary>
+    private PagePoint ToolPoint(int page, double x, double y) =>
+        _zoom is not null && _input is not null ? _zoom.Layout.ViewportToPage(_input.Viewport, page, x * _ratio, y * _ratio) : new PagePoint(page, double.NaN, double.NaN);
+
+    internal bool TryGetPagePoint(double x, double y, out PagePoint point)
     {
         if (_zoom is null || _input is null)
         {
@@ -1262,6 +1950,64 @@ internal sealed class ViewerController : IAsyncDisposable
         }
 
         return _zoom.Layout.TryGetPageAt(_input.Viewport, x * _ratio, y * _ratio, out point);
+    }
+
+    /// <summary>
+    /// The transform from a page's default user space to CSS pixels from the view's top-left (#817): the layout's
+    /// transform to device pixels (<see cref="PageLayout.GetPageTransform"/>) over the pixel ratio.
+    /// </summary>
+    internal bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        if (_zoom is null || _input is null || (uint)pageIndex >= (uint)_zoom.Layout.PageCount)
+        {
+            transform = Broadside.Graphics.Matrix.Identity;
+            return false;
+        }
+
+        Broadside.Graphics.Matrix pixels = _zoom.Layout.GetPageTransform(_input.Viewport, pageIndex);
+        double scale = 1 / _ratio;
+        transform = new Broadside.Graphics.Matrix(pixels.A * scale, pixels.B * scale, pixels.C * scale, pixels.D * scale, pixels.E * scale, pixels.F * scale);
+        return true;
+    }
+
+    /// <summary>
+    /// The view shows something else than the pages (its reading mode) or shows them again (#817): the pages have no geometry
+    /// while they are hidden, and the next frame reports the change.
+    /// </summary>
+    internal void SetPagesHidden(bool hidden)
+    {
+        if (hidden != _pagesHidden)
+        {
+            _pagesHidden = hidden;
+            Wake();
+        }
+    }
+
+    // Tells the view once per frame that the pages show somewhere else: another viewport (scroll, zoom, size), another pixel ratio
+    // (the same device pixels are other view coordinates), another layout (page sizes arrived, the layout options or the pages
+    // changed) or none (the document closed, or the view hid the pages). The frame was composed from what is passed here: when a
+    // handler of the state report has since closed or replaced the document, moved the view, changed the pixel ratio or hidden the
+    // pages, what the mapping answers is no longer what the frame shows, and the report waits for the frame that shows it.
+    private void ReportViewport(in Viewport viewport, PageLayout? layout, double pixelRatio, bool hidden)
+    {
+        if (!ReferenceEquals(layout, _zoom?.Layout) || (_input is { } input && input.Viewport != viewport) || pixelRatio != _ratio || hidden != _pagesHidden)
+        {
+            return;
+        }
+
+        bool shown = layout is not null && !hidden;
+        Viewport reported = shown ? viewport : default;
+        layout = shown ? layout : null;
+        double ratio = shown ? pixelRatio : 0;
+        if (ReferenceEquals(layout, _reportedLayout) && reported == _reportedViewport && ratio == _reportedRatio)
+        {
+            return;
+        }
+
+        _reportedViewport = reported;
+        _reportedLayout = layout;
+        _reportedRatio = ratio;
+        ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private bool IsOverText(in PagePoint point) =>
@@ -1289,9 +2035,20 @@ internal sealed class ViewerController : IAsyncDisposable
         _search?.Dispose();
         _search = null;
         _annotations?.ActionRequested -= OnActionRequested;
+        _tools?.PointerCancel();
+        _tools = null;
+        _measure = null;
+        _designer?.PointerCancel();
+        _designer = null;
+        _content?.PointerCancel();
+        _content = null;
+        _editorContent = null;
         _annotations = null;
+        _signing = null;
+        _placementPointer = null;
         _filling?.Changed -= OnFillingChanged;
         _filling = null;
+        _editorFreeText = null;
         if (_editorTarget is not null)
         {
             _editorTarget = null;
@@ -1312,6 +2069,7 @@ internal sealed class ViewerController : IAsyncDisposable
             _session.Dispose();
         }
 
+        _session?.PagesChanged -= OnPagesChanged;
         _session = null;
         _owner.RequestRender();
         Wake();

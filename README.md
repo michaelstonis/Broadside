@@ -2,13 +2,13 @@
 
 A PDF library for .NET, written entirely in C#. Read, create, edit, sign and render PDF files, and show them in your app with a ready-made viewer.
 
-[![NuGet](https://img.shields.io/nuget/vpre/Broadside.svg?label=NuGet)](https://www.nuget.org/packages/Broadside)
+[![NuGet](https://img.shields.io/nuget/v/Broadside.svg?label=NuGet)](https://www.nuget.org/packages/Broadside)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **[Try the live demo](https://michaelstonis.github.io/Broadside/demo/)**. It runs in your browser, on a phone too. Open a PDF, search it, fill in its form, add notes, or create a new document.
 
 > [!NOTE]
-> Broadside is at its 1.0 release candidate; 1.0.0 follows once the owner is satisfied it is ready. The API is frozen for 1.0: only fixes land between now and 1.0.0. Every package, the viewers included, ships as 1.0.0.
+> Broadside 1.1.0, the first stable 1.x release, is in its release candidate, `1.1.0-rc.1` (it follows the 1.0 release candidate; 1.0.0 itself was never published). There are no breaking changes within 1.x, and every package, the viewers included, ships under the same version.
 
 ## Why Broadside
 
@@ -29,19 +29,20 @@ A PDF library for .NET, written entirely in C#. Read, create, edit, sign and ren
 | **Extract** | Get the text of a page in reading order, with words, lines and their positions. |
 | **Sign** | Sign documents and check existing signatures. |
 | **Accessibility and archiving** | Create accessible (PDF/UA) and archival (PDF/A) documents, and add tags to untagged files. |
+| **Convert** | Make PDFs from Markdown and from PNG, JPEG, TIFF, GIF, BMP, WebP and SVG images. Save pages as PNG, TIFF, BMP, GIF or SVG, and content as Markdown, JSON, HTML or CSV. HTML and Word to PDF are planned; the [roadmap](https://michaelstonis.github.io/Broadside/articles/roadmap/#formats) lists the formats Broadside does not convert and what to use instead. |
 | **Images and fonts** | JPEG, JPEG 2000, JBIG2, CCITT fax and the other image formats PDF uses. TrueType, OpenType, Type 1 and Type 3 fonts. |
 
 Broadside reads JavaScript, 3D content, video and XFA forms and keeps them when it saves the file, but doesn't run or display them.
 
 ## Install
 
-Broadside needs .NET 10. Until 1.0.0 is out the packages are release candidates, so add `--prerelease`:
+Broadside needs .NET 10.
 
 ```sh
-dotnet add package Broadside --prerelease                    # read, write and edit
-dotnet add package Broadside.Rendering --prerelease          # render pages to images
-dotnet add package Broadside.Fonts.Standard14 --prerelease   # the 14 standard PDF fonts (Helvetica, Times, Courier...)
-dotnet add package Broadside.Layout --prerelease             # build documents from paragraphs and tables
+dotnet add package Broadside                    # read, write and edit
+dotnet add package Broadside.Rendering          # render pages to images
+dotnet add package Broadside.Fonts.Standard14   # the 14 standard PDF fonts (Helvetica, Times, Courier...)
+dotnet add package Broadside.Layout             # build documents from paragraphs and tables
 ```
 
 ## Quick start
@@ -124,6 +125,7 @@ Drop a PDF viewer into your app. Every viewer scrolls and zooms smoothly, and su
 | .NET MAUI | `Broadside.Viewer.Maui` | Android, iOS, Mac Catalyst, Windows |
 | WPF | `Broadside.Viewer.Wpf` | Windows |
 | WinUI 3 | `Broadside.Viewer.WinUI` | Windows |
+| Windows Forms | `Broadside.Viewer.WinForms` | Windows |
 | Avalonia | `Broadside.Viewer.Avalonia` | Windows, macOS, Linux |
 | Uno Platform | `Broadside.Viewer.Uno` | Windows, macOS, Linux, browser |
 
@@ -172,6 +174,11 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 | `Broadside.Fonts.Standard14` | The 14 standard PDF fonts, for files that use them without embedding them |
 | `Broadside.Fonts.Cmaps` | Character maps for Chinese, Japanese and Korean text |
 | `Broadside.Layout` | The document builder |
+| `Broadside.Layout.Hyphenation` | Hyphenation patterns for 59 languages, for the document builder |
+| `Broadside.Layout.Charts` | Accessible bar, line, area, pie and scatter charts for the document builder |
+| `Broadside.Signatures.TrustedLists` | EU trusted lists (ETSI TS 119 612) for signature validation |
+| `Broadside.Signatures.EuTrust` | The EU list of trusted lists' signing-certificate digests from the Official Journal, for `Broadside.Signatures.TrustedLists` |
+| `Broadside.AI` | Summaries, questions with page citations and embeddings through the `IChatClient` and `IEmbeddingGenerator` you configure |
 | `Broadside.Viewer` | The shared engine behind every viewer control |
 | `Broadside.Viewer.*` | The viewer controls listed above |
 
@@ -179,9 +186,9 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 
 **Done.** Reading, writing, editing, rendering, text extraction, forms, signatures, PDF/A and PDF/UA output, the document builder, and all six viewer controls.
 
-**1.0 release candidate:** the API is frozen, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.0.0 follows once the owner is satisfied it is ready ([notes on getting to 1.0.0](docs/release/ga-criteria.md)).
+**1.x, stable:** the public API follows Semantic Versioning with no breaking changes within 1.x, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.1.0 is the first stable release ([versioning and support](https://michaelstonis.github.io/Broadside/articles/versioning/)).
 
-**After 1.0:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
+**Next:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
 
 ## Documentation
 

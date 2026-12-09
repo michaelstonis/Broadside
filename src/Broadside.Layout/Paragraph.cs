@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Broadside.Annotations;
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Objects;
@@ -73,8 +74,11 @@ public sealed class Paragraph : FlowBlock
     /// <summary>True for a paragraph made from a string: its one run is not an inline structure part.</summary>
     private readonly bool _plain;
 
-    /// <summary>True when the content has a <see cref="PageReference"/>: the paragraph is laid out as a copy with the numbers filled in.</summary>
+    /// <summary>True when the content has a <see cref="PageReference"/> or a <see cref="Footnote"/>: the paragraph is laid out as a copy with the numbers filled in.</summary>
     private readonly bool _references;
+
+    /// <summary>True for a copy whose runs cite footnotes (<see cref="TextRun.Cites"/>): each line reserves room for its notes.</summary>
+    private readonly bool _cites;
 
     /// <summary>What a page reference shows before its page is known, and is measured as for table columns.</summary>
     private const string UnknownPageNumber = "0";
@@ -126,6 +130,8 @@ public sealed class Paragraph : FlowBlock
                     continue;
                 }
 
+                _cites |= run.Cites is not null;
+
                 starts.Add(text.Length);
                 pieces.Add(run);
                 styles.Add(run.Style ?? style.TextStyle);
@@ -136,6 +142,14 @@ public sealed class Paragraph : FlowBlock
                 starts.Add(text.Length);
                 pieces.Add(reference);
                 styles.Add(reference.Style ?? style.TextStyle);
+                text.Append(UnknownPageNumber[0]);
+                _references = true;
+            }
+            else if (element is Footnote footnote)
+            {
+                starts.Add(text.Length);
+                pieces.Add(footnote);
+                styles.Add(Footnote.MarkerStyle(footnote.Style ?? style.TextStyle));
                 text.Append(UnknownPageNumber[0]);
                 _references = true;
             }
@@ -169,21 +183,36 @@ public sealed class Paragraph : FlowBlock
     internal Paragraph? Origin { get; private init; }
 
     /// <summary>
-    /// A copy of this paragraph with each <see cref="PageReference"/> replaced by a run of the text <paramref name="pageNumber"/> gives
-    /// for it.
+    /// The figure or table this paragraph (of type <c>Caption</c>) was declared on, or null to bind it by position: a caption becomes the
+    /// <c>Caption</c> child of this block only (ISO 32000-2 §14.8.4.4, Table 368).
     /// </summary>
-    internal Paragraph WithPageNumbers(Func<PageReference, string> pageNumber)
+    internal FlowBlock? CaptionOf { get; set; }
+
+    /// <summary>
+    /// A copy of this paragraph with each <see cref="PageReference"/> replaced by a run of the page number <paramref name="references"/>
+    /// found for it, and each <see cref="Footnote"/> by a raised run of its number linking to its note.
+    /// </summary>
+    internal Paragraph WithPageNumbers(FlowReferences references)
     {
         var content = new InlineElement[Content.Count];
         for (int index = 0; index < content.Length; index++)
         {
             InlineElement element = Content[index];
-            content[index] = element is PageReference reference
-                ? new TextRun(pageNumber(reference), reference.Style ?? Style.TextStyle) { StructureType = reference.StructureType, Language = reference.Language }
-                : element;
+            content[index] = element switch
+            {
+                PageReference reference => new TextRun(references.PageNumberText(reference), reference.Style ?? Style.TextStyle) { StructureType = reference.StructureType, Language = reference.Language },
+                Footnote footnote => new TextRun(references.FootnoteNumber(footnote), Footnote.MarkerStyle(footnote.Style ?? Style.TextStyle))
+                {
+                    StructureType = footnote.StructureType,
+                    Language = footnote.Language,
+                    Target = references.NoteOf(footnote),
+                    Cites = footnote,
+                },
+                _ => element,
+            };
         }
 
-        return new Paragraph(content, Style) { StructureType = StructureType, Language = Language, Id = Id, Origin = this };
+        return new Paragraph(content, Style) { StructureType = StructureType, Language = Language, Id = Id, Origin = this, CaptionOf = CaptionOf };
     }
 
     internal override void Validate(int index)
@@ -202,7 +231,7 @@ public sealed class Paragraph : FlowBlock
                     throw new ArgumentException($"A leader of paragraph {index} has text the font {leader.Style.Font.Name} cannot encode.");
             }
 
-            if (_styles[piece] is not { } style || _pieces[piece] is PageReference)
+            if (_styles[piece] is not { } style || _pieces[piece] is PageReference or Footnote)
             {
                 continue;
             }
@@ -231,13 +260,51 @@ public sealed class Paragraph : FlowBlock
         }
     }
 
+    /// <summary>
+    /// Checks that the paragraph can be set in vertical columns: every font it shows text in is a horizontal font with a vertical
+    /// variant (an embedded font; a Standard 14 font has no vertical metrics, ISO 32000-2 §9.7.4.3).
+    /// </summary>
+    internal override void ValidateVertical(int index)
+    {
+        if (_pieces.Any(static piece => piece is Footnote))
+        {
+            throw new ArgumentException($"Paragraph {index} is in a vertical section and cites a footnote; footnotes are not supported in vertical writing. Put it in a horizontal section.");
+        }
+
+        foreach (TextStyle? style in _styles.Append(Style.TextStyle))
+        {
+            if (style is not null)
+            {
+                ValidateVerticalFont(style, $"Paragraph {index}");
+            }
+        }
+    }
+
+    /// <summary>Throws when <paramref name="style"/>'s font cannot show text in vertical columns, naming <paramref name="what"/> uses it.</summary>
+    internal static void ValidateVerticalFont(TextStyle style, string what)
+    {
+        if (style.Font.WritingMode != WritingMode.Horizontal)
+        {
+            throw new ArgumentException(
+                $"{what} is in the vertical font {style.Font.Name}; give it the horizontal font, whose vertical variant the layout shows upright text in.");
+        }
+
+        if (style.Font.Font is not PdfType0Font)
+        {
+            throw new ArgumentException(
+                $"{what} is in a vertical section, and its font {style.Font.Name} has no vertical writing mode: a Standard 14 font has no vertical metrics "
+                + "(ISO 32000-2 §9.7.4.3). Use an embedded TrueType or OpenType font.");
+        }
+    }
+
     internal override ContentWidths MeasureWidths(FlowServices services)
     {
-        var breaks = new List<BreakOpportunity>();
-        services.LineBreaker.FindBreaks(Text, breaks);
         byte[]? levels = ResolveLevels(services.Bidi);
         try
         {
+            var breaks = new List<BreakOpportunity>();
+            services.LineBreaker.FindBreaks(Text, breaks);
+            AddHyphenationPoints(breaks, levels, null);
             return MeasureWidths(services.Shaper, breaks, levels);
         }
         finally
@@ -259,7 +326,7 @@ public sealed class Paragraph : FlowBlock
         {
             // The pieces between break opportunities are unbreakable; the lines between mandatory breaks are the unwrapped widths.
             double indent = start == 0 ? Style.FirstLineIndent : 0;
-            bool hyphen = !opportunity.Mandatory && Text[opportunity.Position - 1] == SoftHyphen;
+            bool hyphen = ShowsHyphen(opportunity);
             min = Math.Max(min, indent + Measure(shaper, start, TrimEnd(Text, start, opportunity.Position), hyphen, levels));
             if (opportunity.Mandatory)
             {
@@ -278,16 +345,17 @@ public sealed class Paragraph : FlowBlock
     {
         if (_references && context.References is { } references)
         {
-            WithPageNumbers(references.PageNumberText).LayOut(context);
+            WithPageNumbers(references).LayOut(context);
             return;
         }
 
         FlowServices services = context.Services;
-        var breaks = new List<BreakOpportunity>();
-        services.LineBreaker.FindBreaks(Text, breaks);
         byte[]? levels = ResolveLevels(services.Bidi);
         try
         {
+            var breaks = new List<BreakOpportunity>();
+            services.LineBreaker.FindBreaks(Text, breaks);
+            AddHyphenationPoints(breaks, levels, context);
             LayOut(context, breaks, levels);
         }
         finally
@@ -333,6 +401,9 @@ public sealed class Paragraph : FlowBlock
         double strutLeading = (strutAdvance - (strutAscent - strutDescent)) / 2;
         var runs = new List<LineRun>();
         bool begun = false;
+        int maxHyphenated = style.Hyphenation?.MaxConsecutiveLines ?? int.MaxValue;
+        int hyphenated = 0;
+        int continuationEnd = -1;
 
         int start = 0;
         int next = 0;
@@ -351,8 +422,14 @@ public sealed class Paragraph : FlowBlock
             for (int candidate = next; candidate < breaks.Count; candidate++)
             {
                 BreakOpportunity opportunity = breaks[candidate];
+                if (opportunity.Hyphen && hyphenated >= maxHyphenated)
+                {
+                    // MaxConsecutiveLines: no further line in a row ends at an automatic point.
+                    continue;
+                }
+
                 int candidateEnd = TrimEnd(Text, start, opportunity.Position);
-                bool candidateHyphen = !opportunity.Mandatory && Text[opportunity.Position - 1] == SoftHyphen;
+                bool candidateHyphen = ShowsHyphen(opportunity);
                 double candidateWidth = Measure(services.Shaper, start, candidateEnd, candidateHyphen, levels);
                 bool fits = candidateWidth <= available + 1e-9;
                 if (!fits && chosen >= 0)
@@ -397,9 +474,21 @@ public sealed class Paragraph : FlowBlock
                 baseline = context.CursorY - above;
             }
 
+            List<Footnote>? notes = _cites ? FootnotesIn(start, end) : null;
+            if (notes is not null && !context.ReserveFootnotes(notes, lineAdvance))
+            {
+                // The notes do not fit below the line: the line moves to the next page with them.
+                continue;
+            }
+
+            // §14.9.4: a word broken at an automatic point reads back whole: its first part carries the word, the rest nothing.
+            bool automatic = hyphen && breaks[chosen].Hyphen && end == breaks[chosen].Position;
+            Replacement[]? replacements = Replacements(start, end, automatic, continuationEnd);
+
             // UAX #9 L2: visual order. Extraction reads content order, so a line whose runs moved carries its logical text (§14.9.4).
-            string? logical = levels is not null && services.Bidi.ReorderLine(CollectionsMarshal.AsSpan(runs))
-                ? Shown(start, end, hyphen).Replace(ObjectReplacement.ToString(), string.Empty, StringComparison.Ordinal)
+            string? logical = (levels is not null && services.Bidi.ReorderLine(CollectionsMarshal.AsSpan(runs)))
+                || (context.Vertical && (replacements is not null || MixesOrientations(start, end)))
+                ? Replaced(start, end, hyphen, replacements).Replace(ObjectReplacement.ToString(), string.Empty, StringComparison.Ordinal)
                 : null;
             context.PlaceMarkers(baseline);
             if (!begun)
@@ -408,12 +497,23 @@ public sealed class Paragraph : FlowBlock
                 begun = true;
             }
 
-            if (context.Drawing)
+            if (context.Drawing && context.Vertical)
             {
-                DrawLine(context, CollectionsMarshal.AsSpan(runs), context.Left + indent, available, baseline, isLast, hyphen ? end : -1, logical);
+                DrawVerticalLine(context, CollectionsMarshal.AsSpan(runs), context.Left + indent, available, baseline, isLast, hyphen ? end : -1, logical);
+            }
+            else if (context.Drawing)
+            {
+                DrawLine(context, CollectionsMarshal.AsSpan(runs), context.Left + indent, available, baseline, isLast, hyphen ? end : -1, logical, replacements);
+            }
+
+            if (notes is not null)
+            {
+                context.CiteFootnotes(notes, context.Left + indent);
             }
 
             context.Advance(lineAdvance);
+            hyphenated = hyphen ? hyphenated + 1 : 0;
+            continuationEnd = automatic ? WordAround(end).End : -1;
 
             next = resume == breaks[chosen].Position ? chosen + 1 : chosen;
             start = resume;
@@ -427,6 +527,21 @@ public sealed class Paragraph : FlowBlock
 
         context.EndBlock();
         context.AddSpace(style.SpaceAfter);
+    }
+
+    /// <summary>The footnotes the runs from <paramref name="start"/> to <paramref name="end"/> cite, in order; null when none.</summary>
+    private List<Footnote>? FootnotesIn(int start, int end)
+    {
+        List<Footnote>? notes = null;
+        for (int piece = PieceAt(start); piece < _pieces.Length && _starts[piece] < end; piece++)
+        {
+            if (_pieces[piece] is TextRun { Cites: { } footnote } && _starts[piece] >= start)
+            {
+                (notes ??= []).Add(footnote);
+            }
+        }
+
+        return notes;
     }
 
     /// <summary>
@@ -506,6 +621,14 @@ public sealed class Paragraph : FlowBlock
         {
             if (_styles[run.Piece] is { } style)
             {
+                if (style.Rise != 0)
+                {
+                    // A raised run (a footnote marker) needs its glyphs' room, not a line of its own: it does not open the line up.
+                    above = Math.Max(above, style.Ascent + style.Rise);
+                    below = Math.Max(below, -style.Descent - style.Rise);
+                    continue;
+                }
+
                 double advance = Style.LineHeight * style.FontSize;
                 double leading = (advance - (style.Ascent - style.Descent)) / 2;
                 above = Math.Max(above, leading + style.Ascent);
@@ -527,8 +650,11 @@ public sealed class Paragraph : FlowBlock
         return (above, below);
     }
 
-    /// <summary>Draws one line; <paramref name="hyphenAt"/> is the line end when it breaks at a soft hyphen, otherwise -1.</summary>
-    private void DrawLine(FlowContext context, ReadOnlySpan<LineRun> runs, double left, double available, double baseline, bool isLast, int hyphenAt, string? logical)
+    /// <summary>
+    /// Draws one line; <paramref name="hyphenAt"/> is the line end when it breaks at a soft hyphen or hyphenation point, otherwise -1,
+    /// and <paramref name="replacements"/> the parts of words broken at hyphenation points, shown with their replacement text.
+    /// </summary>
+    private void DrawLine(FlowContext context, ReadOnlySpan<LineRun> runs, double left, double available, double baseline, bool isLast, int hyphenAt, string? logical, Replacement[]? replacements)
     {
         ParagraphStyle style = Style;
         double width = 0;
@@ -649,20 +775,31 @@ public sealed class Paragraph : FlowBlock
             }
 
             int runEnd = run.Start + run.Length;
-            ShapedRun shaped = context.Services.Shaper.Shape(Shown(run.Start, runEnd, runEnd == hyphenAt), runStyle, run.RightToLeft);
-            double[]? adjustments = shaped.Adjustments;
-            if (!runStyle.Font.AppliesWordSpacing && extra > 0)
-            {
-                adjustments ??= new double[shaped.Glyphs.Glyphs.Length];
-                AddSpaceAdjustments(shaped.Glyphs, adjustments, -extra * 1000 / runStyle.FontSize);
-            }
-
             if (!_plain)
             {
                 context.BeginPart(new FlowPart(PartType(context, element), element, element.Language));
             }
 
-            canvas.ShowText(shaped.Glyphs, adjustments);
+            if (runStyle.Rise != 0)
+            {
+                // §9.3.7: a footnote marker is raised with Ts for its run only.
+                canvas.SetTextRise(runStyle.Rise);
+            }
+
+            if (logical is null && replacements is not null)
+            {
+                ShowReplaced(context, run, runStyle, runEnd == hyphenAt, extra, replacements);
+            }
+            else
+            {
+                ShowRun(context, run.Start, runEnd, runEnd == hyphenAt, runStyle, run.RightToLeft, extra);
+            }
+
+            if (runStyle.Rise != 0)
+            {
+                canvas.SetTextRise(0);
+            }
+
             if (!_plain)
             {
                 context.EndPart();
@@ -698,6 +835,549 @@ public sealed class Paragraph : FlowBlock
         }
     }
 
+    /// <summary>
+    /// Draws one line of a vertical section as a column (issue #688). The content area is turned (<see cref="FlowContext.Rotated"/>):
+    /// x runs down the column and the line's glyph box is centred across it. Upright text is shown in the font's vertical variant
+    /// (<c>Identity-V</c>) with its text matrix turned back upright, its pen on the column's centre line (ISO 32000-2 §9.2.4, Figure 55:
+    /// the vertical origin sits at the pen); other text is shown in the horizontal font along the turned baseline, so it reads a quarter
+    /// turn clockwise; an <see cref="TextRun.Upright"/> run is set across the column in one em. A line mixing orientations carries its
+    /// logical text in <paramref name="logical"/> (§14.9.4).
+    /// </summary>
+    private void DrawVerticalLine(FlowContext context, ReadOnlySpan<LineRun> runs, double top, double available, double baseline, bool isLast, int hyphenAt, string? logical)
+    {
+        ParagraphStyle style = Style;
+        ITextShaper turned = context.Services.Shaper is VerticalTextShaper vertical ? vertical.Horizontal : context.Services.Shaper;
+        double length = 0;
+        int spaces = 0;
+        bool wordSpacing = false;
+        bool leader = false;
+        foreach (LineRun run in runs)
+        {
+            length += run.Width;
+            if (_styles[run.Piece] is { } runStyle)
+            {
+                spaces += Text.AsSpan(run.Start, run.Length).Count(' ');
+                wordSpacing |= runStyle.Font.AppliesWordSpacing;
+            }
+
+            leader |= _pieces[run.Piece] is Leader;
+        }
+
+        if (length == 0 && spaces == 0 && !leader)
+        {
+            return;
+        }
+
+        // Alignment runs along the column: start (left) is the top, end (right) the bottom.
+        double fill = leader ? Math.Max(0, available - length) : 0;
+        double x = leader ? top : style.Alignment switch
+        {
+            TextAlignment.Right => top + available - length,
+            TextAlignment.Center => top + ((available - length) / 2),
+            _ => top,
+        };
+        double extra = !leader && style.Alignment == TextAlignment.Justify && !isLast && spaces > 0 ? Math.Max(0, available - length) / spaces : 0;
+        if (wordSpacing)
+        {
+            extra = Math.Floor(extra * 10000) / 10000;
+        }
+
+        PdfCanvas canvas = context.Canvas;
+        bool inText = false;
+        PdfCanvasFont? font = null;
+        double fontSize = 0;
+        PdfColor? color = null;
+        List<(double X, double Width, int Piece)>? decorated = null;
+        if (logical is not null)
+        {
+            canvas.BeginMarkedContent("Span", new CosDictionary { [ActualTextKey] = TextString(logical) });
+        }
+
+        if (wordSpacing && extra != context.WordSpacing)
+        {
+            canvas.SetWordSpacing(extra);
+            context.WordSpacing = extra;
+        }
+
+        foreach (LineRun run in runs)
+        {
+            InlineElement element = _pieces[run.Piece];
+            if (_styles[run.Piece] is not { } runStyle)
+            {
+                if (inText)
+                {
+                    canvas.EndText();
+                    inText = false;
+                }
+
+                if (element is Leader filler)
+                {
+                    DrawLeader(context, filler, x, baseline, run.Width + fill);
+                    x += run.Width + fill;
+                    fill = 0;
+                }
+                else
+                {
+                    var image = (InlineImage)element;
+                    context.BeginPart(new FlowPart(element.StructureType, element, element.Language));
+                    canvas.DrawImage(image.Image, x, baseline, image.Width, image.Height);
+                    context.EndPart();
+                    x += run.Width;
+                }
+
+                font = null;
+                color = null;
+                continue;
+            }
+
+            if (!inText)
+            {
+                canvas.BeginText();
+                inText = true;
+            }
+
+            if (runStyle.Color != color)
+            {
+                canvas.SetFillColor(runStyle.Color ?? PdfColor.FromGray(0));
+                color = runStyle.Color;
+            }
+
+            int runEnd = run.Start + run.Length;
+            if (!_plain)
+            {
+                context.BeginPart(new FlowPart(PartType(context, element), element, element.Language));
+            }
+
+            double runStart = x;
+            string shown = Shown(run.Start, runEnd, runEnd == hyphenAt);
+            double centre = baseline + ((runStyle.Ascent + runStyle.Descent) / 2);
+            if (element is TextRun { Upright: true })
+            {
+                // Tate-chu-yoko: the run across the column, squeezed into one em, its glyph box centred in the em square.
+                double em = runStyle.FontSize;
+                double width = turned.Measure(shown, runStyle);
+                double squeeze = width > em ? em / width : 1;
+                SetFont(canvas, runStyle.Font, runStyle.FontSize, ref font, ref fontSize);
+                canvas.SetTextMatrix(new Matrix(0, squeeze, -1, 0, x + (em / 2) + ((runStyle.Ascent + runStyle.Descent) / 2), centre - (width * squeeze / 2)));
+                ShapedRun shaped = turned.Shape(shown, runStyle);
+                canvas.ShowText(shaped.Glyphs, shaped.Adjustments);
+                x += em;
+            }
+            else
+            {
+                for (int from = 0; from < shown.Length;)
+                {
+                    int to = VerticalOrientation.SegmentEnd(shown, from, out bool upright);
+                    string segment = shown[from..to];
+                    if (upright)
+                    {
+                        PdfCanvasFont verticalFont = runStyle.VerticalFont;
+                        SetFont(canvas, verticalFont, runStyle.FontSize, ref font, ref fontSize);
+                        canvas.SetTextMatrix(new Matrix(0, 1, -1, 0, x, centre));
+                        ShapedText glyphs = verticalFont.Shape(segment, runStyle.VerticalShaping);
+                        canvas.ShowText(glyphs);
+                        x += glyphs.MeasureWidth(runStyle.FontSize);
+                    }
+                    else
+                    {
+                        SetFont(canvas, runStyle.Font, runStyle.FontSize, ref font, ref fontSize);
+                        canvas.SetTextMatrix(new Matrix(1, 0, 0, 1, x, baseline));
+                        ShowShaped(context, turned.Shape(segment, runStyle, run.RightToLeft), runStyle, extra);
+                        x += turned.Measure(segment, runStyle, run.RightToLeft) + (extra * segment.AsSpan().Count(' '));
+                    }
+
+                    from = to;
+                }
+            }
+
+            if (!_plain)
+            {
+                context.EndPart();
+            }
+
+            if (runStyle.Underline || runStyle.StrikeThrough || element is TextRun { Link: not null } || IsDestinationLink(context, element))
+            {
+                (decorated ??= []).Add((runStart, x - runStart, run.Piece));
+            }
+        }
+
+        if (inText)
+        {
+            canvas.EndText();
+        }
+
+        if (logical is not null)
+        {
+            canvas.EndMarkedContent();
+        }
+
+        if (color is not null)
+        {
+            canvas.SetFillColor(PdfColor.FromGray(0));
+        }
+
+        if (decorated is not null)
+        {
+            Decorate(context, decorated, baseline);
+        }
+    }
+
+    /// <summary>Sets the canvas font when it differs from the one set last.</summary>
+    private static void SetFont(PdfCanvas canvas, PdfCanvasFont next, double size, ref PdfCanvasFont? font, ref double fontSize)
+    {
+        if (!ReferenceEquals(font, next) || fontSize != size)
+        {
+            canvas.SetFont(next, size);
+            (font, fontSize) = (next, size);
+        }
+    }
+
+    /// <summary>
+    /// Whether the line from <paramref name="start"/> to <paramref name="end"/> mixes upright and turned text in a vertical column: turned
+    /// characters other than spaces, or an <see cref="TextRun.Upright"/> run. Extraction then reads it from its <c>ActualText</c>.
+    /// </summary>
+    private bool MixesOrientations(int start, int end)
+    {
+        bool upright = false;
+        bool turned = false;
+        for (int piece = PieceAt(start); piece < _pieces.Length && _starts[piece] < end; piece++)
+        {
+            if (_pieces[piece] is TextRun { Upright: true })
+            {
+                return true;
+            }
+
+            int to = Math.Min(end, _starts[piece + 1]);
+            foreach (Rune rune in Text.AsSpan(Math.Max(start, _starts[piece]), to - Math.Max(start, _starts[piece])).EnumerateRunes())
+            {
+                if (VerticalOrientation.IsUpright(rune.Value))
+                {
+                    upright = true;
+                }
+                else if (!Rune.IsWhiteSpace(rune) && rune.Value != SoftHyphen && rune.Value != ObjectReplacement)
+                {
+                    turned = true;
+                }
+            }
+        }
+
+        return upright && turned;
+    }
+
+    /// <summary>Shapes and shows the part of a run from <paramref name="start"/> to <paramref name="end"/>, its spaces widened by <paramref name="extra"/>.</summary>
+    private void ShowRun(FlowContext context, int start, int end, bool hyphen, TextStyle style, bool? rightToLeft, double extra) =>
+        ShowShaped(context, context.Services.Shaper.Shape(Shown(start, end, hyphen), style, rightToLeft), style, extra);
+
+    /// <summary>Shows shaped text, its spaces widened by <paramref name="extra"/>.</summary>
+    private static void ShowShaped(FlowContext context, ShapedRun shaped, TextStyle style, double extra)
+    {
+        double[]? adjustments = shaped.Adjustments;
+        if (!style.Font.AppliesWordSpacing && extra > 0)
+        {
+            adjustments ??= new double[shaped.Glyphs.Glyphs.Length];
+            AddSpaceAdjustments(shaped.Glyphs, adjustments, -extra * 1000 / style.FontSize);
+        }
+
+        context.Canvas.ShowText(shaped.Glyphs, adjustments);
+    }
+
+    /// <summary>
+    /// Shows a run in parts at the edges of <paramref name="replacements"/>, each part inside one wrapped in a <c>Span</c>
+    /// marked-content sequence whose <c>ActualText</c> is the replacement (ISO 32000-2 §14.9.4).
+    /// </summary>
+    private void ShowReplaced(FlowContext context, LineRun run, TextStyle style, bool hyphen, double extra, Replacement[] replacements)
+    {
+        int end = run.Start + run.Length;
+        for (int from = run.Start; from < end;)
+        {
+            int to = end;
+            string? replacement = null;
+            foreach (Replacement candidate in replacements)
+            {
+                if (candidate.Start <= from && from < candidate.End)
+                {
+                    (to, replacement) = (Math.Min(candidate.End, end), candidate.Text);
+                    break;
+                }
+
+                if (candidate.Start > from && candidate.Start < to)
+                {
+                    to = candidate.Start;
+                }
+            }
+
+            if (replacement is not null)
+            {
+                context.Canvas.BeginMarkedContent("Span", new CosDictionary { [ActualTextKey] = TextString(replacement) });
+            }
+
+            ShowRun(context, from, to, hyphen && to == end, style, run.RightToLeft, extra);
+            if (replacement is not null)
+            {
+                context.Canvas.EndMarkedContent();
+            }
+
+            from = to;
+        }
+    }
+
+    /// <summary>
+    /// The replacement texts of a line from <paramref name="start"/> to <paramref name="end"/>: the rest of a word broken on the line
+    /// before (up to <paramref name="continuationEnd"/>) reads as nothing, and a word broken at the line's <paramref name="automatic"/>
+    /// hyphenation point reads as the whole word. Null when there are none.
+    /// </summary>
+    private Replacement[]? Replacements(int start, int end, bool automatic, int continuationEnd)
+    {
+        Replacement? lead = continuationEnd > start && start < end ? new Replacement(start, Math.Min(continuationEnd, end), string.Empty) : null;
+        Replacement? trail = null;
+        if (automatic)
+        {
+            (int wordStart, int wordEnd) = WordAround(end);
+            if (wordStart >= start && (lead is not { } first || wordStart >= first.End))
+            {
+                trail = new Replacement(wordStart, end, Text[wordStart..wordEnd]);
+            }
+        }
+
+        return (lead, trail) switch
+        {
+            (null, null) => null,
+            ({ } only, null) => [only],
+            (null, { } only) => [only],
+            ({ } first, { } second) => [first, second],
+        };
+    }
+
+    /// <summary>The text of a line as shown, with <paramref name="replacements"/> in place of the parts they cover and no hyphen where one ends the line.</summary>
+    private string Replaced(int start, int end, bool hyphen, Replacement[]? replacements)
+    {
+        if (replacements is null)
+        {
+            return Shown(start, end, hyphen);
+        }
+
+        var builder = new StringBuilder();
+        int from = start;
+        foreach (Replacement replacement in replacements)
+        {
+            builder.Append(Shown(from, replacement.Start, false)).Append(replacement.Text);
+            from = replacement.End;
+        }
+
+        return builder.Append(Shown(from, end, hyphen && from < end)).ToString();
+    }
+
+    /// <summary>The bounds of the run of letters and marks around <paramref name="position"/>: the word a hyphenation point is in.</summary>
+    private (int Start, int End) WordAround(int position)
+    {
+        int start = position;
+        while (start > 0 && IsWordCharacter(Text, start - 1))
+        {
+            start--;
+        }
+
+        int end = position;
+        while (end < Text.Length && IsWordCharacter(Text, end))
+        {
+            end++;
+        }
+
+        return (start, end);
+    }
+
+    /// <summary>Whether a line ending at <paramref name="opportunity"/> shows a hyphen: at a soft hyphen or an automatic hyphenation point.</summary>
+    private bool ShowsHyphen(BreakOpportunity opportunity) =>
+        !opportunity.Mandatory && (opportunity.Hyphen || Text[opportunity.Position - 1] == SoftHyphen);
+
+    /// <summary>
+    /// Adds the automatic hyphenation points of the paragraph's words to <paramref name="breaks"/> (<see cref="ParagraphStyle.Hyphenation"/>):
+    /// for each word of at least <see cref="Hyphenation.MinWordLength"/> letters and marks, inside one run, left to right, with no
+    /// break opportunity of its own, in a font that can show a hyphen, the points of the hyphenator for its language.
+    /// </summary>
+    private void AddHyphenationPoints(List<BreakOpportunity> breaks, byte[]? levels, FlowContext? context)
+    {
+        if (Style.Hyphenation is not { } hyphenation || hyphenation.Languages.Count == 0 || Text.Length == 0)
+        {
+            return;
+        }
+
+        string? inherited = Language ?? Style.HyphenationLanguage ?? context?.Language;
+        List<BreakOpportunity>? points = null;
+        int existing = 0;
+        bool looked = false;
+        string? lastLanguage = null;
+        Hyphenator? hyphenator = null;
+        int position = 0;
+        while (position < Text.Length)
+        {
+            while (position < Text.Length && IsWordSeparator(Text[position]))
+            {
+                position++;
+            }
+
+            int start = position;
+            while (position < Text.Length && !IsWordSeparator(Text[position]))
+            {
+                position++;
+            }
+
+            // The word without the brackets, quotes and punctuation around it; anything else in it (a hyphen, soft hyphen, apostrophe,
+            // digit, symbol) leaves it whole.
+            int end = position;
+            while (start < end && IsEnclosingPunctuation(Text[start]))
+            {
+                start++;
+            }
+
+            while (end > start && IsEnclosingPunctuation(Text[end - 1]))
+            {
+                end--;
+            }
+
+            if (end - start < hyphenation.MinWordLength || !AllWordCharacters(start, end))
+            {
+                continue;
+            }
+
+            int piece = PieceAt(start);
+            if (_starts[piece + 1] < end || _pieces[piece] is not TextRun run || _styles[piece] is not { } style || RightToLeft(levels, start, end))
+            {
+                continue;
+            }
+
+            while (existing < breaks.Count && breaks[existing].Position <= start)
+            {
+                existing++;
+            }
+
+            if (existing < breaks.Count && breaks[existing].Position < end)
+            {
+                // UAX #14 already breaks inside (ideographs): no points of a hyphenator.
+                continue;
+            }
+
+            string? language = run.Language ?? inherited;
+            if (!looked || !string.Equals(language, lastLanguage, StringComparison.OrdinalIgnoreCase))
+            {
+                (hyphenator, lastLanguage, looked) = (hyphenation.Find(language), language, true);
+            }
+
+            if (hyphenator is null)
+            {
+                continue;
+            }
+
+            if (!style.Font.CanEncode("-"))
+            {
+                context?.ReportOnce(
+                    LayoutDiagnostics.CharacterNotEncodable,
+                    $"The font {style.Font.Name} cannot encode the hyphen shown at a hyphenation point, so its words are not hyphenated.");
+                continue;
+            }
+
+            AddPoints(hyphenator, start, end, points ??= []);
+        }
+
+        if (points is null)
+        {
+            return;
+        }
+
+        // Merge by position: the points lie inside words, where the breaker found no opportunity.
+        var merged = new List<BreakOpportunity>(breaks.Count + points.Count);
+        int next = 0;
+        foreach (BreakOpportunity opportunity in breaks)
+        {
+            while (next < points.Count && points[next].Position < opportunity.Position)
+            {
+                merged.Add(points[next++]);
+            }
+
+            merged.Add(opportunity);
+        }
+
+        breaks.Clear();
+        breaks.AddRange(merged);
+    }
+
+    /// <summary>Adds the hyphenation points of the word from <paramref name="start"/> to <paramref name="end"/>.</summary>
+    private void AddPoints(Hyphenator hyphenator, int start, int end, List<BreakOpportunity> points)
+    {
+        const int stackWord = 128;
+        int length = end - start;
+        bool[]? rented = null;
+        Span<bool> flags = length <= stackWord ? stackalloc bool[stackWord] : (rented = ArrayPool<bool>.Shared.Rent(length));
+        try
+        {
+            hyphenator.FindHyphenationPoints(Text.AsSpan(start, length), flags);
+            for (int index = 1; index < length; index++)
+            {
+                if (flags[index])
+                {
+                    points.Add(new BreakOpportunity(start + index, Mandatory: false, Hyphen: true));
+                }
+            }
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<bool>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private bool AllWordCharacters(int start, int end)
+    {
+        for (int index = start; index < end; index++)
+        {
+            if (!IsWordCharacter(Text, index))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether any of the text from <paramref name="start"/> to <paramref name="end"/> is at an odd (right-to-left) bidi level: never hyphenated.</summary>
+    private static bool RightToLeft(byte[]? levels, int start, int end)
+    {
+        if (levels is null)
+        {
+            return false;
+        }
+
+        for (int index = start; index < end; index++)
+        {
+            if ((levels[index] & 1) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What separates words for hyphenation: whitespace, and the object replacement character standing for an image.</summary>
+    private static bool IsWordSeparator(char character) => char.IsWhiteSpace(character) || character == ObjectReplacement;
+
+    /// <summary>Punctuation that may surround a hyphenated word: brackets, quotes and other punctuation (Ps, Pe, Pi, Pf, Po), not dashes.</summary>
+    private static bool IsEnclosingPunctuation(char character) => CharUnicodeInfo.GetUnicodeCategory(character) is
+        UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation or UnicodeCategory.InitialQuotePunctuation
+        or UnicodeCategory.FinalQuotePunctuation or UnicodeCategory.OtherPunctuation;
+
+    /// <summary>A letter or mark (general categories L and M), the second half of a surrogate pair judged with its first.</summary>
+    private static bool IsWordCharacter(string text, int index)
+    {
+        if (char.IsLowSurrogate(text[index]) && index > 0 && char.IsHighSurrogate(text[index - 1]))
+        {
+            index--;
+        }
+
+        return CharUnicodeInfo.GetUnicodeCategory(text, index) <= UnicodeCategory.EnclosingMark;
+    }
+
     /// <summary>Draws the underlines and strike-throughs of a line and adds the link annotations over its linked runs.</summary>
     private void Decorate(FlowContext context, List<(double X, double Width, int Piece)> decorated, double baseline)
     {
@@ -725,7 +1405,7 @@ public sealed class Paragraph : FlowBlock
             }
 
             InlineElement element = _pieces[piece];
-            var bounds = new PdfRectangle(x, baseline + style.Descent, x + width, baseline + style.Ascent);
+            PdfRectangle bounds = context.ToPage(new PdfRectangle(x, baseline + style.Rise + style.Descent, x + width, baseline + style.Rise + style.Ascent));
             if (element is TextRun { Link: { } link })
             {
                 PdfLinkAnnotation annotation = context.Page.AddLinkAnnotation(bounds, link);
@@ -855,6 +1535,12 @@ public sealed class Paragraph : FlowBlock
             return _pieces[piece] is InlineImage image ? image.Width : 0;
         }
 
+        if (shaper is VerticalTextShaper && _pieces[piece] is TextRun { Upright: true })
+        {
+            // Tate-chu-yoko: the run takes one em down the column.
+            return style.FontSize;
+        }
+
         ReadOnlySpan<char> text = Text.AsSpan(start, end - start);
         return !hyphen && !text.Contains(SoftHyphen)
             ? shaper.Measure(text, style, rightToLeft)
@@ -950,6 +1636,9 @@ public sealed class Paragraph : FlowBlock
 
         return fitting;
     }
+
+    /// <summary>A part of a line, <see cref="Start"/> to <see cref="End"/>, that reads back as <see cref="Text"/> (ISO 32000-2 §14.9.4).</summary>
+    private readonly record struct Replacement(int Start, int End, string Text);
 
     /// <summary>A text string (ISO 32000-2 §7.9.2.2): PDFDocEncoding when ASCII, else UTF-16BE with its byte order mark.</summary>
     private static CosString TextString(string text) =>

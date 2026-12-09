@@ -18,6 +18,7 @@ public sealed class TextStyle
     private TextShaping? _effective;
     private TextShaping? _leftToRight;
     private TextShaping? _rightToLeft;
+    private TextShaping? _vertical;
 
     /// <summary>Creates a style in <paramref name="font"/> at <paramref name="fontSize"/> points, in the default colour.</summary>
     /// <param name="font">The font; it shall belong to the document the flow renders into.</param>
@@ -40,6 +41,7 @@ public sealed class TextStyle
         StrikeThrough = source.StrikeThrough;
         Kerning = source.Kerning;
         Shaping = source.Shaping;
+        Rise = source.Rise;
     }
 
     /// <summary>The font.</summary>
@@ -47,6 +49,13 @@ public sealed class TextStyle
 
     /// <summary>The font size in points.</summary>
     public double FontSize { get; private init; }
+
+    /// <summary>How far the text is raised above the baseline in points (a footnote marker), 0 for none.</summary>
+    /// <remarks>ISO 32000-2 §9.3.7 (text rise, <c>Ts</c>).</remarks>
+    internal double Rise { get; private init; }
+
+    /// <summary>A copy raised <paramref name="rise"/> points above the baseline.</summary>
+    internal TextStyle WithRise(double rise) => new(this) { Rise = rise };
 
     /// <summary>The fill colour of the glyphs and decorations, or null for the default (black in DeviceGray).</summary>
     public PdfColor? Color { get; private init; }
@@ -73,6 +82,17 @@ public sealed class TextStyle
         true => _rightToLeft ??= EffectiveShaping.WithRightToLeft(true),
         false => _leftToRight ??= EffectiveShaping.WithRightToLeft(false),
     };
+
+    /// <summary>
+    /// The shaping of upright text in a vertical column: <see cref="Shaping"/> with the OpenType <c>vert</c> and <c>vrt2</c> features
+    /// on (vertical forms of punctuation and brackets) unless it sets them, and <c>kern</c> off (horizontal kerning does not apply).
+    /// </summary>
+    internal TextShaping VerticalShaping => _vertical ??= Shaping.Features.ContainsKey("vert")
+        ? Shaping.WithFeature("kern", false)
+        : Shaping.WithFeature("vert", true).WithFeature("vrt2", true).WithFeature("kern", false);
+
+    /// <summary>The vertical variant of the font (<see cref="PdfCanvasFont.GetVerticalFont"/>); a paragraph in a vertical section is validated to have one.</summary>
+    internal PdfCanvasFont VerticalFont => Font.GetVerticalFont() ?? throw new InvalidOperationException($"The font {Font.Name} has no vertical variant.");
 
     /// <summary>Returns a copy in another font (such as the bold of the same family).</summary>
     /// <param name="font">The font.</param>

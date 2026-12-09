@@ -124,6 +124,7 @@ Document	CatalogTypeInvalid	Warning	ISO 32000-2 §7.7.2
 Document	CatalogVersionNotName	Warning	ISO 32000-2 §7.7.2
 Document	CatalogVersionInvalid	Warning	ISO 32000-2 §7.7.2
 Document	PagesMissing	Error	ISO 32000-2 §7.7.2
+Document	InvoiceMetadataInvalid	Information	ISO 19005-3 §6.6; Factur-X 1.0 and ZUGFeRD 2.x
 Page	PageTreeNodeTypeInvalid	Warning	ISO 32000-2 §7.7.3
 Page	PageTreeKidsInvalid	Error	ISO 32000-2 §7.7.3
 Page	PageTreeKidInvalid	Error	ISO 32000-2 §7.7.3
@@ -138,7 +139,9 @@ Page	PageRotateInvalid	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageResourcesMissing	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageResourcesInvalid	Error	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageUserUnitInvalid	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
+Page	MeasureInvalid	Warning	ISO 32000-2 §12.9, Tables 265 to 268
 Saving	VersionRaised	Warning	ISO 32000-2 §7.5.2, §7.7.2 Table 29
+Saving	VersionCeilingExceeded	Error	ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5.6, §7.12
 Saving	ObjectNumberOutOfRange	Warning	ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1
 Saving	PdfANonConformant	Warning	ISO 19005 (PDF/A); veraPDF validation profiles
 Saving	PdfANotIdentified	Information	ISO 19005 (PDF/A); veraPDF validation profiles
@@ -149,6 +152,10 @@ Saving	PdfUANotIdentified	Information	ISO 14289-1 (PDF/UA-1); veraPDF validation
 Saving	WellTaggedNonConformant	Warning	Well-Tagged PDF 1.0; veraPDF validation profiles
 Saving	WellTaggedNotDeclared	Information	Well-Tagged PDF 1.0; veraPDF validation profiles
 Saving	ConformanceOverridden	Information	ISO 19005 (PDF/A); ISO 14289 (PDF/UA)
+Saving	InvoiceNotPdfA3	Warning	ISO 19005-3 §6.8; Factur-X 1.0 and ZUGFeRD 2.x
+Saving	DuplicateObjectsMerged	Information	ISO 32000-2 §7.3.10, §7.5.3
+Saving	FontSubsetsMerged	Information	ISO 32000-2 §9.9.2
+Saving	FontSubsetNotMerged	Information	ISO 32000-2 §9.9.2
 Navigation	NameDictionaryInvalid	Warning	ISO 32000-2 §7.7.4
 Navigation	NameTreeNodeInvalid	Warning	ISO 32000-2 §7.9.6 Table 36
 Navigation	NameTreeLimitsInvalid	Warning	ISO 32000-2 §7.9.6 Table 36
@@ -301,6 +308,9 @@ Image	ImageDecodedManaged	Information	ISO 32000-2 §7.4.8
 Image	PlatformImageVerified	Warning	ISO 32000-2 §7.4.8
 Image	PlatformImageMismatch	Warning	ISO 32000-2 §7.4.8
 Image	InlineImageFilterNotAllowed	Warning	ISO 32000-2 §8.9.7
+Image	ImageOptimizationSkipped	Information	ISO 32000-2 §8.9.5.3
+Image	ImageImportRepaired	Warning	ISO 32000-2 §8.9.5
+Image	MrcCompressionSkipped	Information	ISO 32000-2 §8.9.6.3
 Font	Type0EncodingMissing	Warning	ISO 32000-2 §9.7.3, §9.7.4, §9.7.6.1
 Font	Type0DescendantFontsInvalid	Warning	ISO 32000-2 §9.7.3, §9.7.4, §9.7.6.1
 Font	Type0IdentityNotEmbedded	Warning	ISO 32000-2 §9.7.3, §9.7.4, §9.7.6.1
@@ -314,6 +324,7 @@ Font	CidToGidMapInvalid	Warning	ISO 32000-2 §9.7.3, §9.7.4, §9.7.6.1
 Font	FontSubstituted	Information	ISO 32000-2 §9.6.2.2, §9.8.1, §9.8.2
 Font	FontProgramNotFound	Information	ISO 32000-2 §9.6.2.2, §9.8.1, §9.8.2
 Font	FontSubstituteUnreadable	Information	ISO 32000-2 §9.6.2.2, §9.8.1, §9.8.2
+Font	FontNotEmbeddable	Warning	ISO 32000-2 §9.9.1, §9.9.2
 Font	FontTypeInvalid	Warning	ISO 32000-2 §9.5, §9.6, §9.8
 Font	FontSubtypeInvalid	Warning	ISO 32000-2 §9.5, §9.6, §9.8
 Font	FontBaseFontMissing	Warning	ISO 32000-2 §9.5, §9.6, §9.8
@@ -336,6 +347,9 @@ Font	FontTableInvalid	Warning	ISO 32000-2 §9.9
 Font	FontGlyphInvalid	Warning	ISO 32000-2 §9.9
 Font	FontCmapInvalid	Warning	ISO 32000-2 §9.9
 Font	FontGlyphMappingFallback	Information	ISO 32000-2 §9.6.5.4
+Font	ColorGlyphTableInvalid	Warning	ISO 32000-2 §9.6.4
+Font	ColorGlyphTableUnsupported	Information	ISO 32000-2 §9.6.4
+Font	ColorGlyphApproximated	Information	ISO 32000-2 §9.6.4, §8.7.4.5, §11.3.5
 CharString	FontCharstringStackOverflow	Error	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
 CharString	FontCharstringArgumentCount	Warning	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
 CharString	FontCharstringSubrOutOfRange	Warning	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
@@ -403,6 +417,9 @@ Text	GlyphNameNonStandard	Information	ISO 32000-2 §9.10.2
 Text	TextUcs2CmapMissing	Information	ISO 32000-2 §9.10.2
 Text	TextUnicodeUnmapped	Information	ISO 32000-2 §9.10.2
 Text	CidToUnicodeResourceInvalid	Information	ISO 32000-2 §9.10.2
+Text	OcrBoundsInvalid	Warning	hOCR 1.2 bbox; ALTO String
+Text	OcrPageSizeInvalid	Warning	hOCR 1.2 bbox; ALTO Page
+Text	OcrConfidenceInvalid	Information	hOCR 1.2 x_wconf; ALTO WC
 Content	ContentFontMissing	Warning	ISO 32000-2 §9.3, §9.4
 Content	ContentExtGStateMissing	Warning	ISO 32000-2 §8.4.5 Table 57
 Content	ContentExtGStateInvalid	Warning	ISO 32000-2 §8.4.5 Table 57
@@ -411,6 +428,7 @@ Content	ContentXObjectInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentPostScriptXObject	Information	ISO 32000-2 §8.8, §8.10
 Content	ContentFormInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentFormCycle	Warning	ISO 32000-2 §8.8, §8.10
+Content	ContentFormCopied	Information	ISO 32000-2 §8.10.1
 Content	ContentInlineImageLengthMissing	Information	ISO 32000-2 §8.9.7
 Content	ContentPropertiesMissing	Warning	ISO 32000-2 §14.6
 Content	ContentMarkedContentUnbalanced	Warning	ISO 32000-2 §14.6
@@ -460,6 +478,8 @@ Color	ContentColorOperatorInvalid	Warning	ISO 32000-2 §8.6.8 Table 73
 Color	ContentColorOperatorIgnored	Information	ISO 32000-2 §8.6.8 Table 73
 Color	ContentPatternMissing	Warning	ISO 32000-2 §8.6.8 Table 73
 Color	ColorComponentLimitExceeded	Information	ISO 32000-2 §8.6.8 Table 73
+Color	ColorConversionImageKept	Warning	ISO 32000-2 §8.9.5
+Color	ColorConversionSpotKept	Warning	ISO 32000-2 §8.6.6.4, §8.6.6.5
 Shading	ShadingTypeInvalid	Error	ISO 32000-2 §8.7.4, Tables 77 to 85
 Shading	ShadingColorSpaceInvalid	Error	ISO 32000-2 §8.7.4, Tables 77 to 85
 Shading	ShadingColorSpaceAbbreviated	Warning	ISO 32000-2 §8.7.4, Tables 77 to 85
@@ -534,6 +554,8 @@ Form	XfaFormPresent	Information	ISO 32000-2 §12.7.3 Table 224, Annex K
 Form	XfaFormDynamic	Information	ISO 32000-2 §12.7.3 Table 224, Annex K
 Form	XfaPacketsInvalid	Warning	ISO 32000-2 §12.7.3 Table 224, Annex K
 Form	XfaDataNotUpdated	Information	ISO 32000-2 §12.7.3 Table 224, Annex K
+Form	XfaDatasetsInvalid	Warning	ISO 32000-2 §12.7.3 Table 224, Annex K
+Form	XfaDataNotSynchronized	Information	ISO 32000-2 §12.7.3 Table 224, Annex K
 Form	FlattenInvalidatesSignatures	Warning	ISO 32000-2 §12.5.5
 Form	FieldReferenceInvalid	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
 Form	FieldNotIndirect	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
@@ -550,6 +572,7 @@ Form	FieldTypeMissing	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
 Form	ButtonFlagsConflict	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
 Form	SignatureFieldMultipleWidgets	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
 Form	WidgetNotInFieldTree	Warning	ISO 32000-2 §12.7.2, §12.7.4.1, §12.7.4.2
+Form	FieldRemovalInconsistent	Warning	ISO 32000-2 §12.7.3, §12.7.4.1, §12.5.6.19
 Form	FieldEntryInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	FieldFlagsInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	FieldValueTypeInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
@@ -567,6 +590,13 @@ Form	ChoiceOptionsInherited	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ChoiceValueNotInOptions	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ChoiceIndicesInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	SignatureFieldDictNotIndirect	Warning	ISO 32000-2 §12.7.4, §12.7.5
+Form	FormDataInvalid	Warning	ISO 32000-2 §12.7.8; Adobe XFDF 3.0
+Form	FormDataValueInvalid	Warning	ISO 32000-2 §12.7.8.3.2, §12.7.5
+Form	FormDataAnnotationSkipped	Warning	ISO 32000-2 §12.7.8.3.4, §12.5
+Form	FormDataNotApplied	Information	ISO 32000-2 §12.7.8.3.1, §12.7.8.3.3
+Form	FormScriptNotRecognized	Information	ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API
+Form	FormScriptOperandMissing	Warning	ISO 32000-2 §12.6.3 Table 199, §12.7.3; Acrobat JavaScript API
+Form	FormScriptResultNotStored	Warning	ISO 32000-2 §12.7.5.3 Table 232; Acrobat JavaScript API
 Structure	MarkInfoInvalid	Warning	ISO 32000-2 §14.6 to §14.8
 Structure	StructTreeRootInvalid	Warning	ISO 32000-2 §14.6 to §14.8
 Structure	StructElemInvalid	Warning	ISO 32000-2 §14.6 to §14.8
@@ -605,3 +635,28 @@ Layout	DocumentMetadataKept	Information	ISO 32000-2 §14.3.3
 Layout	AnchorNotFound	Warning	ISO 32000-2 §12.3.2.4
 Layout	AnchorDuplicate	Warning	ISO 32000-2 §12.3.2.4
 Layout	ForwardReferencesNotConverged	Warning	ISO 32000-2 §7.7.3.3
+Layout	MarkdownHtmlIgnored	Information	CommonMark 0.31 §4.6, §6.6
+Layout	MarkdownImageNotFound	Warning	ISO 32000-2 §14.9.3
+Layout	FloatMovedToNextPage	Information	ISO 32000-2 §7.7.3.3
+Layout	FootnoteSplit	Information	ISO 32000-2 §7.7.3.3
+Layout	VerticalBlockRotated	Information	ISO 32000-2 §14.8.5.4.2
+Redaction	RedactionImageRemovedWhole	Warning	ISO 32000-2 §8.9.5
+Redaction	RedactionTextRemovedWhole	Warning	ISO 32000-2 §9.4.3
+Redaction	RedactionFormRemovedWhole	Warning	ISO 32000-2 §8.10.1
+Redaction	RedactionFormCopied	Information	ISO 32000-2 §8.10.1
+Redaction	RedactionInvalidatesSignatures	Information	ISO 32000-2 §12.8
+Redaction	RedactionMatchNotLocated	Warning	ISO 32000-2 §9.4.3
+Svg	SvgSizeMissing	Warning	SVG 1.1 §7.2
+Svg	SvgFeatureUnsupported	Warning	SVG 1.1 §15
+Svg	SvgValueInvalid	Warning	SVG 1.1 Appendix F.2
+Svg	SvgReferenceMissing	Warning	SVG 1.1 §5.3.1
+Svg	SvgReferenceCycle	Warning	SVG 1.1 §5.6
+Svg	SvgStyleInvalid	Warning	SVG 1.1 §6.3
+Svg	SvgImageInvalid	Warning	SVG 1.1 §5.7
+Svg	SvgFontNotFound	Warning	ISO 32000-2 §9.6.2
+Svg	SvgTextNotEncodable	Warning	ISO 32000-2 §9.4.3
+TextEdit	TextEditFallbackFont	Warning	ISO 32000-2 §9.9.2
+TextEdit	TextEditReplacementTextRemoved	Warning	ISO 32000-2 §14.9.4
+TextEdit	TextEditToUnicodeExtended	Warning	ISO 32000-2 §9.10.3
+TextEdit	TextEditMatchNotLocated	Warning	ISO 32000-2 §9.4.3
+TextEdit	TextEditNotEncodable	Warning	ISO 32000-2 §9.4.3

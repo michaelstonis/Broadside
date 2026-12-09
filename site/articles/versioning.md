@@ -13,23 +13,21 @@ Every package built from this repository (`Broadside`, `Broadside.Rendering`, th
 `Broadside.Layout` and the viewers) carries the same version, taken from a git tag by [MinVer](https://github.com/adamralph/minver).
 A tag `v1.2.3` produces packages `1.2.3`. Pushing a `v*` tag runs the release workflow, which builds, tests and packs every
 package and publishes them to NuGet.org together, so a set of Broadside packages with the same version always came from the same
-commit. A build from a commit without a tag gets a pre-release version above the last tag (`0.1.0-preview.0.<height>`), which is
-never published.
+commit. A build from a commit without a tag gets a pre-release version above the last tag (for example `1.1.1-preview.0.<height>`
+after `v1.1.0`), which is never published.
 
 ## Kinds of release
 
 | Kind | Tag | Example | What it promises |
 |---|---|---|---|
-| Preview | `v0.N.0-preview.M` | `v0.1.0-preview.10` | Nothing about compatibility: any preview may change or remove public API. Every change is listed in its notes, with the public API diff. |
-| Release candidate | `v1.0.0-rc.N` | `v1.0.0-rc.1` | The API intended for 1.0. Only fixes, and changes that a fix forces, land between candidates. |
-| Release | `vMAJOR.MINOR.PATCH` | `v1.0.0`, `v1.2.1` | [Semantic Versioning 2.0](https://semver.org): see below. |
+| Release | `vMAJOR.MINOR.PATCH` | `v1.1.0`, `v1.2.1` | [Semantic Versioning 2.0](https://semver.org): see below. |
+| Preview (before 1.x) | `v0.N.0-preview.M` | `v0.1.0-preview.10` | Nothing about compatibility: any preview could change or remove public API. |
+| Release candidate | `vMAJOR.MINOR.PATCH-rc.N` | `v1.0.0-rc.1`, `v1.1.0-rc.1` | The API and features of the coming release, published for testing before it. Only fixes land between candidates. |
 
-Pre-release tags have a `-` suffix; their GitHub releases are marked as pre-releases and NuGet shows their packages as
-pre-release.
-
-Broadside is at its 1.0 release candidate; 1.0.0 follows once the owner is satisfied it is ready. The
-[general-availability notes](https://github.com/michaelstonis/Broadside/blob/main/docs/release/ga-criteria.md) say which issues
-would hold 1.0.0 back and how the owner tags it.
+Broadside 1.x is stable. Its first stable release is 1.1.0: `v1.0.0` was never tagged, so 1.1.0 follows the 1.0 candidate,
+`1.0.0-rc.1`, after a candidate of its own, `1.1.0-rc.1`. A minor or major release may ship one or more candidates first; a
+patch release does not. The previews and the candidates are pre-releases (a `-` suffix): their GitHub releases are marked as
+pre-releases and NuGet shows their packages as pre-release. Stable releases install without `--prerelease`.
 
 ## Semantic Versioning from 1.0
 
@@ -43,6 +41,12 @@ There are no breaking changes within 1.x. A breaking change is one that stops co
 compiling or running as documented: removing or changing a public type or member (each package's public API is tracked in its
 `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`, and the build fails on an undeclared change), or changing documented
 behavior. Reading untrusted files stays lenient as documented; a repair that records a new diagnostic is not a breaking change.
+
+Every `dotnet pack` also compares each package with the previous release on NuGet.org (package validation, with the baseline set by
+`PackageValidationBaselineVersion` in `src/Directory.Build.props`) and fails on a breaking change; within 1.x no break is
+suppressed. The baseline for 1.1.0 and its candidates is `1.0.0-rc.1`, the last version published before them, which already carried the frozen 1.x
+API; from 1.1.0 on it is the previous stable release. A package that has never been published leaves the baseline empty until its
+first release.
 
 ## Support
 
@@ -80,12 +84,15 @@ dotnet run --project tools/ReleaseNotes
 ## Making a release
 
 1. Create the release branch `release/<version>` from the integration branch and merge `main` into it.
-2. Add the release's section to the changelog and commit it:
+2. Raise `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the previous release, clear the empty baseline of any
+   package that release published for the first time, and move every package's `PublicAPI.Unshipped.txt` entries into its
+   `PublicAPI.Shipped.txt` (a `*REMOVED*` entry cannot occur within 1.x: the API guards reject it).
+3. Add the release's section to the changelog and commit it:
    `dotnet run --project tools/ReleaseNotes -- --version <version> --changelog CHANGELOG.md --output /dev/null`, then
    `git commit -am "chore(release): changelog for <version>"`.
-3. Open a pull request into `main` titled `release: v<version>` with a short summary of the highlights. The release notes list
+4. Open a pull request into `main` titled `release: v<version>` with a short summary of the highlights. The release notes list
    the pull requests it brings in, not the release pull request itself.
-4. After it is merged, the owner tags the merge commit (`git tag -a v<version> -m v<version>`) and pushes the tag. The release
+5. After it is merged, the owner tags the merge commit (`git tag -a v<version> -m v<version>`) and pushes the tag. The release
    workflow publishes the packages and creates the GitHub release with the notes.
 
 A dry run of the release workflow (Actions, Release, Run workflow, with `dry_run` checked) builds, tests and packs everything and

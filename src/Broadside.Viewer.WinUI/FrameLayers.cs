@@ -18,14 +18,7 @@ namespace Broadside.Viewer.WinUI;
 /// </remarks>
 internal sealed class FrameLayers
 {
-    private readonly SolidColorBrush _lightPaper = new(Colors.White);
-    private readonly SolidColorBrush _darkPaper = new(Colors.Black);
-    private readonly SolidColorBrush _paperEdge = new(ColorHelper.FromArgb(0x28, 0, 0, 0));
-    private readonly SolidColorBrush _selectionFill = new(ColorHelper.FromArgb(0x4D, 0x1A, 0x73, 0xE8));
-    private readonly SolidColorBrush _matchFill = new(ColorHelper.FromArgb(0x66, 0xFF, 0xC8, 0x00));
-    private readonly SolidColorBrush _currentMatchFill = new(ColorHelper.FromArgb(0x8C, 0xFF, 0x78, 0x00));
-    private readonly SolidColorBrush _chromeStroke = new(ColorHelper.FromArgb(0xC0, 0x33, 0x7A, 0xFF));
-    private readonly SolidColorBrush _handleFill = new(ColorHelper.FromArgb(0xFF, 0x33, 0x7A, 0xFF));
+    private ThemeBrushes _brushes = ThemeBrushes.For(ViewerTheme.Light, null);
 
     private readonly Pool<Rectangle> _papers;
     private readonly Pool<Image> _tiles;
@@ -33,20 +26,25 @@ internal sealed class FrameLayers
     private readonly Pool<Rectangle> _rings;
     private readonly Pool<Rectangle> _bars;
     private readonly Pool<Ellipse> _knobs;
+    private readonly Pool<Border> _readouts;
 
     public FrameLayers(Panel host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        _papers = new Pool<Rectangle>(host, () => new Rectangle { StrokeThickness = 1, Stroke = _paperEdge });
+        _papers = new Pool<Rectangle>(host, () => new Rectangle { StrokeThickness = 1 });
         _tiles = new Pool<Image>(host, () => new Image { Stretch = Stretch.Fill });
         _quads = new Pool<Polygon>(host, () => new Polygon { Points = { default, default, default, default } });
-        _rings = new Pool<Rectangle>(host, () => new Rectangle { Stroke = _chromeStroke });
-        _bars = new Pool<Rectangle>(host, () => new Rectangle { Fill = _handleFill });
-        _knobs = new Pool<Ellipse>(host, () => new Ellipse { Fill = _handleFill });
+        _rings = new Pool<Rectangle>(host, () => new Rectangle());
+        _bars = new Pool<Rectangle>(host, () => new Rectangle());
+        _knobs = new Pool<Ellipse>(host, () => new Ellipse());
+        _readouts = new Pool<Border>(host, () => new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(4), Child = new TextBlock { FontSize = 12 } });
     }
 
     /// <summary>How many tile images the last frame showed (diagnostics and tests).</summary>
     public int TileCount { get; private set; }
+
+    /// <summary>Gets the brushes of the theme the last frame was drawn in (#665).</summary>
+    public ThemeBrushes Brushes => _brushes;
 
     public void Apply(ViewerFrame frame, double ratio)
     {
@@ -57,7 +55,8 @@ internal sealed class FrameLayers
         _rings.Begin();
         _bars.Begin();
         _knobs.Begin();
-        SolidColorBrush paper = frame.IsDark ? _darkPaper : _lightPaper;
+        _readouts.Begin();
+        ThemeBrushes brushes = _brushes = ThemeBrushes.For(frame.Theme, _brushes);
         foreach (ref readonly ViewerFrame.Item item in frame.Items)
         {
             LayoutRectangle d = item.Destination;
@@ -65,7 +64,8 @@ internal sealed class FrameLayers
             {
                 case ViewerFrame.ItemKind.Paper:
                     Rectangle sheet = _papers.Next();
-                    sheet.Fill = paper;
+                    sheet.Fill = brushes.Paper;
+                    sheet.Stroke = brushes.Shadow;
                     Place(sheet, d, scale);
                     break;
                 case ViewerFrame.ItemKind.Tile when item.Image is WriteableTileImage image:
@@ -81,9 +81,9 @@ internal sealed class FrameLayers
                     Polygon quad = _quads.Next();
                     quad.Fill = item.Kind switch
                     {
-                        ViewerFrame.ItemKind.SearchMatch => _matchFill,
-                        ViewerFrame.ItemKind.CurrentMatch => _currentMatchFill,
-                        _ => _selectionFill,
+                        ViewerFrame.ItemKind.SearchMatch => brushes.SearchMatch,
+                        ViewerFrame.ItemKind.CurrentMatch => brushes.CurrentMatch,
+                        _ => brushes.Selection,
                     };
                     PointCollection points = quad.Points;
                     points[0] = ToPoint(item.A, scale);
@@ -91,16 +91,42 @@ internal sealed class FrameLayers
                     points[2] = ToPoint(item.C, scale);
                     points[3] = ToPoint(item.D, scale);
                     break;
+                case ViewerFrame.ItemKind.ToolStroke:
+                    Polygon stroke = _quads.Next();
+                    uint argb = item.Color;
+                    stroke.Fill = new SolidColorBrush(ColorHelper.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+                    PointCollection corners = stroke.Points;
+                    corners[0] = ToPoint(item.A, scale);
+                    corners[1] = ToPoint(item.B, scale);
+                    corners[2] = ToPoint(item.C, scale);
+                    corners[3] = ToPoint(item.D, scale);
+                    break;
                 case ViewerFrame.ItemKind.Chrome:
                     Rectangle ring = _rings.Next();
+                    ring.Stroke = brushes.AccentFrame;
                     ring.StrokeThickness = Math.Max(item.Width * scale, 1);
                     Place(ring, d, scale);
                     break;
+                case ViewerFrame.ItemKind.Readout when item.Text is { } text:
+                    // A measurement's reading below and right of the pointer (#667), in the theme's chrome colors.
+                    Border readout = _readouts.Next();
+                    readout.Background = brushes.Chrome;
+                    readout.BorderBrush = brushes.ChromeText;
+                    var label = (TextBlock)readout.Child;
+                    label.Foreground = brushes.ChromeText;
+                    label.Text = text;
+                    Canvas.SetLeft(readout, (d.X * scale) + 12);
+                    Canvas.SetTop(readout, (d.Y * scale) + 12);
+                    break;
                 case ViewerFrame.ItemKind.Handle:
                     double width = 2 * ratio;
-                    Place(_bars.Next(), new LayoutRectangle(d.X - (width / 2), d.Y, width, d.Height), scale);
+                    Rectangle bar = _bars.Next();
+                    bar.Fill = brushes.Accent;
+                    Place(bar, new LayoutRectangle(d.X - (width / 2), d.Y, width, d.Height), scale);
                     double radius = item.Width;
-                    Place(_knobs.Next(), new LayoutRectangle(d.X - radius, d.Bottom, 2 * radius, 2 * radius), scale);
+                    Ellipse knob = _knobs.Next();
+                    knob.Fill = brushes.Accent;
+                    Place(knob, new LayoutRectangle(d.X - radius, d.Bottom, 2 * radius, 2 * radius), scale);
                     break;
             }
         }
@@ -112,6 +138,7 @@ internal sealed class FrameLayers
         _rings.End();
         _bars.End();
         _knobs.End();
+        _readouts.End();
     }
 
     private static void Place(FrameworkElement element, in LayoutRectangle r, double scale)

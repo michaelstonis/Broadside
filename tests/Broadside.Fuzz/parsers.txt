@@ -31,8 +31,15 @@ Broadside.AssociatedFileReader                          document
 Broadside.Structure.KidReader                           structure-tree
 Broadside.Structure.AttributeReader                     structure-tree
 Broadside.XmpPacketReader                               xmp
-Broadside.XmpXmlReader                                  xmp-xml xmp
+Broadside.XmpXmlReader                                  xmp-xml xmp xfdf-import svg xfa-datasets
+Broadside.Forms.FormData.FdfReader                      fdf-import
+Broadside.Forms.FormData.XfdfReader                     xfdf-import
+Broadside.Forms.PdfXfaData                              xfa-datasets
+Broadside.Text.HocrReader                               hocr
+Broadside.Text.AltoReader                               alto
 Broadside.Forms.PdfDefaultAppearance                    default-appearance form-fill
+Broadside.Forms.FormScript                              form-script-recognizer
+Broadside.Forms.FormScript+Reader                       form-script-recognizer
 
 # Filters and image codecs
 Broadside.Filters.StreamDecoder                         filter-sliced filter-predictor document
@@ -46,6 +53,8 @@ Broadside.Filters.Ccitt.CcittFaxDecoder                 filter-ccitt
 Broadside.Filters.Ccitt.CcittLineDecoder                filter-ccitt
 Broadside.Filters.Ccitt.CcittBitReader                  filter-ccitt
 Broadside.Filters.Ccitt.MmrDecoder                      filter-ccitt filter-jbig2
+Broadside.Filters.CcittFaxEncoder                       filter-ccitt-encode
+Broadside.Filters.Ccitt.G4Encoder                       filter-ccitt-encode
 Broadside.Filters.DctDecodeFilter                       filter-dct image-decode
 Broadside.Filters.Dct.JpegDecoder                       filter-dct image-decode
 Broadside.Filters.Dct.JpegMarkerReader                  filter-dct
@@ -54,6 +63,15 @@ Broadside.Filters.Dct.JpegBitReader                     filter-dct
 Broadside.Filters.Dct.ArithmeticDecoder                 filter-dct
 Broadside.Images.JpegInfo                               jpeg-reader
 Broadside.Images.Png.PngReader                          png-reader
+Broadside.Images.Import.TiffReader                      tiff
+Broadside.Images.Import.Vp8BoolDecoder                  webp
+Broadside.Images.Import.Vp8Decoder                      webp
+Broadside.Images.Import.Vp8LDecoder                     webp
+Broadside.Images.Import.WebPReader                      webp
+Broadside.Images.Import.TiffDirectory                   tiff
+Broadside.Images.Import.ImportLzwDecoder                tiff gif
+Broadside.Images.Import.GifReader                       gif
+Broadside.Images.Import.BmpReader                       bmp
 Broadside.Filters.Jbig2DecodeFilter                     filter-jbig2
 Broadside.Filters.Jbig2.Jbig2PageDecoder                filter-jbig2
 Broadside.Filters.Jbig2.Jbig2IntegerDecoder             filter-jbig2
@@ -77,6 +95,12 @@ Broadside.Fonts.Type1.PostScriptTokenizer               font-type1
 Broadside.Fonts.OpenType.LayoutTable                    gsub gpos
 Broadside.Fonts.OpenType.GdefTable                      gpos gsub
 Broadside.Fonts.OpenType.KernTable                      gpos
+Broadside.Fonts.Color.ColrTable                         colr
+Broadside.Fonts.Color.ColrTable+Decoder                 colr
+Broadside.Fonts.Color.CpalTable                         colr
+Broadside.Fonts.Color.ColorTableReader                  colr sbix cbdt
+Broadside.Fonts.Color.SbixTable                         sbix
+Broadside.Fonts.Color.CbdtTable                         cbdt
 Broadside.Fonts.Resolution.FontFileReader               font-scanner font-index
 Broadside.Fonts.Resolution.MemoryFontFileReader         font-scanner
 Broadside.Fonts.Resolution.HandleFontFileReader         font-index
@@ -95,5 +119,14 @@ Broadside.Rendering.Icc.IccProfile                      icc-profile
 # Signatures
 Broadside.Signatures.Validation.CmsSignature            cms signature-validation public-key
 Broadside.Signatures.TimestampProtocol                  timestamp-response
+Broadside.Signatures.PdfPreparedSignature              prepared-signature-state
 Broadside.Signatures.Validation.OcspResponse            ocsp-response cms
 Broadside.Signatures.Validation.RevocationList          crl cms
+
+# SVG import (issue #643)
+Broadside.Graphics.Svg.SvgPathParser                    svg
+Broadside.Graphics.Svg.SvgTransformParser               svg svg-css
+Broadside.Graphics.Svg.SvgColorParser                   svg svg-css
+Broadside.Graphics.Svg.SvgDocument                      svg
+Broadside.Css.CssStyleSheet                             svg-css svg
+Broadside.Css.CssSelector                               svg-css svg

@@ -59,6 +59,38 @@ public abstract class PdfCanvasFont
     /// </summary>
     public bool AppliesWordSpacing => CodeLength == 1;
 
+    /// <summary>
+    /// Gets the writing mode the font shows text in: <see cref="WritingMode.Horizontal"/> for every font but the vertical variant of an
+    /// embedded font (<see cref="GetVerticalFont"/>), whose glyphs advance down the page and whose metrics are vertical advances.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §9.2.4 and §9.7.5.1 (the CMap's <c>WMode</c>).</remarks>
+    public virtual WritingMode WritingMode => WritingMode.Horizontal;
+
+    /// <summary>
+    /// Gets the vertical variant of this font: for an embedded TrueType, OpenType or CFF font, a Type 0 font with <c>Identity-V</c>
+    /// over the same subset, whose glyphs advance down the page by their vertical advances; this font when it is already vertical;
+    /// <see langword="null"/> for a font with no vertical form (a Standard 14 font).
+    /// </summary>
+    /// <returns>The vertical font, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// ISO 32000-2 §9.7.5.2 (<c>Identity-V</c>), §9.7.6 (Type 0 fonts) and §9.7.4.3 (<c>W2</c> and <c>DW2</c> from the program's
+    /// <c>vhea</c> and <c>vmtx</c> tables, else the clause's defaults: ascent minus descent down, v.x half the width). Shape vertical
+    /// text with the <c>vert</c> and <c>vrt2</c> features (<see cref="TextShaping.WithFeature"/>) so punctuation takes its vertical
+    /// forms; <see cref="Shape"/> turns them on for a vertical font unless the shaping sets them. A save raises the document to PDF 1.2.
+    /// A mutation the first time: the font dictionary is added to the document.
+    /// </remarks>
+    public virtual PdfCanvasFont? GetVerticalFont() => null;
+
+    /// <summary>
+    /// Gets a value indicating whether the font draws the glyphs that have color data in its program (<c>COLR</c>/<c>CPAL</c>,
+    /// <c>sbix</c>, <c>CBDT</c>/<c>CBLC</c>) from that data, through companion Type 3 fonts the canvas switches to inside a run.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §9.6.4. True for a font from <see cref="PdfDocument.EmbedFont(ReadOnlyMemory{byte}, ColorGlyphs)"/> with <see cref="ColorGlyphs.Auto"/> over a program with usable color data.</remarks>
+    public bool HasColorGlyphs => HasCompanionFonts;
+
+    /// <summary>Gets a value indicating whether some glyphs are written in companion fonts (<see cref="GetCompanion"/>) rather than this one.</summary>
+    internal virtual bool HasCompanionFonts => false;
+
     /// <summary>Gets the document the font belongs to.</summary>
     internal PdfDocument Document { get; }
 
@@ -185,6 +217,19 @@ public abstract class PdfCanvasFont
     /// </summary>
     /// <returns>Whether the font's <c>ToUnicode</c> maps the glyph to exactly <paramref name="text"/>; when not, the canvas adds <c>ActualText</c>.</returns>
     internal virtual bool OnShown(in CanvasGlyph glyph, ReadOnlySpan<char> text) => true;
+
+    /// <summary>As <see cref="OnShown(in CanvasGlyph, ReadOnlySpan{char})"/>, for a glyph shown at <paramref name="fontSize"/> (a color font picks a bitmap strike by it).</summary>
+    internal virtual bool OnShown(in CanvasGlyph glyph, ReadOnlySpan<char> text, double fontSize) => OnShown(glyph, text);
+
+    /// <summary>
+    /// The companion font a shown glyph is written in, with its one-byte code, or <see langword="null"/> when it is written in this
+    /// font with <see cref="CanvasGlyph.Code"/> (issue #685: a color glyph's Type 3 font).
+    /// </summary>
+    internal virtual CosReference? GetCompanion(in CanvasGlyph glyph, double fontSize, out byte code)
+    {
+        code = 0;
+        return null;
+    }
 
     /// <summary>The message of the exception for a character the font cannot show, naming it and the alternative.</summary>
     internal abstract string DescribeUnencodable(Rune character, int index);

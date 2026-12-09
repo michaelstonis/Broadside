@@ -111,6 +111,21 @@ public static class ImageDiagnostics
     public static DiagnosticCode InlineImageFilterNotAllowed { get; } = new(nameof(InlineImageFilterNotAllowed), DiagnosticArea.Image, DiagnosticSeverity.Warning, "ISO 32000-2 §8.9.7",
         "An inline image uses a filter that is not allowed in inline images. The filter is applied anyway.");
 
+    /// <summary>Gets the <c>ImageOptimizationSkipped</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.9.5.3</remarks>
+    public static DiagnosticCode ImageOptimizationSkipped { get; } = new(nameof(ImageOptimizationSkipped), DiagnosticArea.Image, DiagnosticSeverity.Information, "ISO 32000-2 §8.9.5.3",
+        "The save-time image pass could not decode an image or its mask, or the decoded samples did not match the image dictionary. The image is saved unchanged.");
+
+    /// <summary>Gets the <c>ImageImportRepaired</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.9.5</remarks>
+    public static DiagnosticCode ImageImportRepaired { get; } = new(nameof(ImageImportRepaired), DiagnosticArea.Image, DiagnosticSeverity.Warning, "ISO 32000-2 §8.9.5",
+        "An imported TIFF, GIF, BMP or WebP file deviates from its format in a way that was repaired, such as a wrong strip byte count or image data that ends early. The image is created from what could be read.");
+
+    /// <summary>Gets the <c>MrcCompressionSkipped</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.9.6.3</remarks>
+    public static DiagnosticCode MrcCompressionSkipped { get; } = new(nameof(MrcCompressionSkipped), DiagnosticArea.Image, DiagnosticSeverity.Information, "ISO 32000-2 §8.9.6.3",
+        "A full-page image was not split into mixed raster content layers: it is not an 8-bit Gray or RGB image, it has a mask, it could not be decoded, no text was found in it, or the layers would not be smaller. The image is kept unchanged.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -135,5 +150,8 @@ public static class ImageDiagnostics
         PlatformImageVerified,
         PlatformImageMismatch,
         InlineImageFilterNotAllowed,
+        ImageOptimizationSkipped,
+        ImageImportRepaired,
+        MrcCompressionSkipped,
     ];
 }

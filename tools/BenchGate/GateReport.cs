@@ -31,6 +31,18 @@ public enum FindingKind
 
     /// <summary>Faster than the base commit by the fail ratio or more. A notice.</summary>
     Faster,
+
+    /// <summary>
+    /// A case of a corpus-case method (one case per corpus file) with no baseline entry: a corpus file added since the baseline was
+    /// recorded. A notice; the case is compared exactly once it is recorded.
+    /// </summary>
+    NewCorpusCase,
+
+    /// <summary>
+    /// A changed, new or no longer run allocation case in a run that accepts its figures (<see cref="GateOptions.AcceptAllocations"/>,
+    /// the <c>accept-baselines</c> label). A notice; the re-recorded baseline carries its line.
+    /// </summary>
+    AllocationAccepted,
 }
 
 /// <summary>One finding about one benchmark case.</summary>
@@ -57,6 +69,8 @@ public sealed record GateFinding(string Benchmark, FindingKind Kind, string Mess
         FindingKind.SlowerWithinTolerance => "slower, within tolerance",
         FindingKind.BaselineStale => "baseline stale",
         FindingKind.Faster => "faster",
+        FindingKind.NewCorpusCase => "new corpus case",
+        FindingKind.AllocationAccepted => "allocation change accepted",
         _ => Kind.ToString(),
     }) + (Pass == TimePass.Avx512Off ? " with AVX-512 disabled" : string.Empty);
 }
@@ -179,7 +193,8 @@ public sealed class GateReport
             text.AppendLine().AppendLine("</details>").AppendLine();
         }
 
-        GateFinding[] baselineChanges = [.. failures.Where(static finding => finding.Kind is FindingKind.AllocationChanged or FindingKind.NotInBaseline or FindingKind.NotRun)];
+        GateFinding[] baselineChanges = [.. failures.Where(static finding => finding.Kind is FindingKind.AllocationChanged or FindingKind.NotInBaseline or FindingKind.NotRun)
+            .Concat(Findings.Where(static finding => finding.Kind is FindingKind.NewCorpusCase or FindingKind.AllocationAccepted))];
         if (baselineChanges.Length > 0)
         {
             text.AppendLine("### Baseline update").AppendLine();

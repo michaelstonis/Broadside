@@ -36,6 +36,9 @@ internal sealed class Standard14CanvasFont : PdfCanvasFont
     /// <inheritdoc/>
     public override string Name => Standard14Data.PostScriptName(_font);
 
+    /// <summary>Gets which of the 14 fonts this is, so another document can get the same one (<see cref="PdfDocument.GetStandard14Font"/>).</summary>
+    internal Standard14Font Standard14 => _font;
+
     /// <inheritdoc/>
     public override double Ascent => Standard14Data.Metric(_font, Standard14Metric.Ascent);
 
@@ -59,6 +62,22 @@ internal sealed class Standard14CanvasFont : PdfCanvasFont
     {
         CosReference reference = document.Drawing.GetOrAdd("Font|Standard14|" + Standard14Data.PostScriptName(font), () => CreateDictionary(document, font));
         return new Standard14CanvasFont(document, reference, font);
+    }
+
+    /// <summary>
+    /// The code and width (in thousandths of an em) of a character in a font's built-in or WinAnsi encoding, without a font object of
+    /// any document: for display-only content such as a redaction preview (issue #653).
+    /// </summary>
+    internal static bool TryEncode(Standard14Font font, int scalar, out byte code, out short width)
+    {
+        BuiltInEncoding encoding = EncodingOf(font);
+        width = -1;
+        if (Codes(encoding).TryGetValue(scalar, out code))
+        {
+            width = Standard14Data.WidthOf(font, GlyphNameTable.Table(encoding)[code]);
+        }
+
+        return width >= 0;
     }
 
     /// <inheritdoc/>

@@ -55,6 +55,7 @@ internal sealed partial class DocumentAssembler
             StrikeThrough = false,
             Alignment = TextAlignment.Left,
             Language = context.Language,
+            Hyphenation = context.Hyphenation,
         }.Merge(_theme.Body);
         for (int level = 1; level <= 6; level++)
         {
@@ -92,6 +93,7 @@ internal sealed partial class DocumentAssembler
         }
 
         flow!.OutlineDepth = _context.OutlineDepth;
+        flow.Footnotes = _context.Footnotes;
         return flow;
     }
 
@@ -124,6 +126,7 @@ internal sealed partial class DocumentAssembler
 
         return new PageTemplate(setup)
         {
+            WritingMode = section.WritingMode,
             Decoration = section.Decoration,
             BackgroundColor = section.BackgroundColor,
             BackgroundImage = section.BackgroundImage is { } background ? Embed(background) : null,
@@ -175,23 +178,59 @@ internal sealed partial class DocumentAssembler
                     break;
                 case TableNode table:
                     // A caption stays with its table, and an image with its caption (§14.8.4.4, Table 368).
-                    if (table.Caption is { } tableCaption)
+                    // The caption is built first so its style's font is embedded before the table's.
+                    Paragraph? builtCaption = table.Caption is { } tableCaption ? Caption(tableCaption, null, scope, language) : null;
+                    Table builtTable = BuildTable(table, scope, language);
+                    if (builtCaption is not null)
                     {
-                        add(new BlockGroup(Caption(tableCaption, scope, language)) { KeepWithNext = true });
+                        builtCaption.CaptionOf = builtTable;
+                        add(new BlockGroup(builtCaption) { KeepWithNext = true });
                     }
 
-                    add(Kept(table, BuildTable(table, scope, language)));
+                    add(Kept(table, builtTable));
+                    break;
+                case ImageNode image when image.Source.IsSvg:
+                    // An SVG source drawn through Image or DecorativeImage is a vector drawing of the same size and tagging (issue #643).
+                    var svgDrawing = new DrawingNode
+                    {
+                        Width = Length.Points(1),
+                        Height = Length.Points(1),
+                        Draw = static (_, _) => { },
+                        AlternateText = image.AlternateText,
+                        Svg = image.Source,
+                        SvgWidth = image.Width,
+                        SvgHeight = image.Height,
+                        FillWidth = image.FillWidth,
+                        Alignment = image.Alignment,
+                        Caption = image.Caption,
+                        Local = image.Local,
+                        Id = image.Id,
+                        KeepWithNext = image.KeepWithNext,
+                        KeepTogether = image.KeepTogether,
+                    };
+                    FlowBlock builtSvg = BuildDrawing(svgDrawing, scope, language);
+                    add(Kept(image, image.Caption is { } svgCaption ? new BlockGroup(builtSvg, Caption(svgCaption, builtSvg, scope, language)) { KeepTogether = true } : builtSvg));
                     break;
                 case ImageNode image:
                     FlowBlock builtImage = BuildImage(image, scope, language);
-                    add(Kept(image, image.Caption is { } imageCaption ? new BlockGroup(builtImage, Caption(imageCaption, scope, language)) { KeepTogether = true } : builtImage));
+                    add(Kept(image, image.Caption is { } imageCaption ? new BlockGroup(builtImage, Caption(imageCaption, builtImage, scope, language)) { KeepTogether = true } : builtImage));
                     break;
                 case DrawingNode drawing:
                     FlowBlock builtDrawing = BuildDrawing(drawing, scope, language);
-                    add(Kept(drawing, drawing.Caption is { } drawingCaption ? new BlockGroup(builtDrawing, Caption(drawingCaption, scope, language)) { KeepTogether = true } : builtDrawing));
+                    add(Kept(drawing, drawing.Caption is { } drawingCaption ? new BlockGroup(builtDrawing, Caption(drawingCaption, builtDrawing, scope, language)) { KeepTogether = true } : builtDrawing));
                     break;
                 case ColumnsNode columns:
                     add(Kept(columns, BuildColumns(columns, scope, language)));
+                    break;
+                case FloatNode floating:
+                    add(new FloatBlock(floating.Side, floating.Width.ToPoints(), Blocks(floating.Content, scope, language))
+                    {
+                        Gap = floating.Gap?.ToPoints() ?? 12,
+                        KeepWithNext = floating.KeepWithNext,
+                    });
+                    break;
+                case GridNode grid:
+                    add(Kept(grid, BuildGrid(grid, scope, language)));
                     break;
                 case TocNode toc:
                     AddTableOfContents(add, toc, scope, language);
@@ -206,6 +245,7 @@ internal sealed partial class DocumentAssembler
                         KeepWithNext = group.KeepWithNext,
                         IsTagged = group.Role is not null,
                         StructureType = group.Role ?? "Div",
+                        Indent = group.Indent?.ToPoints() ?? 0,
                     });
                     break;
                 case SpacerNode spacer:
@@ -262,29 +302,35 @@ internal sealed partial class DocumentAssembler
             {
                 _context.Report(
                     LayoutDiagnostics.HeadingLevelSkipped,
-                    $"The heading \"{Shorten(node.Text)}\" is level {node.Level} after {(_lastHeading == 0 ? "no heading" : $"a level {_lastHeading} heading")}; heading levels should not be skipped (ISO 32000-2 §14.8.4.3.6).");
+                    $"The heading \"{Shorten(node.Text ?? string.Concat(node.Spans?.Select(span => span.Text) ?? []))}\" is level {node.Level} after {(_lastHeading == 0 ? "no heading" : $"a level {_lastHeading} heading")}; heading levels should not be skipped (ISO 32000-2 §14.8.4.3.6).");
             }
 
             _lastHeading = node.Level;
         }
 
         Style full = Resolve(type, scope, node.Local);
-        return Paragraph(node.Text, node.Spans, full, node.Level > 0 ? Headings[node.Level - 1] : "P", language, node.Id);
+        return Paragraph(node.Text, node.Spans, full, node.Level > 0 ? Headings[node.Level - 1] : "P", language, node.Id, scope);
     }
 
-    private Paragraph Caption(string text, Style scope, string? language) => Paragraph(text, null, Resolve(_caption, scope, null), "Caption", language);
+    /// <summary>A caption paragraph bound to <paramref name="captioned"/>, the figure or table it was declared on (§14.8.4.4, Table 368).</summary>
+    private Paragraph Caption(string text, FlowBlock? captioned, Style scope, string? language)
+    {
+        Paragraph caption = Paragraph(text, null, Resolve(_caption, scope, null), "Caption", language);
+        caption.CaptionOf = captioned;
+        return caption;
+    }
 
     /// <summary>
     /// A paragraph of <paramref name="text"/> or <paramref name="spans"/> in the resolved style <paramref name="full"/>, tagged
     /// <paramref name="structureType"/>, with its language written only where it differs from <paramref name="parentLanguage"/>.
     /// </summary>
-    private Paragraph Paragraph(string? text, List<SpanNode>? spans, Style full, string structureType, string? parentLanguage, string? id = null)
+    private Paragraph Paragraph(string? text, List<SpanNode>? spans, Style full, string structureType, string? parentLanguage, string? id = null, Style? scope = null)
     {
         ParagraphStyle style = ParagraphStyleOf(full);
         string? language = string.Equals(full.Language, parentLanguage, StringComparison.OrdinalIgnoreCase) ? null : full.Language;
         if (text is not null)
         {
-            List<InlineElement>? runs = AddRuns(null, text, full, NeedsStyle(full) ? TextStyleOf(full, full.Color) : null, style, null, null, null);
+            List<InlineElement>? runs = AddRuns(null, text, full, NeedsStyle(full) ? TextStyleOf(full, full.Color) : null, style, null, null, null, null);
             return runs is null
                 ? new Paragraph(text, style) { StructureType = structureType, Language = language, Id = id }
                 : new Paragraph(runs, style) { StructureType = structureType, Language = language, Id = id };
@@ -308,7 +354,25 @@ internal sealed partial class DocumentAssembler
                 continue;
             }
 
-            _ = AddRuns(content, span.Text, spanFull, spanStyle, style, span.Link, span.Destination, spanLanguage);
+            if (span.Upright)
+            {
+                // Tate-chu-yoko: one run of its own, in one font (the family's face that encodes it).
+                TextStyle runStyle = spanStyle ?? style.TextStyle;
+                PdfCanvasFont font = Encodes(runStyle.Font, span.Text) ? runStyle.Font : FontFor(spanFull.FontFamily!, FaceOf(spanFull), runStyle.Font, span.Text, span.Text.EnumerateRunes().First());
+                TextStyle upright = ReferenceEquals(font, runStyle.Font) ? runStyle : runStyle.WithFont(font);
+                content.Add(new TextRun(span.Text, upright) { Link = span.Link, Destination = span.Destination, Language = spanLanguage, StructureType = span.Link is not null || span.Destination is not null ? "Link" : span.StructureType ?? "Span", Upright = true });
+                continue;
+            }
+
+            if (span.Note is { } note)
+            {
+                // The note: the scope's style at 80% of the body size, unless the note's content says otherwise.
+                Style noteScope = Merge(scope ?? Style.Empty, new Style { FontSize = (_root.FontSize ?? _theme.BaseSize) * 0.8 });
+                content.Add(new Footnote(Blocks(note, noteScope, parentLanguage)) { Style = spanStyle, Language = spanLanguage });
+                continue;
+            }
+
+            _ = AddRuns(content, span.Text, spanFull, spanStyle, style, span.Link, span.Destination, spanLanguage, span.StructureType);
         }
 
         return new Paragraph(content, style) { StructureType = structureType, Language = language, Id = id };
@@ -319,16 +383,16 @@ internal sealed partial class DocumentAssembler
     /// else one per stretch of a face from the family's fallbacks, with characters no face encodes replaced and reported. Leaves
     /// <paramref name="runs"/> null for plain text that needs no run of its own.
     /// </summary>
-    private List<InlineElement>? AddRuns(List<InlineElement>? runs, string text, Style full, TextStyle? style, ParagraphStyle paragraph, Uri? link, string? destination, string? language)
+    private List<InlineElement>? AddRuns(List<InlineElement>? runs, string text, Style full, TextStyle? style, ParagraphStyle paragraph, Uri? link, string? destination, string? language, string? structureType)
     {
         PdfCanvasFont primary = (style ?? paragraph.TextStyle).Font;
         FontFamily family = full.FontFamily!;
         if (Encodes(primary, text))
         {
-            if (runs is not null || style is not null || link is not null || destination is not null || language is not null)
+            if (runs is not null || style is not null || link is not null || destination is not null || language is not null || structureType is not null)
             {
                 runs ??= [];
-                runs.Add(Run(text, style, link, destination, language));
+                runs.Add(Run(text, style, link, destination, language, structureType));
             }
 
             return runs;
@@ -347,7 +411,7 @@ internal sealed partial class DocumentAssembler
             PdfCanvasFont font = Skipped(rune) ? current ?? primary : FontFor(family, face, primary, character, rune);
             if (current is not null && !ReferenceEquals(font, current))
             {
-                runs.Add(Run(segment.ToString(), ReferenceEquals(current, primary) ? style : baseStyle.WithFont(current), link, destination, language));
+                runs.Add(Run(segment.ToString(), ReferenceEquals(current, primary) ? style : baseStyle.WithFont(current), link, destination, language, structureType));
                 segment.Clear();
             }
 
@@ -364,16 +428,20 @@ internal sealed partial class DocumentAssembler
 
         if (segment.Length > 0)
         {
-            runs.Add(Run(segment.ToString(), ReferenceEquals(current, primary) ? style : baseStyle.WithFont(current!), link, destination, language));
+            runs.Add(Run(segment.ToString(), ReferenceEquals(current, primary) ? style : baseStyle.WithFont(current!), link, destination, language, structureType));
         }
 
         return runs;
     }
 
-    private static TextRun Run(string text, TextStyle? style, Uri? link, string? destination, string? language) =>
-        style is null
-            ? new TextRun(text) { Link = link, Destination = destination, Language = language }
-            : new TextRun(text, style) { Link = link, Destination = destination, Language = language };
+    /// <summary>A run of <paramref name="text"/>; <paramref name="structureType"/> overrides its default <c>Span</c> (a Markdown <c>Em</c>, <c>Strong</c> or <c>Code</c>), never a link's <c>Link</c>.</summary>
+    private static TextRun Run(string text, TextStyle? style, Uri? link, string? destination, string? language, string? structureType)
+    {
+        string type = link is not null || destination is not null ? "Link" : structureType ?? "Span";
+        return style is null
+            ? new TextRun(text) { Link = link, Destination = destination, Language = language, StructureType = type }
+            : new TextRun(text, style) { Link = link, Destination = destination, Language = language, StructureType = type };
+    }
 
     private PdfCanvasFont FontFor(FontFamily family, FontFace face, PdfCanvasFont primary, ReadOnlySpan<char> character, Rune rune)
     {
@@ -451,7 +519,8 @@ internal sealed partial class DocumentAssembler
             }
             else
             {
-                list.Add(new ListItem(Blocks(item.Content!, inner, itemLanguage)));
+                string? marker = item.Marker is { } own && item.MarkerFallback is { } fallback && !style.MarkerStyle.Font.CanEncode(own) ? fallback : item.Marker;
+                list.Add(new ListItem(Blocks(item.Content!, inner, itemLanguage)) { Marker = marker, MarkerActualText = item.MarkerActualText });
             }
         }
 
@@ -624,10 +693,33 @@ internal sealed partial class DocumentAssembler
         return image;
     }
 
+    /// <summary>The form XObject of an SVG source in the document, imported on first use (the source keeps it per document).</summary>
+    private PdfFormXObject EmbedSvg(ImageSource source) => source.EmbedSvg(_document);
+
     private DrawingBlock BuildDrawing(DrawingNode node, Style scope, string? language)
     {
         double width = node.Width.ToPoints();
         double height = node.Height.ToPoints();
+        Action<PdfCanvas, PdfRectangle> draw = node.Draw;
+        if (node.Svg is { } svg)
+        {
+            PdfFormXObject form = EmbedSvg(svg);
+            PdfRectangle bounds = form.BoundingBox ?? new PdfRectangle(0, 0, 1, 1);
+            double aspect = bounds.Height / bounds.Width;
+            (width, height) = (node.SvgWidth, node.SvgHeight) switch
+            {
+                ({ } w, { } h) => (w.ToPoints(), h.ToPoints()),
+                ({ } w, null) => (w.ToPoints(), w.ToPoints() * aspect),
+                (null, { } h) => (h.ToPoints() / aspect, h.ToPoints()),
+                _ => (bounds.Width, bounds.Height),
+            };
+            draw = (canvas, area) =>
+            {
+                canvas.Transform(new Matrix(area.Width / bounds.Width, 0, 0, area.Height / bounds.Height, area.Left - (bounds.Left * area.Width / bounds.Width), area.Bottom - (bounds.Bottom * area.Height / bounds.Height)));
+                canvas.DrawForm(form);
+            };
+        }
+
         if (node.FillWidth)
         {
             height *= _contentWidth / width;
@@ -637,7 +729,14 @@ internal sealed partial class DocumentAssembler
         CheckAlternateText(node.AlternateText);
         Style full = Resolve(null, scope, node.Local);
         Style box = node.Local ?? Style.Empty;
-        return new DrawingBlock(width, height, node.Draw)
+        if (node.Barcode is { } barcode && node.BarcodeOptions is { Font: null, ShowText: true } options && barcode.HumanReadableText is not null)
+        {
+            // The human-readable line of a linear symbol is set in the style's font, embedded only when one is drawn.
+            BarcodeOptions styled = options.WithFont(Face(full.FontFamily!, FaceOf(full)), full.FontSize!.Value);
+            draw = (canvas, area) => canvas.DrawBarcode(barcode, area, styled);
+        }
+
+        return new DrawingBlock(width, height, draw)
         {
             AlternateText = node.AlternateText,
             IsDecorative = node.AlternateText is null,
@@ -646,6 +745,25 @@ internal sealed partial class DocumentAssembler
             SpaceBefore = box.SpaceBefore?.ToPoints() ?? 0,
             SpaceAfter = box.SpaceAfter?.ToPoints() ?? _root.SpaceAfter?.ToPoints() ?? 0,
             Language = node.AlternateText is null || string.Equals(full.Language, language, StringComparison.OrdinalIgnoreCase) ? null : full.Language,
+        };
+    }
+
+    private GridBlock BuildGrid(GridNode node, Style scope, string? language)
+    {
+        var cells = new GridCell[node.Cells.Count];
+        for (int index = 0; index < cells.Length; index++)
+        {
+            GridCellNode cell = node.Cells[index];
+            cells[index] = new GridCell(cell.Row, cell.Column, Blocks(cell.Content, scope, language)) { RowSpan = cell.RowSpan, ColumnSpan = cell.ColumnSpan };
+        }
+
+        Style box = node.Local ?? Style.Empty;
+        return new GridBlock(node.Columns, cells)
+        {
+            RowGap = node.RowGap.ToPoints(),
+            ColumnGap = node.ColumnGap.ToPoints(),
+            SpaceBefore = box.SpaceBefore?.ToPoints() ?? 0,
+            SpaceAfter = box.SpaceAfter?.ToPoints() ?? _root.SpaceAfter?.ToPoints() ?? 0,
         };
     }
 
@@ -717,8 +835,8 @@ internal sealed partial class DocumentAssembler
             SpaceBefore = box.SpaceBefore?.ToPoints() ?? 0,
             SpaceAfter = box.SpaceAfter?.ToPoints() ?? _root.SpaceAfter?.ToPoints() ?? 0,
             Id = node.Id,
-            StructureType = node.AlternateText is null ? "Artifact" : "Figure",
-            Language = node.AlternateText is null ? null : blockLanguage,
+            StructureType = node.AlternateText is null && !node.Figure ? "Artifact" : "Figure",
+            Language = node.AlternateText is null && !node.Figure ? null : blockLanguage,
         };
     }
 
@@ -754,7 +872,8 @@ internal sealed partial class DocumentAssembler
             full.FirstLineIndent?.ToPoints() ?? 0,
             full.SpaceBefore?.ToPoints() ?? 0,
             full.SpaceAfter?.ToPoints() ?? 0,
-            full.Shaping);
+            full.Shaping,
+            HyphenationOf(full));
         if (!_paragraphStyles.TryGetValue(key, out ParagraphStyle? style))
         {
             style = new ParagraphStyle(font, key.Size)
@@ -768,10 +887,23 @@ internal sealed partial class DocumentAssembler
                 style = style.WithShaping(shaping);
             }
 
+            if (key.Hyphenation is { } hyphenation)
+            {
+                // The language picks the hyphenator, so it is part of the key only for hyphenated paragraphs.
+                style = style.WithHyphenation(hyphenation).WithHyphenationLanguage(key.Language);
+            }
+
             _paragraphStyles.Add(key, style);
         }
 
         return style;
+    }
+
+    /// <summary>The hyphenation a resolved style asks for: <c>Hyphenate()</c> stands for the document's; none when there is no hyphenator.</summary>
+    private (Hyphenation? Hyphenation, string? Language) HyphenationOf(Style full)
+    {
+        Hyphenation? hyphenation = ReferenceEquals(full.Hyphenation, Hyphenation.Inherit) ? _context.Hyphenation : full.Hyphenation;
+        return hyphenation is null || hyphenation.Languages.Count == 0 ? (null, null) : (hyphenation, full.Language);
     }
 
     private static bool NeedsStyle(Style full) => Visible(full.Color) is not null || full.Underline == true || full.StrikeThrough == true;
@@ -868,5 +1000,10 @@ internal sealed partial class DocumentAssembler
 
     private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping);
 
-    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping);
+    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating)
+    {
+        public Hyphenation? Hyphenation => Hyphenating.Hyphenation;
+
+        public string? Language => Hyphenating.Language;
+    }
 }

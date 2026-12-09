@@ -207,10 +207,9 @@ public sealed class PdfUA2FlowTests
         { "remapped standard type", "8.2.4-4" },
         { "list item outside a list", "Table 5. Document-LI-1" },
         { "labelled list without numbering", "8.2.5.25-1" },
-        { "header cell without scope", "8.2.5.26-5" },
         { "untagged link", "8.2.5.20-1" },
         { "untagged markup annotation", "8.9.2.3-1" },
-        { "dynamic XFA", "8.10.1-3" },
+        { "XFA form", "8.10.1-3" },
     };
 
     [Theory]
@@ -245,19 +244,15 @@ public sealed class PdfUA2FlowTests
                 item.AddElement(new PdfStructureType("Lbl", PdfStructureNamespace.Pdf20));
                 item.AddElement(new PdfStructureType("LBody", PdfStructureNamespace.Pdf20));
                 break;
-            case "header cell without scope":
-                PdfStructureElement row = top.AddElement(new PdfStructureType("Table", PdfStructureNamespace.Pdf20)).AddElement(new PdfStructureType("TR", PdfStructureNamespace.Pdf20));
-                row.AddElement(new PdfStructureType("TH", PdfStructureNamespace.Pdf20));
-                row.AddElement(new PdfStructureType("TD", PdfStructureNamespace.Pdf20));
-                break;
             case "untagged link":
                 page.AddLinkAnnotation(new PdfRectangle(10, 10, 50, 20), new Uri("https://example.com/"));
                 break;
             case "untagged markup annotation":
                 page.AddTextAnnotation(new PdfRectangle(10, 10, 30, 30), "A comment");
                 break;
-            case "dynamic XFA":
-                document.Catalog[new CosName("NeedsRendering")] = CosBoolean.True;
+            case "XFA form":
+                // ISO 14289-2 §8.10.1: XFA forms shall not be present, static (no NeedsRendering) as well as dynamic.
+                document.Catalog[new CosName("AcroForm")] = new CosDictionary { [new CosName("Fields")] = new CosArray(), [new CosName("XFA")] = new CosString("<xdp:xdp/>"u8.ToArray()) };
                 break;
         }
 

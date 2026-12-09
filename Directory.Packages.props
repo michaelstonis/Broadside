@@ -12,6 +12,10 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.12" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- Issue #677: XML signatures of ETSI trusted lists, referenced only by Broadside.Signatures.TrustedLists, not by the core. -->
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
+    <!-- Issue #673: the IChatClient and IEmbeddingGenerator contracts, referenced only by Broadside.AI, not by the core. No dependencies on net10.0. -->
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
   </ItemGroup>
 
   <ItemGroup Label="Backends (never referenced by the core)">
@@ -23,6 +27,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.12" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.12" />
+    <!-- The live annotation review sample's transport (#700): samples only, never in a package. -->
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.12" />
   </ItemGroup>
 
   <!--
@@ -43,6 +49,19 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.1.4" />
   </ItemGroup>
 
+  <ItemGroup Label="External signer samples (#662): referenced only by samples/guides/Signatures, never by the core or a package (ADR 0001, ADR 0011)">
+    <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="AWSSDK.KeyManagementService" Version="4.1.1.1" />
+    <PackageVersion Include="Pkcs11Interop" Version="5.3.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Full-text search sample (#694): third-party search engines, referenced only by samples/Broadside.FullTextSearchSample, never by a package (ADR 0001)">
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageVersion Include="Lucene.Net" Version="4.8.0-beta00017" />
+    <PackageVersion Include="Lucene.Net.Analysis.Common" Version="4.8.0-beta00017" />
+  </ItemGroup>
+
   <ItemGroup Label="Build and analysis">
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.401" />
@@ -61,6 +80,8 @@
     <PackageVersion Include="Microsoft.Playwright" Version="1.58.0" />
     <!-- An independent, fully managed PNG decoder (public domain port of stb_image) that checks the rasterizer's PNG output (#95); never in a package. -->
     <PackageVersion Include="StbImageSharp" Version="2.30.15" />
+    <!-- An independent, fully managed barcode decoder that reads back the Layout barcode encoders' rendered symbols (#734); test projects only, never in a package. -->
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <!-- Compiles tiny assemblies with portable PDBs and chosen SourceLink maps for tools/PackageCheck's tests (#265); never in a package. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <!-- SkiaSharp's native library for Linux (SkiaSharp itself carries only the Windows and Apple ones), so the Skia backend's tests and
@@ -81,6 +102,9 @@
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.12" />
     <!-- The console logger the hosted reading sample (samples/guides/ReadingHosted, #267) logs diagnostics to; never in a package. -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.12" />
+    <!-- An IChatClient and IEmbeddingGenerator over OpenAI-compatible endpoints (OpenAI, Azure OpenAI, Ollama) for the AI pipeline sample
+         (samples/guides/AiPipelines, #673); it brings the OpenAI SDK. Never in a package: callers pick their own provider. -->
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.1" />
   </ItemGroup>
 
 </Project>

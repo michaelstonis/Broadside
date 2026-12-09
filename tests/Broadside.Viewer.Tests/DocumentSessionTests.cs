@@ -6,7 +6,7 @@ using Broadside.TestSupport;
 
 namespace Broadside.Viewer.Tests;
 
-public sealed class DocumentSessionTests
+public sealed partial class DocumentSessionTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -340,6 +340,64 @@ public sealed class DocumentSessionTests
         Assert.Equal(TaggedLinearizedFile.NamedPage, request.Destination?.PageIndex);
     }
 
+    [Theory]
+    [InlineData(ViewerThreading.Background)]
+    [InlineData(ViewerThreading.Cooperative)]
+    public async Task Changing_the_optional_content_state_hides_a_group_in_the_next_tile_and_shows_it_again_on_reset(ViewerThreading threading)
+    {
+        // Page 1 of optional-content-pages.pdf fills 0 0 10 10 inside /OC Base (ON by default, ISO 32000-2 §8.11.4.5).
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes("optional-content-pages.pdf"), new ViewerOptions().WithThreading(threading));
+        PdfOptionalContentProperties properties = session.Document.OptionalContent!;
+        PdfOptionalContentGroup baseGroup = properties.Groups.Single(g => g.Name == "Base");
+
+        Assert.True(await CornerIsPaintedAsync());
+        session.OptionalContentState = properties.GetDefaultStates().With(baseGroup, false);
+        Assert.False(await CornerIsPaintedAsync());
+        Assert.False(await CornerIsPaintedAsync()); // the session's kept list
+        session.OptionalContentState = null;
+        Assert.True(await CornerIsPaintedAsync());
+
+        async Task<bool> CornerIsPaintedAsync()
+        {
+            using var surface = new HeadlessSurface();
+            await session.RenderPageAsync(0, 1, surface, Token);
+            Bitmap pixels = Assert.Single(surface.Tiles).Pixels;
+            return pixels.GetRow(pixels.Height - 5)[5 * 4] < 64;
+        }
+    }
+
+    [Fact]
+    public async Task Changing_the_optional_content_state_redraws_every_tile_and_the_annotation_layer_drops_hidden_annotations()
+    {
+        // Page 3 of optional-content-pages.pdf has a Square annotation with /OC Draft (ON by default).
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes("optional-content-pages.pdf"), new ViewerOptions().WithThreading(ViewerThreading.Cooperative));
+        var events = new List<TileSchedulerEvent>();
+        using var surface = new HeadlessSurface();
+        PageLayout layout = await PageLayout.CreateAsync(session, cancellationToken: Token);
+        using var scheduler = new TileScheduler(session, layout, surface, new TileSchedulerOptions().WithRenderAhead(0).WithNearMargin(0).WithPlaceholderScale(0).UseObserver(events.Add));
+        scheduler.Update(new Viewport(0, 0, 612, 792, 1));
+        while (scheduler.RunFrame(Timeout.InfiniteTimeSpan))
+        {
+        }
+
+        int presented = events.Count(e => e.Kind == TileEventKind.Presented);
+        Assert.True(presented > 0);
+        var layer = new AnnotationLayer(session, scheduler);
+        Assert.Equal(1, await layer.ReadPageAsync(2, Token));
+        int layerChanges = 0;
+        layer.Changed += (_, _) => layerChanges++;
+        events.Clear();
+
+        PdfOptionalContentProperties properties = session.Document.OptionalContent!;
+        session.OptionalContentState = properties.GetDefaultStates().With(properties.Groups.Single(g => g.Name == "Draft"), false);
+
+        Assert.Equal(presented, events.Count(e => e.Kind == TileEventKind.Invalidated));
+        Assert.Equal(0, layer.GetCount(2));
+        Assert.True(layerChanges > 0);
+        session.OptionalContentState = null;
+        Assert.Equal(1, layer.GetCount(2));
+    }
+
     [Fact]
     public async Task Invalid_tiles_and_pages_are_refused()
     {
@@ -352,5 +410,69 @@ public sealed class DocumentSessionTests
         Assert.Equal(new SessionStatistics(0, 0, 0, 0), session.Statistics);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ViewerOptions().WithMaxConcurrency(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ViewerOptions().WithSliceBudget(TimeSpan.Zero));
+    }
+    [Fact]
+    public async Task A_change_of_the_pages_remaps_known_page_geometry_and_raises_pages_changed()
+    {
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes("page-tree-inherited.pdf"), new ViewerOptions().WithThreading(ViewerThreading.Cooperative));
+        PageMetrics first = await session.GetPageMetricsAsync(0, Token);
+        Assert.False(session.TryGetPageMetrics(1, out _));
+        using var organizer = new PageOrganizer(session);
+        var changes = new List<PagesChangedEventArgs>();
+        session.PagesChanged += (_, e) => changes.Add(e);
+
+        Assert.True(organizer.Move([1], 0));
+
+        PagesChangedEventArgs change = Assert.Single(changes);
+        Assert.Equal([1, 0], change.OldToNew);
+        Assert.Equal(2, change.PageCount);
+        Assert.True(session.TryGetPageMetrics(1, out PageMetrics moved)); // the page that was first, under its new index
+        Assert.Equal(first with { Index = 1 }, moved);
+        Assert.False(session.TryGetPageMetrics(0, out _)); // never read: read when first needed
+
+        Assert.True(organizer.Rotate([1], 1));
+        Assert.True(session.TryGetPageMetrics(1, out PageMetrics rotated)); // read again: its geometry changed
+        Assert.Equal((first.Rotation + 90) % 360, rotated.Rotation);
+        Assert.Equal(2, session.PageCount);
+        Assert.True(organizer.Delete([0]));
+        Assert.Equal(1, session.PageCount);
+        Assert.Equal([-1, 0], changes[^1].OldToNew);
+        Assert.True(session.TryGetPageMetrics(0, out PageMetrics kept));
+        Assert.Equal(rotated with { Index = 0 }, kept);
+    }
+    [Fact]
+    public async Task A_tile_rendering_when_the_pages_change_is_dropped_instead_of_presented()
+    {
+        const string fileName = "paths-fill-rules.pdf";
+        var backends = new List<CountingBackend>();
+        var drawing = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        int yields = 0;
+        ViewerOptions options = ViewerTestSupport.OptionsFor(fileName, ViewerThreading.Cooperative)
+            .UseBackend(CountingBackend.Factory(backends))
+            .WithSliceBudget(TimeSpan.FromTicks(1))
+            .UseYield(async cancellationToken =>
+            {
+                if (backends.Count > 0 && backends[0].Slices > 0 && ++yields == 1)
+                {
+                    drawing.SetResult();
+                    await release.Task.WaitAsync(cancellationToken);
+                }
+            });
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes(fileName), options);
+        using var organizer = new PageOrganizer(session);
+        Assert.Equal(1, organizer.InsertBlank(1));
+        using var surface = new HeadlessSurface();
+        Task render = session.RenderPageAsync(0, 1, surface, Token);
+        await drawing.Task.WaitAsync(Token);
+
+        Assert.True(organizer.Move([1], 0)); // page 0 is another page now
+        release.SetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => render);
+        Assert.Empty(surface.Tiles);
+        Assert.Equal(1, session.Statistics.TilesCancelled);
+        await session.RenderPageAsync(0, 1, surface, Token); // a render started after the change is presented
+        Assert.Single(surface.Tiles);
     }
 }

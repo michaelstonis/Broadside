@@ -82,6 +82,45 @@ internal sealed class TrueTypeGlyphSelector
         return glyph;
     }
 
+    /// <summary>
+    /// The glyph §9.6.5.4 selects without the fallbacks of <see cref="Select"/>: a nonsymbolic font's glyph name through the Adobe Glyph
+    /// List and the (3, 1) subtable, else the Mac OS Roman code and the (1, 0) subtable, else the "post" table; a symbolic font's code
+    /// through the (3, 0) subtable when there is one, else the (1, 0) subtable. 0 when they select none.
+    /// </summary>
+    public int GetStandardGlyphId(byte code)
+    {
+        if (_maps is not { } maps)
+        {
+            return 0;
+        }
+
+        if (!_byName)
+        {
+            return maps.Symbol is not null ? maps.GetGlyphIdForSymbolCode(code) : maps.GetGlyphIdForMacintoshCode(code);
+        }
+
+        string name = Metrics.Names[code];
+        if (name == GlyphNameTable.NotDef)
+        {
+            return 0;
+        }
+
+        int glyph = 0;
+        if (Array.Find(maps.Unicode, map => map is { PlatformId: 3, EncodingId: 1 }) is { } windows)
+        {
+            if (AdobeGlyphList.TryGetScalar(name, zapfDingbats: false, out int scalar))
+            {
+                glyph = windows.GetGlyphId(scalar);
+            }
+        }
+        else
+        {
+            glyph = maps.GetGlyphIdForMacOSRomanName(name);
+        }
+
+        return glyph != 0 ? glyph : Program!.TryGetGlyphId(name, out glyph) ? glyph : 0;
+    }
+
     private int Select(byte code, CharacterMapSelection maps)
     {
         if (_byName)

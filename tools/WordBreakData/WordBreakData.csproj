@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Generates the UAX #29 word break table of Broadside's index text (issue #856) from the Unicode Character Database, and the
+    conformance test data its tests read. See README.md.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Broadside.Tools.WordBreakData</RootNamespace>
+    <AssemblyName>WordBreakData</AssemblyName>
+    <Description>Generates the Word_Break table of Broadside's index text from the Unicode Character Database.</Description>
+  </PropertyGroup>
+
+</Project>

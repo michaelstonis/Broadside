@@ -35,11 +35,12 @@ namespace Broadside.Viewer.Blazor;
 /// <para>Runs in the browser only (it imports a small JavaScript module from <c>_content/Broadside.Viewer.Blazor</c>).</para>
 /// </remarks>
 [SupportedOSPlatform("browser")]
-public sealed class PdfViewer : ComponentBase, IAsyncDisposable
+public sealed partial class PdfViewer : ComponentBase, IDocumentViewer, IThemedViewer, IAsyncDisposable
 {
     private bool _dirty = true;
     private string? _renderedClass;
     private string? _renderedLabel;
+    private ViewerOptions? _renderedOptions;
     private ViewerController? _controller;
     private HttpClient? _ownedClient;
     private Uri? _openedSource;
@@ -47,6 +48,12 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
     private bool _attached;
     private string? _error;
     private bool _wasLoading;
+    private EventHandler? _viewChanged;
+    private Broadside.Rendering.ColorFilter? _colorFilter;
+    private Broadside.Rendering.ColorFilter? _appliedColorFilter;
+    private PageLayoutOptions? _layoutOptions;
+    private PageLayoutOptions? _appliedLayoutOptions;
+    private bool _parametersApplied;
 
     /// <summary>Gets or sets the address of the document to open; a relative address is resolved against the application's base address.</summary>
     [Parameter]
@@ -148,6 +155,33 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
     public AnnotationLayer? Annotations => _controller?.Annotations;
 
     /// <summary>
+    /// Gets the annotation tools of the open document, or null: set <see cref="AnnotationTools.Active"/> to draw ink, shapes and
+    /// markups, place notes and stamps, or erase; a pen's eraser end or barrel button erases (#637).
+    /// </summary>
+    public AnnotationTools? Tools => _controller?.Tools;
+
+    /// <summary>
+    /// Gets the form designer of the open document, or null: set <see cref="Broadside.Viewer.FormDesigner.IsDesigning"/> to place, move,
+    /// resize and edit form fields with the pointer and the arrow keys (#678); a <see cref="PdfFormDesignerPane"/> edits the selected field's properties.
+    /// </summary>
+    public FormDesigner? FormDesigner => _controller?.Designer;
+
+    /// <summary>
+    /// Gets the measurement tools of the open document, or null: set <see cref="MeasureTools.Active"/> to measure a distance, perimeter
+    /// or area at the drawing's scale, or call <see cref="MeasureTools.BeginCalibration"/>; the view asks for the calibration line's real
+    /// length with its own prompt unless <see cref="MeasureTools.CalibrationRequested"/> answers (#667).
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.9.</remarks>
+    public MeasureTools? MeasureTools => _controller?.Measure;
+
+    /// <summary>
+    /// Gets the content-editing mode of the open document, or null: set <see cref="Viewer.ContentEditing.IsEditing"/> to select, move,
+    /// resize and delete the page's images, paths and text blocks, and double-click a text block to edit its text in place (#679).
+    /// Edits stay within the item's bounds; the page is never reflowed.
+    /// </summary>
+    public ContentEditing? ContentEditing => _controller?.ContentEditing;
+
+    /// <summary>
     /// Gets the form filling of the open document, or null while nothing is open: the field being edited, its text and picked options
     /// (spec #33 viewer capability 12).
     /// </summary>
@@ -158,7 +192,13 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
 
     /// <summary>Scrolls to a page.</summary>
     /// <param name="pageIndex">The zero-based page.</param>
-    public void GoToPage(int pageIndex) => _controller?.GoToPage(pageIndex);
+    public void GoToPage(int pageIndex)
+    {
+        if (!ReflowGoToPage(pageIndex))
+        {
+            _controller?.GoToPage(pageIndex);
+        }
+    }
 
     /// <summary>
     /// Shows a resolved destination (an outline entry's <see cref="OutlineEntry.Target"/>, a named destination): its page, the zoom and
@@ -169,30 +209,147 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
     public void GoTo(ViewTarget target) => _controller?.GoTo(target);
 
     /// <summary>Goes to the next page (or spread).</summary>
-    public void NextPage() => _controller?.NextPage();
+    public void NextPage()
+    {
+        if (!ReflowGoToPage(_reflowPage + 1) && !Reflowing)
+        {
+            _controller?.NextPage();
+        }
+    }
 
     /// <summary>Goes to the previous page (or spread).</summary>
-    public void PreviousPage() => _controller?.PreviousPage();
+    public void PreviousPage()
+    {
+        if (!ReflowGoToPage(_reflowPage - 1) && !Reflowing)
+        {
+            _controller?.PreviousPage();
+        }
+    }
 
     /// <summary>Zooms to actual size, the page width or the whole page.</summary>
     /// <param name="mode">The zoom.</param>
-    public void ZoomTo(ZoomMode mode) => _controller?.ZoomTo(mode);
+    public void ZoomTo(ZoomMode mode)
+    {
+        if (Reflowing)
+        {
+            SetTextScale(1); // the reading mode's text is as wide as the view at any size
+            return;
+        }
+
+        _controller?.ZoomTo(mode);
+    }
 
     /// <summary>Draws every tile again, for example after the session's backend changed what it draws with.</summary>
     public void Redraw() => _controller?.Redraw();
 
     /// <summary>Zooms by a factor about the centre of the viewport.</summary>
     /// <param name="factor">The factor (above 1 zooms in).</param>
-    public void ZoomBy(double factor) => _controller?.ZoomBy(factor);
+    public void ZoomBy(double factor)
+    {
+        if (Reflowing)
+        {
+            SetTextScale(_reflowTextScale * factor); // the reading mode zooms its text (#693)
+            return;
+        }
+
+        _controller?.ZoomBy(factor);
+    }
 
     /// <summary>Scrolls the least distance that brings an area of a page into view (a found match, an annotation), or centres it.</summary>
     /// <param name="pageIndex">The zero-based page.</param>
     /// <param name="area">The area in the page's default user space.</param>
     public void Reveal(int pageIndex, PdfRectangle area) => _controller?.Reveal(pageIndex, area);
 
+    // ---- IDocumentViewer (#632): what a PdfToolbar drives ----
+
+    /// <inheritdoc/>
+    event EventHandler? IDocumentViewer.ViewChanged
+    {
+        add => _viewChanged += value;
+        remove => _viewChanged -= value;
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler? ViewportChanged;
+
+    /// <inheritdoc/>
+    public bool TryGetPagePoint(double x, double y, out PagePoint point)
+    {
+        point = default;
+        return !Reflowing && _controller is { } controller && controller.TryGetPagePoint(x, y, out point);
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetPageTransform(int pageIndex, out Broadside.Graphics.Matrix transform)
+    {
+        transform = Broadside.Graphics.Matrix.Identity;
+        return !Reflowing && _controller is { } controller && controller.TryGetPageTransform(pageIndex, out transform);
+    }
+
+    /// <inheritdoc/>
+    DocumentSession? IDocumentViewer.Session => _controller?.Session;
+
+    /// <inheritdoc/>
+    int IDocumentViewer.PageIndex => Reflowing ? _reflowPage : State.PageIndex;
+
+    /// <inheritdoc/>
+    int IDocumentViewer.PageCount => State.PageCount;
+
+    /// <inheritdoc/>
+    double IDocumentViewer.Zoom => State.Zoom;
+
+    /// <inheritdoc/>
+    PageLabelTable? IDocumentViewer.PageLabels => null;
+
+    /// <inheritdoc/>
+    PageLayoutOptions? IDocumentViewer.LayoutOptions => _layoutOptions;
+
+    /// <inheritdoc/>
+    Broadside.Rendering.ColorFilter? IDocumentViewer.ColorFilter
+    {
+        get => _colorFilter;
+        set
+        {
+            _colorFilter = value;
+            _controller?.SetColorFilter(value);
+            RequestRender(); // the theme follows dark mode (#665)
+            _viewChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    // ---- Text and theme (#665) ----
+
+    IViewerStrings IDocumentViewer.Strings => Strings;
+
+    System.Globalization.CultureInfo IDocumentViewer.Culture => Culture;
+
+    internal IViewerStrings Strings => Options?.Strings ?? _controller?.Session?.Strings ?? ViewerStrings.Default;
+
+    internal System.Globalization.CultureInfo Culture => Options?.Culture ?? _controller?.Session?.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+
+    internal bool RightToLeft => ViewerStrings.IsRightToLeft(Culture);
+
+    /// <summary>The colors the view draws with: the options' theme, or the light or dark one by the color filter in force.</summary>
+    internal ViewerTheme Theme =>
+        ViewerTheme.Resolve(Options?.Theme, (_controller?.Session?.ColorFilter ?? _colorFilter ?? Options?.ColorFilter) == Broadside.Rendering.ColorFilter.DarkMode);
+
+    ViewerTheme IThemedViewer.Theme => Theme;
+
+    internal string Text(string key, params ReadOnlySpan<object?> arguments) => ViewerStrings.Resolve(Strings, key, Culture, arguments);
+
+    /// <inheritdoc/>
+    void IDocumentViewer.SetLayout(PageLayoutOptions options)
+    {
+        _layoutOptions = options;
+        _controller?.SetLayoutOptions(options);
+        _viewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        _reflow?.Dispose();
+        _reflow = null;
         if (_controller is not null)
         {
             await _controller.DisposeAsync().ConfigureAwait(true);
@@ -204,7 +361,15 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    protected override void OnInitialized() => _controller = new ViewerController(this);
+    protected override void OnInitialized()
+    {
+        _controller = new ViewerController(this);
+        _controller.CalibrationPrompt = AskForCalibrationAsync;
+        _controller.ViewportChanged += (_, _) => ViewportChanged?.Invoke(this, EventArgs.Empty);
+        InitializeSigning(_controller);
+        InitializeContentEditing(_controller);
+        _overlayPrompt = new OverlayPrompt(this);
+    }
 
     /// <inheritdoc/>
     protected override async Task OnParametersSetAsync()
@@ -214,32 +379,54 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
             return;
         }
 
-        if (!string.Equals(Class, _renderedClass, StringComparison.Ordinal) || !string.Equals(Label, _renderedLabel, StringComparison.Ordinal))
+        if (!string.Equals(Class, _renderedClass, StringComparison.Ordinal) || !string.Equals(Label, _renderedLabel, StringComparison.Ordinal)
+            || !ReferenceEquals(Options, _renderedOptions))
         {
             _renderedClass = Class;
             _renderedLabel = Label;
+            _renderedOptions = Options; // its text, culture and theme (#665)
             _dirty = true;
         }
 
         _controller.AllowAnnotationEditing = AllowAnnotationEditing;
         _controller.TileObserver = TileObserver;
         _controller.SetShowAnnotations(ShowAnnotations);
-        _controller.SetColorFilter(ColorFilter);
-        _controller.SetLayoutOptions(LayoutOptions);
+        // The color filter and the layout follow their parameters when the parent changes them; in between, a toolbar may change them
+        // through IDocumentViewer, and a parent that re-renders with the same values does not undo that.
+        if (!_parametersApplied || ColorFilter != _appliedColorFilter)
+        {
+            _appliedColorFilter = _colorFilter = ColorFilter;
+            _controller.SetColorFilter(ColorFilter);
+            _dirty = true;
+            _viewChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (!_parametersApplied || !ReferenceEquals(LayoutOptions, _appliedLayoutOptions))
+        {
+            _appliedLayoutOptions = _layoutOptions = LayoutOptions;
+            _controller.SetLayoutOptions(LayoutOptions);
+            _viewChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        _parametersApplied = true;
         if (_attached)
         {
             await OpenIfChangedAsync().ConfigureAwait(true);
+            await ApplyReflowParametersAsync().ConfigureAwait(true); // issue #693
         }
     }
 
     /// <inheritdoc/>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await FocusPasswordAsync().ConfigureAwait(true); // issue #664
+        ScrollReflow(); // issue #693
         if (firstRender && _controller is not null)
         {
             await _controller.AttachAsync().ConfigureAwait(true);
             _attached = true;
             await OpenIfChangedAsync().ConfigureAwait(true);
+            await ApplyReflowParametersAsync().ConfigureAwait(true); // issue #693
         }
     }
 
@@ -267,17 +454,24 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
 
         builder.OpenElement(0, "div");
         builder.AddAttribute(1, "id", _controller.ElementId);
-        builder.AddAttribute(2, "class", Class is null ? "bs-viewer" : "bs-viewer " + Class);
+        string hostClass = Reflowing ? "bs-viewer bs-reflowing" : "bs-viewer"; // the reading mode hides the pages (#693)
+        builder.AddAttribute(2, "class", Class is null ? hostClass : hostClass + " " + Class);
         builder.AddAttribute(3, "tabindex", "0");
         builder.AddAttribute(4, "role", "region");
-        builder.AddAttribute(5, "aria-label", Label ?? "PDF viewer");
+        builder.AddAttribute(5, "aria-label", Label ?? Text("viewer.name"));
         builder.AddAttribute(6, "aria-busy", _controller.State.IsLoading ? "true" : "false");
+
+        // The theme (#665): CSS custom properties with no specificity, so an app's own rule for them wins.
+        builder.OpenElement(17, "style");
+        builder.AddContent(18, ThemeCss.Rule(_controller.ElementId, Theme));
+        builder.CloseElement();
 
         builder.OpenElement(7, "canvas");
         builder.AddAttribute(8, "aria-hidden", "true");
         builder.CloseElement();
+        RenderReflow(builder); // issue #693
 
-        string? status = _error ?? (_controller.State.IsLoading ? "Loading…" : null);
+        string? status = _error ?? (_controller.State.IsLoading ? Text("viewer.loading") : null);
         if (status is not null)
         {
             builder.OpenElement(9, "div");
@@ -292,11 +486,18 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
         builder.AddAttribute(15, "role", "document");
         if (_controller.Bridge is { } bridge)
         {
-            builder.AddAttribute(16, "aria-label", bridge.Root.Name ?? Label ?? "Document");
+            builder.AddAttribute(16, "aria-label", bridge.Root.Name ?? Label ?? Text("a11y.document"));
             AccessibleText.Render(builder, _controller, bridge);
         }
 
         builder.CloseElement();
+        RenderSignatureDialog(builder);
+        RenderFileInput(builder); // issue #664
+        RenderDataInput(builder); // issue #663
+        RenderPasswordPrompt(builder);
+        RenderRedactionConfirmation(builder);
+        RenderCalibrationPrompt(builder); // issue #667
+        RenderSignedWarning(builder); // issue #807
         builder.CloseElement();
     }
 
@@ -319,6 +520,8 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
         {
             _ = InvokeAsync(() => OnStateChanged.InvokeAsync(state));
         }
+
+        _viewChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal void RaiseAction(ViewerActionEventArgs action)
@@ -345,6 +548,21 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
         }
     }
 
+    /// <summary>The options a document opens with: the app's, with the browser's image decoder and the view's password prompt.</summary>
+    private async Task<ViewerOptions> OpenOptionsAsync()
+    {
+        ViewerOptions options = FileFlows.WithPasswordPrompt(Options, PasswordPrompt ?? _overlayPrompt) ?? new ViewerOptions();
+        if (options.Engine is null)
+        {
+            // The browser's own image decoder is on by default (#373); the options can turn it off by name or all platform
+            // decoding off, and an engine the app gives is used as it is.
+            (options.DocumentOptions ??= new PdfOptions()).UseBrowserImageDecoder();
+            await BrowserImageDecoder.InitializeAsync().ConfigureAwait(true);
+        }
+
+        return options;
+    }
+
     private async Task OpenIfChangedAsync()
     {
         if (ReferenceEquals(Session, _openedSession) && Equals(Source, _openedSource))
@@ -352,8 +570,10 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
             return;
         }
 
+        await AnnounceClosingAsync(canCancel: false).ConfigureAwait(true); // issue #664
         _openedSession = Session;
         _openedSource = Source;
+        _pickedName = null;
         _error = null;
         try
         {
@@ -365,15 +585,7 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
             {
                 Uri address = source.IsAbsoluteUri ? source : new Uri(new Uri(Navigation.BaseUri), source);
                 HttpClient client = HttpClient ?? (_ownedClient ??= new HttpClient());
-                ViewerOptions options = Options ?? new ViewerOptions();
-                if (options.Engine is null)
-                {
-                    // The browser's own image decoder is on by default (#373); the options can turn it off by name or all platform
-                    // decoding off, and an engine the app gives is used as it is.
-                    (options.DocumentOptions ??= new PdfOptions()).UseBrowserImageDecoder();
-                    await BrowserImageDecoder.InitializeAsync().ConfigureAwait(true);
-                }
-
+                ViewerOptions options = await OpenOptionsAsync().ConfigureAwait(true);
                 await _controller!.OpenAsync(token => DocumentSession.OpenAsync(client, address, options, token), ownsSession: true, LayoutOptions)
                     .ConfigureAwait(true);
             }
@@ -382,8 +594,17 @@ public sealed class PdfViewer : ComponentBase, IAsyncDisposable
         catch (Exception exception) when (exception is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            _error = string.Create(CultureInfo.InvariantCulture, $"The document could not be opened: {exception.Message}");
+            _error = Text("files.openError", exception.Message);
             ReportError(exception);
+        }
+
+        if (Reflowing)
+        {
+            // The reading mode follows the new document from its first page (#693).
+            _reflow?.Detach();
+            _figures.Clear();
+            _viewMode = ViewMode.Pages;
+            await SwitchModeAsync(ViewMode.Reflow).ConfigureAwait(true);
         }
 
         _dirty = true;

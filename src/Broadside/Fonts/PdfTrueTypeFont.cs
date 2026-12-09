@@ -61,6 +61,24 @@ public sealed class PdfTrueTypeFont : PdfSimpleFont
         return selector.GetGlyphId(code);
     }
 
+    /// <summary>
+    /// Gets the glyph the mappings ISO 32000-2 §9.6.5.4 describes select for a character code, without the mappings of its own choosing
+    /// that <see cref="GetGlyphId"/> falls back on; 0 when they select none. PDF/A and PDF/UA allow only these (ISO 19005-2 §6.2.11.6,
+    /// ISO 14289-1 §7.21.6): veraPDF finds a code they do not map without a glyph (rule 6.2.11.4.1-2).
+    /// </summary>
+    /// <param name="code">The character code.</param>
+    /// <returns>The glyph id, or 0; 0 also when the font is not embedded.</returns>
+    internal int GetStandardGlyphId(byte code)
+    {
+        if (Program is null)
+        {
+            return 0;
+        }
+
+        _ = GetGlyphId(code);
+        return _selector!.GetStandardGlyphId(code);
+    }
+
     /// <inheritdoc/>
     /// <remarks>The glyph <see cref="GetGlyphId"/> selects, through the embedded program's Unicode "cmap" subtables (reverse map).</remarks>
     internal override bool TryGetProgramCodePoint(byte code, out int codePoint)

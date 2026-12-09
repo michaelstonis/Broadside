@@ -91,6 +91,18 @@ public sealed class CMap
     /// <remarks>ISO 32000-2 §9.7.5.2.</remarks>
     public bool IsIdentity => _isIdentity;
 
+    /// <summary>
+    /// Gets a value indicating whether the CMap, or one it uses, is a predefined CMap without its mappings (no font resolver supplied
+    /// them, <see cref="CreateFallback"/>): every code it maps selects CID 0, which says nothing of the CID the file means.
+    /// </summary>
+    internal bool LacksMappings => IsFallback || Parent?.LacksMappings == true;
+
+    /// <summary>Gets a value indicating whether this is a predefined CMap without its mappings (<see cref="CreateFallback"/>).</summary>
+    private bool IsFallback { get; init; }
+
+    /// <summary>Gets the codespace ranges, shortest codes first (§9.7.6.2): a ToUnicode CMap written for the font's codes uses them (issue #768).</summary>
+    internal IReadOnlyList<CodespaceRange> Codespace => _codespace;
+
     /// <summary>Parses a CMap file, such as the data of an embedded CMap stream.</summary>
     /// <param name="data">The CMap file, decoded.</param>
     /// <param name="context">Limits, reading mode and the diagnostics sink; <see langword="null"/> for a lenient stand-alone parse.</param>
@@ -309,7 +321,10 @@ public sealed class CMap
     internal static CMap CreateFallback(string name, int writingMode, CidSystemInfo systemInfo, CodespaceRange[] codespace)
     {
         IntervalTable[] empty = [IntervalTable.Empty, IntervalTable.Empty, IntervalTable.Empty, IntervalTable.Empty];
-        return new CMap(name, writingMode == 1 ? WritingMode.Vertical : WritingMode.Horizontal, systemInfo, codespace, empty, empty, parent: null, isIdentity: false);
+        return new CMap(name, writingMode == 1 ? WritingMode.Vertical : WritingMode.Horizontal, systemInfo, codespace, empty, empty, parent: null, isIdentity: false)
+        {
+            IsFallback = true,
+        };
     }
 
     private static CMap CreateIdentity(string name, WritingMode writingMode)

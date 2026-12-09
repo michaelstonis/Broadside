@@ -40,6 +40,11 @@ jobs:
   # the GPU surface, and the app logs BROADSIDE_SMOKE_OK. #366 aborted here at startup while the Debug build ran.
   smoke:
     name: smoke (API ${{ matrix.api-level }})
+    # Not on the light tier (#839): a pull request into a release/* or integration/* branch from a feature branch. The integration
+    # branch's own pull request, pull requests into main, the schedule and the button run it.
+    if: >-
+      github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') || startsWith(github.head_ref, 'release/')
+      || !(startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'integration/'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -86,7 +91,35 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The emulator sometimes fails to boot on a hosted runner. The script's first command leaves a marker, so a failed step without
+      # it never reached the tests: the boot alone is retried, once, on a fresh emulator (issue #839). A failure after the boot is the
+      # tests' and fails the job.
       - name: Run the smoke intent on an emulator
+        id: emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          # The smoke run, then the UI tests (#358: every panel through its real controls, UiTests.cs) on the same emulator.
+          script: touch "$RUNNER_TEMP/emulator-booted" && bash samples/Broadside.Viewer.Maui.Sample/smoke-android.sh "$APK" && bash samples/Broadside.Viewer.Maui.Sample/uitest.sh android "$APK" 900
+
+      - name: Check whether the emulator booted
+        id: boot
+        if: steps.emulator.outcome == 'failure'
+        run: |
+          if [ -f "$RUNNER_TEMP/emulator-booted" ]; then
+            echo "The emulator booted and the run failed; see the step above."
+            exit 1
+          fi
+          echo "::warning title=Emulator::The emulator did not boot; booting a fresh one."
+          echo "retry=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run the smoke intent on an emulator (second boot)
+        if: steps.boot.outputs.retry == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}

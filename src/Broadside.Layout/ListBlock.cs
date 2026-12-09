@@ -158,7 +158,7 @@ public sealed class ListStyle
         _ => Prefix + Roman(number) + Suffix,
     };
 
-    private static string Alphabetic(int number, char first)
+    internal static string Alphabetic(int number, char first)
     {
         if (number < 1)
         {
@@ -174,7 +174,7 @@ public sealed class ListStyle
         return builder.ToString();
     }
 
-    private static string Roman(int number)
+    internal static string Roman(int number)
     {
         if (number is < 1 or > 3999)
         {
@@ -231,6 +231,10 @@ public sealed class ListItem
 
     /// <summary>A marker for this item instead of the list style's, or null.</summary>
     public string? Marker { get; init; }
+
+    /// <summary>The replacement text of the item's label for tagged output (a task list checkbox's state), or null.</summary>
+    /// <remarks>ISO 32000-2 §14.9.4.</remarks>
+    internal string? MarkerActualText { get; init; }
 }
 
 /// <summary>
@@ -274,6 +278,17 @@ public sealed class ListBlock : FlowBlock
     }
 
     internal override void Validate(int index) => Validate(index, 0);
+
+    internal override void ValidateVertical(int index)
+    {
+        foreach (ListItem item in _items)
+        {
+            foreach (FlowBlock block in item.Blocks)
+            {
+                block.ValidateVertical(index);
+            }
+        }
+    }
 
     internal override ContentWidths MeasureWidths(FlowServices services)
     {

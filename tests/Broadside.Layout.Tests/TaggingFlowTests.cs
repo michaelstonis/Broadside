@@ -318,6 +318,26 @@ public sealed class TaggingFlowTests
     }
 
     [Fact]
+    public void A_caption_after_a_captioned_figure_goes_to_the_table_after_it()
+    {
+        using PdfDocument document = NewDocument();
+        var text = new ParagraphStyle(document.GetStandard14Font(Standard14Font.Helvetica), 10);
+        var table = new Table(ColumnWidth.Fixed(100)) { HeaderRows = 0 };
+        table.AddRow(new TableCell("Cell", text));
+        var flow = new FlowDocument(PageSetup.Letter) { Tagging = FlowTagging.Default };
+        flow.Add(new ImageBlock(Image(document), 40, 40) { AlternateText = "Sales chart" });
+        flow.Add(new Paragraph("Figure 1. Sales", text) { StructureType = "Caption" });
+        flow.Add(new Paragraph("Table 1. Totals", text) { StructureType = "Caption" });
+        flow.Add(table);
+
+        flow.Render(document);
+
+        using PdfDocument reopened = PdfDocument.Open(Saved(document));
+        Assert.Equal("Document(Figure(Caption),Table(Caption,TBody(TR(TD(P)))))", Shape(reopened.StructureTree!.Children));
+        Assert.Equal(FlowContentRecorder.Record(reopened.Pages[0]).Mcids, TreeOrder(reopened.StructureTree!, reopened.Pages[0]));
+    }
+
+    [Fact]
     [Trait("Category", "VeraPdf")]
     public void A_tagged_report_passes_the_structure_checks_of_PDF_UA_1()
     {

@@ -14,7 +14,7 @@
       fails the pack unless it is recorded in the package's CompatibilitySuppressions.xml. Raise this at every release (see the release
       checklist in .github/workflows/README.md). A package not yet published sets it empty in its project file until its first release.
     -->
-    <PackageValidationBaselineVersion>0.1.0-preview.10</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.0.0-rc.1</PackageValidationBaselineVersion>
     <!--
       Nullable metadata only where a consumer can see it (public and protected members, and internal ones for the assemblies
       InternalsVisibleTo names): private members' NullableAttribute and NullableContextAttribute are dropped (issue #361).

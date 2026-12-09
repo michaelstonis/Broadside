@@ -19,13 +19,17 @@ namespace Broadside.Viewer.Uno;
 internal sealed class FrameView
 #pragma warning restore CA1001
 {
-    private static readonly SolidColorBrush Shadow = Brush(ViewerColors.Shadow);
-    private static readonly SolidColorBrush SelectionBrush = Brush(ViewerColors.Selection);
-    private static readonly SolidColorBrush MatchBrush = Brush(ViewerColors.SearchMatch);
-    private static readonly SolidColorBrush CurrentMatchBrush = Brush(ViewerColors.CurrentMatch);
-    private static readonly SolidColorBrush ChromeBrush = Brush(ViewerColors.Chrome);
-    private static readonly SolidColorBrush HandleBrush = Brush(ViewerColors.Handle);
-    private readonly SolidColorBrush _paper = Brush(ViewerColors.Paper);
+    // The theme's brushes (#665), recolored in place when the frame's theme changes.
+    private readonly SolidColorBrush _shadow = new();
+    private readonly SolidColorBrush _selection = new();
+    private readonly SolidColorBrush _match = new();
+    private readonly SolidColorBrush _currentMatch = new();
+    private readonly SolidColorBrush _chrome = new();
+    private readonly SolidColorBrush _handle = new();
+    private readonly SolidColorBrush _paper = new();
+    private readonly SolidColorBrush _readoutBackground = new();
+    private readonly SolidColorBrush _readoutText = new();
+    private ViewerTheme? _theme;
     private readonly Canvas _papers = new() { IsHitTestVisible = false };
     private readonly Canvas _tiles = new() { IsHitTestVisible = false };
     private readonly Canvas _overlay = new() { IsHitTestVisible = false };
@@ -34,6 +38,7 @@ internal sealed class FrameView
     private readonly List<Polygon> _quadPool = [];
     private readonly List<Rectangle> _chromePool = [];
     private readonly List<Ellipse> _knobPool = [];
+    private readonly List<Border> _readoutPool = [];
     private readonly RectangleGeometry _clip = new();
 
     public FrameView()
@@ -52,19 +57,20 @@ internal sealed class FrameView
     public void Show(ViewerFrame frame)
     {
         double scale = 1 / frame.PixelRatio;
-        _paper.Color = ToColor(frame.IsDark ? ViewerColors.DarkPaper : ViewerColors.Paper);
+        Recolor(frame.Theme);
         int papers = 0;
         int tiles = 0;
         int quads = 0;
         int chrome = 0;
         int knobs = 0;
+        int readouts = 0;
         foreach (ref readonly FrameItem item in frame.Items)
         {
             switch (item.Kind)
             {
                 case FrameItemKind.Paper:
                     LayoutRectangle b = item.Bounds;
-                    Place(Take(_paperPool, _papers, ref papers, () => new Rectangle { Fill = Shadow }), new LayoutRectangle(b.X + 1, b.Y + 2, b.Width, b.Height), scale);
+                    Place(Take(_paperPool, _papers, ref papers, () => new Rectangle { Fill = _shadow }), new LayoutRectangle(b.X + 1, b.Y + 2, b.Width, b.Height), scale);
                     Rectangle paper = Take(_paperPool, _papers, ref papers, () => new Rectangle());
                     paper.Fill = _paper;
                     Place(paper, b, scale);
@@ -83,14 +89,34 @@ internal sealed class FrameView
                     Polygon quad = Take(_quadPool, _overlay, ref quads, () => new Polygon());
                     quad.Fill = item.Kind switch
                     {
-                        FrameItemKind.SearchMatch => MatchBrush,
-                        FrameItemKind.CurrentMatch => CurrentMatchBrush,
-                        _ => SelectionBrush,
+                        FrameItemKind.SearchMatch => _match,
+                        FrameItemKind.CurrentMatch => _currentMatch,
+                        _ => _selection,
                     };
                     SetPoints(quad, item, scale);
                     break;
+                case FrameItemKind.ToolStroke:
+                    Polygon stroke = Take(_quadPool, _overlay, ref quads, () => new Polygon());
+                    stroke.Fill = Brush(item.Color);
+                    SetPoints(stroke, item, scale);
+                    break;
+                case FrameItemKind.Readout when item.Text is { } text:
+                    // A measurement's reading below and right of the pointer (#667), in the theme's chrome colors.
+                    Border readout = Take(_readoutPool, _overlay, ref readouts, () => new Border
+                    {
+                        Background = _readoutBackground,
+                        BorderBrush = _readoutText,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(3),
+                        Padding = new Thickness(4),
+                        Child = new TextBlock { FontSize = 12, Foreground = _readoutText },
+                    });
+                    ((TextBlock)readout.Child).Text = text;
+                    Canvas.SetLeft(readout, (item.A.X * scale) + 12);
+                    Canvas.SetTop(readout, (item.A.Y * scale) + 12);
+                    break;
                 case FrameItemKind.Chrome:
-                    Rectangle ring = Take(_chromePool, _overlay, ref chrome, () => new Rectangle { Stroke = ChromeBrush });
+                    Rectangle ring = Take(_chromePool, _overlay, ref chrome, () => new Rectangle { Stroke = _chrome });
                     ring.StrokeThickness = item.Stroke * scale;
                     Place(ring, item.Bounds, scale);
                     break;
@@ -98,9 +124,9 @@ internal sealed class FrameView
                     double radius = item.Stroke * scale;
                     Rectangle stem = Take(_chromePool, _overlay, ref chrome, () => new Rectangle());
                     stem.Stroke = null;
-                    stem.Fill = HandleBrush;
+                    stem.Fill = _handle;
                     Place(stem, new LayoutRectangle(item.A.X - frame.PixelRatio, item.A.Y, 2 * frame.PixelRatio, item.B.Y - item.A.Y), scale);
-                    Ellipse knob = Take(_knobPool, _overlay, ref knobs, () => new Ellipse { Fill = HandleBrush });
+                    Ellipse knob = Take(_knobPool, _overlay, ref knobs, () => new Ellipse { Fill = _handle });
                     Canvas.SetLeft(knob, (item.B.X * scale) - radius);
                     Canvas.SetTop(knob, item.B.Y * scale);
                     knob.Width = 2 * radius;
@@ -114,6 +140,26 @@ internal sealed class FrameView
         Hide(_quadPool, quads);
         Hide(_chromePool, chrome);
         Hide(_knobPool, knobs);
+        Hide(_readoutPool, readouts);
+    }
+
+    private void Recolor(ViewerTheme theme)
+    {
+        if (ReferenceEquals(theme, _theme))
+        {
+            return;
+        }
+
+        _theme = theme;
+        _shadow.Color = ToColor(theme.Shadow);
+        _selection.Color = ToColor(theme.Selection);
+        _match.Color = ToColor(theme.SearchMatch);
+        _currentMatch.Color = ToColor(theme.CurrentMatch);
+        _chrome.Color = ToColor(ViewerTheme.WithAlpha(theme.Accent, 0xC0)); // a selected annotation's frame: the accent, a little translucent
+        _handle.Color = ToColor(theme.Accent);
+        _paper.Color = ToColor(theme.Paper);
+        _readoutBackground.Color = ToColor(theme.Chrome);
+        _readoutText.Color = ToColor(theme.ChromeText);
     }
 
     /// <summary>Copies a tile's pixels into a bitmap image; the pixel buffer goes back to the pool once uploaded.</summary>

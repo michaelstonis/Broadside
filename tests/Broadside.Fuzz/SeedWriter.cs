@@ -63,7 +63,7 @@ internal static class SeedWriter
     public static int Write(string target, string output, IEnumerable<string> extraDirectories)
     {
         Directory.CreateDirectory(output);
-        List<string> sources = [.. CorpusLocator.CorpusFiles()];
+        List<string> sources = [.. FuzzTargets.SeedFiles(target)];
         foreach (string directory in extraDirectories)
         {
             List<string> found = [.. Directory.EnumerateFiles(directory, "*.pdf", SearchOption.AllDirectories)];
@@ -108,11 +108,20 @@ internal static class SeedWriter
         {
             "jpeg-reader" or "filter-dct" => Path.Combine(CorpusLocator.RepositoryRoot, "tests", "Broadside.Tests", "Filters", "Dct"),
             "png-reader" => Path.Combine(CorpusLocator.RepositoryRoot, "tests", "Broadside.Tests", "Graphics", "Png"),
+            "tiff" or "gif" or "bmp" or "webp" => Path.Combine(CorpusLocator.RepositoryRoot, "tests", "Broadside.Tests", "Images", "Import"),
             _ => null,
         };
         if (images is not null && Directory.Exists(images))
         {
-            string pattern = target == "png-reader" ? "*.png" : "*.jpg";
+            string pattern = target switch
+            {
+                "png-reader" => "*.png",
+                "tiff" => "*.tif",
+                "gif" => "*.gif",
+                "bmp" => "*.bmp",
+                "webp" => "*.webp",
+                _ => "*.jpg",
+            };
             files.AddRange(Directory.EnumerateFiles(images, pattern, SearchOption.AllDirectories).Order(StringComparer.Ordinal));
         }
 
@@ -122,6 +131,9 @@ internal static class SeedWriter
         {
             "gpos" => [PositioningTestFont.Build(), PositioningTestFont.Build(gpos: true, (1, 22, -80), (22, 1, -70), (20, 15, -50))],
             "gsub" => [ShapingTestFont.Build(), PositioningTestFont.Build()],
+            "colr" => [ColorTableBuilder.Font(("COLR", ColorTableBuilder.ColrV1()), ("CPAL", ColorTableBuilder.Cpal())), .. ColorFontFiles("bungee-color-colrv0.ttf", "noto-color-emoji-colrv1.ttf")],
+            "sbix" => [ColorTableBuilder.Font(("sbix", ColorTableBuilder.Sbix(ColorTableBuilder.GlyphCount))), .. ColorFontFiles("noto-color-emoji-sbix.ttf")],
+            "cbdt" => [ColorTableBuilder.Font(("CBLC", ColorTableBuilder.Cbdt().Cblc), ("CBDT", ColorTableBuilder.Cbdt().Cbdt)), .. ColorFontFiles("noto-color-emoji-cbdt.ttf")],
             "cmap" => [.. PredefinedCMaps()],
             _ => [],
         };
@@ -137,6 +149,10 @@ internal static class SeedWriter
 
         return written.Count;
     }
+
+    /// <summary>The color font subsets of <c>tests/Corpus/color-fonts/</c> (issue #685).</summary>
+    private static IEnumerable<byte[]> ColorFontFiles(params string[] names) =>
+        names.Select(name => File.ReadAllBytes(Path.Combine(CorpusLocator.CorpusDirectory, "color-fonts", name)));
 
     /// <summary>The predefined CMaps bundled in Broadside.Fonts.Cmaps, inflated.</summary>
     private static IEnumerable<byte[]> PredefinedCMaps()
@@ -166,10 +182,13 @@ internal static class SeedWriter
         "mac-token" => MacTokens(file),
         "cms" => SignatureContents(file),
         "timestamp-response" => [TimestampResponseTarget.ValidResponse()],
+        "prepared-signature-state" => [PreparedSignatureStateTarget.ValidState()],
         "ocsp-response" => SignatureContents(file).SelectMany(static contents => Revocation(contents, ocsp: true)),
         "crl" => SignatureContents(file).SelectMany(static contents => Revocation(contents, ocsp: false)),
         "default-appearance" => DefaultAppearances(file),
         "content-lexer" or "content-interpreter" or "content-objects" or "display-list" or "filter-encode" or "text-extraction" or "rasterize" or "content-rewrite" => ContentStreams(file),
+        "redact" => ContentStreams(file).Concat(RedactTarget.QuerySeeds()),
+        "text-replace" => ContentStreams(file).Concat(RedactTarget.QuerySeeds()),
         "xmp" => Streams(file).Where(stream => Metadata.Equals(stream.Value.Dictionary.TryGetValue(Type, out CosObject? type) ? type : null))
             .Select(stream => stream.Document.DecodeStream(stream.Value).ToArray()),
         "decrypt" => EncryptedBodies(file),

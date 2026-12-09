@@ -77,6 +77,93 @@ public sealed class PdfSaveOptions
     public bool RemoveUnreachableObjects { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether objects that are identical to another object the save writes are left out, and every
+    /// reference to them is written as a reference to that object. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §7.3.10 and §7.5.3. Merged and generated documents often carry the same image, font program or form XObject once
+    /// per source page; one definition serves every reference to it without changing what any page shows. The candidates are the
+    /// indirect streams (images, form XObjects, font programs, ICC profiles, embedded files, content streams), the indirect arrays
+    /// (color spaces, widths) and the indirect fonts, font descriptors, encodings, graphics state parameter dictionaries, halftones,
+    /// shading patterns, shadings and functions. Pages, page tree nodes, the catalog, annotations and every other dictionary whose
+    /// identity matters are never merged.
+    /// </para>
+    /// <para>
+    /// Two objects merge when they are equal under the rules of <see cref="Objects.CosObject.DeepEquals"/> (a stream's <c>Length</c>
+    /// aside; its filters, <c>DecodeParms</c> and encoded bytes all equal), with references to merged objects counted as equal; the
+    /// one with the lowest object number is written. Merging repeats until nothing more merges, so two font dictionaries whose font
+    /// programs merge merge in turn. The document itself does not change: only what is written does. A save that merged anything
+    /// records one <c>DuplicateObjectsMerged</c> diagnostic (Information) with the counts.
+    /// </para>
+    /// <para>
+    /// A full save only: an incremental update (<see cref="IncrementalUpdate"/>) cannot change the objects earlier revisions hold,
+    /// and refuses this option.
+    /// </para>
+    /// </remarks>
+    public bool MergeDuplicateObjects { get; set; }
+
+    /// <summary>Sets <see cref="MergeDuplicateObjects"/>.</summary>
+    /// <param name="merge">Whether identical objects are written once.</param>
+    /// <returns>These options.</returns>
+    /// <remarks>ISO 32000-2 §7.3.10, §7.5.3.</remarks>
+    public PdfSaveOptions WithMergeDuplicateObjects(bool merge)
+    {
+        MergeDuplicateObjects = merge;
+        return this;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether subsets of one font program are written as one subset that holds the glyphs of all of
+    /// them, every reference to another font of such a set written as a reference to the one kept. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §9.9.2. Merged and stamped documents often carry one subset of the same font per source document, each with its
+    /// own subset tag (<c>ABCDEF+Name</c>). Fonts merge with fonts of the same kind and the same name after the tag, and content
+    /// streams are not changed. Type 0 fonts (§9.7.6) over a CIDFontType2 (embedded TrueType, <c>FontFile2</c>) or a CIDFontType0
+    /// (embedded CFF, <c>FontFile3</c>) with a ToUnicode CMap stream and the same encoding are joined by CID and subset once; the
+    /// font kept gets the merged program, <c>CIDToGIDMap</c>, <c>W</c> widths, ToUnicode CMap and <c>CIDSet</c>. Simple TrueType and
+    /// Type 1 fonts (§9.6.2, §9.6.3) with embedded programs are joined by one-byte code: a merged TrueType font is written symbolic
+    /// with a program whose <c>cmap</c> maps each code, a merged Type 1 font with a <c>Differences</c> encoding and a <c>Type1C</c>
+    /// program (a Type 1 program is converted to CFF, its hints dropped), and both with merged <c>Widths</c> and a ToUnicode CMap.
+    /// </para>
+    /// <para>
+    /// Fonts merge only when every CID or code two of them show has the same glyph, width and text in both, so every page draws,
+    /// advances and extracts as before; subsets whose codes collide (the same code for different glyphs) stay separate, since telling
+    /// them apart would mean rewriting content streams. A font left alone although another has its name (a Type 3, multiple master or
+    /// non-embedded font, an embedded CMap, shared objects, incompatible programs or a conflict) is named in a
+    /// <c>FontSubsetNotMerged</c> diagnostic (Information) with the reason; a save
+    /// that merged anything records one <c>FontSubsetsMerged</c> diagnostic (Information) with the counts. The document itself does
+    /// not change: only what is written does. With <see cref="MergeDuplicateObjects"/> as well, subsets merge first.
+    /// </para>
+    /// <para>
+    /// A full save only: an incremental update (<see cref="IncrementalUpdate"/>) cannot change the objects earlier revisions hold,
+    /// and refuses this option.
+    /// </para>
+    /// </remarks>
+    public bool MergeFontSubsets
+    {
+        get => FontSubsetMerger is not null;
+
+        // The pass is reached only through this setter, so a trimmed application that never turns it on does not carry it.
+        set => FontSubsetMerger = value ? Writing.FontSubsetMerge.Apply : null;
+    }
+
+    /// <summary>Gets the font subset pass a save runs (<see cref="MergeFontSubsets"/>), or <see langword="null"/>.</summary>
+    internal Writing.FontSubsetMerger? FontSubsetMerger { get; private set; }
+
+    /// <summary>Sets <see cref="MergeFontSubsets"/>.</summary>
+    /// <param name="merge">Whether subsets of one font program are written as one subset.</param>
+    /// <returns>These options.</returns>
+    /// <remarks>ISO 32000-2 §9.9.2.</remarks>
+    public PdfSaveOptions WithMergeFontSubsets(bool merge)
+    {
+        MergeFontSubsets = merge;
+        return this;
+    }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the save appends an incremental update to the document's file instead of writing a
     /// complete new one. The default is <see langword="false"/>.
     /// </summary>
@@ -250,8 +337,10 @@ public sealed class PdfSaveOptions
     /// <remarks>
     /// <para>
     /// ISO 19005-2 (PDF/A-2), ISO 19005-3 (PDF/A-3) and ISO 19005-4 (PDF/A-4), cited by the rule identifiers of veraPDF's validation
-    /// profiles, the reference the output is validated with: see <see cref="PdfAConformance"/> for the levels (2b, 2u, 3b, 3u, 4, 4f). Level U also checks that every
-    /// glyph shown maps to Unicode; PDF/A-3 allows embedded files of any kind when each is an associated file with a relationship. The save first checks the document, changing nothing: each rule it cannot meet (a font
+    /// profiles, the reference the output is validated with: see <see cref="PdfAConformance"/> for the levels (2b, 2u, 2a, 3b, 3u, 3a, 4, 4f, 4e). Level U also checks that every
+    /// glyph shown maps to Unicode; level A adds tagged logical structure (a save sets <c>MarkInfo</c> <c>Marked</c> when the
+    /// structure tree is there), which is not an accessibility claim (see <see cref="PdfUAConformance"/>); PDF/A-4e allows 3D and
+    /// RichMedia annotations, kept as stored; PDF/A-3 allows embedded files of any kind when each is an associated file with a relationship. The save first checks the document, changing nothing: each rule it cannot meet (a font
     /// program not embedded, encryption, an action PDF/A forbids, an annotation without an appearance, a device colour space the output
     /// intent does not cover, a feature later than PDF 1.7, ...) is reported as a <c>PdfANonConformant</c> warning naming the rule. In
     /// strict mode the first one throws and nothing is written or changed. In lenient mode the file is saved without the PDF/A changes
@@ -278,7 +367,7 @@ public sealed class PdfSaveOptions
     /// <param name="conformance">The PDF/A conformance level, or <see cref="PdfAConformance.None"/>.</param>
     /// <returns>These options.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="conformance"/> is not a defined level.</exception>
-    /// <remarks>ISO 19005-2, ISO 19005-3 and ISO 19005-4 (veraPDF PDF/A-2B, -2U, -3B, -3U, -4 and -4F validation profiles).</remarks>
+    /// <remarks>ISO 19005-2, ISO 19005-3 and ISO 19005-4 (veraPDF PDF/A-2B, -2U, -2A, -3B, -3U, -3A, -4, -4E and -4F validation profiles).</remarks>
     public PdfSaveOptions WithPdfAConformance(PdfAConformance conformance)
     {
         PdfAConformance = conformance;
@@ -440,6 +529,53 @@ public sealed class PdfSaveOptions
         }
     }
 
+    /// <summary>
+    /// Gets or sets the latest PDF version the saved file may be, from 1.0 to 2.0; <see langword="null"/> (the default) for no limit.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §7.5.2 (file header), §7.7.2, Table 29 (the catalog's <c>Version</c>), §7.5.6 (incremental updates) and §7.12
+    /// (developer extensions). For recipients that accept only an older version, such as print shops and archives fixed on
+    /// PDF 1.4 or 1.6.
+    /// </para>
+    /// <para>
+    /// A full save writes the header version a save without a limit would write, lowered to this one: a new document's 2.0 is lowered,
+    /// and so is a read document's version, whose catalog <c>Version</c> entry is then taken out when it states a later one. When a
+    /// feature the save writes needs a later version, the save throws a <see cref="Diagnostics.DiagnosticException"/>
+    /// (<c>VersionCeilingExceeded</c>) naming every such feature and its minimum version, and writes and changes nothing, in lenient
+    /// and strict mode alike. Nothing is rewritten into an older equivalent: AES-256 is not replaced by AES-128, nor PDF 2.0 annotation
+    /// entries, associated files or structure namespaces dropped. Choose the older alternative or remove the feature yourself.
+    /// </para>
+    /// <para>
+    /// Two layouts follow the limit by themselves: below 1.5 the default <see cref="CrossReferenceLayout"/>
+    /// (<see cref="PdfCrossReferenceLayout.Table"/>) is the only one allowed, and a cross-reference stream asked for is refused; below
+    /// 2.0 the document metadata takes the layout of PDF 1.7 (the document information dictionary beside the XMP packet, as for
+    /// PDF/A-2) rather than PDF 2.0's. PDF/A-2 and PDF/A-3 saves are limited to 1.7 already, and a lower limit wins; PDF/A-4,
+    /// PDF/UA-2 and WTPDF need PDF 2.0 and are refused under a lower one. An incremental update writes no header: the limit applies to
+    /// the catalog <c>Version</c> it would write, and a document already later than the limit is refused, since an update cannot
+    /// lower it.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is earlier than 1.0 or later than 2.0.</exception>
+    public PdfVersion? MaximumVersion
+    {
+        get;
+        set => field = value is not { } version || (version >= new PdfVersion(1, 0) && version <= new PdfVersion(2, 0))
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a PDF version from 1.0 to 2.0.");
+    }
+
+    /// <summary>Sets <see cref="MaximumVersion"/>.</summary>
+    /// <param name="version">The latest PDF version the saved file may be, from 1.0 to 2.0, or <see langword="null"/> for no limit.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is earlier than 1.0 or later than 2.0.</exception>
+    /// <remarks>ISO 32000-2 §7.5.2, §7.7.2 (Table 29), §7.5.6 and §7.12.</remarks>
+    public PdfSaveOptions WithMaximumVersion(PdfVersion? version)
+    {
+        MaximumVersion = version;
+        return this;
+    }
+
     /// <summary>Sets <see cref="CrossReferenceLayout"/>.</summary>
     /// <param name="layout">The layout.</param>
     /// <returns>These options.</returns>
@@ -459,6 +595,38 @@ public sealed class PdfSaveOptions
     public PdfSaveOptions WithStreamCompression(PdfStreamCompression compression)
     {
         StreamCompression = compression;
+        return this;
+    }
+
+    /// <summary>
+    /// Gets or sets how the save resamples and re-encodes image XObjects to make the file smaller, or <see langword="null"/> (the
+    /// default) to write images as they are.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §8.9.5.3 (reduction), §8.9.6 (masks), §7.4.4 and §7.4.8. Before the file is planned, the save walks every page's
+    /// content and annotation appearances for the largest placement of each image, then resamples images above
+    /// <see cref="Images.PdfImageOptimization.MaxResolution"/> and re-encodes them as <see cref="Images.PdfImageOptimization"/> says,
+    /// keeping each stream's object number, so every placement changes at once. A new encoding replaces the old one only when it is
+    /// smaller. Colour spaces are kept, so a PDF/A save sees the same colour; the pass adds no feature later than the document's version
+    /// (Flate output needs PDF 1.2). See <see cref="PdfDocument.PlanImageOptimization"/> for a dry run.
+    /// </para>
+    /// <para>
+    /// The pass changes the document, like the other changes a save makes, and runs on the saving thread. An image that cannot be
+    /// decoded is left unchanged with an <c>ImageOptimizationSkipped</c> information diagnostic; in strict mode a decoding deviation
+    /// throws as reading does, and the save changes nothing. An incremental update (<see cref="IncrementalUpdate"/>) refuses it: the
+    /// images of signed revisions are not rewritten.
+    /// </para>
+    /// </remarks>
+    public Images.PdfImageOptimization? ImageOptimization { get; set; }
+
+    /// <summary>Sets <see cref="ImageOptimization"/>.</summary>
+    /// <param name="optimization">How to resample and re-encode images, or <see langword="null"/> to write them as they are.</param>
+    /// <returns>These options.</returns>
+    /// <remarks>ISO 32000-2 §8.9.5.3, §7.4.4 and §7.4.8.</remarks>
+    public PdfSaveOptions WithImageOptimization(Images.PdfImageOptimization? optimization)
+    {
+        ImageOptimization = optimization;
         return this;
     }
 

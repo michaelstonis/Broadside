@@ -250,6 +250,22 @@ using (PdfDocument document = PdfDocument.Open("text-standard14.pdf", new PdfOpt
     Console.WriteLine($"Selected: {selected}");
 }
 
+#region visual-compare
+using (PdfDocument old = PdfDocument.Open("compare-old.pdf"))
+using (PdfDocument @new = PdfDocument.Open("compare-new.pdf"))
+using (VisualComparison comparison = VisualComparison.Compare(old.Pages[0], @new.Pages[0], new VisualComparisonOptions().WithDpi(96)))
+{
+    Console.WriteLine($"{comparison.ChangedFraction:P1} of the pixels changed");
+    foreach (PdfRectangle region in comparison.ChangedRegions)
+    {
+        Console.WriteLine($"Changed: {region}"); // in the new page's user space, ready for a Square annotation
+    }
+
+    comparison.Overlay.SavePng("compare-overlay.png"); // the old page in red, the new one in cyan, the rest in light gray
+    Sample.Expect(comparison.ChangedRegions.Count(region => region.Top < 600) == 2, "the moved image: where it was and where it is");
+}
+#endregion
+
 using (PdfDocument document = PdfDocument.Open("annotations-link.pdf"))
 {
     HitTestIndex index = document.Pages[0].CreateHitTestIndex();
@@ -285,7 +301,12 @@ using (var rasterizer = new SoftwareRasterizer())
     using Bitmap dark = rasterizer.Render(plain.Pages[0], new RenderOptions().WithColorFilter(ColorFilter.DarkMode));
     #endregion
 
+    #region grayscale-preview
+    using Bitmap gray = rasterizer.Render(plain.Pages[0], new RenderOptions().WithColorFilter(ColorFilter.Grayscale));
+    #endregion
+
     Sample.Expect(dark.Pixels[0] < 64 && unmanaged.Pixels[0] == 255, "white paper turns dark");
+    Sample.Expect(gray.Pixels[0] == gray.Pixels[1] && gray.Pixels[1] == gray.Pixels[2], "every pixel is gray");
     Sample.Expect(preview.Width > 0, "the print preview");
 }
 
@@ -327,6 +348,70 @@ using (PdfDocument document = PdfDocument.Open("paths-fill-rules.pdf"))
 
     Sample.Expect(document.CacheStatistics.DisplayLists.Hits >= 1, "the second render reuses the cached display list");
 }
+
+{
+    #region save-tiff
+    using PdfDocument document = PdfDocument.Open("text-standard14.pdf");
+
+    // Every page as one multipage TIFF: CCITT Group 4 bitonal at 300 DPI, the archive and fax format.
+    using (FileStream archive = File.Create("text-standard14.tif"))
+    {
+        document.SaveTiff(archive, tiff: new TiffOptions()
+            .WithDpi(300)                                     // render resolution, written to XResolution and YResolution
+            .WithColor(TiffColor.Bitonal)                     // 1 bit per pixel, white is zero
+            .WithCompression(TiffCompression.CcittGroup4));   // ITU-T T.6, one strip per page
+    }
+
+    // Pages added one at a time, each encoded and written as it is added; the stream must be seekable.
+    using (FileStream pages = File.Create("pages.tif"))
+    using (var writer = new TiffWriter(pages, new TiffOptions().WithColor(TiffColor.Gray).WithCompression(TiffCompression.Deflate)))
+    using (var rasterizer = new SoftwareRasterizer())
+    {
+        foreach (PdfPage page in document.Pages)
+        {
+            using Bitmap bitmap = rasterizer.Render(page, new RenderOptions().WithDpi(150));
+            writer.AddPage(bitmap);
+            bitmap.SaveBmp("page.bmp");                       // 24-bit, or 32-bit with alpha
+            bitmap.SaveGif("page.gif");                       // 256 colors, for thumbnails
+        }
+
+        writer.Complete();
+    }
+    #endregion
+
+    Sample.Expect(new FileInfo("text-standard14.tif").Length > 8 && new FileInfo("pages.tif").Length > 8, "the TIFF files");
+}
+
+{
+    #region embed-thumbnails
+    using PdfDocument document = PdfDocument.Open("page-rotation.pdf");
+
+    // Every page rendered at 128 pixels on its longest side and written as its Thumb, DCT at quality 75.
+    int written = document.CreateThumbnails(new ThumbnailWritingOptions()
+        .WithMaxSize(128)                                     // 8 to 1024 pixels
+        .WithGrayscale(false)                                 // DeviceRGB; true for DeviceGray
+        .WithQuality(75));                                    // or .WithCompression(PdfImageCompression.Flate)
+    document.Save("page-rotation-thumbnails.pdf");
+    #endregion
+
+    Sample.Expect(written == document.Pages.Count, "a thumbnail for every page");
+}
+
+#region svg-output
+using (PdfDocument document = PdfDocument.Open("text-standard14.pdf"))
+{
+    PdfPage page = document.Pages[0];
+    page.SaveSvg("text-standard14.svg"); // paths, glyph outlines, gradients; images embedded as data: URIs
+
+    SvgOptions options = new SvgOptions()
+        .WithText(SvgTextMode.PathsWithSelectableText) // invisible text over the glyphs, for selection and search
+        .WithPrecision(2)                              // decimals of a coordinate (default 3)
+        .WithEmbeddedImages(false);                    // images as files next to the SVG instead
+    page.SaveSvg("text-standard14-selectable.svg", options);
+}
+#endregion
+
+Sample.Expect(File.ReadAllText("text-standard14-selectable.svg").Contains("<text", StringComparison.Ordinal), "the selectable SVG carries the page's text");
 
 Console.WriteLine("OK");
 

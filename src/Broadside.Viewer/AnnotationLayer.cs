@@ -37,7 +37,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     private static readonly CosName ColumnOrder = new("C");
 
     private readonly TileScheduler? _scheduler;
-    private readonly AnnotationPage?[] _pages;
+    private AnnotationPage?[] _pages;
 
     // A remote document's named destinations, resolved off the UI thread when a page's links load (issue #420): the Dests tree of a
     // linearized file lies after its pages (Annex F, F.3.10), so resolving a name at activation would need a synchronous fetch.
@@ -50,6 +50,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     private bool _dragging;
     private double _dragX;
     private double _dragY;
+    private EditHistory? _history;
 
     /// <summary>Initializes a new instance of the <see cref="AnnotationLayer"/> class.</summary>
     /// <param name="session">The session whose document the layer works on.</param>
@@ -61,6 +62,8 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         Session = session;
         _scheduler = scheduler;
         _pages = new AnnotationPage?[session.PageCount];
+        session.OptionalContentChanged += OnOptionalContentChanged;
+        session.PagesChanging += OnPagesChanging;
     }
 
     /// <summary>Raised when the hovered, selected or focused annotation changes, or a dragged annotation moves: redraw the chrome.</summary>
@@ -90,6 +93,64 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     public DocumentSession Session { get; }
 
     /// <summary>
+    /// Gets or sets the undo and redo history the layer's edits are recorded in, or <see langword="null"/> (the default) to record
+    /// nothing. While it is set, <see cref="Add"/>, <see cref="Edit(AnnotationTarget, Action{PdfAnnotation}, bool)"/>, <see cref="Move"/> (and so a drag), <see cref="Remove"/>,
+    /// <see cref="SetFieldText(AnnotationTarget, string?)"/>, <see cref="SetFieldChoice(AnnotationTarget, string?)"/>,
+    /// <see cref="SetFieldSelection(AnnotationTarget, IEnumerable{int})"/>, <see cref="ToggleField"/>, <see cref="ResetFields"/> and
+    /// so <see cref="FormFilling.Commit"/> each record one step; an undo or redo re-reads the pages it touched (the
+    /// <see cref="AnnotationTarget"/> indexes may shift) and raises <see cref="Invalidated"/> for the areas it changed.
+    /// </summary>
+    /// <exception cref="ArgumentException">The history is for another session.</exception>
+    /// <remarks>Not a spec feature; the steps capture annotation dictionaries (ISO 32000-2 §12.5.2) and field dictionaries (§12.7.4.1).</remarks>
+    public EditHistory? History
+    {
+        get => _history;
+        set
+        {
+            if (value is not null && !ReferenceEquals(value.Session, Session))
+            {
+                throw new ArgumentException("The history belongs to another session.", nameof(value));
+            }
+
+            if (ReferenceEquals(value, _history))
+            {
+                return;
+            }
+
+            if (_history is { } old)
+            {
+                old.Restoring -= OnHistoryRestoring;
+                old.Restored -= OnHistoryRestored;
+            }
+
+            _history = value;
+            if (value is not null)
+            {
+                value.Restoring += OnHistoryRestoring;
+                value.Restored += OnHistoryRestored;
+            }
+        }
+    }
+
+    /// <summary>Raised before the history undoes or redoes a step (the form filling abandons its uncommitted edit).</summary>
+    internal event Action? HistoryRestoring;
+
+    /// <summary>Gets or sets the redaction session over this layer (#653): the last one made, shared by the tools and the sidebar's search.</summary>
+    internal RedactionSession? Redaction { get; set; }
+
+    /// <summary>Raised when a widget is activated (a click or Enter): a <see cref="SigningFlow"/> opens the dialog of an unsigned signature field (#639).</summary>
+    internal event Action<AnnotationTarget, PdfWidgetAnnotation>? WidgetActivated;
+
+    /// <summary>Raised after the history undid or redid a step and the layer re-read the pages it touched.</summary>
+    internal event Action? HistoryRestored;
+
+    /// <summary>
+    /// Gets or sets how many <see cref="AnnotationSyncSession"/>s are attached: while any is, the annotations the layer adds or edits
+    /// get a generated name (<c>NM</c>) when they have none, inside the recorded step, so a peer can address them (#700).
+    /// </summary>
+    internal int SyncSessions { get; set; }
+
+    /// <summary>
     /// Gets or sets the accessibility bridge built over this layer (<c>new AccessibilityBridge(session, layer)</c>), so the layer keeps
     /// it current: a value or annotation edit rebuilds the page's accessible nodes, and the layer's keyboard focus moves the bridge's.
     /// </summary>
@@ -112,7 +173,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Length);
-        AnnotationPage model = _pages[pageIndex] ??= AnnotationPage.Create(Session.Document, page);
+        AnnotationPage model = _pages[pageIndex] ??= AnnotationPage.Create(Session.Document, page, Session.OptionalContentState);
         foreach (int index in model.Order)
         {
             PdfAnnotation annotation = model.Entries[index].Annotation;
@@ -160,9 +221,10 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <returns>How many annotations of the page take part (see <see cref="AnnotationTarget.Index"/>).</returns>
     public async ValueTask<int> ReadPageAsync(int pageIndex, CancellationToken cancellationToken = default)
     {
+        AnnotationPage?[] pages = _pages; // a load the pages changed under fills the old array, which is dropped (issue #654)
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Length);
-        if (_pages[pageIndex] is { } loaded)
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, pages.Length);
+        if (pages[pageIndex] is { } loaded)
         {
             return loaded.Count;
         }
@@ -176,7 +238,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
                 return await Session.ReadAsync(
                     _ =>
                     {
-                        AnnotationPage model = AnnotationPage.Create(Session.Document, page);
+                        AnnotationPage model = AnnotationPage.Create(Session.Document, page, Session.OptionalContentState);
                         if (Interlocked.Exchange(ref _xfaChecked, 1) == 0)
                         {
                             _xfaForm = XfaFormEventArgs.For(Session.Document);
@@ -192,14 +254,30 @@ public sealed class AnnotationLayer : IAccessibleElementSource
                     CancellationToken.None).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(true);
-        _pages[pageIndex] ??= created;
+        pages[pageIndex] ??= created;
         if (_xfaForm is { } xfa && !_xfaRaised)
         {
             _xfaRaised = true;
             XfaFormDetected?.Invoke(this, xfa);
         }
 
-        return _pages[pageIndex]!.Count;
+        return pages[pageIndex]!.Count;
+    }
+
+    /// <summary>
+    /// The document's pages changed (issue #654): every page's annotations are read again when next needed, and the hovered, pressed,
+    /// selected and focused annotations are let go (their page indices name other pages now).
+    /// </summary>
+    private void OnPagesChanging(object? sender, PagesChangedEventArgs e)
+    {
+        _pages = new AnnotationPage?[e.PageCount];
+        _loads.Reset();
+        _pressed = null;
+        _dragging = false;
+        Hovered = null;
+        Selected = null;
+        Focused = null;
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -215,6 +293,9 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         ArgumentNullException.ThrowIfNull(dictionary);
         return (uint)pageIndex < (uint)_pages.Length && _pages[pageIndex] is not null ? Find(pageIndex, dictionary) : null;
     }
+
+    /// <summary>Gets whether <see cref="ReadPageAsync"/> has loaded a page.</summary>
+    internal bool IsLoaded(int pageIndex) => (uint)pageIndex < (uint)_pages.Length && _pages[pageIndex] is not null;
 
     /// <summary>Gets how many annotations of a page take part: 0 until <see cref="ReadPageAsync"/> loaded it.</summary>
     /// <param name="pageIndex">The zero-based page.</param>
@@ -499,7 +580,27 @@ public sealed class AnnotationLayer : IAccessibleElementSource
             return uri;
         }
 
-        return annotation.Subtype?.Value ?? annotation.Kind.ToString();
+        return KindName(Session, annotation);
+    }
+
+    /// <summary>The localized name of an annotation's kind: its subtype's text (<c>annotations.kind.&lt;Subtype&gt;</c>), or the subtype itself.</summary>
+    internal static string KindName(DocumentSession session, PdfAnnotation annotation)
+    {
+        // A measurement is listed by what it measures (#667); its Contents is the reading.
+        if (Measurement.IsMeasurement(annotation))
+        {
+            return session.Text(annotation switch
+            {
+                PdfLineAnnotation => "measure.distance",
+                PdfPolyLineAnnotation => "measure.perimeter",
+                _ => "measure.area",
+            });
+        }
+
+        string subtype = annotation.Subtype?.Value ?? annotation.Kind.ToString();
+        string key = "annotations.kind." + subtype;
+        string text = session.Text(key);
+        return ReferenceEquals(text, key) || string.Equals(text, key, StringComparison.Ordinal) ? subtype : text;
     }
 
     /// <summary>
@@ -541,6 +642,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
                     RaiseActions(widget, widgetAction);
                 }
 
+                WidgetActivated?.Invoke(target, widget);
                 break;
             default:
                 Select(target);
@@ -635,19 +737,17 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <param name="value">The text, or <see langword="null"/> to clear it.</param>
     /// <returns>Whether the widget belongs to a writable text field (nothing changes otherwise).</returns>
     /// <remarks>ISO 32000-2 §12.7.5.3, through <see cref="PdfTextField.SetValue"/>; spec #33 viewer capability 12.</remarks>
-    public bool SetFieldText(AnnotationTarget target, string? value)
+    public bool SetFieldText(AnnotationTarget target, string? value) => SetFieldText(target, value, recalculate: false);
+
+    /// <summary>Sets a text field's value as <see cref="SetFieldText(AnnotationTarget, string?)"/> does, then recalculates the form when asked, in one undo step.</summary>
+    internal bool SetFieldText(AnnotationTarget target, string? value, bool recalculate)
     {
         if (FieldOf(target) is not PdfTextField { IsReadOnly: false } field)
         {
             return false;
         }
 
-        using (Session.BeginEdit())
-        {
-            field.SetValue(value);
-        }
-
-        InvalidateField(field);
+        EditField(field, () => field.SetValue(value), recalculate);
         return true;
     }
 
@@ -662,19 +762,17 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <param name="value">An option's export value or text, any text in an editable combo box, or <see langword="null"/> to select nothing.</param>
     /// <returns>Whether the widget belongs to a writable choice field.</returns>
     /// <remarks>ISO 32000-2 §12.7.5.4, through <see cref="PdfChoiceField.SetValue"/>; spec #33 viewer capability 12.</remarks>
-    public bool SetFieldChoice(AnnotationTarget target, string? value)
+    public bool SetFieldChoice(AnnotationTarget target, string? value) => SetFieldChoice(target, value, recalculate: false);
+
+    /// <summary>Sets a choice field's value as <see cref="SetFieldChoice(AnnotationTarget, string?)"/> does, then recalculates the form when asked, in one undo step.</summary>
+    internal bool SetFieldChoice(AnnotationTarget target, string? value, bool recalculate)
     {
         if (FieldOf(target) is not PdfChoiceField { IsReadOnly: false } field)
         {
             return false;
         }
 
-        using (Session.BeginEdit())
-        {
-            field.SetValue(value);
-        }
-
-        InvalidateField(field);
+        EditField(field, () => field.SetValue(value), recalculate);
         return true;
     }
 
@@ -689,7 +787,10 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <param name="indices">The option indices (several in a multi-select list box).</param>
     /// <returns>Whether the widget belongs to a writable choice field.</returns>
     /// <remarks>ISO 32000-2 §12.7.5.4, through <see cref="PdfChoiceField.SetSelectedIndices"/>; spec #33 viewer capability 12.</remarks>
-    public bool SetFieldSelection(AnnotationTarget target, IEnumerable<int> indices)
+    public bool SetFieldSelection(AnnotationTarget target, IEnumerable<int> indices) => SetFieldSelection(target, indices, recalculate: false);
+
+    /// <summary>Selects options as <see cref="SetFieldSelection(AnnotationTarget, IEnumerable{int})"/> does, then recalculates the form when asked, in one undo step.</summary>
+    internal bool SetFieldSelection(AnnotationTarget target, IEnumerable<int> indices, bool recalculate)
     {
         ArgumentNullException.ThrowIfNull(indices);
         if (FieldOf(target) is not PdfChoiceField { IsReadOnly: false } field)
@@ -697,13 +798,62 @@ public sealed class AnnotationLayer : IAccessibleElementSource
             return false;
         }
 
+        EditField(field, () => field.SetSelectedIndices(indices), recalculate);
+        return true;
+    }
+
+    /// <summary>
+    /// Edits one field through the form API in one undo step; with <paramref name="recalculate"/>, then runs
+    /// <see cref="PdfAcroForm.Recalculate"/> in the same step and redraws every field it calculated or formatted.
+    /// </summary>
+    private void EditField(PdfTerminalField field, Action edit, bool recalculate)
+    {
+        PdfTerminalField[] captured = recalculate ? [field, .. RecalculatedFields(field.Form, field)] : [field];
+        PdfFormCalculation? calculation = null;
         using (Session.BeginEdit())
         {
-            field.SetSelectedIndices(indices);
+            CosSnapshot? before = CaptureFields(captured);
+            edit();
+            if (recalculate)
+            {
+                calculation = field.Form.Recalculate();
+            }
+
+            RecordFields(Session.Text(FieldEditName), before, captured, mergeKey: field.Dictionary);
         }
 
         InvalidateField(field);
-        return true;
+        if (calculation is not null)
+        {
+            foreach (PdfField changed in calculation.Calculated.Concat(calculation.Formatted).Distinct())
+            {
+                if (changed is PdfTerminalField terminal && !ReferenceEquals(terminal, field))
+                {
+                    InvalidateField(terminal);
+                }
+            }
+        }
+    }
+
+    /// <summary>The fields a recalculation may write: those in the calculation order and the text fields with a format action.</summary>
+    private static IEnumerable<PdfTerminalField> RecalculatedFields(PdfAcroForm form, PdfTerminalField edited)
+    {
+        var seen = new HashSet<PdfTerminalField>(ReferenceEqualityComparer.Instance) { edited };
+        foreach (PdfField field in form.CalculationOrder)
+        {
+            if (field is PdfTerminalField terminal && seen.Add(terminal))
+            {
+                yield return terminal;
+            }
+        }
+
+        foreach (PdfTerminalField field in form.TerminalFields)
+        {
+            if (field is PdfTextField { AdditionalActions.Format: not null } && seen.Add(field))
+            {
+                yield return field;
+            }
+        }
     }
 
     /// <summary>Toggles the focused check box, or turns on the focused radio button (Space).</summary>
@@ -731,15 +881,22 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     public int ResetFields(IEnumerable<PdfTerminalField> fields)
     {
         ArgumentNullException.ThrowIfNull(fields);
+        PdfTerminalField[] all = [.. fields];
         var changed = new List<PdfTerminalField>();
         using (Session.BeginEdit())
         {
-            foreach (PdfTerminalField field in fields)
+            CosSnapshot? before = CaptureFields(all);
+            foreach (PdfTerminalField field in all)
             {
                 if (Reset(field))
                 {
                     changed.Add(field);
                 }
+            }
+
+            if (changed.Count > 0)
+            {
+                RecordFields(Session.Text("history.resetForm"), before, all, mergeKey: null);
             }
         }
 
@@ -769,7 +926,10 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         PdfAnnotation annotation;
         using (Session.BeginEdit())
         {
+            CosSnapshot? before = CapturePage(page);
             annotation = create(page);
+            NameForSync(annotation);
+            RecordPage(Session.Text("history.addAnnotation"), before, page, AreaOf(annotation, annotation.Rect), annotation.Dictionary);
         }
 
         Reload(pageIndex, page);
@@ -786,7 +946,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <returns>Whether it moved.</returns>
     /// <remarks>ISO 32000-2 §12.5.2, through <see cref="PdfAnnotation.Move"/> (the appearance is kept).</remarks>
     public bool Move(AnnotationTarget target, double dx, double dy) =>
-        Edit(target, annotation => annotation.Move(dx, dy), regenerateAppearance: false);
+        Edit(target, annotation => annotation.Move(dx, dy), regenerateAppearance: false, Session.Text("history.moveAnnotation"));
 
     /// <summary>
     /// Edits an annotation (not a widget or a locked one) through its setters and redraws it; the appearance is regenerated after a
@@ -797,7 +957,10 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     /// <param name="regenerateAppearance">Whether to call <see cref="PdfAnnotation.RegenerateAppearance"/> afterwards.</param>
     /// <returns>Whether the annotation could be edited.</returns>
     /// <remarks>ISO 32000-2 §12.5.2 and §12.5.5.</remarks>
-    public bool Edit(AnnotationTarget target, Action<PdfAnnotation> edit, bool regenerateAppearance = true)
+    public bool Edit(AnnotationTarget target, Action<PdfAnnotation> edit, bool regenerateAppearance = true) =>
+        Edit(target, edit, regenerateAppearance, Session.Text("history.editAnnotation"));
+
+    private bool Edit(AnnotationTarget target, Action<PdfAnnotation> edit, bool regenerateAppearance, string stepName)
     {
         ArgumentNullException.ThrowIfNull(edit);
         Entry entry = Get(target);
@@ -808,13 +971,19 @@ public sealed class AnnotationLayer : IAccessibleElementSource
 
         PdfAnnotation annotation = entry.Annotation;
         PdfRectangle before = entry.Rect;
+        PdfPage page = PageOf(target.PageIndex);
         using (Session.BeginEdit())
         {
+            CosSnapshot? state = CapturePage(page);
             edit(annotation);
             if (regenerateAppearance)
             {
+                // A measurement whose vertices moved is measured again and its caption rewritten before it is drawn (#667).
+                Measurement.Refresh(annotation);
                 annotation.RegenerateAppearance();
             }
+
+            RecordPage(stepName, state, page, AreaOf(annotation, Union(before, annotation.Rect)));
         }
 
         Reload(target.PageIndex, PageOf(target.PageIndex));
@@ -838,12 +1007,40 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         PdfPage page = PageOf(target.PageIndex);
         using (Session.BeginEdit())
         {
+            CosSnapshot? before = CapturePage(page);
             page.RemoveAnnotation(entry.Annotation);
+            RecordPage(Session.Text("history.deleteAnnotation"), before, page, area: null);
         }
 
         Reload(target.PageIndex, page);
         Invalidate(new PageInvalidatedEventArgs(target.PageIndex, null, DisplayLayers.Annotations));
         return true;
+    }
+
+    /// <summary>
+    /// Changes a loaded page's comments (replies, states, their text) through <paramref name="change"/>, recorded in <see cref="History"/>
+    /// as one step named <paramref name="stepName"/>; re-reads the page and redraws <paramref name="area"/>. Returns what the change
+    /// returns: an annotation it added, or <see langword="null"/>.
+    /// </summary>
+    internal PdfAnnotation? EditComments(int pageIndex, string stepName, PdfRectangle? area, Func<PdfPage, PdfAnnotation?> change)
+    {
+        PdfPage page = PageOf(pageIndex);
+        PdfAnnotation? added;
+        using (Session.BeginEdit())
+        {
+            CosSnapshot? before = CapturePage(page);
+            added = change(page);
+            if (added is not null)
+            {
+                NameForSync(added);
+            }
+
+            RecordPage(stepName, before, page, area, added is null ? [] : [added.Dictionary]);
+        }
+
+        Reload(pageIndex, page);
+        Invalidate(new PageInvalidatedEventArgs(pageIndex, area, DisplayLayers.Annotations));
+        return added;
     }
 
     // ---- Internals ----
@@ -1043,6 +1240,7 @@ public sealed class AnnotationLayer : IAccessibleElementSource
     {
         using (Session.BeginEdit())
         {
+            CosSnapshot? before = CaptureFields(field);
             if (field is PdfCheckBoxField checkBox && checkBox.IsChecked)
             {
                 checkBox.SetChecked(false);
@@ -1051,6 +1249,8 @@ public sealed class AnnotationLayer : IAccessibleElementSource
             {
                 field.Select(widget);
             }
+
+            RecordFields(Session.Text("history.toggleField"), before, [field], mergeKey: null);
         }
 
         InvalidateField(field);
@@ -1067,11 +1267,115 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         }
     }
 
-    private void InvalidateAnnotation(int pageIndex, PdfAnnotation annotation, PdfRectangle area, DisplayLayers layers = DisplayLayers.Annotations)
+    private void InvalidateAnnotation(int pageIndex, PdfAnnotation annotation, PdfRectangle area, DisplayLayers layers = DisplayLayers.Annotations) =>
+        Invalidate(new PageInvalidatedEventArgs(pageIndex, AreaOf(annotation, area), layers));
+
+    // NoZoom and NoRotate appearances leave their rectangle (ISO 32000-2 §12.5.3): the whole page's layer redraws.
+    private static PdfRectangle? AreaOf(PdfAnnotation annotation, PdfRectangle area) =>
+        (annotation.Flags & (PdfAnnotationFlags.NoZoom | PdfAnnotationFlags.NoRotate)) != 0 || annotation.Kind == PdfAnnotationKind.Text ? null : area;
+
+    // ---- History ----
+
+    private const string FieldEditName = "history.editField";
+
+    private bool Records => _history is { IsRestoring: false };
+
+    private CosSnapshot? CapturePage(PdfPage page)
     {
-        // NoZoom and NoRotate appearances leave their rectangle (ISO 32000-2 §12.5.3): the whole page's layer redraws.
-        bool placedElsewhere = (annotation.Flags & (PdfAnnotationFlags.NoZoom | PdfAnnotationFlags.NoRotate)) != 0 || annotation.Kind == PdfAnnotationKind.Text;
-        Invalidate(new PageInvalidatedEventArgs(pageIndex, placedElsewhere ? null : area, layers));
+        if (!Records)
+        {
+            return null;
+        }
+
+        if (SyncSessions > 0)
+        {
+            // Name the page's unnamed annotations first, so the step's state before the edit already holds the names.
+            foreach (PdfAnnotation annotation in page.Annotations)
+            {
+                NameForSync(annotation);
+            }
+        }
+
+        return StateEditStep.CapturePage(Session.Document, page);
+    }
+
+    /// <summary>Gives an annotation a peer can be sent a generated name (<c>NM</c>) while a sync session is attached (#700).</summary>
+    private void NameForSync(PdfAnnotation annotation)
+    {
+        if (SyncSessions > 0 && annotation.Name is null && AnnotationSyncSession.IsSynced(annotation.Dictionary))
+        {
+            annotation.Name = Guid.NewGuid().ToString("D");
+        }
+    }
+
+    private CosSnapshot? CaptureFields(params PdfTerminalField[] fields) => Records ? StateEditStep.CaptureFields(Session.Document, fields) : null;
+
+    private void RecordPage(string name, CosSnapshot? before, PdfPage page, PdfRectangle? area, params CosDictionary[] added)
+    {
+        if (before is not null && _history is { } history)
+        {
+            CosSnapshot after = StateEditStep.CapturePage(Session.Document, page, added);
+            history.Record(new StateEditStep(name, before, after, [new StepArea(page, area, DisplayLayers.Annotations, Required: true)]));
+        }
+    }
+
+    private void RecordFields(string name, CosSnapshot? before, PdfTerminalField[] fields, object? mergeKey)
+    {
+        if (before is null || _history is not { } history)
+        {
+            return;
+        }
+
+        var areas = new List<StepArea>();
+        foreach (PdfTerminalField field in fields)
+        {
+            foreach (PdfWidgetAnnotation widget in field.Widgets)
+            {
+                if (widget.Page is { } page)
+                {
+                    areas.Add(new StepArea(page, AreaOf(widget, widget.Rect), DisplayLayers.FormFields, Required: false));
+                }
+            }
+        }
+
+        history.Record(new StateEditStep(name, before, StateEditStep.CaptureFields(Session.Document, fields), areas, mergeKey));
+    }
+
+    private void OnHistoryRestoring() => HistoryRestoring?.Invoke();
+
+    private void OnHistoryRestored(IReadOnlyList<PageInvalidation> invalidations)
+    {
+        var reloaded = new HashSet<int>();
+        foreach (PageInvalidation invalidation in invalidations)
+        {
+            if (reloaded.Add(invalidation.PageIndex))
+            {
+                ReloadPage(invalidation.PageIndex);
+            }
+        }
+
+        foreach (PageInvalidation invalidation in invalidations)
+        {
+            if ((uint)invalidation.PageIndex < (uint)_pages.Length)
+            {
+                Invalidate(new PageInvalidatedEventArgs(invalidation.PageIndex, invalidation.Area, invalidation.Layers));
+            }
+        }
+
+        HistoryRestored?.Invoke();
+    }
+
+    /// <summary>Re-reads a loaded page's annotation list after an undo or redo changed it (the targets' indexes may shift).</summary>
+    /// <summary>Redraws layers of a page (a whole page when <paramref name="area"/> is null), as an edit does: a redaction preview or an apply (#653).</summary>
+    internal void InvalidatePage(int pageIndex, PdfRectangle? area, DisplayLayers layers) =>
+        Invalidate(new PageInvalidatedEventArgs(pageIndex, area, layers));
+
+    internal void ReloadPage(int pageIndex)
+    {
+        if ((uint)pageIndex < (uint)_pages.Length && _pages[pageIndex] is not null)
+        {
+            Reload(pageIndex, Session.Document.Pages[pageIndex]);
+        }
     }
 
     private void Invalidate(PageInvalidatedEventArgs invalidation)
@@ -1132,10 +1436,23 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         return Session.Document.Pages[pageIndex];
     }
 
+    // The session's layers changed (ISO 32000-2 §8.11.3.3): an annotation whose OC is now hidden stops taking part, one now shown joins.
+    private void OnOptionalContentChanged(object? sender, EventArgs e)
+    {
+        for (int pageIndex = 0; pageIndex < _pages.Length; pageIndex++)
+        {
+            if (_pages[pageIndex] is not null)
+            {
+                Reload(pageIndex, Session.Document.Pages[pageIndex]);
+                Accessibility?.InvalidatePage(pageIndex);
+            }
+        }
+    }
+
     private void Reload(int pageIndex, PdfPage page)
     {
         AnnotationPage old = _pages[pageIndex]!;
-        AnnotationPage model = AnnotationPage.Create(Session.Document, page);
+        AnnotationPage model = AnnotationPage.Create(Session.Document, page, Session.OptionalContentState);
         _pages[pageIndex] = model;
         Hovered = Remap(Hovered);
         Selected = Remap(Selected);
@@ -1173,6 +1490,13 @@ public sealed class AnnotationLayer : IAccessibleElementSource
         return entry;
     }
 
+    /// <summary>Gets the annotation of a target when its page is loaded and the target is in range (the form designer, #678).</summary>
+    internal bool TryGetAnnotation(AnnotationTarget target, [NotNullWhen(true)] out PdfAnnotation? annotation)
+    {
+        annotation = TryGet(target, out Entry entry) ? entry.Annotation : null;
+        return annotation is not null;
+    }
+
     private bool TryGet(AnnotationTarget target, out Entry entry)
     {
         if ((uint)target.PageIndex < (uint)_pages.Length && _pages[target.PageIndex] is { } page && (uint)target.Index < (uint)page.Count)
@@ -1197,10 +1521,10 @@ public sealed class AnnotationLayer : IAccessibleElementSource
 
         public int[] Order { get; } = order;
 
-        public static AnnotationPage Create(PdfDocument document, PdfPage page)
+        public static AnnotationPage Create(PdfDocument document, PdfPage page, PdfOptionalContentState? state)
         {
             IReadOnlyList<PdfAnnotation> annotations = page.Annotations;
-            PdfOptionalContentState? state = document.OptionalContent?.GetDefaultStates();
+            state ??= document.OptionalContent?.GetDefaultStates();
             var entries = new List<Entry>(annotations.Count);
             var quads = new List<PdfQuadrilateral>();
 

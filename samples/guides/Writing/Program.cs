@@ -4,15 +4,22 @@ using Broadside.Graphics;
 using Broadside.Images;
 using Broadside.Layout.Flow;
 using Broadside.Samples;
+using Broadside.Text;
 
 Sample.Start("Writing");
 
 DrawPaths();
 DrawText();
 EmbedAFont();
+EmbedColorFonts();
+EmbedMissingFonts();
 DrawImages();
+MakeAScanSearchable();
+ScanToPdf();
 DrawTransparency();
+ImportSvg();
 FlowAReport();
+BuildAPortfolio();
 Sample.Finish();
 
 static void DrawPaths()
@@ -96,6 +103,53 @@ static void EmbedAFont()
     Sample.Expect(reopened.Pages[0].ExtractText().Text.Contains("Ωμέγα", StringComparison.Ordinal), "the embedded text reads back");
 }
 
+static void EmbedColorFonts()
+{
+    #region color-fonts
+    using PdfDocument document = PdfDocument.Create();
+    byte[] program = File.ReadAllBytes("NotoColorEmoji.ttf"); // COLR/CPAL, sbix or CBDT/CBLC color glyphs
+    PdfCanvasFont emoji = document.EmbedFont(program); // ColorGlyphs.Auto: glyphs with color data go to Type 3 fonts
+    using (PdfCanvas canvas = document.Pages[0].CreateCanvas())
+    {
+        canvas.BeginText();
+        canvas.SetFont(emoji, 32);
+        canvas.MoveText(72, 700);
+        canvas.ShowText(emoji.Shape("😀 👨‍👩‍👧", TextShaping.Default)); // shaping joins the ZWJ sequence into one glyph
+        canvas.EndText();
+    }
+
+    document.Save("emoji.pdf");
+    #endregion
+
+    Sample.Expect(emoji.HasColorGlyphs, "the font draws its color glyphs");
+    using PdfDocument reopened = PdfDocument.Open("emoji.pdf");
+    Sample.Expect(reopened.Pages[0].ExtractText().Text == "😀 👨‍👩‍👧", "the emoji read back as their code points");
+}
+
+static void EmbedMissingFonts()
+{
+    #region embed-missing-fonts
+    // text.pdf uses Helvetica without embedding it. The Standard 14 package supplies the program to embed.
+    using PdfDocument document = PdfDocument.Open("text.pdf", new PdfOptions().UseStandard14Fonts());
+    PdfFontEmbedding embedding = document.EmbedFonts();
+    foreach (string font in embedding.Embedded)
+    {
+        Console.WriteLine($"Embedded {font}"); // Helvetica (TrueType subset of LiberationSans, 27 glyphs)
+    }
+
+    foreach (string font in embedding.NotEmbedded)
+    {
+        Console.WriteLine($"Not embedded: {font}"); // the font name and the reason
+    }
+
+    document.Save("text-embedded.pdf", new PdfSaveOptions { RemoveUnreachableObjects = true });
+    #endregion
+
+    Sample.Expect(embedding.IsComplete && embedding.Embedded.Count == 2, "both fonts are embedded");
+    using PdfDocument reopened = PdfDocument.Open("text-embedded.pdf");
+    Sample.Expect(reopened.Pages[0].ExtractText().Text.Contains("Quarterly report", StringComparison.Ordinal), "the embedded text reads back");
+}
+
 static void DrawImages()
 {
     #region images
@@ -119,6 +173,79 @@ static void DrawImages()
 
     using PdfDocument saved = PdfDocument.Open("images.pdf");
     Sample.Expect(saved.Pages[0].ExtractImages().Count == 2, "two images on the page");
+}
+
+static void MakeAScanSearchable()
+{
+    WriteAScan();
+
+    #region ocr
+    using PdfDocument document = PdfDocument.Open("scan.pdf"); // one scanned image per page, no text
+    using FileStream hocr = File.OpenRead("scan.hocr");        // tesseract scan.png scan hocr (or OcrPage.FromAlto for ALTO)
+    IReadOnlyList<OcrPage> pages = OcrPage.FromHocr(hocr);
+    for (int index = 0; index < pages.Count; index++)
+    {
+        // Invisible text over each word's box: search, selection and copy work, and the page looks the same.
+        document.Pages[index].AddTextLayer(pages[index], new TextLayerOptions().WithMinConfidence(0.5));
+    }
+
+    document.Save("searchable.pdf");
+    #endregion
+
+    using PdfDocument saved = PdfDocument.Open("searchable.pdf");
+    Sample.Expect(saved.Pages[0].ExtractText().Text.Contains("Quarterly report", StringComparison.Ordinal), "the OCR words read back");
+    Sample.Expect(!saved.Pages[0].ExtractText().Text.Contains("smudge", StringComparison.Ordinal), "a low-confidence word is left out");
+}
+
+/// <summary>Writes scan.pdf, a page that is one grey image, and scan.hocr, the hOCR an OCR engine would give for its 1275 x 1650 pixel scan.</summary>
+static void WriteAScan()
+{
+    using (PdfDocument scan = PdfDocument.Create())
+    {
+        byte[] gray = new byte[85 * 110];
+        Array.Fill(gray, (byte)235);
+        PdfImage image = scan.CreateImage(gray, new PdfImageLayout(85, 110, PdfDeviceGrayColorSpace.Instance), PdfImageCompression.Flate);
+        using (PdfCanvas canvas = scan.Pages[0].CreateCanvas())
+        {
+            canvas.DrawImage(image, 0, 0, 612, 792);
+        }
+
+        scan.Save("scan.pdf");
+    }
+
+    File.WriteAllText("scan.hocr", """
+        <html><body>
+        <div class='ocr_page' title='image "scan.png"; bbox 0 0 1275 1650'>
+         <span class='ocr_line' title='bbox 150 150 700 200'>
+          <span class='ocrx_word' title='bbox 150 150 420 200; x_wconf 95'>Quarterly</span>
+          <span class='ocrx_word' title='bbox 440 150 640 200; x_wconf 93'>report</span>
+          <span class='ocrx_word' title='bbox 660 150 700 200; x_wconf 12'>smudge</span>
+         </span>
+        </div>
+        </body></html>
+        """);
+}
+
+static void ScanToPdf()
+{
+    #region scans
+    using PdfDocument document = PdfDocument.Create();
+
+    // One page per TIFF page, sized by its resolution; CCITT G4 and JPEG data are kept as they are.
+    document.AppendImagePages(File.ReadAllBytes("scans.tif"));
+
+    // Or make the images and place them yourself: CreateImages reads JPEG, PNG, TIFF, GIF, BMP and WebP.
+    IReadOnlyList<PdfImage> pages = document.CreateImagesFromTiff(File.ReadAllBytes("scans.tif"));
+    using (PdfCanvas canvas = document.Pages[0].CreateCanvas())
+    {
+        canvas.DrawImage(pages[0], 72, 72, 200, 200 * pages[0].Height / pages[0].Width);
+    }
+
+    document.Save("scans.pdf");
+    #endregion
+
+    using PdfDocument saved = PdfDocument.Open("scans.pdf");
+    Sample.Expect(saved.Pages.Count == 4, "a blank first page and three scanned pages");
 }
 
 static void DrawTransparency()
@@ -150,6 +277,40 @@ static void DrawTransparency()
 
     using PdfDocument saved = PdfDocument.Open("transparency.pdf");
     Sample.Expect(saved.Version >= new PdfVersion(1, 4), "transparency raises the version to PDF 1.4");
+}
+
+static void ImportSvg()
+{
+    File.WriteAllText("badge.svg", """
+        <svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+          <linearGradient id="g"><stop offset="0" stop-color="#1e5bd6"/><stop offset="1" stop-color="#20b8a0"/></linearGradient>
+          <rect width="160" height="80" rx="12" fill="url(#g)"/>
+          <text x="80" y="50" font-family="sans-serif" font-size="24" fill="white" text-anchor="middle">Approved</text>
+        </svg>
+        """);
+
+    #region svg
+    using PdfDocument document = PdfDocument.Create();
+    PdfFormXObject badge = document.CreateFormXObjectFromSvg(File.ReadAllBytes("badge.svg")); // 160 x 80 px is 120 x 60 points
+
+    using (PdfCanvas canvas = document.Pages[0].CreateCanvas())
+    {
+        canvas.SaveState();
+        canvas.Transform(new Matrix(2, 0, 0, 2, 72, 600)); // twice its size, lower-left corner at (72, 600)
+        canvas.DrawForm(badge);
+        canvas.RestoreState();
+    }
+
+    foreach (Broadside.Diagnostics.Diagnostic diagnostic in document.Diagnostics)
+    {
+        Console.WriteLine(diagnostic); // what the importer skipped or repaired, if anything
+    }
+
+    document.Save("svg.pdf");
+    #endregion
+
+    using PdfDocument saved = PdfDocument.Open("svg.pdf");
+    Sample.Expect(saved.Pages[0].ExtractText().Text.Contains("Approved", StringComparison.Ordinal), "SVG text is real text");
 }
 
 static void FlowAReport()
@@ -195,4 +356,37 @@ static void FlowAReport()
     using PdfDocument saved = PdfDocument.Open("report.pdf");
     Sample.Expect(saved.StructureTree is not null, "the report is tagged");
     Sample.Expect(saved.Pages[0].ExtractText().Text.Contains("Calibrate the sensors", StringComparison.Ordinal), "the list reads back");
+}
+
+static void BuildAPortfolio()
+{
+    #region portfolio
+    using PdfDocument document = PdfDocument.Create();
+    using (PdfCanvas canvas = document.Pages[0].CreateCanvas()) // the cover page, for readers without portfolio support
+    {
+        canvas.BeginText();
+        canvas.SetFont(document.GetStandard14Font(Standard14Font.Helvetica), 14);
+        canvas.MoveText(72, 720);
+        canvas.ShowText("Claim 1042: open the attachments to see the files.");
+        canvas.EndText();
+    }
+
+    PdfCollection portfolio = document.CreateCollection(PdfCollectionView.Details);
+    portfolio.AddField("from", "From", PdfCollectionFieldType.Text);
+    portfolio.AddField("received", "Received", PdfCollectionFieldType.Date);
+    portfolio.AddField("size", "Size", PdfCollectionFieldType.Size);
+    portfolio.SetSort(["received"], ascending: false);
+
+    PdfEmbeddedFileEntry photo = document.AddEmbeddedFile("roof.png", File.ReadAllBytes("logo.png"));
+    photo.SetCollectionValue("from", "Adjuster");
+    photo.SetCollectionValue("received", new DateTimeOffset(2024, 3, 1, 9, 30, 0, TimeSpan.Zero));
+
+    PdfCollectionFolder root = portfolio.CreateRootFolder("Claim 1042"); // folders make the file PDF 2.0
+    root.AddFolder("Photos").Add(photo);                                 // the key becomes "<1>roof.png"
+    document.Save("portfolio.pdf");
+    #endregion
+
+    using PdfDocument saved = PdfDocument.Open("portfolio.pdf");
+    Sample.Expect(saved.Collection?.RootFolder?.Children.Single().Name == "Photos", "the folder reads back");
+    Sample.Expect(saved.EmbeddedFiles.Single().FolderId == 1, "the photo is in the Photos folder");
 }
