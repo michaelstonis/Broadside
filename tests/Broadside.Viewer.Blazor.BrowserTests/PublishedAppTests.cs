@@ -12,9 +12,9 @@ public sealed class PublishedAppTests
     /// The budget for what a browser downloads when the host compresses responses: every file of the site Brotli-compressed at the highest quality, the
     /// sample documents excluded. Set with 7.6 MB measured for #221 (the bundled Standard 14 fonts 1.5 MB of it); the demo (#338) measures 8.9 MB with the layout package and its panels, inside the same budget.
     /// Then 10,313,697 B on main at v1.1.0-rc.1 and 10,554,715 B once the demo showed the 1.1 viewer features with seven of the viewer's
-    /// translations, raised to 11 MiB pending the owner's review.
+    /// translations, then about 11.1 MiB with the Labs panel of 1.1 library features (#901) as well, for which the owner raised the budget to 11.5 MiB.
     /// </summary>
-    public const long CompressedBudget = 11 * 1024 * 1024;
+    public const long CompressedBudget = 23 * 512 * 1024;
 
     /// <summary>
     /// The budget for the files as they lie on disk (32 MB measured for #221, 38.3 MB for the demo, 40.05 MiB with the edit history of
@@ -23,10 +23,11 @@ public sealed class PublishedAppTests
     /// engines and the signature validator, then 44,145,101 B (42.1 MiB) with the content-editing and reading modes of #791 and #803
     /// together, for which the owner raised the budget to 43 MiB, then 44,977,128 B on main at v1.1.0-rc.1 and 45,926,466 B
     /// (43.8 MiB) once the demo showed the 1.1 viewer features with seven of the viewer's translations (about 340 KB of satellite
-    /// assemblies, plus the resource reader), raised to 44 MiB pending the owner's review; documents excluded): the AOT-compiled
+    /// assemblies, plus the resource reader), then 49,807,434 B (47.5 MiB) for the Labs panel of 1.1 library features (#901) on its own and about
+    /// 48.5 MiB with both, for which the owner raised the budget to 49 MiB; documents excluded): the AOT-compiled
     /// runtime module is two thirds of it.
     /// </summary>
-    public const long UncompressedBudget = 44 * 1024 * 1024;
+    public const long UncompressedBudget = 49 * 1024 * 1024;
 
     /// <summary>
     /// The most files the site may have (a static host and a phone fetch each one): #221's 80, plus the demo's allowance (#338) of 10
