@@ -4,7 +4,7 @@ title: "Rendering"
 
 # Rendering
 
-This guide turns pages into pixels: the rendering backends and how to choose one, the render options and their defaults, tiles drawn from a cached display list, cancellation and progress, layers and optional content, hit-testing, color management, the fonts and character-map packages, what the software rasterizer guarantees about its output, and the memory a document and a rasterizer keep.
+This guide turns pages into pixels and vectors: the rendering backends and how to choose one, multipage TIFF, BMP and GIF export, embedded page thumbnails, SVG output, the render options and their defaults, tiles drawn from a cached display list, cancellation and progress, layers and optional content, hit-testing, color management, the fonts and character-map packages, what the software rasterizer guarantees about its output, and the memory a document and a rasterizer keep.
 
 The code comes from compiled samples in [`samples/guides`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides). `Rendering` (the software rasterizer) and `RenderingSkia` are console apps that CI builds and runs on every change. The CoreGraphics, Direct2D and Android samples need their platform, so they live in `samples/guides/RenderingBackends` and run inside each backend's tests, in the CI job that already runs on that platform. Every sample renders a page of the repository's test corpus and compares it with the page's reviewed golden image, within the threshold set for that backend, so each snippet here compiles and draws what the text says.
 

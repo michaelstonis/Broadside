@@ -9,6 +9,7 @@ using Broadside.Text;
 Sample.Start("Writing");
 
 DrawPaths();
+CapTheVersion();
 DrawText();
 EmbedAFont();
 EmbedColorFonts();
@@ -21,6 +22,20 @@ ImportSvg();
 FlowAReport();
 BuildAPortfolio();
 Sample.Finish();
+
+static void CapTheVersion()
+{
+    #region max-version
+    using PdfDocument document = PdfDocument.Create(); // PDF 2.0
+    document.Properties.Title = "Price list";
+    document.Save("for-the-printer.pdf", new PdfSaveOptions().WithMaximumVersion(new PdfVersion(1, 4)));
+
+    using PdfDocument saved = PdfDocument.Open("for-the-printer.pdf");
+    Console.WriteLine($"Saved as PDF {saved.Version}");
+    #endregion
+
+    Sample.Expect(saved.Version == new PdfVersion(1, 4), "the header is lowered to the cap");
+}
 
 static void DrawPaths()
 {

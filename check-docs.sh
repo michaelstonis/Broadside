@@ -103,6 +103,7 @@ for route in \
     404.html \
     articles/index.html \
     articles/getting-started/index.html \
+    articles/whats-new/index.html \
     articles/guides/index.html \
     articles/reading/index.html \
     articles/rendering/index.html \
