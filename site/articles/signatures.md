@@ -4,7 +4,7 @@ title: "Signatures"
 
 # Signatures
 
-This guide signs documents at each PAdES baseline level, adds timestamps and long-term validation data, signs with a key held elsewhere, and validates signatures. The code comes from the [`Signatures`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Signatures) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and verifies the signed ones with poppler's `pdfsig`.
+This guide signs documents at each PAdES baseline level, adds timestamps and long-term validation data, signs with a key held elsewhere (a remote signing service, a cloud key, a hardware token, or a service that answers later), validates signatures, against EU trusted lists too, and removes them. The code comes from the [`Signatures`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Signatures) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and verifies the signed ones with poppler's `pdfsig`.
 
 **Nothing in the library goes to the network on its own.** Every option that needs a time-stamping authority or revocation data takes an `HttpClient` you supply, so your application decides about proxies, timeouts, retries and logging. The sample's certification and time-stamping authorities run inside its own process ([`InProcessServices.cs`](https://github.com/michaelstonis/Broadside/blob/main/samples/guides/Signatures/InProcessServices.cs)), behind the `HttpClient` it passes, so it never touches the network either.
 

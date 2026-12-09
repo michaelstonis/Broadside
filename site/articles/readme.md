@@ -7,6 +7,7 @@ title: "Documentation"
 Broadside's packages are on NuGet.org. Broadside 1.x is stable, with no breaking changes within 1.x, and 1.1.0 is its first stable release. These pages say how to start using it, how it is designed, what is implemented, and how to follow or join the work.
 
 - [Getting started](getting-started.md): installation, opening, inspecting and saving a file, the viewers and the samples.
+- [What's new in 1.1](whats-new.md): everything 1.1 adds, by area, with links to the guides.
 - [Guides](guides.md): each part of the library with code from compiled, tested samples: [reading](reading.md), [rendering](rendering.md), [writing](writing.md), [building documents](building-documents.md), [editing](editing.md), [extracting text](extracting-text.md), [signatures](signatures.md), [accessibility and conformance](accessibility-and-conformance.md), [viewers](viewers.md) and [migration](migration.md).
 - [Architecture](architecture.md): the terms used throughout the code and the architecture decision records.
 - [Roadmap](roadmap.md): the phases and their status, the formats Broadside reads and writes (and those it does not convert), how releases are made, and the known issues.

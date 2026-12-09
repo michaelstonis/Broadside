@@ -4,7 +4,7 @@ title: "Accessibility and conformance"
 
 # Accessibility and conformance
 
-This guide writes accessible PDF/UA files, tags existing files automatically, and writes and converts PDF/A files for long-term archiving. The code comes from the [`AccessibilityConformance`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/AccessibilityConformance) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and validates each against its profile with [veraPDF](https://verapdf.org), the PDF Association's reference validator.
+This guide writes accessible PDF/UA files, tags existing files automatically, validates any file against PDF/UA or PDF/A without saving it, writes and converts PDF/A files for long-term archiving (PDF/A-1 to PDF/A-4, level A and PDF/A-4e included), and attaches Factur-X and ZUGFeRD e-invoices. The code comes from the [`AccessibilityConformance`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/AccessibilityConformance) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and validates each against its profile with [veraPDF](https://verapdf.org), the PDF Association's reference validator.
 
 A save that claims a profile checks the rules it can before it claims anything. A rule the file breaks is recorded as a `PdfANonConformant` or `PdfUANonConformant` diagnostic, naming the rule, and the file is then saved without the claim, never with a false one. In strict mode the save throws instead.
 

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Broadside;
 using Broadside.Annotations;
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Forms;
 using Broadside.Graphics;
@@ -17,6 +18,7 @@ WriteInputs(certificate);
 
 SaveIncrementally(certificate);
 SaveInFull();
+MergeDuplicates();
 ReduceFileSize();
 CompressScans();
 EditPages();
@@ -32,6 +34,7 @@ Annotate();
 Redact();
 ExchangeAnnotations();
 SearchAndRedact();
+Sanitize();
 ReplaceText();
 ReplaceImages();
 ConvertColors();
@@ -80,6 +83,26 @@ static void SaveInFull()
 
     using PdfDocument saved = PdfDocument.Open("contract-compact.pdf");
     Sample.Expect(saved.Revisions.Count == 1 && saved.Properties.Title == "Contract", "a full save writes one revision");
+}
+
+static void MergeDuplicates()
+{
+    #region merge-objects
+    using PdfDocument first = PdfDocument.Open("brochure.pdf");
+    using PdfDocument second = PdfDocument.Open("brochure.pdf");
+    using PdfDocument both = PdfDocument.Merge(first, second); // the photo is copied once for each source
+    both.Save("brochures.pdf", new PdfSaveOptions()
+        .WithMergeDuplicateObjects(true)  // identical streams, fonts and other resources are written once
+        .WithMergeFontSubsets(true));     // subsets of one font program are joined into one subset
+    foreach (Diagnostic diagnostic in both.Diagnostics)
+    {
+        Console.WriteLine(diagnostic.Message); // DuplicateObjectsMerged: what the save merged
+    }
+    #endregion
+
+    long single = new FileInfo("brochure.pdf").Length;
+    Sample.Expect(new FileInfo("brochures.pdf").Length < single * 3 / 2, "the photo is written once");
+    Sample.Expect(both.Diagnostics.Any(item => item.Code == SavingDiagnostics.DuplicateObjectsMerged.Name), "the save reports what it merged");
 }
 
 static void ReduceFileSize()
@@ -457,6 +480,25 @@ static void SearchAndRedact()
     Sample.Expect(marks.Count == 1, "one mark to review");
     Sample.Expect(result.GlyphsRemoved == "parties".Length, "only the matched glyphs removed");
     Sample.Expect(!saved.Pages[0].ExtractText().Text.Contains("parties", StringComparison.Ordinal), "the matched word is gone");
+}
+
+static void Sanitize()
+{
+    #region sanitize
+    using PdfDocument document = PdfDocument.Open("invoice-scripted.pdf");
+    PdfSanitization result = document.Sanitize(); // scripts and other active content, attached files, metadata, hidden layers
+    foreach (string removed in result.Removed)
+    {
+        Console.WriteLine($"Removed: {removed}");
+    }
+
+    // A full save that leaves out every removed object: an incremental update would keep them in the file.
+    document.Save("invoice-sanitized.pdf", result.CreateSaveOptions());
+    #endregion
+
+    using PdfDocument saved = PdfDocument.Open("invoice-sanitized.pdf");
+    Sample.Expect(result.Removed.Count > 0, "the scripts are listed as removed");
+    Sample.Expect(saved.AcroForm!.FindField("total")!.AdditionalActions?.Calculate is null, "the calculate script is gone");
 }
 
 static void ReplaceText()

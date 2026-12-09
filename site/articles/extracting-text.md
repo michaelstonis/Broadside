@@ -4,7 +4,7 @@ title: "Extracting text"
 
 # Extracting text
 
-This guide reads text out of pages: as plain text, as words and glyphs with their positions, in reading order, and as a layout tree of paragraphs, headings, lists, tables and figures. The code comes from the [`ExtractingText`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/ExtractingText) sample, which reads files from the repository's test corpus; CI builds and runs it on every change. Extraction only reads, so it works on files of any PDF version.
+This guide reads text out of pages: as plain text, as words and glyphs with their positions, in reading order, and as a layout tree of paragraphs, headings, lists, tables and figures. From the layout tree it exports tables as CSV, the document as Markdown, JSON or HTML, and chunks for AI pipelines; it also searches text, extracts fields with templates, feeds a search index and compares two documents. The code comes from the [`ExtractingText`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/ExtractingText) sample, which reads files from the repository's test corpus; CI builds and runs it on every change. Extraction only reads, so it works on files of any PDF version. A scanned page has no text until OCR adds some: [Searchable scans with your own OCR](writing.md#searchable-scans-with-your-own-ocr) puts the output of the engine you use under the scan, and everything on this page then reads it.
 
 ## Plain text
 

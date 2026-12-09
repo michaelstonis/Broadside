@@ -1,6 +1,7 @@
 articles:
   - {path: readme.md, title: "Documentation"}
   - {path: getting-started.md, title: "Getting started"}
+  - {path: whats-new.md, title: "What's new in 1.1"}
   - {path: guides.md, title: "Guides"}
   - {path: reading.md, title: "Reading"}
   - {path: rendering.md, title: "Rendering"}

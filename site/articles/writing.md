@@ -4,7 +4,7 @@ title: "Writing"
 
 # Writing
 
-This guide draws on pages with the canvas (paths, text, fonts, images, transparency) and lays out flowing content with the `Broadside.Layout` package (paragraphs, lists, tables, headers and footers). The code comes from the [`Writing`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Writing) sample, which CI builds and runs on every change, and every file it writes is checked with `qpdf --check`.
+This guide draws on pages with the canvas (paths, text, fonts, images, transparency) and lays out flowing content with the `Broadside.Layout` package (paragraphs, lists, tables, headers and footers). It also covers what 1.1 added to writing: saving with a maximum PDF version, color fonts, embedding missing fonts, a text layer from your own OCR, TIFF, GIF, BMP and WebP images, SVG import and portfolios. The code comes from the [`Writing`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Writing) sample, which CI builds and runs on every change, and every file it writes is checked with `qpdf --check`.
 
 For whole documents described as nested content (reports, invoices, forms), the [document builder](building-documents.md) sits on top of the same flow layout.
 
@@ -27,9 +27,16 @@ Every feature you write declares the PDF version it needs, and a save raises the
 
 A document from `PdfDocument.Create()` is PDF 2.0. When a recipient accepts only an older version (a print shop fixed on 1.4, an archive on 1.6), cap the version on save:
 
+<!-- snippet: samples/guides/Writing/Program.cs#max-version -->
 ```csharp
+using PdfDocument document = PdfDocument.Create(); // PDF 2.0
+document.Properties.Title = "Price list";
 document.Save("for-the-printer.pdf", new PdfSaveOptions().WithMaximumVersion(new PdfVersion(1, 4)));
+
+using PdfDocument saved = PdfDocument.Open("for-the-printer.pdf");
+Console.WriteLine($"Saved as PDF {saved.Version}");
 ```
+<!-- endsnippet -->
 
 The header is lowered to the cap, and the metadata takes the PDF 1.7 layout (the document information dictionary beside the XMP packet). The default classic cross-reference table is kept below 1.5. If anything in the save needs a later version, the save writes nothing and throws a `DiagnosticException` (`VersionCeilingExceeded`) in both lenient and strict mode. The exception names each feature, its minimum version and the option that avoids it. Nothing is downgraded for you: AES-256 encryption under a 1.6 cap is refused, not replaced by AES-128. Choose `PdfEncryptionAlgorithm.Aes128` yourself, or remove the feature. Transparency needs 1.4, so a 1.3 cap refuses it. PDF/A-2 and PDF/A-3 saves are capped at 1.7 already, and a lower cap wins. PDF/A-4, PDF/UA-2 and WTPDF need 2.0 and are refused under a lower cap. An incremental update cannot lower the version of a file already above the cap.
 

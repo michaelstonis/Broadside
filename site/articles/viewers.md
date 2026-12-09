@@ -6,6 +6,8 @@ title: "Viewers"
 
 Broadside ships a PDF viewer control for seven UI frameworks. They share one engine, `Broadside.Viewer`, which renders pages as tiles off the UI thread. Every viewer scrolls and zooms smoothly, and supports text selection and copy, search, links, form filling, dark mode and screen readers. Each shell is a package of its own, published with the library under the same version.
 
+Since 1.1 every shell also has a toolbar and side panels, annotation tools with comment threads, undo and redo, signing, a redaction mode, a page organizer, a form designer, content editing, a reading mode, measurement tools, a compare view, XFDF and FDF exchange, live review, and localized, themed text; the sections below cover each. The [live demo](/demo/) runs the Blazor shell with most of them in your browser.
+
 | Framework | Package | Control | Platforms |
 |---|---|---|---|
 | Blazor WebAssembly | `Broadside.Viewer.Blazor` | `PdfViewer` | any modern browser, phones included |

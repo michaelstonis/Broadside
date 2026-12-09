@@ -4,7 +4,7 @@ title: "Getting started"
 
 # Getting started
 
-Broadside's packages are on [NuGet.org](https://www.nuget.org/packages/Broadside). Broadside 1.x is stable, with no breaking changes within 1.x, and 1.1.0 is its first stable release. Every package, the viewers included, ships under the same version, and the packages target `net10.0` only.
+Broadside's packages are on [NuGet.org](https://www.nuget.org/packages/Broadside). Broadside 1.x is stable, with no breaking changes within 1.x, and 1.1.0 is its first stable release. Every package, the viewers included, ships under the same version, and the packages target `net10.0` only. [What's new in 1.1](whats-new.md) lists what 1.1 adds.
 
 To see the library before installing anything, open the [live demo](/demo/): the Blazor WebAssembly viewer and the rest of the library running in your browser.
 
@@ -14,12 +14,16 @@ Every piece of code on this page comes from [`samples/guides/GettingStarted`](ht
 
 ```sh
 dotnet new console -o HelloBroadside && cd HelloBroadside
-dotnet add package Broadside                    # read, write, edit; text extraction
-dotnet add package Broadside.Rendering          # software rasterizer and PNG output
-dotnet add package Broadside.Fonts.Standard14   # glyphs for pages that use non-embedded Standard 14 fonts
+dotnet add package Broadside --version 1.1.0-rc.1                    # read, write, edit; text extraction
+dotnet add package Broadside.Rendering --version 1.1.0-rc.1          # software rasterizer and PNG output
+dotnet add package Broadside.Fonts.Standard14 --version 1.1.0-rc.1   # glyphs for pages that use non-embedded Standard 14 fonts
 ```
 
-Add the others when you need them: `Broadside.Layout` for the [document builder](building-documents.md) (with `Broadside.Layout.Hyphenation` for its hyphenation patterns), `Broadside.Fonts.Cmaps` for Chinese, Japanese and Korean text in files that do not embed their character maps, and one rendering backend per platform you draw with (SkiaSharp, CoreGraphics, Direct2D, Android or WebGL). The full list, with what each package contains, is in the [README](https://github.com/michaelstonis/Broadside#packages) and the [API coverage](api-coverage.md) page.
+`1.1.0-rc.1` is the release candidate for 1.1.0: a pre-release, so NuGet shows it as one and installs it only when you name the
+version or pass `--prerelease`. Once 1.1.0 is published, leave out `--version` to get the latest stable release. Give every
+Broadside package the same version. [Versioning and support](versioning.md) explains the kinds of release.
+
+Add the others when you need them: `Broadside.Layout` for the [document builder](building-documents.md) (with `Broadside.Layout.Hyphenation` for its hyphenation patterns and `Broadside.Layout.Charts` for charts), `Broadside.AI` for [summaries and questions over a document](extracting-text.md#chunking-for-ai), `Broadside.Signatures.TrustedLists` and `Broadside.Signatures.EuTrust` for [EU trusted lists](signatures.md#eu-trusted-lists), `Broadside.Fonts.Cmaps` for Chinese, Japanese and Korean text in files that do not embed their character maps, and one rendering backend per platform you draw with (SkiaSharp, CoreGraphics, Direct2D, Android or WebGL). The full list, with what each package contains, is in the [README](https://github.com/michaelstonis/Broadside#packages) and the [API coverage](api-coverage.md) page.
 
 ## Open a file
 
@@ -145,7 +149,7 @@ not need a font program and works either way.
 
 ## Viewers
 
-Viewer controls for Blazor WebAssembly, .NET MAUI, Avalonia, Uno Platform, WinUI 3 and WPF show documents in your app. [Viewers](viewers.md) shows each one with code from its sample app.
+Viewer controls for Blazor WebAssembly, .NET MAUI, Avalonia, Uno Platform, WinUI 3, WPF and Windows Forms show documents in your app, with a toolbar, side panels, annotation tools, signing, redaction, a page organizer, a form designer and a compare view. [Viewers](viewers.md) shows each one with code from its sample app, and the [live demo](/demo/) runs the Blazor viewer in your browser.
 
 ## Samples
 
@@ -155,7 +159,8 @@ Viewer controls for Blazor WebAssembly, .NET MAUI, Avalonia, Uno Platform, WinUI
 - [`Broadside.BuilderSamples`](https://github.com/michaelstonis/Broadside/tree/main/samples/Broadside.BuilderSamples): every example of the document builder guide.
 - [`Broadside.Viewer.Blazor.Sample`](https://github.com/michaelstonis/Broadside/blob/main/samples/Broadside.Viewer.Blazor.Sample/README.md), which this site hosts as the [live demo](/demo/): `dotnet run --project samples/Broadside.Viewer.Blazor.Sample`. To publish a trimmed, AOT-compiled static site, run `samples/Broadside.Viewer.Blazor.Sample/publish-static.sh out/demo`.
 - [`Broadside.Viewer.Maui.Sample`](https://github.com/michaelstonis/Broadside/blob/main/samples/Broadside.Viewer.Maui.Sample/README.md): `dotnet build samples/Broadside.Viewer.Maui.Sample -f net10.0-maccatalyst -t:Run` (or `net10.0-android`, `net10.0-ios`). It needs the `maui` workload.
-- A sample app for each of the other viewer shells (Avalonia, Uno Platform, WPF and WinUI 3).
+- A sample app for each of the other viewer shells (Avalonia, Uno Platform, WPF, WinUI 3 and Windows Forms, plus a Windows Forms app that hosts the WPF view through `ElementHost`).
+- [`Broadside.Viewer.Collaboration.Sample`](https://github.com/michaelstonis/Broadside/tree/main/samples/Broadside.Viewer.Collaboration.Sample): live annotation review between viewers over SignalR (see [Live review](viewers.md#live-review-annotation-sync)).
 
 ## Building from source
 

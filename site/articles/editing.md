@@ -4,7 +4,7 @@ title: "Editing"
 
 # Editing
 
-This guide changes existing files: saving incrementally or in full, page operations, merging and splitting, forms, annotations, metadata, attachments and encryption. The code comes from the [`Editing`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Editing) sample, which writes its own input files, then edits them. CI builds and runs it on every change, and checks every file it writes with `qpdf --check` (and the signed ones with poppler's `pdfsig`).
+This guide changes existing files: saving incrementally or in full, reducing file size, page operations, merging and splitting, stamps, Bates numbers and page imposition, forms, annotations, redaction and sanitizing, replacing text and images, converting colors, metadata, attachments and encryption. The code comes from the [`Editing`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/Editing) sample, which writes its own input files, then edits them. CI builds and runs it on every change, and checks every file it writes with `qpdf --check` (and the signed ones with poppler's `pdfsig`).
 
 Edits go through the document model: a `PdfPage`, a form field or the document's properties are live views over the file's objects, so a change is a change to the file, written by the next save. Every feature declares the PDF version it needs, and a save raises the file's version to it, with a `VersionRaised` diagnostic.
 
@@ -68,6 +68,21 @@ Merged and generated documents often carry the same logo, font program or form X
 
 Merged and stamped documents also carry one subset of the same font per source document, each holding a few glyphs (`ABCDEF+Calibri`, `GHIJKL+Calibri`). `WithMergeFontSubsets(true)` writes each such set as one subset that holds the glyphs of all of them, and content streams do not change. Type 0 fonts over embedded TrueType (CIDFontType2) or CFF (CIDFontType0) programs with the same name after the subset tag, the same encoding and a ToUnicode CMap are joined by CID. Simple TrueType and Type 1 fonts are joined by character code: the merged font selects the same glyph for every code (a TrueType font through its program's `cmap`, a Type 1 font through a `Differences` encoding and a CFF program; a Type 1 program is converted to CFF, which drops its hints) and gets a ToUnicode CMap with each code's text. Fonts merge only when every CID or code two of them show has the same glyph, width and text in both: subsets whose codes collide stay separate. A font left alone although another shares its name (a Type 3, multiple master or non-embedded font, an embedded CMap, shared objects, incompatible programs or a conflict) is named in a `FontSubsetNotMerged` information diagnostic with the reason, and a save that merged anything records one `FontSubsetsMerged` diagnostic. Combined with `WithMergeDuplicateObjects(true)`, subsets merge first. It needs a full save as well.
 
+<!-- snippet: samples/guides/Editing/Program.cs#merge-objects -->
+```csharp
+using PdfDocument first = PdfDocument.Open("brochure.pdf");
+using PdfDocument second = PdfDocument.Open("brochure.pdf");
+using PdfDocument both = PdfDocument.Merge(first, second); // the photo is copied once for each source
+both.Save("brochures.pdf", new PdfSaveOptions()
+    .WithMergeDuplicateObjects(true)  // identical streams, fonts and other resources are written once
+    .WithMergeFontSubsets(true));     // subsets of one font program are joined into one subset
+foreach (Diagnostic diagnostic in both.Diagnostics)
+{
+    Console.WriteLine(diagnostic.Message); // DuplicateObjectsMerged: what the save merged
+}
+```
+<!-- endsnippet -->
+
 Conformance: [ISO 32000-2 §7.5 (file structure, incremental updates §7.5.6, cross-reference streams §7.5.8)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-32000-2.md).
 
 ## Reducing file size
@@ -98,9 +113,9 @@ How it decides:
 - **Resampling.** An image above `MaxResolution` times `ResampleThreshold` (1.5 by default, so a 200 dpi image under a 150 dpi cap is kept) is box-filtered down to `MaxResolution`, keeping its aspect ratio. Its soft or explicit mask is resampled by the same factor. 1-bit images and image masks use `MaxBitonalResolution` instead and stay 1-bit.
 - **Re-encoding.** With `JpegQuality`, 8-bit Gray, RGB and CMYK images that are already JPEG are re-encoded at that quality; images stored losslessly become JPEG only with `RecompressLossless`. Everything else that is resampled is written with Flate and PNG predictors.
 - **Never larger.** A new encoding replaces the old one only when it is smaller.
-- **In place.** The image keeps its object number and its colour space, so every page that shows it gets the smaller version, and a PDF/A save stays conformant.
+- **In place.** The image keeps its object number and its color space, so every page that shows it gets the smaller version, and a PDF/A save stays conformant.
 
-Indexed images, images with a colour key mask or a `Matte`, JPEG 2000 images and inline images are kept as they are; the plan says why for each one. An image that cannot be decoded is kept, with an `ImageOptimizationSkipped` information diagnostic. The option needs a full save: with `IncrementalUpdate`, `Save` throws an `InvalidOperationException`, because the images of earlier, possibly signed, revisions must stay as they were.
+Indexed images, images with a color key mask or a `Matte`, JPEG 2000 images and inline images are kept as they are; the plan says why for each one. An image that cannot be decoded is kept, with an `ImageOptimizationSkipped` information diagnostic. The option needs a full save: with `IncrementalUpdate`, `Save` throws an `InvalidOperationException`, because the images of earlier, possibly signed, revisions must stay as they were.
 
 Conformance: [ISO 32000-2 §8.9.5.3 (reduction), §7.4.4 (Flate with predictors), §7.4.8 (DCTDecode)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-32000-2.md).
 
@@ -530,6 +545,32 @@ annotation's `Contents` only when overlay text is set, so the value being redact
 > the redaction left unreachable.
 
 Conformance: [ISO 32000-2 §12.5.6.23 (redaction annotations)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-32000-2.md).
+
+## Sanitizing
+
+Redaction removes what is visible. Sanitizing removes what is active or hidden before a file is passed on: `PdfDocument.Sanitize`
+removes JavaScript (actions, document-level scripts and form field scripts), launch, submit-form, import-data, remote go-to and
+multimedia actions, the XFA form, embedded and associated files, the document information dictionary and XMP metadata, page-piece
+data, thumbnails, and the content of optional content layers that are off. URI links, invisible text and comments stay unless
+`PdfSanitizeOptions` says otherwise. `Removed` lists what went, one line per kind with its count:
+
+<!-- snippet: samples/guides/Editing/Program.cs#sanitize -->
+```csharp
+using PdfDocument document = PdfDocument.Open("invoice-scripted.pdf");
+PdfSanitization result = document.Sanitize(); // scripts and other active content, attached files, metadata, hidden layers
+foreach (string removed in result.Removed)
+{
+    Console.WriteLine($"Removed: {removed}");
+}
+
+// A full save that leaves out every removed object: an incremental update would keep them in the file.
+document.Save("invoice-sanitized.pdf", result.CreateSaveOptions());
+```
+<!-- endsnippet -->
+
+Sanitizing changes the document, so it invalidates any signatures, and a PDF/A-3 file loses its associated files and with them its
+PDF/A-3 claim. Like a redacted document, a sanitized one must be saved in full, with `PdfSanitization.CreateSaveOptions()`.
+[Processing untrusted files](untrusted-files.md) explains where sanitizing fits when you handle files from strangers.
 
 ## Editing text
 
