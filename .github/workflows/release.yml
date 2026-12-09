@@ -212,15 +212,6 @@ jobs:
         timeout-minutes: 20
         run: dotnet workload install macos ios maccatalyst android
 
-      - name: Sync the clock
-        # A Release build signs the macOS test and benchmark app bundles with a secure timestamp, and codesign refuses to sign
-        # when the runner's clock is off from Apple's timestamp server ("timestamps differ by 182 seconds - check your system
-        # clock"). This failed the v1.1.0-rc.1 release twice. Set the clock from Apple's time server before building.
-        timeout-minutes: 2
-        run: |
-          sudo sntp -sS time.apple.com || echo "::warning::sntp could not set the clock"
-          date -u
-
       - name: Restore
         run: dotnet restore Broadside.slnx -p:Configuration=Release
 
