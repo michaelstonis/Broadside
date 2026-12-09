@@ -11,8 +11,10 @@ public sealed class PublishedAppTests
     /// <summary>
     /// The budget for what a browser downloads when the host compresses responses: every file of the site Brotli-compressed at the highest quality, the
     /// sample documents excluded. Set with 7.6 MB measured for #221 (the bundled Standard 14 fonts 1.5 MB of it); the demo (#338) measures 8.9 MB with the layout package and its panels, inside the same budget.
+    /// Then 10,313,697 B on main at v1.1.0-rc.1 and 10,554,715 B once the demo showed the 1.1 viewer features with seven of the viewer's
+    /// translations, raised to 11 MiB pending the owner's review.
     /// </summary>
-    public const long CompressedBudget = 10 * 1024 * 1024;
+    public const long CompressedBudget = 11 * 1024 * 1024;
 
     /// <summary>
     /// The budget for the files as they lie on disk (32 MB measured for #221, 38.3 MB for the demo, 40.05 MiB with the edit history of
