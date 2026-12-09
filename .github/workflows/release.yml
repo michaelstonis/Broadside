@@ -197,9 +197,12 @@ jobs:
           fetch-depth: 0
 
       - name: Set up .NET
+        # Pinned on macOS to SDK 10.0.404: the 10.0.405 patch (2026-12-09) ships a libclrgc.dylib that codesign refuses to re-sign
+        # inside the macOS test and benchmark app bundles ("timestamps differ by 182 seconds - check your system clock"), which
+        # failed the v1.1.0-rc.1 release. Return to global.json once a later patch fixes it.
         uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
+          dotnet-version: 10.0.404
 
       - name: Cache NuGet packages
         uses: actions/cache@v6

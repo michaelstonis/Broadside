@@ -145,9 +145,9 @@ ImageIO is 2.4 to 12.6 times slower than the managed decoder at full size (issue
 dotnet build tests/Broadside.Rendering.CoreGraphics.Tests -c Release
 # JPEG 2000 (#482): fidelity and time over the JPX files listed in BROADSIDE_IMAGEIO_FILES (paths under BROADSIDE_CORPUS_DIR or absolute),
 # over the OpenJPEG vectors, and the boxes the rule refuses (add --filter-method "*Vectors*" or "*boxes*" for one):
-BROADSIDE_IMAGEIO_LOG=/tmp/imageio-jpx.txt artifacts/bin/Broadside.Rendering.CoreGraphics.Tests/release_osx-arm64/Broadside.Rendering.CoreGraphics.Tests.app/Contents/MacOS/Broadside.Rendering.CoreGraphics.Tests --filter-class "*ImageIOJpxMeasurements" --explicit only
+BROADSIDE_IMAGEIO_LOG=/tmp/imageio-jpx.txt artifacts/bin/Broadside.Rendering.CoreGraphics.Tests/release/Broadside.Rendering.CoreGraphics.Tests.app/Contents/MacOS/Broadside.Rendering.CoreGraphics.Tests --filter-class "*ImageIOJpxMeasurements" --explicit only
 # Fidelity and time per vector and reduction:
-BROADSIDE_IMAGEIO_LOG=/tmp/imageio.txt artifacts/bin/Broadside.Rendering.CoreGraphics.Tests/release_osx-arm64/Broadside.Rendering.CoreGraphics.Tests.app/Contents/MacOS/Broadside.Rendering.CoreGraphics.Tests --filter-class "*ImageIOMeasurements" --explicit only
+BROADSIDE_IMAGEIO_LOG=/tmp/imageio.txt artifacts/bin/Broadside.Rendering.CoreGraphics.Tests/release/Broadside.Rendering.CoreGraphics.Tests.app/Contents/MacOS/Broadside.Rendering.CoreGraphics.Tests --filter-class "*ImageIOMeasurements" --explicit only
 # The corpus measurements read BROADSIDE_CORPUS_DIR and a list of files under it in BROADSIDE_IMAGEIO_FILES.
 dotnet run -c Release --project bench/Broadside.Rendering.CoreGraphics.Benchmarks -- --filter '*ImageIODecode*' --job short
 ```
