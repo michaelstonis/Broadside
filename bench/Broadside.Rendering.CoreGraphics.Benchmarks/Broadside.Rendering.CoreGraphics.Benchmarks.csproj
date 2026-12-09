@@ -22,11 +22,12 @@
     <!-- BenchmarkDotNet needs the benchmark assembly to be optimized; a Debug build is refused by its validator. -->
     <Optimize>true</Optimize>
     <!--
-      Sign the app bundle ad hoc without a secure timestamp. Since 2026-12-09, Apple's timestamp service makes codesign refuse to
-      sign the runtime's libclrgc.dylib on every hosted macOS runner ("timestamps differ by 182 seconds - check your system
-      clock"); that failed the v1.1.0-rc.1 release. A timestamp means nothing on a bundle that is never distributed.
+      Build for this machine's architecture only, not a universal (x64 + arm64) bundle. Merging the runtime's two separately signed
+      libclrgc.dylib slices into one universal file makes codesign refuse to re-sign it once the slices' signing times are far apart
+      ("timestamps differ by 182 seconds - check your system clock"), which broke the v1.1.0-rc.1 release on the hosted macOS
+      runners. This bundle is never distributed, so it needs only the architecture it runs on.
     -->
-    <CodesignExtraArgs>--timestamp=none</CodesignExtraArgs>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
