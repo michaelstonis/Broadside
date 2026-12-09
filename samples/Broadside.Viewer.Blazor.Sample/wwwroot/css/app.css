@@ -40,6 +40,12 @@ small { color: var(--muted); }
 .icon { min-width: var(--tap); min-height: var(--tap); border: 0; background: transparent; border-radius: 8px; font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .topbar .icon:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 .icon.small { min-width: 32px; min-height: 32px; font-size: 15px; }
+/* Undo and redo: the shipped PdfToolbar with the edit.undo and edit.redo commands, drawn as the bar's icon buttons (specific enough to win over the panels' button rule). */
+.topbar .bs-toolbar.history { flex-wrap: nowrap; gap: 0; }
+.app .topbar .bs-toolbar.history button.bs-toolbar-button[data-command] {
+  min-width: 40px; min-height: var(--tap); border: 0; background: transparent; color: inherit; border-radius: 8px; font-size: 20px; line-height: 1; padding: 0;
+}
+.app .topbar .bs-toolbar.history button.bs-toolbar-button[data-command]:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 .wide-only { display: none !important; }
 
 .message { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: #fff8d6; border-bottom: 1px solid #e6d98c; overflow-wrap: anywhere; }
@@ -48,6 +54,8 @@ small { color: var(--muted); }
 .link-sheet .link-open, .link-sheet .link-cancel { padding: 6px 14px; border-radius: 6px; font: inherit; text-decoration: none; }
 .link-sheet .link-open { background: var(--accent); color: #fff; }
 .link-sheet .link-cancel { background: transparent; border: 1px solid #aecbfa; }
+.compare-bar { background: #e8f0fe; border-bottom-color: #aecbfa; }
+.compare-bar .link-cancel { padding: 6px 14px; border-radius: 6px; background: transparent; border: 1px solid #aecbfa; min-height: 36px; }
 
 /* Workspace: the viewer and the sheet */
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -141,6 +149,14 @@ button.primary { background: var(--accent) !important; color: #fff; border-color
 .badge.indeterminate { background: #fff1d1; color: var(--warn); }
 .signature { padding: 8px 0; }
 .problems { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+
+.version-line { margin: 0 0 8px; }
+.badge.version { background: var(--accent-soft); color: var(--accent); }
+.features .list-item small { line-height: 1.35; }
+.features .list-item small.where { color: var(--accent); }
+.field-label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.organizer-actions { margin: 10px 0 4px; }
+.redact-matches { margin: 6px 0; }
 
 .create { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .create label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }

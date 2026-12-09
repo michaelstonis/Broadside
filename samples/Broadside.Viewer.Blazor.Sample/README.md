@@ -63,6 +63,32 @@ thread instead, to compare.
 
 The screenshots come from the browser tests (`BROADSIDE_BROWSER_SCREENSHOTS=<folder>`, Chromium at 390 × 844).
 
+### New in 1.1
+
+The **★ New in 1.1** tab lists the 1.1 viewer features with the version the demo runs (the Broadside assembly's informational
+version, also at the top of **Info**). Tapping one opens a document that shows it, in the panel where its controls are, and turns it
+on; the Documents panel (☰) lists the same entries under "New in 1.1", above the gallery.
+
+| Feature | Where | Document |
+|---|---|---|
+| **Toolbar and side panels.** `PdfToolbar` over the headless `ViewerToolbar` model, and `PdfSidebar`. | View › Toolbar, Sidebar | any |
+| **Undo and redo.** Every viewer edit is one step of the edit history. | ↶ ↷ in the top bar (`PdfToolbar` with `edit.undo` and `edit.redo`), Ctrl+Z, Ctrl+Y | any |
+| **Page organizer.** `PdfPageOrganizer`: drag to reorder, rotate, delete, insert a blank page or another PDF's pages, extract the selection; page labels follow the edits. | Pages › Organize pages | board pack (labels Cover, 1-1, …) |
+| **Form designer.** Place, move, resize and edit fields with the `form.design` command and `PdfFormDesignerPane`. | Form › Design | application form |
+| **Content editing.** Move, resize and delete the page's text, images and paths, replace text in place, insert new text. | Annotate › Edit page content | newsletter |
+| **Signed-document warning.** The first content change to a signed document asks first. | Annotate › Edit page content | signed agreement |
+| **Reading mode.** The page reflowed as semantic HTML. | View › Reading mode, or ¶ in the View toolbar | hardback novel (tagged) |
+| **Measurement.** Calibrated distance, perimeter and area with a live readout and a calibration prompt. | Annotate › Measure | topographic map |
+| **Redaction.** Mark areas, the selection or every search result, preview, apply after a confirmation. | Search › Mark all for redaction; Annotate › Draw, sign and redact | colorful invoice |
+| **XFDF and FDF.** Export and import comments and form data. | Documents › Viewer file commands; Form › Import and export | paper with a referee's annotations |
+| **Languages and themes.** Seven draft translations (the two Chinese ones do not load under the demo's invariant globalization), Arabic right to left, the pseudo-locale, and the light, dark and high-contrast themes. | View › Language and theme | any |
+| **Compare.** `PdfCompareView` on a contract and its revision. | View › Compare two revisions (or `?compare=1`); Close in the bar above it | the corpus pair |
+
+A language reloads the demo with `?culture=` (`?culture=de`, `?culture=ar`, `?culture=qps-ploc`): `wwwroot/js/start.js` starts the
+runtime in that culture, so it loads that translation's satellite assembly and no other. `?theme=light|dark|highcontrast` and
+`?mode=reflow` work at start too. The signature dialog's create-digital-ID form is not in the browser: .NET on WebAssembly has no X.509
+support, so the desktop and mobile viewers offer it and the demo says so.
+
 ## Publishing for static hosts
 
 `publish-static.sh [--no-aot | --hot-aot | --aot-profiler] [--runtime-folder <name>] <folder>` writes the site and prints its file count, total size and largest file.

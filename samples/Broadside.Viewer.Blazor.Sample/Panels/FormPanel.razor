@@ -3,13 +3,33 @@
 @inherits DemoPanel
 @inject IJSRuntime JS
 
+<section class="panel-section" data-section="form-design">
+  <h3>Design</h3>
+  @* The form designer (#678): the toolbar's form.design command switches between filling, selecting and placing a field kind. *@
+  <PdfToolbar Viewer="Demo.Viewer" Options="DesignCommands" Label="Form design" />
+  @if (Demo.Viewer?.FormDesigner is { IsDesigning: true } designer)
+  {
+    <p class="hint">@(designer.Placing is { } kind ? $"Drag on the page to place a {kind} field." : "Tap a field to select it: drag to move it, drag a handle to resize it, arrow keys nudge it, Delete removes it.")</p>
+    @if (designer.Warning is { } warning)
+    {
+      <p class="notice">@warning</p>
+    }
+    <PdfFormDesignerPane Viewer="Demo.Viewer" />
+  }
+  else
+  {
+    <p class="hint">Pick a field kind above to place text fields, check boxes, radio buttons, choices, buttons and signature fields
+      (ISO 32000-2 §12.7), or Select to move, resize and edit the fields already there. Each change is one undoable step.</p>
+  }
+</section>
+
 @if (_loading)
 {
   <p class="hint">Reading the form…</p>
 }
 else if (_fields.Count == 0)
 {
-  <p class="hint" data-field-count="0">This document has no form fields. Try “Form fields” in the gallery.</p>
+  <p class="hint" data-field-count="0">This document has no form fields. Place one with the designer above, or try “Form fields” in the gallery.</p>
 }
 else
 {
@@ -72,9 +92,19 @@ else
   </ul>
 }
 
+<section class="panel-section" data-section="form-data">
+  <h3>Import and export</h3>
+  <PdfToolbar Viewer="Demo.Viewer" Options="DataCommands" Label="Form data" />
+  <p class="hint">Export the form data or the comments as XFDF or FDF (ISO 32000-2 §12.7.8), and import a file into another copy of the
+    document: every value and comment it carries is applied as one undoable step.</p>
+</section>
+
 @code {
   private const int MaxPages = 100;
+  private static readonly ViewerToolbarOptions DesignCommands = new ViewerToolbarOptions().WithItems([.. ViewerCommandIds.Design]).WithHonorHideToolbar(false);
+  private static readonly ViewerToolbarOptions DataCommands = new ViewerToolbarOptions().WithItems([.. ViewerCommandIds.Data]).WithHonorHideToolbar(false);
   private readonly List<FieldItem> _fields = [];
+  private FormDesigner? _designer;
   private AnnotationLayer? _layer;
   private int _version = -1;
   private bool _loading;
@@ -84,6 +114,15 @@ else
 
   protected override async Task OnDemoChangedAsync()
   {
+    // The design section follows the designer: its mode, the kind being placed and the selected field.
+    FormDesigner? designer = Demo.Viewer?.FormDesigner;
+    if (!ReferenceEquals(designer, _designer))
+    {
+      _designer?.Changed -= OnDesignerChanged;
+      _designer = designer;
+      _designer?.Changed += OnDesignerChanged;
+    }
+
     if (_version != Demo.Version || !ReferenceEquals(_layer, Demo.Viewer?.Annotations))
     {
       _version = Demo.Version;
@@ -91,7 +130,13 @@ else
     }
   }
 
-  protected override void OnClosed() => Attach(null);
+  protected override void OnClosed()
+  {
+    Attach(null);
+    _designer?.Changed -= OnDesignerChanged;
+  }
+
+  private void OnDesignerChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
 
   private async Task LoadAsync()
   {
