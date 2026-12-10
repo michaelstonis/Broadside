@@ -10,7 +10,13 @@ let canvas = null;
 let gl = null;
 let program = null;
 let uniforms = null;
-let buffer = null;
+let streamBuffer = null;
+let streamVao = null;
+let texturedBuffer = null;
+let texturedVao = null;
+// Cached path geometry (#910 follow-up): id -> { buffer, vao, bytes }, drawn by many renders with an offset.
+const geometries = new Map();
+let geometryUploads = 0;
 let framebuffer = null;
 let colorBuffer = null;
 let stencilBuffer = null;
@@ -22,12 +28,15 @@ let readBuffer = new Uint8Array(0);
 const textures = new Map();
 
 const vertexSource = `#version 300 es
-in vec4 a;
+in vec2 position;
+in vec2 texcoord;
 uniform vec2 size;
+uniform vec2 offset;
 out vec2 uv;
 void main() {
-  uv = a.zw;
-  gl_Position = vec4(a.x / size.x * 2.0 - 1.0, 1.0 - a.y / size.y * 2.0, 0.0, 1.0);
+  uv = texcoord;
+  vec2 p = position + offset;
+  gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
 }`;
 
 const fragmentSource = `#version 300 es
@@ -88,7 +97,8 @@ export function initialize() {
   program = gl.createProgram();
   gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexSource));
   gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentSource));
-  gl.bindAttribLocation(program, 0, 'a');
+  gl.bindAttribLocation(program, 0, 'position');
+  gl.bindAttribLocation(program, 1, 'texcoord');
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     gl = null;
@@ -97,15 +107,24 @@ export function initialize() {
   gl.useProgram(program);
   uniforms = {
     size: gl.getUniformLocation(program, 'size'),
+    offset: gl.getUniformLocation(program, 'offset'),
     mode: gl.getUniformLocation(program, 'mode'),
     color: gl.getUniformLocation(program, 'color'),
     image: gl.getUniformLocation(program, 'image'),
   };
   gl.uniform1i(uniforms.image, 0);
-  buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  // Geometry: two floats per vertex (x, y); textured vertices: four (x, y, u, v).
+  streamBuffer = gl.createBuffer();
+  streamVao = geometryVao(streamBuffer);
+  texturedBuffer = gl.createBuffer();
+  texturedVao = gl.createVertexArray();
+  gl.bindVertexArray(texturedVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, texturedBuffer);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+  gl.bindVertexArray(null);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.disable(gl.CULL_FACE);
@@ -157,6 +176,64 @@ function ensureSize(w, h) {
   gl.bindRenderbuffer(gl.RENDERBUFFER, stencilBuffer);
   gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH24_STENCIL8, width, height);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencilBuffer);
+}
+
+/** A vertex array reading positions (two floats) from `buffer`; texture coordinates stay (0, 0). */
+function geometryVao(buffer) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+  gl.disableVertexAttribArray(1);
+  gl.bindVertexArray(null);
+  return vao;
+}
+
+/** The bytes of a .NET MemoryView for the length of this call: a view of the WebAssembly memory where the runtime offers one. */
+function bytesOf(view) {
+  return typeof view._unsafe_create_view === 'function' ? view._unsafe_create_view() : view.slice();
+}
+
+/** Sizes the stream of one render's geometry, written next by `writeStream` in blocks. */
+export function beginStream(bytes) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, Math.max(bytes, 16), gl.STREAM_DRAW);
+  streamBytes = bytes;
+}
+
+let streamBytes = 0;
+
+export function writeStream(offset, data) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer);
+  gl.bufferSubData(gl.ARRAY_BUFFER, offset, bytesOf(data));
+}
+
+/** Creates the cached geometry buffer `id` of `bytes` bytes, written next by `writeGeometry`. */
+export function createGeometry(id, bytes) {
+  releaseGeometry(id);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+  geometries.set(id, { buffer, vao: geometryVao(buffer), bytes });
+  geometryUploads += bytes;
+}
+
+export function writeGeometry(id, offset, data) {
+  const geometry = geometries.get(id);
+  if (geometry) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, geometry.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, offset, bytesOf(data));
+  }
+}
+
+export function releaseGeometry(id) {
+  const geometry = geometries.get(id);
+  if (geometry) {
+    gl.deleteVertexArray(geometry.vao);
+    gl.deleteBuffer(geometry.buffer);
+    geometries.delete(id);
+  }
 }
 
 /** Uploads a texture: format 0 = premultiplied RGBA, 1 = one 8-bit channel (a mask). */
@@ -243,6 +320,7 @@ const CLIP = 4;
 const CLIP_RESET = 5;
 const IMAGE = 6;
 const MASK = 7;
+const STENCIL_CACHED = 8;
 
 function setStencilFill(rule) {
   gl.colorMask(false, false, false, false);
@@ -273,9 +351,8 @@ function setClipped() {
  * Draws a command list into a w x h area and either reads the pixels back into `target` (premultiplied RGBA, bottom row first) or,
  * when `target` is empty, leaves them in the canvas's top-left corner for `getCanvas()`.
  */
-export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, target) {
+export function render(w, h, red, green, blue, alpha, texturedView, commandView, target) {
   ensureSize(w, h);
-  const vertices = new Float32Array(vertexBytes.slice().buffer);
   const commands = commandView.slice();
   const floats = new Float32Array(commands.buffer);
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
@@ -291,8 +368,21 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
   gl.enable(gl.STENCIL_TEST);
   gl.useProgram(program);
   gl.uniform2f(uniforms.size, w, h);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STREAM_DRAW);
+  gl.uniform2f(uniforms.offset, 0, 0);
+  const texturedBytes = texturedView.byteLength;
+  if (texturedBytes > 0) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, texturedBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, bytesOf(texturedView), gl.STREAM_DRAW);
+  }
+  let vao = streamVao;
+  gl.bindVertexArray(vao);
+  const useVao = (v) => {
+    if (v !== vao) {
+      gl.bindVertexArray(v);
+      vao = v;
+    }
+  };
+  let cachedVertices = 0;
   let mode = -1;
   const setMode = (m) => {
     if (m !== mode) {
@@ -304,9 +394,21 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
   while (i < commands.length) {
     const op = commands[i];
     if (op === STENCIL) {
+      useVao(streamVao);
       setStencilFill(commands[i + 1]);
       gl.drawArrays(gl.TRIANGLES, commands[i + 2], commands[i + 3]);
       i += 4;
+    } else if (op === STENCIL_CACHED) {
+      const geometry = geometries.get(commands[i + 2]);
+      if (geometry) {
+        useVao(geometry.vao);
+        setStencilFill(commands[i + 1]);
+        gl.uniform2f(uniforms.offset, floats[i + 5], floats[i + 6]);
+        gl.drawArrays(gl.TRIANGLES, commands[i + 3], commands[i + 4]);
+        gl.uniform2f(uniforms.offset, 0, 0);
+        cachedVertices += commands[i + 4];
+      }
+      i += 7;
     } else if (op === COVER || op === SOLID) {
       if (op === COVER) {
         gl.colorMask(true, true, true, true);
@@ -317,10 +419,12 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
         setClipped();
       }
       setMode(0);
+      useVao(streamVao);
       gl.uniform4f(uniforms.color, floats[i + 3], floats[i + 4], floats[i + 5], floats[i + 6]);
       gl.drawArrays(gl.TRIANGLES, commands[i + 1], commands[i + 2]);
       i += 7;
     } else if (op === CLIP) {
+      useVao(streamVao);
       setStencilFill(commands[i + 1]);
       gl.drawArrays(gl.TRIANGLES, commands[i + 2], commands[i + 3]);
       gl.stencilFunc(gl.NOTEQUAL, 0x80, 0x7f);
@@ -338,6 +442,7 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
         setClipped();
         gl.bindTexture(gl.TEXTURE_2D, texture);
         setMode(op === IMAGE ? 1 : 2);
+        useVao(texturedVao);
         gl.uniform4f(uniforms.color, floats[i + 4], floats[i + 5], floats[i + 6], floats[i + 7]);
         gl.drawArrays(gl.TRIANGLES, commands[i + 2], commands[i + 3]);
       }
@@ -346,6 +451,7 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
       throw new Error(`broadside-webgl: unknown command ${op} at ${i}`);
     }
   }
+  gl.bindVertexArray(null);
   gl.disable(gl.STENCIL_TEST);
   gl.disable(gl.SCISSOR_TEST);
   // Resolve the samples into the canvas's own buffer, top-left corner.
@@ -357,7 +463,12 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
     readLast(w, h, target);
   }
   // Benchmarks (GpuBenchmarkTests) create this array to count what each render sends to the GPU.
-  globalThis.__broadsideWebGLStats?.push({ vertices: vertexBytes.byteLength / 16, streamBytes: vertexBytes.byteLength, cacheBytes: 0 });
+  globalThis.__broadsideWebGLStats?.push({
+    vertices: streamBytes / 8 + texturedBytes / 16 + cachedVertices,
+    streamBytes: streamBytes + texturedBytes,
+    cacheBytes: geometryUploads,
+  });
+  geometryUploads = 0;
 }
 
 /** Reads the last render (w x h, the canvas's top-left corner) into `target`: premultiplied RGBA, bottom row first. */
