@@ -33,6 +33,7 @@ internal ref struct Type2CharStringInterpreter
     private double _width;
     private int _depth;
     private uint _random;
+    private bool _usedRandom;
     private bool _overflow;
 
     private Type2CharStringInterpreter(CffFont font, CharStringReporter reporter, int glyphId, GlyphOutline? outline, int budget, bool component, double offsetX, double offsetY)
@@ -80,6 +81,23 @@ internal ref struct Type2CharStringInterpreter
         bool success = interpreter.RunGlyph(ref budget);
         width = interpreter._width;
         return success;
+    }
+
+    /// <summary>
+    /// Whether interpreting a glyph runs the <c>random</c> operator (5177 §4.4), in its charstring, a subroutine it calls or an
+    /// accent component. Its value is drawn from the glyph id, so the glyph draws otherwise under another id (in a subset).
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="glyphId">The glyph id, in range.</param>
+    /// <param name="outline">An outline to fill (already cleared).</param>
+    /// <param name="reporter">Where issues go.</param>
+    /// <param name="budget">The operator budget.</param>
+    /// <returns>Whether the glyph used <c>random</c>.</returns>
+    public static bool UsesRandom(CffFont font, int glyphId, GlyphOutline outline, CharStringReporter reporter, int budget)
+    {
+        var interpreter = new Type2CharStringInterpreter(font, reporter, glyphId, outline, budget, component: false, 0, 0);
+        _ = interpreter.RunGlyph(ref budget);
+        return interpreter._usedRandom;
     }
 
     private bool RunGlyph(ref int budget)
@@ -573,7 +591,7 @@ internal ref struct Type2CharStringInterpreter
     }
 
     /// <summary>Draws a component of an accented character, with fresh state, named by its StandardEncoding code (5177 Appendix C).</summary>
-    private readonly bool Component(int code, double offsetX, double offsetY, ref int operations)
+    private bool Component(int code, double offsetX, double offsetY, ref int operations)
     {
         int glyph = _font.GetStandardCodeGlyph(code);
         if (glyph <= 0)
@@ -585,6 +603,7 @@ internal ref struct Type2CharStringInterpreter
         int remaining = _budget - operations;
         var component = new Type2CharStringInterpreter(_font, _reporter, glyph, _path.Outline, remaining, component: true, _path.OffsetX + offsetX, _path.OffsetY + offsetY);
         bool success = component.RunGlyph(ref remaining);
+        _usedRandom |= component._usedRandom;
         operations = _budget - remaining;
         return success;
     }
@@ -696,6 +715,7 @@ internal ref struct Type2CharStringInterpreter
                 }
 
             case 23: // random: (0, 1], reproducible per glyph
+                _usedRandom = true;
                 _random ^= _random << 13;
                 _random ^= _random >> 17;
                 _random ^= _random << 5;

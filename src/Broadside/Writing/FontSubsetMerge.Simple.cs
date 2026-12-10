@@ -419,7 +419,11 @@ internal static partial class FontSubsetMerge
                     return false;
                 }
 
-                if (existing.Blank == entry.Blank && Math.Abs(existing.Width - entry.Width) > 1e-3)
+                // A blank gives way to a glyph that draws something, and takes its width, only when it has none of its own (width 0, as a
+                // subset writes for a code it left out): a blank with a width of its own advances the text that shows it (fuzz finding
+                // of the 1.1.0-rc.1 run).
+                double blankWidth = existing.Blank ? existing.Width : entry.Width;
+                if (Math.Abs(existing.Width - entry.Width) > 1e-3 && (existing.Blank == entry.Blank || Math.Abs(blankWidth) > 1e-3))
                 {
                     reason = string.Create(CultureInfo.InvariantCulture, $"code {code} has the width {entry.Width}, not {existing.Width}");
                     return false;
