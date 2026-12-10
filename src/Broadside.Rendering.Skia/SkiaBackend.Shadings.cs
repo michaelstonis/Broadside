@@ -128,7 +128,7 @@ public sealed partial class SkiaBackend
         /// <summary>Intersects the clip with the path in device space, anti-aliased (the area <see cref="FillPath"/> would fill).</summary>
         private void ClipToPath(PathView path, FillRule rule)
         {
-            AddDevicePath(path);
+            AddDevicePath(CullClip(path));
             _path.FillType = rule == FillRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
             _canvas!.SetMatrix(in _base);
             _canvas.ClipPath(_paths.Get(_path), SKClipOperation.Intersect, antialias: true);

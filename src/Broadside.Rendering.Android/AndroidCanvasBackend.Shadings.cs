@@ -64,7 +64,7 @@ public sealed partial class AndroidCanvasBackend
 
             AndroidCanvas canvas = _canvas!;
             int count = canvas.Save();
-            BuildDevicePath(path, rule);
+            BuildDevicePath(CullClip(path), rule);
             canvas.ClipPath(_path);
             if (shading.PaintsBackground && entry.Background is (byte r, byte g, byte b)
                 && (_compositing.FillAlpha != 255 || _compositing.BlendMode != BlendMode.Normal))

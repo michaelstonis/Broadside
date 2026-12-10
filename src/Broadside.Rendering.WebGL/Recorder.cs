@@ -26,6 +26,7 @@ internal sealed class Recorder : IRenderingBackend
     private readonly CommandList _commands;
     private readonly GeometryCache? _cache;
     private readonly Tessellator _tessellator = new();
+    private readonly PathCuller _culler = new();
     private CommandList? _scratch;
     private readonly List<int> _temporary = [];
     private readonly List<Diagnostic> _diagnostics;
@@ -67,6 +68,9 @@ internal sealed class Recorder : IRenderingBackend
 
     /// <summary>Gets the geometry cache, or null.</summary>
     public GeometryCache? Cache => _cache;
+
+    /// <summary>Gets the culler of the paths this recorder tessellates directly (<see cref="PathCuller"/>); cached paths are tessellated whole.</summary>
+    public PathCuller Culler => _culler;
 
     /// <summary>Gets the reason the recording stopped (the tile then needs the software rasterizer); null while it can continue.</summary>
     public Diagnostic? Fallback { get; private set; }
@@ -145,7 +149,7 @@ internal sealed class Recorder : IRenderingBackend
             return;
         }
 
-        _tessellator.Flatten(path, _toDevice, 0.2);
+        _tessellator.Flatten(_culler.Fill(path, _toDevice, 0, 0, _width, _height), _toDevice, 0.2);
         Fill(stencil, allowDirect: true);
         CheckFull();
     }
@@ -165,7 +169,7 @@ internal sealed class Recorder : IRenderingBackend
 
         SyncClip();
         int first = _commands.VertexCount;
-        Stroke(path, Matrix.Identity, style, _toDevice);
+        Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _width, _height), Matrix.Identity, style, _toDevice);
         Cover(CommandList.Union, first);
         CheckFull();
     }
@@ -178,7 +182,7 @@ internal sealed class Recorder : IRenderingBackend
         }
 
         _tessellator.Begin(_commands);
-        _tessellator.Flatten(path, _toDevice, 0.2);
+        _tessellator.Flatten(_culler.Clip(path, _toDevice, 0, 0, _width, _height), _toDevice, 0.2);
         int first = _commands.VertexCount;
         int count = _tessellator.EmitFill();
         if (_clipCount == _clips.Length)

@@ -19,7 +19,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Broadside/Broadside.csproj" />
     <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
-    <ProjectReference Include="../../src/Broadside.Rendering.WebGL/Broadside.Rendering.WebGL.csproj" />
+    <!-- Aliased: each backend compiles in its own internal PathCuller, which this assembly (named Broadside.Benchmarks) also sees. -->
+    <ProjectReference Include="../../src/Broadside.Rendering.WebGL/Broadside.Rendering.WebGL.csproj" Aliases="webgl" />
+    <ProjectReference Include="../../src/Broadside.Rendering.Skia/Broadside.Rendering.Skia.csproj" Aliases="skia" />
   </ItemGroup>
 
 </Project>

@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- The converted images a viewer's pooled backends share (issue #432): the software rasterizer's implementation, compiled here too. -->
     <Compile Include="../Broadside.Rendering/SharedImageCache.cs" Link="SharedImageCache.cs" />
+    <!-- Culls the parts of huge paths that cannot reach the clip before they reach Skia: the same culling every backend applies. -->
+    <Compile Include="../Broadside.Rendering/PathCuller.cs" Link="PathCuller.cs" />
   </ItemGroup>
 
 </Project>

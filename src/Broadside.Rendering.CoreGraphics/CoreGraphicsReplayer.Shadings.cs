@@ -113,6 +113,7 @@ internal sealed partial class CoreGraphicsReplayer
     /// <summary>Intersects the clip with the path (the area <see cref="FillPath"/> would fill), anti-aliased.</summary>
     private void ClipToPath(CGContext context, PathView path, FillRule rule)
     {
+        path = CullClip(context, path);
         context.BeginPath();
         if (!AddMappedPath(context, path))
         {
@@ -132,7 +133,7 @@ internal sealed partial class CoreGraphicsReplayer
     private bool ClipToStroke(CGContext context, PathView path, in StrokeStyle style)
     {
         context.BeginPath();
-        if (!_stroker.Outline(context, path, style, _toDevice))
+        if (!_stroker.Outline(context, CullStroke(context, path, style), style, _toDevice))
         {
             context.ClipToRect(CGRect.Empty);
             return false;

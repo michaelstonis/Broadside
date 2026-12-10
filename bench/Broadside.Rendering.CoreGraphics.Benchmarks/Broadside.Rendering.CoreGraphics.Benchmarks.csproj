@@ -37,6 +37,8 @@
     <Compile Include="../../tests/Broadside.TestSupport/MaskSamples.cs" Link="MaskSamples.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/MeshShadingSamples.cs" Link="MeshShadingSamples.cs" />
     <Compile Include="../../tests/Broadside.TestSupport/CatalogueSamples.cs" Link="CatalogueSamples.cs" />
+    <!-- The huge-vector-page tile set (docs/benchmarks/huge-vector-page.md), run with the huge-vector-page option. -->
+    <Compile Include="../Broadside.HugeVectorPage/HugeVectorTiles.cs" Link="HugeVectorTiles.cs" />
   </ItemGroup>
 
   <!-- No-op targets for a host that cannot build this project. The SDK, when imported below, replaces every one of them. -->
