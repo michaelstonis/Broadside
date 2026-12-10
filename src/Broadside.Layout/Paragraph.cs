@@ -1406,7 +1406,13 @@ public sealed class Paragraph : FlowBlock
 
             InlineElement element = _pieces[piece];
             PdfRectangle bounds = context.ToPage(new PdfRectangle(x, baseline + style.Rise + style.Descent, x + width, baseline + style.Rise + style.Ascent));
-            if (element is TextRun { Link: { } link })
+            if ((element is TextRun { Link: not null } || IsDestinationLink(context, element)) && !(bounds.Width > 0 && bounds.Height > 0))
+            {
+                // A linked piece that takes no space (only marks or controls after bidi reordering, a zero font size) has no area
+                // to click and no appearance to draw (ISO 32000-2 §12.5.2, §12.5.5): it gets no annotation.
+                context.ReportOnce(LayoutDiagnostics.LinkAreaEmpty, "A piece of linked text takes no space on the page, so no link annotation is added over it.");
+            }
+            else if (element is TextRun { Link: { } link })
             {
                 PdfLinkAnnotation annotation = context.Page.AddLinkAnnotation(bounds, link);
                 context.AddAnnotation(new FlowPart(element.StructureType, element, element.Language), annotation);
