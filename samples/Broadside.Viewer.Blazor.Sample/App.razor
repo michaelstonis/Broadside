@@ -118,6 +118,9 @@
             case Panel.Create:
               <CreatePanel />
               break;
+            case Panel.Labs:
+              <LabsPanel />
+              break;
           }
         </div>
       </aside>
@@ -137,10 +140,10 @@
 </div>
 
 @code {
-  private enum Panel { None, Open, Search, Outline, Pages, Annotate, Form, Info, Signatures, View, Create, Features }
+  private enum Panel { None, Open, Search, Outline, Pages, Annotate, Form, Info, Signatures, View, Create, Features, Labs }
 
   private static readonly Panel[] Tabs =
-    [Panel.Features, Panel.Search, Panel.Outline, Panel.Pages, Panel.Annotate, Panel.Form, Panel.Info, Panel.Signatures, Panel.View, Panel.Create];
+    [Panel.Features, Panel.Search, Panel.Outline, Panel.Pages, Panel.Annotate, Panel.Form, Panel.Info, Panel.Signatures, Panel.View, Panel.Create, Panel.Labs];
 
   private static readonly ViewerToolbarOptions HistoryCommands =
     new ViewerToolbarOptions().WithItems([.. ViewerCommandIds.Editing]).WithHonorHideToolbar(false);
@@ -168,6 +171,7 @@
     Panel.Signatures => "Signatures",
     Panel.View => "View",
     Panel.Create => "Create",
+    Panel.Labs => "Labs",
     _ => "",
   };
 
@@ -183,6 +187,7 @@
     Panel.Signatures => "✓",
     Panel.View => "⟳",
     Panel.Create => "+",
+    Panel.Labs => "⚗",
     _ => "",
   };
 
