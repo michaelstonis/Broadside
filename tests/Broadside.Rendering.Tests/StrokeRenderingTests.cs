@@ -348,8 +348,9 @@ public sealed class StrokeRenderingTests
         Assert.Equal(Black, bitmap.At(300, 400));
         Assert.Equal(Black, bitmap.At(bitmap.Width - 1, bitmap.Height - 1));
 
-        // Before the fix this took about 20 seconds; after it, well under one.
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Stroking took {elapsed}.");
+        // Before the fix this took about 20 seconds; after it, well under one. The bound leaves room for a CI runner busy with the
+        // parallel test collections, which took 6.6 seconds once.
+        Assert.True(elapsed < TimeSpan.FromSeconds(15), $"Stroking took {elapsed}.");
     }
 
     /// <summary>A circle of radius <paramref name="r"/> whose leftmost point is (<paramref name="x"/>, <paramref name="y"/>), as four cubics.</summary>
