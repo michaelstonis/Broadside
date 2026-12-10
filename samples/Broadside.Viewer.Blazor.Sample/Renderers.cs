@@ -251,6 +251,72 @@ public static partial class RenderStats
     }
 
     /// <summary>
+    /// Builds one page's display list, then renders the 256-pixel tiles a 2560 x 1800 device-pixel viewport (1280 x 900 at a device
+    /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point, centered on the page, with either backend, outside the
+    /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes"
+    /// (docs/benchmarks/huge-vector-page.md: the browser counterpart of bench/Broadside.HugeVectorPage). WebGL reads every tile back.
+    /// </summary>
+    [JSExport]
+    public static async Task<string> RenderTilesAsync(string address, int page, double scale, bool webgl)
+    {
+        const int TileSize = 256;
+        using var http = new HttpClient();
+        byte[] bytes = await http.GetByteArrayAsync(new Uri(address)).ConfigureAwait(true);
+        if (webgl)
+        {
+            await WebGLBackend.InitializeAsync().ConfigureAwait(true);
+        }
+
+        using PdfDocument document = await new PdfEngine(new PdfOptions().UseStandard14Fonts()).OpenAsync(bytes).ConfigureAwait(true);
+        PdfPage pdfPage = document.Pages[page];
+        long start = Stopwatch.GetTimestamp();
+        DisplayList list = pdfPage.CreateDisplayList();
+        double build = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        PdfRectangle crop = pdfPage.CropBox;
+        var device = new Matrix(scale, 0, 0, -scale, -crop.Left * scale, crop.Top * scale);
+        double width = crop.Width * scale, height = crop.Height * scale;
+        double left = Math.Max(0, (width - 2560) / 2), top = Math.Max(0, (height - 1800) / 2);
+        double right = Math.Min(width, left + 2560), bottom = Math.Min(height, top + 1800);
+        var tiles = new List<Matrix>();
+        for (int row = (int)(top / TileSize); row * TileSize < bottom; row++)
+        {
+            for (int column = (int)(left / TileSize); column * TileSize < right; column++)
+            {
+                tiles.Add(device * Matrix.CreateTranslation(-column * TileSize, -row * TileSize));
+            }
+        }
+
+        using var tile = new Bitmap(TileSize, TileSize);
+        using var rasterizer = new SoftwareRasterizer();
+        using WebGLBackend? gpu = webgl ? new WebGLBackend() : null;
+        double total = 0, max = 0;
+        string codes = "";
+        for (int pass = 0; pass < 2; pass++)
+        {
+            total = max = 0;
+            foreach (Matrix transform in tiles)
+            {
+                long tileStart = Stopwatch.GetTimestamp();
+                if (gpu is not null)
+                {
+                    gpu.Render(list, tile, transform);
+                    codes = string.Join(',', gpu.Diagnostics.Select(static d => d.Code).Distinct());
+                }
+                else
+                {
+                    rasterizer.Render(list, tile, transform);
+                }
+
+                double milliseconds = Stopwatch.GetElapsedTime(tileStart).TotalMilliseconds;
+                total += milliseconds;
+                max = Math.Max(max, milliseconds);
+            }
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{build:0.#};{tiles.Count};{total:0.#};{total / tiles.Count:0.##};{max:0.#};{codes}");
+    }
+
+    /// <summary>
     /// Renders one page with WebGL at <paramref name="scale"/>, decoding images at the resolution they are drawn at with
     /// <paramref name="samplesPerPixel"/> samples per device pixel, or at their own with 0 (#428); returns
     /// "texture bytes;diagnostic codes;base64 PNG". Each call is a fresh page, so the texture bytes are this render's.

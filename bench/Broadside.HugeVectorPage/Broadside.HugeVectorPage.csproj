@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Stopwatch harness behind docs/benchmarks/huge-vector-page.md: where the time of one huge vector page (contour-map.pdf) goes,
+    stage by stage, for whole pages and for the viewer's 256-pixel tiles at several zoom levels. Named Broadside.Benchmarks so it
+    sees the rasterizer's internals (Stroker, ScanlineRasterizer) to time their stages apart.
+
+      dotnet run -c Release -project bench/Broadside.HugeVectorPage [path/to/contour-map.pdf]
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Broadside.Benchmarks</AssemblyName>
+    <RootNamespace>Broadside.Benchmarks</RootNamespace>
+    <TieredPGO>true</TieredPGO>
+    <!-- The WebGL recorder runs in the browser; here only its CPU side (tessellation into the vertex buffer) is timed. -->
+    <NoWarn>$(NoWarn);CA1416;CA2000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside/Broadside.csproj" />
+    <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
+    <ProjectReference Include="../../src/Broadside.Rendering.WebGL/Broadside.Rendering.WebGL.csproj" />
+  </ItemGroup>
+
+</Project>

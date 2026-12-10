@@ -11,7 +11,11 @@ namespace Broadside.Viewer.Blazor.BrowserTests;
 /// render times, fallbacks and memory, on a desktop viewport and on a phone viewport with the CPU slowed 4x. Explicit: run with
 /// <c>BROADSIDE_CORPUS_DIR</c> set (the pdf.js corpus) and the published app under test, e.g.
 /// <c>dotnet test --project tests/Broadside.Viewer.Blazor.BrowserTests -- --filter-class "*GpuBenchmarkTests" --explicit only</c>;
-/// <c>BROADSIDE_GPU_BENCH_LABEL</c> names the build (aot, no-aot) in the table written to <c>artifacts/gpu-bench-&lt;label&gt;.md</c>.
+/// <c>BROADSIDE_GPU_BENCH_LABEL</c> names the build (aot, no-aot) in the table written to <c>artifacts/gpu-bench-&lt;label&gt;.md</c>;
+/// <c>BROADSIDE_GPU_BENCH_DOCUMENTS</c> (comma-separated paths under the corpus folder) replaces the default documents, and
+/// <c>BROADSIDE_GPU_BENCH_DESKTOP_ONLY=1</c> skips the phone, and <c>BROADSIDE_GPU_BENCH_QUERY</c> is appended to the demo's query
+/// (<c>&amp;worker=0</c> keeps the tiles on the page's thread, where the demo times them) (docs/benchmarks/huge-vector-page.md measures
+/// <c>samples/documents/pdf/contour-map.pdf</c> that way).
 /// </summary>
 public sealed class GpuBenchmarkTests(BrowserHost host)
 {
@@ -58,9 +62,13 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
         table.AppendLine("| Device | Document | Renderer | First sharp page (ms) | Scroll frames mean / p95 / max (ms), >50 ms | Zoom frames mean / p95 / max (ms), >50 ms | Tiles: mean / p95 / max (ms) | Fallback tiles | WASM heap / JS heap / textures (MiB) |");
         table.AppendLine("|---|---|---|---|---|---|---|---|---|");
         var lines = new List<string>();
-        foreach ((string device, int width, int height, float scale, bool mobile, int throttle) in Devices)
+        string[] documents = Environment.GetEnvironmentVariable("BROADSIDE_GPU_BENCH_DOCUMENTS") is { Length: > 0 } list
+            ? list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : Documents;
+        bool desktopOnly = Environment.GetEnvironmentVariable("BROADSIDE_GPU_BENCH_DESKTOP_ONLY") == "1";
+        foreach ((string device, int width, int height, float scale, bool mobile, int throttle) in desktopOnly ? Devices[..1] : Devices)
         {
-            foreach (string document in Documents)
+            foreach (string document in documents)
             {
                 string path = Path.Combine(corpus!, document);
                 if (!File.Exists(path))
@@ -137,6 +145,62 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
         Viewer.Log(table.ToString());
     }
 
+    /// <summary>
+    /// docs/benchmarks/huge-vector-page.md: the display-list build and the tiles of a 1280 x 900 viewport at 2x on
+    /// <c>samples/documents/pdf/contour-map.pdf</c> at fit, 100 %, 400 % and 1600 %, with each renderer, outside the viewer.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Measure_the_tiles_of_a_huge_vector_page()
+    {
+        BrowserHost.RequireApp();
+        string label = Environment.GetEnvironmentVariable("BROADSIDE_GPU_BENCH_LABEL") ?? "app";
+        string file = Path.Combine(FindArtifacts(), "..", "samples", "documents", "pdf", "contour-map.pdf");
+        host.Serve("contour-map.pdf", await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken));
+        string address = new Uri(host.BaseAddress, "files/contour-map.pdf").ToString();
+        var table = new StringBuilder();
+        table.AppendLine(CultureInfo.InvariantCulture, $"## {label}: contour-map.pdf, 256-pixel tiles of a 2560 x 1800 viewport");
+        table.AppendLine();
+        table.AppendLine("| Renderer | Zoom | Display-list build (ms) | Tiles | Viewport total (ms) | Mean / max tile (ms) | Diagnostics |");
+        table.AppendLine("|---|---|---:|---:|---:|---|---|");
+        double fit = Math.Min(2560 / 2383.94, 1800 / 1683.78);
+        (string Name, double Scale)[] zooms = [("fit", fit), ("1x", 96.0 / 72 * 2), ("4x", 4 * 96.0 / 72 * 2), ("16x", 16 * 96.0 / 72 * 2)];
+        foreach (bool webgl in new[] { false, true })
+        {
+            foreach ((string name, double scale) in zooms)
+            {
+                // A fresh page per run: each starts with an unused WebAssembly heap (it grows and never shrinks).
+                await using IBrowserContext context = await host.Browser.NewContextAsync();
+                IPage page = await context.NewPageAsync();
+                await page.GotoAsync(host.AppAddress.ToString());
+                await page.WaitForFunctionAsync("() => globalThis.getDotnetRuntime && document.querySelector('.bs-viewer')", null, new PageWaitForFunctionOptions { Timeout = 180_000 });
+                string result;
+                try
+                {
+                    result = await page.EvaluateAsync<string>(
+                        """
+                        async ([address, scale, webgl]) => {
+                          const exports = await getDotnetRuntime(0).getAssemblyExports('Broadside.Viewer.Blazor.Sample.dll');
+                          return await exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderTilesAsync(address, 0, scale, webgl);
+                        }
+                        """,
+                        new object[] { address, scale, webgl });
+                }
+                catch (PlaywrightException exception)
+                {
+                    // WebGL tessellates every stroke of the page for each tile; its vertex buffer can exhaust the WebAssembly heap.
+                    result = "-;-;-;-;-;" + exception.Message.Split('\n')[0];
+                }
+
+                string[] f = result.Split(';');
+                table.AppendLine(CultureInfo.InvariantCulture, $"| {(webgl ? "webgl" : "software")} | {name} | {f[0]} | {f[1]} | {f[2]} | {f[3]} / {f[4]} | {(f[5].Length == 0 ? "-" : f[5])} |");
+            }
+        }
+
+        string output = Path.Combine(FindArtifacts(), $"huge-vector-page-{label}.md");
+        await File.WriteAllTextAsync(output, table.ToString(), TestContext.Current.CancellationToken);
+        Viewer.Log(table.ToString());
+    }
+
     private static async Task<(double Milliseconds, string Codes)> RenderPageAsync(IPage page, string address, int pageIndex, bool webgl)
     {
         var times = new List<double>();
@@ -179,7 +243,8 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
         IPage page = await context.NewPageAsync();
         ICDPSession cdp = await context.NewCDPSessionAsync(page);
         await cdp.SendAsync("Emulation.setCPUThrottlingRate", new Dictionary<string, object> { ["rate"] = throttle });
-        string query = $"?file=../files/{Uri.EscapeDataString(document)}" + (renderer == "webgl" ? "&renderer=webgl" : "");
+        string query = $"?file=../files/{Uri.EscapeDataString(document)}" + (renderer == "webgl" ? "&renderer=webgl" : "")
+            + Environment.GetEnvironmentVariable("BROADSIDE_GPU_BENCH_QUERY");
         await page.GotoAsync(new Uri(host.AppAddress, query).ToString());
         await page.WaitForFunctionAsync("() => globalThis.getDotnetRuntime && document.querySelector('.bs-viewer canvas')", null, new PageWaitForFunctionOptions { Timeout = 180_000 });
         JsonElement first = default;
