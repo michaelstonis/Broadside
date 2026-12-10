@@ -188,7 +188,14 @@ internal sealed class ObjectLoader
     /// <remarks>ISO 32000-2 §7.3.10.</remarks>
     public int NextNumberFrom(int lowest)
     {
-        int next = Math.Max(lowest, _nextNumber > 0 ? _nextNumber : FirstUnusedNumber());
+        // A negative _nextNumber means the numbers above ran out: added objects took them up to 2147483647, so the first unused
+        // number of the file (below them) must not be handed out again (fuzz finding: two added objects under one number).
+        int next = _nextNumber switch
+        {
+            > 0 => Math.Max(lowest, _nextNumber),
+            < 0 => int.MaxValue,
+            _ => Math.Max(lowest, FirstUnusedNumber()),
+        };
         HashSet<int> referenced = Volatile.Read(ref _referencedAbove) ?? FindReferencedNumbers();
         while (next < int.MaxValue && referenced.Contains(next))
         {

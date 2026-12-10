@@ -311,8 +311,8 @@ public sealed class FlowLayoutResult
     /// <see cref="InlineImage"/>) without alternate text records <c>FigureWithoutAlternateText</c> (warning, with the element's reference);
     /// a drawing or page decoration that leaves the canvas unbalanced records <c>DrawingStateUnbalanced</c>, and a group kept together
     /// that is taller than a page <c>KeepTogetherTooTall</c>; a link or page reference to an id nothing has <c>AnchorNotFound</c>, a second
-    /// block with an id already used <c>AnchorDuplicate</c>, and page numbers that did not settle <c>ForwardReferencesNotConverged</c>
-    /// (<see cref="LayoutDiagnostics"/>).
+    /// block with an id already used <c>AnchorDuplicate</c>, page numbers that did not settle <c>ForwardReferencesNotConverged</c>, and
+    /// linked text that takes no space, so gets no link annotation, <c>LinkAreaEmpty</c> (<see cref="LayoutDiagnostics"/>).
     /// </summary>
     /// <remarks>ISO 32000-2 §14.9.3.</remarks>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
