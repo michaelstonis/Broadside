@@ -1,4 +1,6 @@
+using Broadside.Filters;
 using Broadside.Images;
+using Broadside.Objects;
 using Broadside.TestSupport;
 
 namespace Broadside.Fuzz;
@@ -10,7 +12,8 @@ namespace Broadside.Fuzz;
 /// through <see cref="PdfDocument.CreateImagesFromTiff"/>, <see cref="PdfDocument.CreateImageFromGif"/> or
 /// <see cref="PdfDocument.CreateImageFromBmp"/>; refusals are an <see cref="ArgumentException"/> made from the reader's
 /// <see cref="InvalidDataException"/> or a <see cref="NotSupportedException"/>, and anything else is a finding. Every image made must
-/// decode to exactly its width x height, as must its soft mask, and be the same image when made again.
+/// decode to exactly its width x height (at most its height for TIFF CCITT and JPEG data, which passes through undecoded), as must its
+/// soft mask, and be the same image when made again.
 /// </summary>
 /// <remarks>TIFF 6.0; GIF89a; the Windows GDI bitmap formats; ISO 32000-2 §8.9.5, §7.4.6, §7.4.8, §11.6.5.2.</remarks>
 internal static class ImageImportTarget
@@ -153,7 +156,13 @@ internal static class ImageImportTarget
     private static void Check(PdfImage image)
     {
         using DecodedImage decoded = image.Decode() ?? throw new InvalidOperationException("A made image does not decode.");
-        if (decoded.Geometry.Width != image.Width || decoded.DecodedRows != image.Height)
+
+        // TIFF CCITT and JPEG data passes through undecoded (CCITTFaxDecode, DCTDecode), as CreateImageFromJpeg passes a JPEG file:
+        // damaged data stays damaged, and its decode stops at the damage with a diagnostic, as the jpeg-reader target accepts.
+        // Every image the importers decode and write themselves must decode whole.
+        bool passedThrough = image.Dictionary.TryGetValue(FilterNames.Filter, out CosObject? filter)
+            && (FilterNames.CcittFaxDecode.Equals(filter) || FilterNames.DctDecode.Equals(filter));
+        if (decoded.Geometry.Width != image.Width || decoded.DecodedRows > image.Height || (!passedThrough && decoded.DecodedRows != image.Height))
         {
             throw new InvalidOperationException($"A made {image.Width} x {image.Height} image decodes to {decoded.Geometry.Width} x {decoded.DecodedRows}.");
         }

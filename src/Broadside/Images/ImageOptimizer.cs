@@ -88,7 +88,18 @@ internal static class ImageOptimizer
     public static List<PdfImageOptimizationResult> Apply(PdfDocument document, PdfImageOptimization options, CompressionLevel level)
     {
         List<PdfImageOptimizationResult> results = Plan(document, options);
+
+        // A mask is resampled with the first image that uses it, once; a mask that is also placed as an image of its own is left to
+        // its own result, which planned from its size before the pass (a soft mask's size need not match its image's, §11.6.5.2).
         var masksDone = new HashSet<CosStream>(ReferenceEqualityComparer.Instance);
+        foreach (PdfImageOptimizationResult result in results)
+        {
+            if (result.Image.Stream is { } placed)
+            {
+                masksDone.Add(placed);
+            }
+        }
+
         foreach (PdfImageOptimizationResult result in results)
         {
             if (result.Actions != PdfImageOptimizationActions.None && result.Image.Stream is { } stream)
