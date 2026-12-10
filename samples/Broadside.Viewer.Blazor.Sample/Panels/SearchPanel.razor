@@ -29,6 +29,9 @@
         <button @onclick="CopyAsync">Copy</button>
       </span>
     </div>
+    <div class="row redact-matches">
+      <button @onclick="MarkForRedactionAsync" disabled="@(!search.IsSearchComplete || Demo.Viewer?.Redaction is null)" data-action="redact-matches">Mark all for redaction</button>
+    </div>
     <ul class="list results">
       @for (int i = 0; i < matches.Count && i < 200; i++)
       {
@@ -78,6 +81,11 @@ else
       _search?.Changed += OnSearchChanged;
     }
 
+    if (_search is { Query.Length: > 0 } started && _query.Length == 0)
+    {
+      _query = started.Query; // a search started elsewhere (the redaction feature) shows its query
+    }
+
     return Task.CompletedTask;
   }
 
@@ -111,6 +119,21 @@ else
       _query,
       new TextSearchOptions().WithMatchCase(_matchCase).WithWholeWord(_wholeWord).WithMatchDiacritics(_matchDiacritics),
       Demo.Viewer?.State.PageIndex ?? 0);
+  }
+
+  // The redaction mode's "mark all results" (#653): one redaction mark per match, recorded as one undoable step. The marks are
+  // previewed and applied (after a confirmation) from the Annotate panel.
+  private async Task MarkForRedactionAsync()
+  {
+    if (_search is not { } search || Demo.Viewer?.Redaction is not { } redaction)
+    {
+      return;
+    }
+
+    IReadOnlyList<AnnotationTarget> marks = await redaction.MarkMatchesAsync(search.Matches, Demo.WorkToken);
+    Demo.Report(marks.Count == 0
+      ? redaction.LastError ?? "No results could be marked."
+      : $"Marked {marks.Count} results for redaction. Preview and apply them in the Annotate panel (Draw, sign and redact).");
   }
 
   private void Reveal(SearchMatch? match)

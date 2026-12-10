@@ -1,0 +1,32 @@
+@inject Demo Demo
+
+@* The 1.1 viewer features (DemoFeatures.All): each opens the document and panel that show it, and turns it on. *@
+<ul class="list features">
+  @foreach (DemoFeature feature in DemoFeatures.All)
+  {
+    @if (!DocumentsOnly || feature.File is not null)
+    {
+      <li>
+        <button class="list-item" @onclick="() => Demo.TryFeatureAsync(feature)" data-feature="@feature.Id">
+          <span>@feature.Title</span>
+          @if (DocumentsOnly)
+          {
+            <small>@FileName(feature.File!) · @feature.Where</small>
+          }
+          else
+          {
+            <small>@feature.Description</small>
+            <small class="where">@feature.Where</small>
+          }
+        </button>
+      </li>
+    }
+  }
+</ul>
+
+@code {
+  /// <summary>Gets or sets whether to list only the features that open a document of their own (the gallery's list).</summary>
+  [Parameter] public bool DocumentsOnly { get; set; }
+
+  private static string FileName(string file) => file[(file.LastIndexOf('/') + 1)..];
+}

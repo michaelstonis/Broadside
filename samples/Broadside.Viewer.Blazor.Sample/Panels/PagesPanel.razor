@@ -4,9 +4,15 @@
   Organize pages</label>
 @if (_organize)
 {
-  <p class="hint">The built-in <code>PdfPageOrganizer</code>: drag thumbnails to reorder, ⟳ rotates, + inserts a blank page, Delete removes the
-    selection. Ctrl+Z on the viewer undoes each change.</p>
-  <PdfPageOrganizer Viewer="Demo.Viewer" />
+  <p class="hint">The built-in <code>PdfPageOrganizer</code>: drag thumbnails to reorder (Shift or Ctrl selects more), ⟳ rotates, + inserts a
+    blank page, Delete removes the selection. Each page shows its label (ISO 32000-2 §12.4.2), which follows the edits. ↶ in the top
+    bar, or Ctrl+Z, undoes each change.</p>
+  <PdfPageOrganizer @ref="_organizer" Viewer="Demo.Viewer" />
+  <div class="row organizer-actions">
+    <button @onclick="ExtractAsync" disabled="@(!HasSelection)" data-action="organizer-extract">Extract selected pages</button>
+  </div>
+  <p class="hint">Extract saves the selected pages as a new PDF (<code>PageOrganizer.ExtractAsync</code>); “+ From file…” inserts the
+    pages of a PDF from this device.</p>
 }
 else
 {
@@ -45,6 +51,10 @@ else
   private bool _more;
   private PageLabelTable? _labels;
   private bool _organize;
+  private PdfPageOrganizer? _organizer;
+  private PageOrganizer? _model;
+
+  private bool HasSelection => _organizer?.Organizer is { Selected.Count: > 0 };
 
   /// <summary>Gets or sets whether the viewer is in dark mode: the thumbnails are drawn with the session's color filter, so they are drawn again when it changes.</summary>
   [Parameter] public bool DarkMode { get; set; }
@@ -53,8 +63,52 @@ else
 
   protected override Task OnDemoChangedAsync()
   {
+    // The "Page organizer" feature opens the panel in the organizer.
+    if (Demo.OrganizePages)
+    {
+      Demo.OrganizePages = false;
+      _organize = true;
+    }
+
     Reload();
     return Task.CompletedTask;
+  }
+
+  // The action buttons follow the organizer's selection.
+  protected override void OnAfterRender(bool firstRender)
+  {
+    PageOrganizer? model = _organize ? _organizer?.Organizer : null;
+    if (!ReferenceEquals(model, _model))
+    {
+      _model?.SelectionChanged -= OnSelectionChanged;
+      _model = model;
+      _model?.SelectionChanged += OnSelectionChanged;
+      StateHasChanged();
+    }
+  }
+
+  private void OnSelectionChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+  // Extracts the selected pages into a new PDF and hands it to the browser as a download.
+  private async Task ExtractAsync()
+  {
+    if (_organizer?.Organizer is not { Selected.Count: > 0 } model)
+    {
+      return;
+    }
+
+    try
+    {
+      using var output = new MemoryStream();
+      await model.ExtractAsync([.. model.Selected.Order()], output, Demo.WorkToken);
+      await Demo.DownloadAsync(Path.GetFileNameWithoutExtension(Demo.Name) + "-pages.pdf", output.ToArray());
+    }
+#pragma warning disable CA1031 // shown to the user
+    catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+    {
+      Demo.Report($"The pages could not be extracted: {exception.Message}");
+    }
   }
 
   protected override void OnParametersSet() => Reload();
@@ -96,7 +150,11 @@ else
     _ = RenderAsync(documentChanged, _work.Token);
   }
 
-  protected override void OnClosed() => _work?.Cancel();
+  protected override void OnClosed()
+  {
+    _work?.Cancel();
+    _model?.SelectionChanged -= OnSelectionChanged;
+  }
 
   // The core's PageThumbnails draws each page from the display list in the session's shared cache (the list the viewer built, or the one
   // the viewer will use), after the viewer's own tiles; the panel only keeps the pictures.

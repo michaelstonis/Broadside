@@ -239,6 +239,121 @@ public sealed class Demo(HttpClient http, NavigationManager navigation, IJSRunti
     /// <summary>Gets or sets the panel the shell should open for the document just opened (taken and cleared by the shell).</summary>
     public string? SuggestedPanel { get; set; }
 
+    /// <summary>Gets or sets whether the Pages panel opens in the page organizer (taken and cleared by the panel).</summary>
+    public bool OrganizePages { get; set; }
+
+    /// <summary>Gets the original side of the compare view (#680), or null when the demo is not comparing.</summary>
+    public DocumentSession? CompareOriginal { get; private set; }
+
+    /// <summary>Gets the revised side of the compare view, or null when the demo is not comparing.</summary>
+    public DocumentSession? CompareRevised { get; private set; }
+
+    /// <summary>Gets whether the shell shows the compare view instead of the viewer.</summary>
+    public bool IsComparing => CompareOriginal is not null && CompareRevised is not null;
+
+    /// <summary>
+    /// Shows a feature: opens its document (unless it is already open), its panel, and turns it on once the viewer shows the
+    /// document. The compare feature switches to the compare view; every other feature leaves it.
+    /// </summary>
+    public async Task TryFeatureAsync(DemoFeature feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (feature.Id == "compare")
+        {
+            await StartCompareAsync().ConfigureAwait(true);
+            SuggestedPanel = feature.Panel;
+            Refresh();
+            return;
+        }
+
+        await StopCompareAsync().ConfigureAwait(true);
+        if (feature.File is { } file && Address != file)
+        {
+            await OpenGalleryAsync(new GalleryEntry(file, feature.Title)).ConfigureAwait(true);
+            if (Address != file)
+            {
+                return; // it did not open: the message says why
+            }
+        }
+
+        SuggestedPanel = feature.Panel;
+        Refresh();
+        if (feature.Start is { } start && await WhenViewerReadyAsync().ConfigureAwait(true) is { } viewer)
+        {
+            await start(this, viewer).ConfigureAwait(true);
+            Refresh();
+        }
+    }
+
+    /// <summary>Opens the corpus pair compare-original.pdf and compare-revised.pdf in the compare view (#680).</summary>
+    public async Task StartCompareAsync()
+    {
+        if (IsComparing)
+        {
+            return;
+        }
+
+        try
+        {
+            byte[] original = await http.GetByteArrayAsync(Resolve("documents/compare-original.pdf")).ConfigureAwait(true);
+            byte[] revised = await http.GetByteArrayAsync(Resolve("documents/compare-revised.pdf")).ConfigureAwait(true);
+            CompareOriginal = DocumentSession.Open(original, Options);
+            CompareRevised = DocumentSession.Open(revised, Options);
+        }
+#pragma warning disable CA1031 // shown to the user
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            Report($"The documents to compare could not be opened: {exception.Message}");
+            return;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Leaves the compare view: the viewer shows the open document again.</summary>
+    public async Task StopCompareAsync()
+    {
+        if (CompareOriginal is null && CompareRevised is null)
+        {
+            return;
+        }
+
+        DocumentSession? original = CompareOriginal;
+        DocumentSession? revised = CompareRevised;
+        CompareOriginal = null;
+        CompareRevised = null;
+        Refresh();
+
+        // The compare view lets go of the sessions when the shell re-renders; they close after that.
+        await Task.Yield();
+        if (original is not null)
+        {
+            await original.DisposeAsync().ConfigureAwait(true);
+        }
+
+        if (revised is not null)
+        {
+            await revised.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Waits until the viewer shows the open document (it binds a new session in its next render), or gives up after 10 s.</summary>
+    public async Task<PdfViewer?> WhenViewerReadyAsync()
+    {
+        for (int i = 0; i < 500; i++)
+        {
+            if (Viewer is { } viewer && Session is { } session && ReferenceEquals(viewer.Session, session) && State.PageCount > 0)
+            {
+                return viewer;
+            }
+
+            await Task.Delay(20).ConfigureAwait(true);
+        }
+
+        return null;
+    }
+
     /// <summary>Opens a document from an address through HTTP range requests: page 1 of a linearized file shows before the rest arrives.</summary>
     public Task OpenUrlAsync(string address) => RunOpenAsync(address, async token =>
     {
@@ -340,6 +455,16 @@ public sealed class Demo(HttpClient http, NavigationManager navigation, IJSRunti
         if (Session is not null)
         {
             await Session.DisposeAsync().ConfigureAwait(true);
+        }
+
+        if (CompareOriginal is not null)
+        {
+            await CompareOriginal.DisposeAsync().ConfigureAwait(true);
+        }
+
+        if (CompareRevised is not null)
+        {
+            await CompareRevised.DisposeAsync().ConfigureAwait(true);
         }
     }
 
