@@ -162,6 +162,22 @@ public sealed class MarkdownFlowTests
         Assert.DoesNotContain(document.Diagnostics, diagnostic => diagnostic.Kind == LayoutDiagnostics.AnchorNotFound);
     }
 
+    /// <summary>
+    /// The <c>markdown</c> fuzz finding of run 48393781921: after a right-to-left letter, a link whose text is one combining mark has no
+    /// width, so the link annotation had no area and generating its appearance threw. The link gets no annotation and a diagnostic.
+    /// </summary>
+    [Theory]
+    [InlineData("ڮ [̳](https://example.com)\n")]
+    [InlineData("ڮ [̳](#top)\n\n# Top\n")]
+    public void A_link_whose_text_takes_no_space_gets_no_annotation_and_a_diagnostic(string markdown)
+    {
+        using PdfDocument document = FromMarkdown(markdown);
+
+        Assert.Empty(document.Pages[0].Annotations.OfType<PdfLinkAnnotation>());
+        Diagnostic diagnostic = Assert.Single(document.Diagnostics, diagnostic => diagnostic.Kind == LayoutDiagnostics.LinkAreaEmpty);
+        Assert.Equal(DiagnosticSeverity.Information, diagnostic.Severity);
+    }
+
     [Fact]
     public void An_image_from_the_base_directory_is_a_Figure_with_its_alternate_text()
     {
