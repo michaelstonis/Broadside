@@ -78,6 +78,12 @@ internal sealed class ScanlineRasterizer : IDisposable
     private uint[] _spareRadix = [];
     private long[] _sortedKeys = [];
 
+    /// <summary>Gets the width of the area the shape is clipped to, in pixels.</summary>
+    public int Width => _width;
+
+    /// <summary>Gets the height of the area the shape is clipped to, in pixels.</summary>
+    public int Height => _height;
+
     /// <summary>Starts a new shape clipped to <c>[0, width) × [0, height)</c>.</summary>
     public void Reset(int width, int height)
     {
@@ -132,12 +138,6 @@ internal sealed class ScanlineRasterizer : IDisposable
         get => _union;
         set => _union = value && Rule == CoverageRule.Exact;
     }
-
-    /// <summary>Gets the width of the bitmap the shape is clipped to, in pixels.</summary>
-    public int Width => _width;
-
-    /// <summary>Gets the height of the bitmap the shape is clipped to, in pixels.</summary>
-    public int Height => _height;
 
     /// <summary>Starts a new shape with the size of the last one.</summary>
     public void Clear() => Reset(_width, _height);

@@ -43,6 +43,12 @@ internal sealed class Stroker
     /// <summary>The most line segments one curve or arc is flattened into.</summary>
     private const int MaxSegments = 1000;
 
+    /// <summary>The fewest segments of an arc that is checked against the bitmap before it is flattened.</summary>
+    private const int CulledArcSegments = 8;
+
+    /// <summary>How many times a curve much larger than the bitmap is halved to find the pieces near it.</summary>
+    private const int MaxSplits = 24;
+
     /// <summary>Device coordinates are kept within ±2^40 pixels, as the fill path keeps them.</summary>
     private const double CoordinateLimit = 1099511627776.0;
 
@@ -51,6 +57,9 @@ internal sealed class Stroker
 
     /// <summary>The most dash boundaries one stroke dispenses before drawing the rest solid.</summary>
     private const int MaxDashes = 1 << 20;
+
+
+
 
     private readonly ScanlineRasterizer _scan;
 
@@ -88,6 +97,8 @@ internal sealed class Stroker
     private double _miterLimitSquared;
     private bool _snapping;
     private double _snapOffset;
+    private bool _cullCurves;
+    private double _curveReach;
 
     // The outline polygon being emitted, in device pixels.
     private bool _hasPoint;
@@ -254,6 +265,12 @@ internal sealed class Stroker
             _dashPhase = double.IsFinite(phase) && phase > 0 ? phase % _dashPeriod : 0;
             _dashBudget = MaxDashes;
         }
+
+        // How far from its centre line the outline of a piece reaches, in device pixels: a round join or cap reaches the pen's
+        // radius, a projecting square cap √2 times it, a miter its limit times it; and a pixel to spare.
+        double extent = _join == LineJoin.Miter ? Math.Max(Math.Sqrt(_miterLimitSquared), Math.Sqrt(2)) : Math.Sqrt(2);
+        _curveReach = (_radius * _arcScale * extent) + 1;
+        _cullCurves = _dashLength == 0 && !_snapping && double.IsFinite(_curveReach);
     }
 
     private void Add(Vec point, bool smooth)
@@ -272,27 +289,41 @@ internal sealed class Stroker
     }
 
     /// <summary>Flattens a quadratic curve from the current point in user space, as finely as its device image needs.</summary>
-    private void Quad(Vec control, Vec to)
+    private void Quad(Vec control, Vec to) => Quad(_user[_count - 1], control, to, smoothEnd: false, depth: 0);
+
+    private void Quad(Vec from, Vec control, Vec to, bool smoothEnd, int depth)
     {
-        Vec from = _user[_count - 1];
         Vec d0 = Apply(_userToDevice, from);
         Vec d1 = Apply(_userToDevice, control);
         Vec d2 = Apply(_userToDevice, to);
         int n = Segments(Length(d0.X - (2 * d1.X) + d2.X, d0.Y - (2 * d1.Y) + d2.Y) / (4 * Tolerance));
+        switch (n > 1 ? Cull(d0, d1, d2, d2, depth) : CurveCulling.None)
+        {
+            case CurveCulling.Chord:
+                n = 1;
+                break;
+            case CurveCulling.Split:
+                Vec middle = (from + (control * 2) + to) / 4;
+                Quad(from, (from + control) / 2, middle, smoothEnd: true, depth + 1);
+                Quad(middle, (control + to) / 2, to, smoothEnd, depth + 1);
+                return;
+        }
+
         for (int i = 1; i <= n; i++)
         {
             double t = (double)i / n;
             double u = 1 - t;
             Add(i == n ? to : new Vec(
                 (u * u * from.X) + (2 * u * t * control.X) + (t * t * to.X),
-                (u * u * from.Y) + (2 * u * t * control.Y) + (t * t * to.Y)), smooth: i < n);
+                (u * u * from.Y) + (2 * u * t * control.Y) + (t * t * to.Y)), smooth: i < n || smoothEnd);
         }
     }
 
     /// <summary>Flattens a cubic curve from the current point in user space, as finely as its device image needs.</summary>
-    private void Cubic(Vec control1, Vec control2, Vec to)
+    private void Cubic(Vec control1, Vec control2, Vec to) => Cubic(_user[_count - 1], control1, control2, to, smoothEnd: false, depth: 0);
+
+    private void Cubic(Vec from, Vec control1, Vec control2, Vec to, bool smoothEnd, int depth)
     {
-        Vec from = _user[_count - 1];
         Vec d0 = Apply(_userToDevice, from);
         Vec d1 = Apply(_userToDevice, control1);
         Vec d2 = Apply(_userToDevice, control2);
@@ -303,6 +334,24 @@ internal sealed class Stroker
             Length(d0.X - (2 * d1.X) + d2.X, d0.Y - (2 * d1.Y) + d2.Y),
             Length(d1.X - (2 * d2.X) + d3.X, d1.Y - (2 * d2.Y) + d3.Y));
         int n = Segments(3 * d / (4 * Tolerance));
+        switch (n > 1 ? Cull(d0, d1, d2, d3, depth) : CurveCulling.None)
+        {
+            case CurveCulling.Chord:
+                n = 1;
+                break;
+            case CurveCulling.Split:
+                // De Casteljau at t = 1/2: the halves together are the curve.
+                Vec p01 = (from + control1) / 2;
+                Vec p12 = (control1 + control2) / 2;
+                Vec p23 = (control2 + to) / 2;
+                Vec p012 = (p01 + p12) / 2;
+                Vec p123 = (p12 + p23) / 2;
+                Vec middle = (p012 + p123) / 2;
+                Cubic(from, p01, p012, middle, smoothEnd: true, depth + 1);
+                Cubic(middle, p123, p23, to, smoothEnd, depth + 1);
+                return;
+        }
+
         for (int i = 1; i <= n; i++)
         {
             double t = (double)i / n;
@@ -313,8 +362,47 @@ internal sealed class Stroker
             double e = t * t * t;
             Add(i == n ? to : new Vec(
                 (a * from.X) + (b * control1.X) + (c * control2.X) + (e * to.X),
-                (a * from.Y) + (b * control1.Y) + (c * control2.Y) + (e * to.Y)), smooth: i < n);
+                (a * from.Y) + (b * control1.Y) + (c * control2.Y) + (e * to.Y)), smooth: i < n || smoothEnd);
         }
+    }
+
+    /// <summary>
+    /// Decides how a curve that would be flattened into several pieces is drawn, from the bounds of its control points in device
+    /// space (a curve stays within them) widened by how far its outline reaches (issue #620: a huge glyph stroked with a huge pen
+    /// flattened every curve into a thousand pieces, each joined to the next by an arc, nearly all of them off the bitmap).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// When the widened bounds miss the scan converter's area, the curve is drawn as its chord: the chord, its offsets, joins and caps
+    /// lie in those bounds too and meet the rest of the outline where the curve's do, so the winding of every pixel stays the same
+    /// (what lies left of the area reaches it only as the rows it spans, which depend on the ends alone). When they meet the area but
+    /// are many times larger than it and than the reach, the curve is split in two and each half decided again, so only the pieces near the bitmap are
+    /// flattened finely; the halves are the curve, and the point between them is joined as smoothly as a flattened curve's.
+    /// </para>
+    /// <para>Not when dashing, whose pattern follows the flattened length, nor with stroke adjustment, which moves vertices.</para>
+    /// </remarks>
+    private CurveCulling Cull(Vec d0, Vec d1, Vec d2, Vec d3, int depth)
+    {
+        if (!_cullCurves)
+        {
+            return CurveCulling.None;
+        }
+
+        double minX = Math.Min(Math.Min(d0.X, d1.X), Math.Min(d2.X, d3.X)) - _curveReach;
+        double minY = Math.Min(Math.Min(d0.Y, d1.Y), Math.Min(d2.Y, d3.Y)) - _curveReach;
+        double maxX = Math.Max(Math.Max(d0.X, d1.X), Math.Max(d2.X, d3.X)) + _curveReach;
+        double maxY = Math.Max(Math.Max(d0.Y, d1.Y), Math.Max(d2.Y, d3.Y)) + _curveReach;
+        int width = _scan.Width;
+        int height = _scan.Height;
+        if (maxX <= 0 || maxY <= 0 || minX >= width || minY >= height)
+        {
+            return CurveCulling.Chord;
+        }
+
+        // Halving pays only while the halves can fall off the bitmap: while the curve is many times larger than the bitmap and
+        // than its outline's reach, so that only a few pieces near the bitmap are ever flattened finely.
+        double extent = Math.Max(maxX - minX, maxY - minY) - (2 * _curveReach);
+        return depth < MaxSplits && extent > 4 * (Math.Max(width, height) + _curveReach) ? CurveCulling.Split : CurveCulling.None;
     }
 
     private static int Segments(double squared) =>
@@ -809,7 +897,7 @@ internal sealed class Stroker
             n = step > 0 ? (int)Math.Clamp(Math.Ceiling(sweep / step), 1, MaxSegments) : MaxSegments;
         }
 
-        if (n == 1)
+        if (n == 1 || (n > CulledArcSegments && ArcMissesBitmap(center, from, sweep)))
         {
             return;
         }
@@ -821,6 +909,48 @@ internal sealed class Stroker
         {
             offset = new Vec((offset.X * cos) - (offset.Y * sin), (offset.X * sin) + (offset.Y * cos));
             LineTo(center + offset);
+        }
+    }
+
+    /// <summary>
+    /// Whether the arc of <see cref="Arc"/> lies in a convex region that misses the scan converter's area: within a quarter turn, the
+    /// triangle of its ends and their tangents' intersection; beyond, the square around its circle. Its chord lies in that region
+    /// too, so where the arc is replaced by it the winding of every pixel stays the same: what lies left of the area reaches it only
+    /// as the rows it spans, which depend on the ends alone (issue #620: a huge pen made every join between a curve's flattened
+    /// pieces an arc of a thousand segments, nearly all of them off the bitmap).
+    /// </summary>
+    private bool ArcMissesBitmap(Vec center, Vec from, double sweep)
+    {
+        (double sin, double cos) = DeterministicMath.SinCos(-sweep);
+        Vec to = new((from.X * cos) - (from.Y * sin), (from.X * sin) + (from.Y * cos));
+        double minX = double.PositiveInfinity;
+        double minY = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity;
+        double maxY = double.NegativeInfinity;
+        if (sweep <= Math.PI / 2)
+        {
+            Include(center + from);
+            Include(center + to);
+            Include(center + ((from + to) / (1 + cos)));
+        }
+        else
+        {
+            double r = Length(from.X, from.Y);
+            Include(center + new Vec(-r, -r));
+            Include(center + new Vec(r, -r));
+            Include(center + new Vec(r, r));
+            Include(center + new Vec(-r, r));
+        }
+
+        return maxX <= 0 || maxY <= 0 || minX >= _scan.Width || minY >= _scan.Height;
+
+        void Include(Vec pen)
+        {
+            Vec device = Apply(_penToDevice, pen);
+            minX = Math.Min(minX, device.X);
+            minY = Math.Min(minY, device.Y);
+            maxX = Math.Max(maxX, device.X);
+            maxY = Math.Max(maxY, device.Y);
         }
     }
 
@@ -849,6 +979,19 @@ internal sealed class Stroker
             _scan.AddLine(_last.X, _last.Y, _first.X, _first.Y);
             _hasPoint = false;
         }
+    }
+
+    /// <summary>How a curve is drawn (<see cref="Cull"/>).</summary>
+    private enum CurveCulling
+    {
+        /// <summary>Flattened as finely as its device image needs.</summary>
+        None,
+
+        /// <summary>As its chord: everything it draws lies off the bitmap.</summary>
+        Chord,
+
+        /// <summary>Halved, each half decided again: it is many times larger than the bitmap.</summary>
+        Split,
     }
 
     /// <summary>A point or vector of the stroker.</summary>

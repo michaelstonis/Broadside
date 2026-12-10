@@ -216,6 +216,7 @@ public sealed class PathCullerTests
         using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.Latin1.GetBytes(content)));
         DisplayList list = document.Pages[0].CreateDisplayList();
         using var rasterizer = new SoftwareRasterizer();
+        rasterizer.Culler.MinimumPoints = 0;
         using var tile = new Bitmap(TileSize, TileSize);
         var capture = new Capture(default) { Record = false };
         bool painted = false;
@@ -248,7 +249,7 @@ public sealed class PathCullerTests
     /// <summary>Runs every path of a replay through a <see cref="PathCuller"/> for a 64-pixel tile and records what it keeps.</summary>
     internal sealed class Capture(Matrix device) : IRenderingBackend
     {
-        private readonly PathCuller _culler = new();
+        private readonly PathCuller _culler = new() { MinimumPoints = 0 };
         private readonly Stack<Matrix> _saved = new();
         private Matrix _device = device;
         private Matrix _toDevice = device;

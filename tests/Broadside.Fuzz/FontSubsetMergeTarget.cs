@@ -72,14 +72,28 @@ internal static class FontSubsetMergeTarget
         }
     }
 
-    /// <summary>Whether the glyph's own font selects a glyph other than 0 for its code (an embedded program's glyph, §9.6.5, §9.7.4.2).</summary>
+    /// <summary>
+    /// Whether the glyph's own font selects a glyph other than 0 for its code (an embedded program's glyph, §9.6.5, §9.7.4.2) that
+    /// is not a blank of width 0. FontSubsetMerge takes a simple font's code whose glyph draws nothing, has width 0 and has no
+    /// ToUnicode entry for one its subset left out, as a subset writes it, and lets another font's glyph, width and text replace it
+    /// (1.1.0-rc.1 fuzz run; listed in docs/known-limitations.md).
+    /// </summary>
     private static bool Shows(Text.TextGlyph glyph) => glyph.Font switch
     {
-        Fonts.PdfTrueTypeFont font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) > 0,
-        Fonts.PdfType1Font font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) > 0,
+        Fonts.PdfTrueTypeFont font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
+        Fonts.PdfType1Font font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
         Fonts.PdfType0Font { DescendantFont: { Program: not null } descendant } => descendant.GetGlyphId((int)glyph.CharacterCode) > 0,
         _ => true,
     };
+
+    /// <summary>Whether a simple font's code draws nothing, advances nothing and has no ToUnicode entry.</summary>
+    private static bool Blank(Fonts.PdfSimpleFont font, int glyph, byte code)
+    {
+        Span<char> buffer = stackalloc char[Fonts.FontUnicode.MaxLength];
+        return font.GetWidth(code) == 0
+            && font.ToUnicodeMap?.TryMap(code, 1, buffer, out _, out _) is not true
+            && font.Program!.GetOutline(glyph, new Fonts.GlyphOutline()) == Fonts.GlyphOutlineStatus.Empty;
+    }
 
     private static byte[] Save(PdfDocument document, PdfSaveOptions options)
     {

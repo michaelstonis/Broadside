@@ -215,6 +215,40 @@ public sealed class RedactionImageTests
         Assert.Contains("EI\n Q 1 0 0 1 0 0 cm", content, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// An inline DCT image whose dictionary gives another height than its frame header (the <c>redact</c> fuzz findings of run
+    /// 48393781921): its samples are decoded at the data's size, so the rewritten image says that size, and the blanked rows stay
+    /// under the area instead of being stretched over the dictionary's height.
+    /// </summary>
+    [Fact]
+    public void An_inline_image_whose_data_has_another_size_than_its_dictionary_is_written_at_the_data_size()
+    {
+        string jpeg;
+        using (PdfDocument source = PdfDocument.Create())
+        {
+            byte[] gray = new byte[4 * 4];
+            gray.AsSpan().Fill(200);
+            PdfImage created = source.CreateImage(gray, new PdfImageLayout(4, 4, PdfDeviceGrayColorSpace.Instance), PdfImageCompression.Dct);
+            jpeg = Convert.ToHexString(((CosStream)source.Resolve(created.Reference!)).EncodedData.Span);
+        }
+
+        using PdfDocument document = RedactionSamples.Open($"q 100 0 0 100 100 100 cm BI /W 4 /H 8 /CS /G /BPC 8 /F [/AHx /DCT] ID {jpeg}> EI Q");
+        PdfPage page = document.Pages[0];
+
+        // The top half of the image: rows 0 and 1 of the four the data holds.
+        PdfRedactionResult result = page.Redact([RedactionSamples.Area(90, 150, 210, 210)]);
+
+        Assert.Equal(1, result.ImagesChanged);
+        PdfImage image = Assert.Single(page.ExtractImages()).Image;
+        Assert.Equal((4, 4), (image.Width, image.Height));
+        byte[] samples = Samples(image);
+        Assert.Equal(16, samples.Length);
+        for (int index = 0; index < samples.Length; index++)
+        {
+            Assert.True(index < 8 ? samples[index] == 0 : samples[index] > 150, $"Sample {index} is {samples[index]}.");
+        }
+    }
+
     [Fact]
     public void A_DCT_image_is_encoded_again_with_DCT()
     {

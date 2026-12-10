@@ -394,7 +394,7 @@ internal static class SavePlan
     {
         CrossReference crossReference = loader.CrossReference;
         CosDictionary sourceTrailer = crossReference.Trailer;
-        RefuseRebuiltCrossReference(crossReference);
+        RefuseRebuiltCrossReference(crossReference, loader.Header.Offset);
         EncryptionPlan encryption = EncryptionPlan.Create(loader, security, options, incremental: true);
 
         var objects = new List<WriterObject>();
@@ -511,14 +511,28 @@ internal static class SavePlan
     /// <c>startxref</c> (the update's <c>Prev</c> names the section read for it), an offset that points at white-space before its
     /// section, a malformed table line, or an entry whose object is found a few bytes away.
     /// </summary>
-    /// <remarks>ISO 32000-2 §7.5.5 and §7.5.6.</remarks>
-    /// <exception cref="NotSupportedException">The cross-reference information was rebuilt.</exception>
-    private static void RefuseRebuiltCrossReference(CrossReference crossReference)
+    /// <remarks>
+    /// <para>
+    /// Also refused (issue #620, 1.1.0-rc.1 run): a newest section that lies before the <c>%PDF-</c> header, which a wrong
+    /// <c>startxref</c> can lead to in a file with bytes in front of its header. Every offset the update states is relative to the
+    /// header (§7.5.2), so its <c>Prev</c> would be negative; a reader of the updated file then repairs the chain its own way and may
+    /// reach a trailer the original read never used (an <c>Encrypt</c> entry among them, so the update would not open).
+    /// </para>
+    /// <para>ISO 32000-2 §7.5.2, §7.5.5 and §7.5.6.</para>
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The cross-reference information was rebuilt, or its newest section precedes the header.</exception>
+    private static void RefuseRebuiltCrossReference(CrossReference crossReference, long headerOffset)
     {
         if (crossReference.Sections[0].IsReconstructed || crossReference.IsChainRepaired)
         {
             throw new NotSupportedException(
                 "The document's cross-reference information is damaged and had to be rebuilt; an incremental update would keep the damaged sections, which a reader of the updated file goes back through and may repair differently. Save a complete file instead.");
+        }
+
+        if (crossReference.Sections[0].Offset < headerOffset)
+        {
+            throw new NotSupportedException(
+                "The document's newest cross-reference section lies before its %PDF- header, where no offset relative to the header can point; an incremental update could not name it as its Prev. Save a complete file instead.");
         }
     }
 

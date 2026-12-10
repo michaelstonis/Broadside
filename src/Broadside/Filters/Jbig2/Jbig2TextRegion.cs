@@ -182,7 +182,8 @@ internal static class Jbig2TextRegion
                     int height = symbol.Height;
                     if (ri != 0)
                     {
-                        if (!Refine(ref coder, parameters, symbol, maxPixels, out rented, out width, out height))
+                        // A refined instance larger than what is left of the budget would exhaust it: not decoded at all.
+                        if (!Refine(ref coder, parameters, symbol, Math.Min(maxPixels, work), out rented, out width, out height))
                         {
                             return coder.Invalid ? Jbig2TextResult.Truncated : Jbig2TextResult.LimitExceeded;
                         }

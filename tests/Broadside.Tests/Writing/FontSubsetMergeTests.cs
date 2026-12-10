@@ -370,6 +370,36 @@ public sealed class FontSubsetMergeTests
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(800, false)]
+    [InlineData(0, true)]
+    public void A_blank_code_gives_way_to_a_glyph_only_when_it_has_no_width_of_its_own(int blankWidth, bool merges)
+    {
+        // Fuzz finding (1.1.0-rc.1, font-subset-merge): the first font draws A as a blank 800 wide, which a page shows; it gave way
+        // to the second font's A, 500 wide, and the text after it moved. A blank of width 0 is a code a subset left out.
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages.Add(document.Pages[0].MediaBox);
+        CosReference left = AddSimple(document, "AAAAAA+BroadsideTest", SimpleKind.TrueType, Program(blank: [1]), widths: [blankWidth, 510, 520, 530, 540]);
+        CosReference right = AddSimple(document, "BBBBBB+BroadsideTest", SimpleKind.TrueType, Program());
+        ShowText(document, 0, left, "AB");
+        ShowText(document, 1, right, "AB");
+        string[] geometry = [Geometry(document, 0), Geometry(document, 1)];
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, Merging()));
+
+        Assert.Equal(merges ? left : right, FontReference(reopened, 1));
+        if (merges)
+        {
+            Assert.Equal(geometry[1], Geometry(reopened, 1));
+        }
+        else
+        {
+            Assert.Equal(geometry, (string[])[Geometry(reopened, 0), Geometry(reopened, 1)]);
+            Diagnostic diagnostic = Assert.Single(document.Diagnostics, item => item.Code == SavingDiagnostics.FontSubsetNotMerged.Name);
+            Assert.Contains("code 65 has the width", diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_TrueType_and_a_Type_1_subset_of_one_name_stay_separate()
     {
@@ -422,7 +452,7 @@ public sealed class FontSubsetMergeTests
     /// Adds a simple font over <paramref name="trueType"/> (as a TrueType font, or as the Type1C or Type 1 program converted from it),
     /// codes 65 to 69 with the widths 500 to 540, nonsymbolic, with <c>WinAnsiEncoding</c> or <paramref name="encoding"/>.
     /// </summary>
-    private static CosReference AddSimple(PdfDocument document, string name, SimpleKind kind, byte[] trueType, CosObject? encoding = null)
+    private static CosReference AddSimple(PdfDocument document, string name, SimpleKind kind, byte[] trueType, CosObject? encoding = null, int[]? widths = null)
     {
         CosReference fontFile;
         string key;
@@ -470,7 +500,7 @@ public sealed class FontSubsetMergeTests
             [new CosName("BaseFont")] = new CosName(name),
             [new CosName("FirstChar")] = new CosInteger(65),
             [new CosName("LastChar")] = new CosInteger(69),
-            [new CosName("Widths")] = new CosArray([new CosInteger(500), new CosInteger(510), new CosInteger(520), new CosInteger(530), new CosInteger(540)]),
+            [new CosName("Widths")] = new CosArray([.. (widths ?? [500, 510, 520, 530, 540]).Select(width => (CosObject)new CosInteger(width))]),
             [new CosName("Encoding")] = encoding ?? new CosName("WinAnsiEncoding"),
             [new CosName("FontDescriptor")] = descriptor,
         });

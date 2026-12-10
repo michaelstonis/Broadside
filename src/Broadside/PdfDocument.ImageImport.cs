@@ -412,21 +412,20 @@ public sealed partial class PdfDocument
     private static string FrameKey(string format, string hash, int frame) =>
         string.Create(CultureInfo.InvariantCulture, $"Image|{format}|{hash}|frame{frame}");
 
-    /// <summary>The <paramref name="count"/> frames this document already made from the same file, or <see langword="null"/>.</summary>
+    /// <summary>
+    /// The frames this document already made from the same file, or <see langword="null"/>: every frame key from 0 up to the first
+    /// missing one. The frames counted by a scan of the file are only the most there can be, since decoding ends the animation at
+    /// the first damaged frame after the first; looking for that count would miss the cache and make the frames again.
+    /// </summary>
     private List<PdfImage>? Cached(string format, string hash, int count)
     {
         var images = new List<PdfImage>(count);
-        for (int i = 0; i < count; i++)
+        while (Drawing.TryGet(FrameKey(format, hash, images.Count), out CosReference known))
         {
-            if (!Drawing.TryGet(FrameKey(format, hash, i), out CosReference known))
-            {
-                return null;
-            }
-
             images.Add(GetImage(known)!);
         }
 
-        return images;
+        return images.Count > 0 ? images : null;
     }
 
     private static List<long> ListTiffPages(ReadOnlySpan<byte> tiff, out bool little)

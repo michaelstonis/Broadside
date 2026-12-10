@@ -31,6 +31,9 @@ internal sealed class Jbig2PageDecoder : IDisposable
 {
     private const int RegionInfoLength = 17;
 
+    /// <summary>The smallest region whose instance budget <see cref="TextWork"/> gives.</summary>
+    internal const long MinTextWorkArea = 1 << 16;
+
     private readonly Jbig2Reporter _reporter;
     private readonly long _maxPixels;
     private readonly long _maxBytes;
@@ -706,7 +709,7 @@ internal sealed class Jbig2PageDecoder : IDisposable
             region.View.Fill(1);
         }
 
-        Jbig2TextResult result = Jbig2TextRegion.Decode(ref coder, parameters, region.View, _maxPixels, 4 * _maxPixels);
+        Jbig2TextResult result = Jbig2TextRegion.Decode(ref coder, parameters, region.View, _maxPixels, TextWork(_maxPixels, info.Width, info.Height));
         ReportText(segment, result);
         Place(segment, intermediate, region, info, page);
     }
@@ -1050,6 +1053,16 @@ internal sealed class Jbig2PageDecoder : IDisposable
         }
     }
 
+    /// <summary>
+    /// The work budget of a text region's instances (each costs its area plus 64, <see cref="Jbig2TextRegion.Decode"/>): what an
+    /// instance on every pixel of the region costs on top of covering it four times, so 68 times the region's area (at least
+    /// <see cref="MinTextWorkArea"/>), and at most four times the image limit. Issue #620: with four times the image limit alone,
+    /// arithmetic-coded data of a few hundred bytes drew millions of instances into a region of a few hundred pixels, which took
+    /// seconds; real pages with thousands of small symbols stay well inside the budget.
+    /// </summary>
+    internal static long TextWork(long maxPixels, long width, long height) =>
+        Math.Min(4 * maxPixels, 68 * Math.Max(width * height, MinTextWorkArea));
+
     private void ReportText(in Jbig2Segment segment, Jbig2TextResult result)
     {
         switch (result)
@@ -1070,7 +1083,7 @@ internal sealed class Jbig2PageDecoder : IDisposable
                 _reporter.Report(
                     Jbig2Diagnostics.Jbig2LimitExceeded,
                     DiagnosticSeverity.Error,
-                    string.Create(CultureInfo.InvariantCulture, $"The JBIG2 text region segment {segment.Number} has more symbol instance pixels, or a larger refined instance, than the image limits allow; decoding of the region stops there."));
+                    string.Create(CultureInfo.InvariantCulture, $"The JBIG2 text region segment {segment.Number} has more symbol instances than its area allows (an instance on every pixel and four coverings), or a larger refined instance than the image limits allow; decoding of the region stops there."));
                 break;
         }
     }

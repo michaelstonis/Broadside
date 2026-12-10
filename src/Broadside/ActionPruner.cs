@@ -11,7 +11,8 @@ namespace Broadside;
 /// A removed action is unlinked from its owner, or from its predecessor's <c>Next</c>. With <c>splice</c>, the actions that followed
 /// it take its place: removed from an owner, the first of them becomes the owner's action and the others follow it, after its own
 /// <c>Next</c> sequence, so they run in the order they did (§12.6.2: a <c>Next</c> array runs in order, each item's own sequence
-/// first). Without it, they go with it. A value that is not a dictionary where an action is expected is removed too, reported as
+/// first). Without it, they go with it. A rewritten <c>Next</c> never closes a cycle or names an action twice, whatever the damaged
+/// file shared between its sequences. A value that is not a dictionary where an action is expected is removed too, reported as
 /// <see langword="null"/>. Untouched entries are not written to, so an unchanged action keeps its bytes.
 /// </remarks>
 internal sealed class ActionPruner
@@ -67,7 +68,7 @@ internal sealed class ActionPruner
         {
             List<CosObject> next = first.TryGetValue(NextKey, out CosObject? own) ? Items(own) : [];
             next.AddRange(kept.Skip(1));
-            first[NextKey] = new CosArray(next);
+            SetNext(first, next);
         }
 
         return true;
@@ -143,9 +144,13 @@ internal sealed class ActionPruner
     private bool IsAction(CosDictionary dictionary) =>
         dictionary.ContainsKey(SKey) || _document.Resolve(dictionary.GetValueOrDefault(TypeKey)) is CosName { Value: "Action" };
 
-    /// <summary>Writes the actions that stay after <paramref name="owner"/>: none removes <c>Next</c>, one dictionary is written alone.</summary>
+    /// <summary>
+    /// Writes the actions that stay after <paramref name="owner"/>, less those <see cref="Acyclic"/> leaves out: none removes
+    /// <c>Next</c>, one dictionary is written alone.
+    /// </summary>
     private void SetNext(CosDictionary owner, List<CosObject> following)
     {
+        following = Acyclic(owner, following);
         switch (following.Count)
         {
             case 0:
@@ -158,6 +163,68 @@ internal sealed class ActionPruner
                 owner[NextKey] = new CosArray(following);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The actions of <paramref name="following"/> that can follow <paramref name="head"/>: one whose own <c>Next</c> sequence holds
+    /// <paramref name="head"/>, or an action an earlier one already reaches, is left out. Splicing can otherwise make an action its
+    /// own successor: a damaged file that names one action twice, through an array or object it shares, has that action kept twice,
+    /// and the copy spliced into the first's <c>Next</c> is the action itself. A direct dictionary that holds itself has no end, so
+    /// every later walk over it, the save's included, would never finish. §12.6.2: a sequence of actions is a tree.
+    /// </summary>
+    private List<CosObject> Acyclic(CosDictionary head, List<CosObject> following)
+    {
+        var reached = new HashSet<CosDictionary>(ReferenceEqualityComparer.Instance) { head };
+        var kept = new List<CosObject>(following.Count);
+        foreach (CosObject value in following)
+        {
+            if (_document.Resolve(value) is not CosDictionary action)
+            {
+                kept.Add(value);
+                continue;
+            }
+
+            HashSet<CosDictionary> sequence = Sequence(action);
+            if (sequence.Overlaps(reached))
+            {
+                continue;
+            }
+
+            reached.UnionWith(sequence);
+            kept.Add(value);
+        }
+
+        return kept;
+    }
+
+    /// <summary><paramref name="action"/> and every dictionary its <c>Next</c> entries reach, each once.</summary>
+    private HashSet<CosDictionary> Sequence(CosDictionary action)
+    {
+        var sequence = new HashSet<CosDictionary>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<CosObject>();
+        pending.Push(action);
+        while (pending.TryPop(out CosObject? value))
+        {
+            switch (_document.Resolve(value))
+            {
+                case CosDictionary dictionary when sequence.Add(dictionary):
+                    if (dictionary.TryGetValue(NextKey, out CosObject? next))
+                    {
+                        pending.Push(next);
+                    }
+
+                    break;
+                case CosArray array:
+                    foreach (CosObject item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return sequence;
     }
 
     private List<CosObject> Items(CosObject value) => _document.Resolve(value) switch
