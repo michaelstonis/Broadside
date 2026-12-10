@@ -46,9 +46,9 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
-const int TileSize = 256;
-const int ViewportWidth = 2560;
-const int ViewportHeight = 1800;
+const int tileSize = 256;
+const int viewportWidth = 2560;
+const int viewportHeight = 1800;
 byte[] bytes = File.ReadAllBytes(file);
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"## {Path.GetFileName(file)}, {bytes.Length / 1048576.0:0.0} MiB, {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, {Environment.ProcessorCount} logical processors, median of {runs}"));
 Console.WriteLine();
@@ -102,7 +102,7 @@ Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"| Open and parse
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"| Display-list build | {build:0} | {allocated / 1048576.0:0} MiB allocated; {list.OperationCount:N0} operations; {census.Strokes:N0} strokes with {census.StrokeSubpaths:N0} subpaths and {census.StrokeSegments:N0} segments; {census.Fills:N0} fills; {census.GlyphRuns:N0} glyph runs |"));
 
 // The first region replay computes the bounds of every operation, once per list.
-using (var warmTile = new Bitmap(TileSize, TileSize))
+using (var warmTile = new Bitmap(tileSize, tileSize))
 using (var warm = new SoftwareRasterizer())
 {
     // A transform that puts the whole page far outside the tile: the replay computes the extents and then culls everything.
@@ -113,7 +113,7 @@ using (var warm = new SoftwareRasterizer())
 
 double pageWidth = page.CropBox.Width;
 double pageHeight = page.CropBox.Height;
-double fit = Math.Min(ViewportWidth / pageWidth, ViewportHeight / pageHeight);
+double fit = Math.Min(viewportWidth / pageWidth, viewportHeight / pageHeight);
 
 // A whole page at the fit scale, one bitmap, from the cached list.
 using (var rasterizer = new SoftwareRasterizer())
@@ -137,9 +137,9 @@ foreach ((string name, double scale) in zooms)
     // The device transform of an unrotated page, built here because a 16x page is larger than a bitmap may be.
     var size = new PixelSize((int)Math.Ceiling(pageWidth * scale), (int)Math.Ceiling(pageHeight * scale));
     var device = new Matrix(scale, 0, 0, -scale, -page.CropBox.Left * scale, page.CropBox.Top * scale);
-    List<(int Column, int Row)> tiles = VisibleTiles(size, ViewportWidth, ViewportHeight, TileSize);
+    List<(int Column, int Row)> tiles = VisibleTiles(size, viewportWidth, viewportHeight, tileSize);
     using var rasterizer = new SoftwareRasterizer();
-    using var tile = new Bitmap(TileSize, TileSize);
+    using var tile = new Bitmap(tileSize, tileSize);
     double[] perTile = new double[tiles.Count];
     double total = Median(runs, () =>
     {
@@ -153,9 +153,9 @@ foreach ((string name, double scale) in zooms)
     if (hashFile is not null)
     {
         // Every tile of the page grid within a 12 x 12 block around the viewport, page edges included at fit.
-        using var hashTile = new Bitmap(TileSize, TileSize);
+        using var hashTile = new Bitmap(tileSize, tileSize);
         var lines = new List<string>();
-        int columns = (size.Width + TileSize - 1) / TileSize, rowsCount = (size.Height + TileSize - 1) / TileSize;
+        int columns = (size.Width + tileSize - 1) / tileSize, rowsCount = (size.Height + tileSize - 1) / tileSize;
         int c0 = Math.Max(0, tiles[0].Column - 2), r0 = Math.Max(0, tiles[0].Row - 2);
         for (int r = r0; r < Math.Min(rowsCount, r0 + 12); r++)
         {
@@ -190,8 +190,8 @@ foreach ((string name, double scale) in zooms)
                 vertices = 0;
                 foreach ((int Column, int Row) t in tiles)
                 {
-                    recorder.Reset(document, TileTransform(device, t), TileSize, TileSize, stop);
-                    list.Replay(recorder, Region(TileTransform(device, t), TileSize, TileSize));
+                    recorder.Reset(document, TileTransform(device, t), tileSize, tileSize, stop);
+                    list.Replay(recorder, Region(TileTransform(device, t), tileSize, tileSize));
                     vertices += commands.VertexCount;
                 }
             });
@@ -200,18 +200,18 @@ foreach ((string name, double scale) in zooms)
 
         webglRows.Add(string.Create(CultureInfo.InvariantCulture, $"| {name} | {tiles.Count} |{cells}"));
 
-        using var probe = new StageProbe(TileSize, TileSize);
+        using var probe = new StageProbe(tileSize, tileSize);
         foreach ((int Column, int Row) t in tiles)
         {
             probe.Begin(TileTransform(device, t));
-            list.Replay(probe, Region(TileTransform(device, t), TileSize, TileSize));
+            list.Replay(probe, Region(TileTransform(device, t), tileSize, tileSize));
         }
 
         probe.Reset();
         foreach ((int Column, int Row) t in tiles)
         {
             probe.Begin(TileTransform(device, t));
-            list.Replay(probe, Region(TileTransform(device, t), TileSize, TileSize));
+            list.Replay(probe, Region(TileTransform(device, t), tileSize, tileSize));
         }
 
         stageRows.Add(string.Create(CultureInfo.InvariantCulture,
@@ -241,7 +241,7 @@ if (stages)
 return 0;
 
 static Matrix TileTransform(in Matrix device, (int Column, int Row) tile) =>
-    device * Matrix.CreateTranslation(-tile.Column * TileSize, -tile.Row * TileSize);
+    device * Matrix.CreateTranslation(-tile.Column * tileSize, -tile.Row * tileSize);
 
 static List<(int Column, int Row)> VisibleTiles(PixelSize page, int viewportWidth, int viewportHeight, int tileSize)
 {

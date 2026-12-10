@@ -56,9 +56,9 @@ internal static class HugeVectorPageRun
             _list = list;
             _pin = GCHandle.Alloc(_pixels, GCHandleType.Pinned);
             using CGColorSpace space = CGColorSpace.CreateSrgb()!;
-            const int Size = HugeVectorTiles.TileSize;
-            _context = new CGBitmapContext(_pin.AddrOfPinnedObject(), Size, Size, 8, Size * 4, space, CGBitmapFlags.PremultipliedFirst | CGBitmapFlags.ByteOrder32Little);
-            _context.ConcatCTM(new CGAffineTransform(1, 0, 0, -1, 0, Size));
+            const int size = HugeVectorTiles.TileSize;
+            _context = new CGBitmapContext(_pin.AddrOfPinnedObject(), size, size, 8, size * 4, space, CGBitmapFlags.PremultipliedFirst | CGBitmapFlags.ByteOrder32Little);
+            _context.ConcatCTM(new CGAffineTransform(1, 0, 0, -1, 0, size));
         }
 
         public string Name => "coregraphics";

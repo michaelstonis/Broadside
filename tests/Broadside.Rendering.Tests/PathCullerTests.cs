@@ -74,9 +74,9 @@ public sealed class PathCullerTests
     [Fact]
     public void Stroke_adjustment_and_the_thinnest_line_drop_only_whole_subpaths()
     {
-        const string Path = "0 100 m 20 100 l 60 100 l 200 100 l 600 600 m 610 610 l S";
-        Captured adjusted = CaptureStroke("/G gs 1 j 1 w " + Path, Tile(1, 0, y: 116), resources: "/ExtGState << /G << /SA true >> >>");
-        Captured thinnest = CaptureStroke("1 j 0 w " + Path, Tile(1, 0, y: 116));
+        const string path = "0 100 m 20 100 l 60 100 l 200 100 l 600 600 m 610 610 l S";
+        Captured adjusted = CaptureStroke("/G gs 1 j 1 w " + path, Tile(1, 0, y: 116), resources: "/ExtGState << /G << /SA true >> >>");
+        Captured thinnest = CaptureStroke("1 j 0 w " + path, Tile(1, 0, y: 116));
 
         Assert.Equal("M 0 100 L 20 100 L 60 100 L 200 100", adjusted.Kept);
         Assert.Equal("M 0 100 L 20 100 L 60 100 L 200 100", thinnest.Kept);
@@ -112,9 +112,9 @@ public sealed class PathCullerTests
     public void The_miter_limit_widens_the_reach()
     {
         // A sharp vertex 24 pt above the tile: its miter (limit 50) can spike into it, so nothing is culled; a round join cannot.
-        const string Path = "4 w 40 300 m 48 140 l 56 300 l S";
-        Captured miter = CaptureStroke("0 j 50 M " + Path, Tile(1, 0, y: 116));
-        Captured round = CaptureStroke("1 j " + Path, Tile(1, 0, y: 116));
+        const string path = "4 w 40 300 m 48 140 l 56 300 l S";
+        Captured miter = CaptureStroke("0 j 50 M " + path, Tile(1, 0, y: 116));
+        Captured round = CaptureStroke("1 j " + path, Tile(1, 0, y: 116));
 
         Assert.Equal("M 40 300 L 48 140 L 56 300", miter.Kept);
         Assert.Equal(0, miter.CulledSubpaths + miter.CulledSegments);
@@ -169,9 +169,9 @@ public sealed class PathCullerTests
     public void Clips_with_subpaths_outside_clip_the_same_tiles()
     {
         // The clip path lies outside some tiles: those must stay blank, the rest are clipped as before.
-        const string Content = "q 10 10 m 40 10 l 40 40 l 10 40 l h 300 300 m 320 300 l 320 320 l h W n 1 0 0 rg 0 0 200 200 re f Q "
+        const string content = "q 10 10 m 40 10 l 40 40 l 10 40 l h 300 300 m 320 300 l 320 320 l h W n 1 0 0 rg 0 0 200 200 re f Q "
             + "q 100 100 m 130 100 l 130 130 l h W* n 0 0 1 rg 0 0 200 200 re f Q";
-        AssertTilesIdentical(Content, expectCulling: true);
+        AssertTilesIdentical(content, expectCulling: true);
     }
 
     [Fact]
