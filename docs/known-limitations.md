@@ -16,6 +16,8 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 - **JBIG2.** Generic regions with extended templates (ITU-T T.88 Amendment 2) are not decoded; the image is declined with a diagnostic. No real-world file in the corpus uses them. [#260](https://github.com/michaelstonis/Broadside/issues/260)
 - **Multiple master fonts.** Instances are drawn from the default design unless the program carries a matching weight vector. [#524](https://github.com/michaelstonis/Broadside/issues/524)
 - **Complex scripts.** Text layout does not shape Indic, Southeast Asian and other complex scripts. [#230](https://github.com/michaelstonis/Broadside/issues/230)
+- **The CFF `random` operator.** Its value is drawn from the glyph id, so a CFF glyph that uses it can draw otherwise in a subset, which renumbers the glyphs. The Type 2 charstring format leaves the value unspecified. [#620](https://github.com/michaelstonis/Broadside/issues/620)
+- **Merging font subsets.** In a simple font, a code whose glyph draws nothing, whose width is 0 and which has no ToUnicode entry is taken as a code the subset left out. A merge can then give it the glyph, width and text of another subset of the same font. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 
 ## Rendering
 

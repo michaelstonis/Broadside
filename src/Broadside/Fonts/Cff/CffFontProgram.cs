@@ -112,6 +112,17 @@ internal sealed class CffFontProgram : FontProgram
         return outline.IsEmpty ? GlyphOutlineStatus.Empty : GlyphOutlineStatus.Complete;
     }
 
+    /// <summary>
+    /// Whether a glyph runs the <c>random</c> operator, whose value (in (0, 1], otherwise unspecified) the interpreter draws from the
+    /// glyph id: the glyph draws otherwise in a program that gives it another id, such as a subset.
+    /// </summary>
+    /// <param name="glyphId">The glyph id.</param>
+    /// <returns>Whether it does; <see langword="false"/> for an id out of range.</returns>
+    /// <remarks>Adobe Technical Note #5177 §4.4.</remarks>
+    internal bool UsesRandom(int glyphId) =>
+        (uint)glyphId < (uint)_font.GlyphCount && _font.OutlinesUnsupported is null
+        && Type2CharStringInterpreter.UsesRandom(_font, glyphId, new GlyphOutline(), _reporter, _budget);
+
     /// <inheritdoc/>
     /// <remarks>
     /// Adobe Technical Note #5177 §3.1 and Note 4: the advance is nominalWidthX plus the charstring's width argument, or

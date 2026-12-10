@@ -44,6 +44,9 @@ internal readonly struct TrueTypeGlyphTable
     /// <summary>Gets the number of glyphs (<c>maxp</c> <c>numGlyphs</c>), at least 1.</summary>
     public int Count { get; }
 
+    /// <summary>Gets the length of the <c>glyf</c> table, which the descriptions of distinct glyphs share without overlapping.</summary>
+    public int GlyphDataLength => _glyf.Length;
+
     /// <summary>Gets the units per em (<c>head</c> <c>unitsPerEm</c>).</summary>
     public int UnitsPerEm => BinaryPrimitives.ReadUInt16BigEndian(HeadTable.Span[18..]);
 

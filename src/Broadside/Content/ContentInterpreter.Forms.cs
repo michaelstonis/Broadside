@@ -81,6 +81,12 @@ internal sealed partial class ContentInterpreter
             Report(ContentIssue.FormInvalid, offset, "A form XObject's Matrix is not an array of six numbers; the identity is used.");
         }
 
+        if (!IsFinite(matrix * State.Ctm))
+        {
+            Report(ContentIssue.GraphicsStateRange, offset, "A form XObject's Matrix makes the CTM overflow past the largest number; the form is not drawn.");
+            return;
+        }
+
         PdfRectangle? box = form.BoundingBox;
         if (box is null)
         {
