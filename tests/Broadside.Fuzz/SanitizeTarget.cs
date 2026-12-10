@@ -22,7 +22,9 @@ internal static class SanitizeTarget
 
     private static readonly CosName Next = new("Next");
 
-    private static readonly CosName[] ActionEntries = [new("A"), new("PA"), new("OpenAction")];
+    private static readonly CosName OpenActionKey = new("OpenAction");
+
+    private static readonly CosName[] ActionEntries = [new("A"), new("PA"), OpenActionKey];
 
     public static void Target(ReadOnlySpan<byte> data)
     {
@@ -99,7 +101,16 @@ internal static class SanitizeTarget
 
                     foreach (CosName key in ActionEntries)
                     {
-                        CheckAction(document, dictionary.TryGetValue(key, out CosObject? action) ? action : null);
+                        CosObject? action = dictionary.TryGetValue(key, out CosObject? value) ? value : null;
+                        if (key.Equals(OpenActionKey) && document.Resolve(action) is CosArray)
+                        {
+                            // An open action that is an array is a destination (§7.7.2, Table 29; §12.3.2.2): its first item names the
+                            // page to show, and no viewer performs it, whatever dictionary a damaged file put there. The walk still
+                            // reaches that dictionary, but only as data.
+                            continue;
+                        }
+
+                        CheckAction(document, action);
                     }
 
                     if (dictionary.TryGetValue(AA, out CosObject? triggers) && document.Resolve(triggers) is CosDictionary additional)

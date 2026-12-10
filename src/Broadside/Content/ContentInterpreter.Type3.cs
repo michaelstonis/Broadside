@@ -38,6 +38,13 @@ internal sealed partial class ContentInterpreter
         {
             GraphicsState initial = State;
             initial.Ctm = font.FontMatrix * glyph.TextMatrix * glyph.Ctm;
+            if (!IsFinite(initial.Ctm))
+            {
+                Report(ContentIssue.GraphicsStateRange, -1, "A Type 3 glyph's FontMatrix makes the CTM overflow past the largest number; its description is not run.");
+                processor.EndType3Glyph(glyph, _context);
+                return;
+            }
+
             var run = new NestedRun
             {
                 Kind = ContentRunKind.Type3Glyph,

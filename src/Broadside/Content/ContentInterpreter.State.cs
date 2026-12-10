@@ -10,6 +10,13 @@ internal sealed partial class ContentInterpreter
 {
     private static readonly CosName ExtGStateName = new("ExtGState");
 
+    /// <summary>Whether every entry of a matrix is finite: the products of finite matrices can overflow to an infinity, and then to NaN.</summary>
+    private static bool IsFinite(in Matrix matrix) =>
+        double.IsFinite(matrix.A) && double.IsFinite(matrix.B) && double.IsFinite(matrix.C) && double.IsFinite(matrix.D)
+        && double.IsFinite(matrix.E) && double.IsFinite(matrix.F);
+
+    private static bool IsFinite(PathPoint point) => double.IsFinite(point.X) && double.IsFinite(point.Y);
+
     private void ExecuteGraphicsState(ContentOperatorCode code, ContentOperands operands, int offset)
     {
         switch (code)
@@ -22,7 +29,15 @@ internal sealed partial class ContentInterpreter
                 break;
             case ContentOperatorCode.ConcatenateMatrix:
                 var matrix = new Matrix(operands[0].Number, operands[1].Number, operands[2].Number, operands[3].Number, operands[4].Number, operands[5].Number);
-                State.Ctm = matrix * State.Ctm;
+                Matrix ctm = matrix * State.Ctm;
+                if (!IsFinite(ctm))
+                {
+                    // Numbers are finite, but their products can overflow: a CTM past the largest double places nothing (§8.3.4).
+                    Report(ContentIssue.GraphicsStateRange, offset, "A cm whose matrix makes the CTM overflow; the cm is ignored.");
+                    break;
+                }
+
+                State.Ctm = ctm;
                 break;
             case ContentOperatorCode.SetLineWidth:
                 double width = operands[0].Number;

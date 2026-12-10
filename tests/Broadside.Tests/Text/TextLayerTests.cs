@@ -120,6 +120,19 @@ public sealed class TextLayerTests
     }
 
     [Fact]
+    public void A_word_too_thin_for_a_font_size_is_skipped()
+    {
+        // Fuzz findings (hocr, 1.1.0-rc.1): a box 0.00001 pixels high has a font size that rounds to 0, so the glyphless font
+        // measured the word as 0 wide and the horizontal scaling that stretches it over its box was infinite (SetHorizontalScaling threw).
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages[0].AddTextLayer(new OcrPage(612, 792, [new OcrLine([Word("kept", 10, 10, 50, 30), Word("thin", 60, 10, 100, 10.00001), Word("too", 110, 10, 150, 30)])]));
+
+        using PdfDocument reopened = PdfDocument.Open(Graphics.CanvasTests.Saved(document));
+
+        Assert.Equal(["kept", "too"], Words(reopened.Pages[0].ExtractText()));
+    }
+
+    [Fact]
     public void A_layer_with_no_word_to_write_changes_nothing()
     {
         using PdfDocument document = PdfDocument.Create();

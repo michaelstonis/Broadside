@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Broadside.Fonts;
 using Broadside.Fonts.TrueType;
 using Broadside.TestSupport;
@@ -40,6 +41,34 @@ public sealed class TrueTypeSubsetterTests
             Assert.Equal(subset.Glyphs.Length, result.GlyphCount);
             Assert.Empty(context.Diagnostics);
         }
+    }
+
+    [Fact]
+    public void A_program_whose_loca_offsets_make_glyphs_overlap_is_not_subset_rather_than_copied_many_times_over()
+    {
+        // Fuzz finding (1.1.0-rc.1, truetype-subset and type1-to-cff): loca offsets that go back made every glyph span most of glyf,
+        // so the whole-program subset a canvas font embeds first copied a 150 KB table once per glyph, gigabytes in all. Here 100
+        // glyphs of 12 bytes each read, every other one, as the whole 1,200-byte table.
+        var builder = new TrueTypeBuilder { LongOffsets = true };
+        builder.Glyphs.Add([]);
+        builder.Glyphs.AddRange(Enumerable.Range(0, 100).Select(index => TrueTypeBuilder.Rectangle(index, 0, index + 100, 100)));
+        byte[] program = builder.Build();
+        int[] even = [.. Enumerable.Range(1, 50).Select(index => index * 2)];
+        Assert.NotNull(TrueTypeSubsetter.Subset(SfntFile.Open(program, new FontProgramContext())!, even));
+
+        int loca = Offset(program, "loca");
+        int end = BinaryPrimitives.ReadInt32BigEndian(program.AsSpan(loca + (101 * 4)));
+        for (int glyph = 1; glyph <= 100; glyph++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(program.AsSpan(loca + (glyph * 4)), glyph % 2 == 0 || glyph == 1 ? 0 : end);
+        }
+
+        SfntFile damaged = SfntFile.Open(program, new FontProgramContext())!;
+        Assert.Equal(end, TrueTypeGlyphTable.Open(damaged)!.Value.Data(2).Length);
+        Assert.Null(TrueTypeSubsetter.Subset(damaged, even));
+
+        // One glyph that spans the whole table overlaps no other: it is kept.
+        Assert.Equal([0, 2], TrueTypeSubsetter.Subset(damaged, [2])!.Glyphs);
     }
 
     private static FontProgram Parse(byte[] program, FontProgramContext? context = null) =>

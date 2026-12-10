@@ -178,7 +178,15 @@ internal static class FuzzTargets
         /// what it has) and one JBIG2 pattern dictionary may hold 2^28 pixels, which takes longer than libFuzzer's 10 s timeout
         /// when instrumented.
         /// </summary>
-        public static readonly PdfEngine WholeFileEngine = new(new PdfOptions().WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20));
+        public static readonly PdfEngine WholeFileEngine = new(SmallLimits());
+
+        /// <summary>
+        /// The options of <see cref="WholeFileEngine"/>, for targets that read through a source of their own (issue #620, 1.1.0-rc.1
+        /// run): at the default limits one JBIG2 symbol dictionary may hold 2^28 pixels, which decodes in about a second natively and
+        /// past libFuzzer's 10 s timeout instrumented, and one DCT stream may decode to 2^28 pixels of three bytes, which with the
+        /// pooled buffers' growth and the copy out peaks near 3 GiB.
+        /// </summary>
+        public static PdfOptions SmallLimits() => new PdfOptions().WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20);
     }
 
     /// <summary>
@@ -948,9 +956,9 @@ internal static class FuzzTargets
     private static void WindowedDocument(ReadOnlySpan<byte> data)
     {
         byte[] bytes = data.ToArray();
-        string whole = ReadEverything(() => PdfDocument.Open(bytes));
+        string whole = ReadEverything(() => Names.WholeFileEngine.Open(bytes));
         using var stream = new MemoryStream(bytes, writable: false);
-        string windowed = ReadEverything(() => PdfDocument.Open(stream));
+        string windowed = ReadEverything(() => Names.WholeFileEngine.Open(stream));
         if (whole != windowed)
         {
             throw new InvalidOperationException($"Reading in windows differs from reading the whole file:\n{whole}\n---\n{windowed}");
@@ -958,7 +966,7 @@ internal static class FuzzTargets
 
         // Windows that start at 16 bytes and double: every object and section is read through the growth paths.
         using var tiny = new MemoryStream(bytes, writable: false);
-        string grown = ReadEverything(() => PdfDocument.Read(new StreamSource(tiny, ownsStream: false, initialWindow: 16), EngineConfiguration.From(new PdfOptions())));
+        string grown = ReadEverything(() => PdfDocument.Read(new StreamSource(tiny, ownsStream: false, initialWindow: 16), EngineConfiguration.From(Names.SmallLimits())));
         if (whole != grown)
         {
             throw new InvalidOperationException($"Reading in growing windows differs from reading the whole file:\n{whole}\n---\n{grown}");
@@ -975,7 +983,7 @@ internal static class FuzzTargets
     private static void FirstPageFirst(ReadOnlySpan<byte> data)
     {
         byte[] bytes = data.ToArray();
-        _ = ReadEverything(() => PdfDocument.Read(new RemoteLikeSource(PdfSource.FromMemory(bytes)), EngineConfiguration.From(new PdfOptions())));
+        _ = ReadEverything(() => PdfDocument.Read(new RemoteLikeSource(PdfSource.FromMemory(bytes)), EngineConfiguration.From(Names.SmallLimits())));
     }
 
     private static string ReadEverything(Func<PdfDocument> open)
@@ -1591,7 +1599,8 @@ internal static class FuzzTargets
     /// Opens the input as an encrypted file with the corpus owner password <c>owner</c> (so mutations of the encrypted corpus files
     /// get past authentication) and decodes every page's content streams and the Info dictionary's strings. A password or
     /// unsupported-encryption exception is a documented outcome; anything else is a finding. A decoded stream is never longer than
-    /// the engine's limit.
+    /// the engine's limit, the small ones of <see cref="Names.WholeFileEngine"/> (1.1.0-rc.1 run: at the defaults one content stream
+    /// may decode to nearly 1 GiB, which with the pooled buffers' growth is more than a fuzzing worker holds).
     /// </summary>
     /// <remarks>ISO 32000-2 §7.6; ISO/TS 32003; ISO/TS 32004.</remarks>
     private static void EncryptedDocument(ReadOnlySpan<byte> data)
@@ -1599,7 +1608,7 @@ internal static class FuzzTargets
         PdfDocument document;
         try
         {
-            document = new PdfEngine().Open(data.ToArray(), new PdfPassword("owner"));
+            document = Names.WholeFileEngine.Open(data.ToArray(), new PdfPassword("owner"));
         }
         catch (DiagnosticException)
         {
@@ -1627,7 +1636,7 @@ internal static class FuzzTargets
                 IEnumerable<CosObject> streams = contents is CosArray array ? array : [contents];
                 foreach (CosObject item in streams)
                 {
-                    if (document.Resolve(item) is CosStream stream && document.DecodeStream(stream).Length > PdfOptions.DefaultMaxDecodedLength)
+                    if (document.Resolve(item) is CosStream stream && document.DecodeStream(stream).Length > 1 << 20)
                     {
                         throw new InvalidOperationException("A decoded stream exceeds the decoded-length limit.");
                     }

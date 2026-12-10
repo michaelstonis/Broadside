@@ -14,15 +14,18 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 ## Images and fonts
 
 - **JBIG2.** Generic regions with extended templates (ITU-T T.88 Amendment 2) are not decoded; the image is declined with a diagnostic. No real-world file in the corpus uses them. [#260](https://github.com/michaelstonis/Broadside/issues/260)
+- **Damaged image data that passes through.** JPEG files, and the CCITT and single-strip JPEG data of TIFF files, are stored as they are, without decoding them at import, so damage in that data is not found then: the image is made at its declared size, and decoding it for rendering stops at the damage with a diagnostic. Decode the image after import (`PdfImage.Decode`) to check it. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 - **Multiple master fonts.** Instances are drawn from the default design unless the program carries a matching weight vector. [#524](https://github.com/michaelstonis/Broadside/issues/524)
 - **Complex scripts.** Text layout does not shape Indic, Southeast Asian and other complex scripts. [#230](https://github.com/michaelstonis/Broadside/issues/230)
+- **The CFF `random` operator.** Its value is drawn from the glyph id, so a CFF glyph that uses it can draw otherwise in a subset, which renumbers the glyphs. The Type 2 charstring format leaves the value unspecified. [#620](https://github.com/michaelstonis/Broadside/issues/620)
+- **Merging font subsets.** In a simple font, a code whose glyph draws nothing, whose width is 0 and which has no ToUnicode entry is taken as a code the subset left out. A merge can then give it the glyph, width and text of another subset of the same font. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 
 ## Rendering
 
 - **Color management.** ICC version 4 profiles convert through their AToB/BToA or matrix/TRC tags; DToB/BToD (floating-point) tags are not read. [#522](https://github.com/michaelstonis/Broadside/issues/522)
 - **Transparency.** CIE-based RGB and gray group color spaces blend as the device space; alpha is shape is not carried; a page without a transparency group is not composited as an isolated group; text knockout is not applied; overprint preview does not cover groups and soft masks in colorant space; transfer functions apply per paint, before compositing. [#523](https://github.com/michaelstonis/Broadside/issues/523)
 - **Other rendering cases.** A stencil mask painted with a pattern color is not drawn; reference XObjects draw their proxy, not the referenced page; with anti-aliasing off a zero-area shape paints nothing. [#524](https://github.com/michaelstonis/Broadside/issues/524)
-- **Slow hostile inputs.** A crafted file can keep rendering or opening busy for several seconds without breaking any resource limit. Stroking very large glyphs is the main case, because no rendering limit covers it. Use a deadline (a `CancellationToken`) when rendering untrusted files. [#620](https://github.com/michaelstonis/Broadside/issues/620)
+- **Slow hostile inputs.** A crafted file can keep rendering or opening busy for a few seconds without breaking any resource limit. Strokes far larger than the page are now drawn in time proportional to what lands on it, but one JBIG2 region or symbol dictionary near `PdfOptions.MaxImagePixels` (2^28 pixels by default) still takes one to two seconds to decode, and a stream decode is not cancelable. Lower `MaxImagePixels` and `MaxDecodedLength` when opening untrusted files, and use a deadline (a `CancellationToken`) when rendering them. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 
 ## Text extraction and tagged PDF
 

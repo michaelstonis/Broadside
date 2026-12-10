@@ -34,7 +34,10 @@ internal static class TrueTypeSubsetter
     /// <summary>Writes the subset of <paramref name="font"/> that outlines <paramref name="glyphs"/>, glyph 0 and their components.</summary>
     /// <param name="font">The program's table directory: a TrueType (<c>glyf</c>) program.</param>
     /// <param name="glyphs">The original glyph ids the text uses; ids past the program's glyph count are ignored.</param>
-    /// <returns>The subset, or <see langword="null"/> when the program has no usable <c>head</c>, <c>hhea</c>, <c>maxp</c>, <c>loca</c> and <c>glyf</c>.</returns>
+    /// <returns>
+    /// The subset, or <see langword="null"/> when the program has no usable <c>head</c>, <c>hhea</c>, <c>maxp</c>, <c>loca</c> and
+    /// <c>glyf</c>, or its <c>loca</c> offsets make the kept glyphs' descriptions overlap (see <see cref="Overlaps"/>).
+    /// </returns>
     public static SubsetProgram? Subset(SfntFile font, IEnumerable<int> glyphs)
     {
         if (TrueTypeGlyphTable.Open(font) is not { } table)
@@ -65,7 +68,24 @@ internal static class TrueTypeSubsetter
         }
 
         int[] order = [.. kept];
-        return new SubsetProgram(Assemble(table, new Kept(table, order)), order);
+        return Overlaps(table, order) ? null : new SubsetProgram(Assemble(table, new Kept(table, order)), order);
+    }
+
+    /// <summary>
+    /// Whether the descriptions of <paramref name="glyphs"/> add up to more than the <c>glyf</c> table holds: <c>loca</c> offsets in
+    /// ascending order (as the OpenType <c>loca</c> table requires) give each glyph its own bytes, so only offsets that go back
+    /// make descriptions overlap, and then a few kilobytes of <c>glyf</c> copied once per glyph can grow to gigabytes (fuzz finding
+    /// of the 1.1.0-rc.1 run). Such a program is damaged and is not subset.
+    /// </summary>
+    private static bool Overlaps(TrueTypeGlyphTable table, int[] glyphs)
+    {
+        long total = 0;
+        foreach (int glyph in glyphs)
+        {
+            total += table.Data(glyph).Length;
+        }
+
+        return total > table.GlyphDataLength;
     }
 
     /// <summary>

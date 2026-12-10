@@ -181,6 +181,34 @@ public sealed class DctRepairTests
         Assert.Equal(["ImageTooLarge"], Codes(context));
     }
 
+    [Fact]
+    public void An_image_with_more_pixels_than_the_image_limit_is_not_decoded_as_a_plain_filter()
+    {
+        // Issue #620 (encrypted-document and first-page-first OOM): a DCT content or object stream was checked against the
+        // decoded-length limit alone, so frames of 280 to 353 million pixels, over the 2^28 image limit, were decoded to 1 GB.
+        var context = new Broadside.Filters.FilterContext { MaxImagePixels = 100 };
+        var output = new System.Buffers.ArrayBufferWriter<byte>();
+
+        new Broadside.Filters.DctDecodeFilter().Decode(Jpeg("testorig"), output, context);
+
+        Assert.Equal(0, output.WrittenCount);
+        Assert.Equal(["ImageTooLarge"], Codes(context));
+    }
+
+    [Fact]
+    public void A_document_decodes_a_dct_stream_within_the_engines_image_limit()
+    {
+        // The engine's MaxImagePixels reaches the filter context of a stream decoded through the document, not only the image layer.
+        byte[] jpeg = Jpeg("testorig");
+        var dictionary = new Broadside.Objects.CosDictionary { [new Broadside.Objects.CosName("Filter")] = new Broadside.Objects.CosName("DCTDecode") };
+        using PdfDocument small = new PdfEngine(new PdfOptions().WithMaxImagePixels(1000)).Create();
+        using PdfDocument large = new PdfEngine(new PdfOptions()).Create();
+
+        Assert.True(small.DecodeStream(new Broadside.Objects.CosStream(dictionary, jpeg)).IsEmpty);
+        Assert.Contains(small.Diagnostics, diagnostic => diagnostic.Code == "ImageTooLarge");
+        Assert.False(large.DecodeStream(new Broadside.Objects.CosStream(dictionary, jpeg)).IsEmpty);
+    }
+
     /// <summary>The offset of the first <c>FF</c> <paramref name="code"/> marker.</summary>
     internal static int FindMarker(byte[] jpeg, byte code)
     {

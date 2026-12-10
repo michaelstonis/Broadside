@@ -133,6 +133,43 @@ public sealed class CffSubsetterTests
     }
 
     [Fact]
+    public void A_glyph_that_uses_random_in_its_charstring_a_subroutine_or_an_accent_is_known_to_draw_otherwise_under_another_id()
+    {
+        // Fuzz finding (1.1.0-rc.1, cff-subset): random (5177 §4.4) is drawn from the glyph id, which a subset renumbers, so the
+        // subset's glyph may draw otherwise; the oracle leaves out the glyphs this reports.
+        var builder = new CffBuilder { Name = "Random" };
+        builder.GlobalSubrs.Add(CffBuilder.T2("random", 100, "rlineto", "return"));
+        builder.Glyphs.Add((".notdef", CffBuilder.T2("endchar")));
+        builder.Glyphs.Add(("plain", CffBuilder.T2(0, 0, "rmoveto", 10, 100, "rlineto", "endchar")));
+        builder.Glyphs.Add(("direct", CffBuilder.T2(0, 0, "rmoveto", "random", 100, "rlineto", "endchar")));
+        builder.Glyphs.Add(("called", CffBuilder.T2(0, 0, "rmoveto", -107, "callgsubr", "endchar")));
+        builder.Glyphs.Add(("A", CffBuilder.T2(0, 0, "rmoveto", 300, 700, "rlineto", "endchar")));
+        builder.Glyphs.Add(("acute", CffBuilder.T2(300, 750, "rmoveto", "random", 100, "rlineto", "endchar")));
+        builder.Glyphs.Add(("Aacute", CffBuilder.T2(0, 0, 65, 194, "endchar")));
+        builder.Glyphs.Add(("B", CffBuilder.T2(0, 0, "rmoveto", 300, 700, "rlineto", "endchar")));
+        byte[] program = builder.Build();
+        CffFontProgram original = Parse(program);
+
+        Assert.False(original.UsesRandom(1));
+        Assert.True(original.UsesRandom(2));
+        Assert.True(original.UsesRandom(3));
+        Assert.False(original.UsesRandom(4));
+        Assert.True(original.UsesRandom(6));
+        Assert.False(original.UsesRandom(7));
+        Assert.False(original.UsesRandom(99));
+
+        // In a CID-keyed program glyph 2 becomes glyph 1 of the subset, where random draws another value.
+        CffBuilder cid = CidCffProgramTests.TwoFontDicts(null);
+        cid.Glyphs[2] = ("cid3284", CffBuilder.T2(0, 0, "rmoveto", "random", 100, "rlineto", "endchar"));
+        byte[] cidProgram = cid.Build();
+        CffFontProgram cidOriginal = Parse(cidProgram);
+        SubsetProgram subset = CffSubsetter.Subset(cidProgram, [2])!;
+        Assert.True(cidOriginal.UsesRandom(2));
+        Assert.Equal(1, subset.NewId(2));
+        Assert.NotEqual(Outline(cidOriginal, 2), Outline(Parse(subset.Program), 1));
+    }
+
+    [Fact]
     public void A_program_that_is_not_cff_or_has_type_1_charstrings_is_not_subset()
     {
         Assert.Null(CffSubsetter.Subset(new byte[] { 0, 1, 0, 0, 0, 0 }, [1]));

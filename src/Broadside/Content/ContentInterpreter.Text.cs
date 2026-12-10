@@ -172,6 +172,13 @@ internal sealed partial class ContentInterpreter
         }
     }
 
+    /// <summary>A text-space advance mapped by the text matrix and the CTM, as <see cref="GlyphEvent"/> reports it in device space.</summary>
+    private static PathPoint Advance(in Matrix ctm, in Matrix textMatrix, double advanceX, double advanceY)
+    {
+        PathPoint user = textMatrix.TransformVector(advanceX, advanceY);
+        return ctm.TransformVector(user.X, user.Y);
+    }
+
     /// <summary>Starts from the identity outside a text object, where the matrices were discarded (§9.4.1).</summary>
     private void EnsureTextMatrices()
     {
@@ -186,7 +193,14 @@ internal sealed partial class ContentInterpreter
     private void MoveText(double tx, double ty)
     {
         EnsureTextMatrices();
-        _lineMatrix = Matrix.CreateTranslation(tx, ty) * _lineMatrix;
+        Matrix line = Matrix.CreateTranslation(tx, ty) * _lineMatrix;
+        if (!IsFinite(line))
+        {
+            Report(ContentIssue.GraphicsStateRange, -1, "A text positioning operator moves the text matrix past the largest number; the move is ignored.");
+            return;
+        }
+
+        _lineMatrix = line;
         _textMatrix = _lineMatrix;
     }
 
@@ -221,9 +235,18 @@ internal sealed partial class ContentInterpreter
                 double adjustment = item.Number;
                 PdfFont font = State.Font ?? _context.Document.FallbackFont;
                 double distance = -adjustment / 1000 * State.FontSize;
-                _textMatrix = font.IsVertical
+                Matrix moved = font.IsVertical
                     ? Matrix.CreateTranslation(0, distance) * _textMatrix
                     : Matrix.CreateTranslation(distance * State.HorizontalScaling, 0) * _textMatrix;
+                if (IsFinite(moved))
+                {
+                    _textMatrix = moved;
+                }
+                else
+                {
+                    Report(ContentIssue.GraphicsStateRange, offset, "A TJ number moves the text matrix past the largest number; the move is ignored.");
+                }
+
                 _pendingAdjustment += adjustment;
             }
             else
@@ -283,6 +306,17 @@ internal sealed partial class ContentInterpreter
                 advanceY = 0;
             }
 
+            // Finite operands can still overflow in the products (a huge size, CTM or advance): such a glyph has no place on the page,
+            // so it is neither reported nor clipped to, and the text matrix does not move (§9.4.4).
+            Matrix moved = Matrix.CreateTranslation(advanceX, advanceY) * _textMatrix;
+            if (!IsFinite(glyphMatrix * State.Ctm) || !IsFinite(moved) || !IsFinite(Advance(State.Ctm, _textMatrix, advanceX, advanceY)))
+            {
+                Report(ContentIssue.GraphicsStateRange, -1, "A glyph's text rendering matrix or advance overflows past the largest number; the glyph is not shown.");
+                _pendingAdjustment = 0;
+                position += length;
+                continue;
+            }
+
             if (report)
             {
                 var glyph = new GlyphEvent
@@ -319,7 +353,7 @@ internal sealed partial class ContentInterpreter
                 AddClipGlyph(new TextClipGlyph(font, code, length, glyphMatrix, State.Ctm));
             }
 
-            _textMatrix = Matrix.CreateTranslation(advanceX, advanceY) * _textMatrix;
+            _textMatrix = moved;
             position += length;
         }
     }

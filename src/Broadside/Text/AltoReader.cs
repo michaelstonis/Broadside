@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 
 namespace Broadside.Text;
@@ -10,6 +11,7 @@ internal static class AltoReader
 
     public static IReadOnlyList<OcrPage> Read(byte[] data)
     {
+        CheckDeclaration(data);
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Ignore,
@@ -29,6 +31,33 @@ internal static class AltoReader
         catch (XmlException exception)
         {
             throw new FormatException($"The ALTO input is not well-formed XML: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Throws <see cref="FormatException"/> when a byte-encoded document's XML declaration holds a byte outside ASCII: XML 1.0 §2.8
+    /// and §4.3.3 build the declaration (version, encoding name, standalone) from ASCII characters only, so such a document is not
+    /// well-formed. It is refused here because <see cref="XmlReader"/> can fail on it with an <see cref="ArgumentOutOfRangeException"/>
+    /// rather than an <see cref="XmlException"/> when it switches to the declared encoding (fuzz finding, 1.1.0-rc.1).
+    /// </summary>
+    private static void CheckDeclaration(ReadOnlySpan<byte> data)
+    {
+        if (data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+        {
+            data = data[3..];
+        }
+
+        if (!data.StartsWith("<?xml"u8) || data.Length < 6 || data[5] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+        {
+            return;
+        }
+
+        int end = data.IndexOf("?>"u8);
+        ReadOnlySpan<byte> declaration = end < 0 ? data : data[..end];
+        int outside = declaration.IndexOfAnyExceptInRange((byte)0, (byte)0x7F);
+        if (outside >= 0)
+        {
+            throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"The ALTO input is not well-formed XML: the XML declaration holds the non-ASCII byte 0x{declaration[outside]:X2} at offset {outside} (XML 1.0 §2.8)."));
         }
     }
 

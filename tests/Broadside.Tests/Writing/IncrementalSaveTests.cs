@@ -221,9 +221,10 @@ public sealed class IncrementalSaveTests
     /// <summary>
     /// Files whose cross-reference information had to be rebuilt (issue #620): by scanning the whole file (no <c>startxref</c>, a
     /// damaged last <c>startxref</c>), or through an <c>XRefStm</c> or <c>Prev</c> offset that names no section and is replaced by
-    /// the nearest one.
+    /// the nearest one. And (1.1.0-rc.1 fuzz run) a file whose wrong <c>startxref</c> leads to its only section, which lies in the
+    /// bytes before its header: no <c>Prev</c> relative to the header can name it, and the update wrote a negative one.
     /// </summary>
-    public static TheoryData<string> RebuiltCrossReferences => new() { "no-xref.pdf", "startxref-last-damaged.pdf", "xrefstm-offset-wrong.pdf", "prev-offset-wrong" };
+    public static TheoryData<string> RebuiltCrossReferences => new() { "no-xref.pdf", "startxref-last-damaged.pdf", "xrefstm-offset-wrong.pdf", "prev-offset-wrong", "section-before-header" };
 
     /// <summary>Files read with local repairs that leave the cross-reference chain as the file states it.</summary>
     public static TheoryData<string> LocallyRepairedCrossReferences => new() { "startxref-wrong.pdf", "xref-line-malformed.pdf", "xref-comment.pdf", "broken-xref-offsets.pdf" };
@@ -391,6 +392,11 @@ public sealed class IncrementalSaveTests
     /// </summary>
     private static byte[] RebuiltFile(string fileName)
     {
+        if (fileName == "section-before-header")
+        {
+            return SectionBeforeHeader();
+        }
+
         if (fileName != "prev-offset-wrong")
         {
             return Corpus.Bytes(fileName);
@@ -401,6 +407,31 @@ public sealed class IncrementalSaveTests
         int prev = text.LastIndexOf("/Prev ", StringComparison.Ordinal) + "/Prev ".Length;
         int end = text.IndexOf(' ', prev);
         return System.Text.Encoding.Latin1.GetBytes(text[..prev] + "3".PadLeft(end - prev) + text[end..]);
+    }
+
+    /// <summary>
+    /// One page whose only cross-reference section comes before the <c>%PDF-</c> header (its offsets relative to the header, as a
+    /// reader takes them in a file with bytes in front of its header), and whose <c>startxref</c> points at no section.
+    /// </summary>
+    private static byte[] SectionBeforeHeader()
+    {
+        string[] objects =
+        [
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>\nendobj\n",
+        ];
+        var body = new System.Text.StringBuilder("%PDF-1.4\n");
+        var xref = new System.Text.StringBuilder("xref\n0 4\n0000000000 65535 f \n");
+        foreach (string text in objects)
+        {
+            xref.Append(System.Globalization.CultureInfo.InvariantCulture, $"{body.Length:D10} 00000 n \n");
+            body.Append(text);
+        }
+
+        xref.Append("trailer\n<< /Size 4 /Root 1 0 R >>\n");
+        body.Append(System.Globalization.CultureInfo.InvariantCulture, $"startxref\n{body.Length - 3}\n%%EOF\n");
+        return System.Text.Encoding.Latin1.GetBytes(xref.ToString() + body);
     }
 
     private static byte[] SaveIncrementally(PdfDocument document, PdfSaveOptions? options = null)

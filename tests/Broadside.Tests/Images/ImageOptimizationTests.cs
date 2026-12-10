@@ -112,6 +112,44 @@ public sealed class ImageOptimizationTests
         Assert.InRange(decodedMask.GetRow(75)[149], 252, 255);
     }
 
+    [Theory]
+    [InlineData(true, 72)]
+    [InlineData(false, 600)]
+    public void An_smask_also_placed_as_an_image_is_changed_once_by_its_own_result(bool maskFirst, double maskPoints)
+    {
+        // Fuzz findings (image-optimize, 1.1.0-rc.1): a soft mask that a page also paints as an image was resampled with its image
+        // and again by its own result. Placed first and resampled, the image's mask pass shrank it again (planned 150, written 38);
+        // placed after and only re-encoded, its result encoded the already resampled samples at its old size (DctEncoder threw).
+        using PdfDocument document = PdfDocument.Create();
+        PdfImage image = document.CreateImage(Noise(600, 600, 3), Noise(600, 600, 1), new PdfImageLayout(600, 600, PdfDeviceRgbColorSpace.Instance), PdfImageCompression.Flate);
+        PdfImage mask = image.Mask!;
+        using (PdfCanvas canvas = document.Pages[0].CreateCanvas())
+        {
+            if (maskFirst)
+            {
+                canvas.DrawImage(mask, 0, 0, maskPoints, maskPoints);
+            }
+
+            canvas.DrawImage(image, 0, 0, 72, 72);
+            if (!maskFirst)
+            {
+                canvas.DrawImage(mask, 0, 0, maskPoints, maskPoints);
+            }
+        }
+
+        var options = new PdfImageOptimization().WithMaxResolution(150).WithJpegQuality(50).WithRecompressLossless();
+        List<PdfImageOptimizationResult> results = ImageOptimizer.Apply(document, options, System.IO.Compression.CompressionLevel.Fastest);
+
+        Assert.Equal(2, results.Count);
+        foreach (PdfImageOptimizationResult result in results)
+        {
+            PdfImage written = document.GetImage(result.Image.Stream!)!;
+            Assert.Equal((result.TargetWidth, result.TargetHeight), (written.Width, written.Height));
+            using DecodedImage decoded = written.Decode()!;
+            Assert.Equal((result.TargetWidth, result.TargetHeight), (decoded.Geometry.Width, decoded.DecodedRows));
+        }
+    }
+
     [Fact]
     public void A_lossless_image_becomes_dct_only_when_allowed()
     {
