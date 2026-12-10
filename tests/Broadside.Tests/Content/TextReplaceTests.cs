@@ -38,6 +38,34 @@ public sealed class TextReplaceTests
         AssertSameOrigins(before, after);
     }
 
+    /// <summary>
+    /// The same glyphs drawn first as an artifact, or hidden by optional content, then as text (the <c>text-replace</c> fuzz findings
+    /// of run 48393781921): the extracted text holds only the second, so the replacement goes there, and the artifact or hidden copy,
+    /// which has the same code at the same place, is left as it was.
+    /// </summary>
+    [Theory]
+    [InlineData("/Artifact BMC BT /F1 12 Tf 72 700 Td (Name) Tj ET EMC BT /F1 12 Tf 72 700 Td (Name) Tj ET", "")]
+    [InlineData("/OC /Off BDC BT /F1 12 Tf 72 700 Td (Name) Tj ET EMC BT /F1 12 Tf 72 700 Td (Name) Tj ET", "/Properties << /Off 6 0 R >>")]
+    public void An_artifact_or_hidden_copy_at_the_same_place_does_not_take_the_replacement(string content, string resources)
+    {
+        using PdfDocument document = RedactionSamples.Open(content, resources, "<< /Type /OCG /Name (Off) >>");
+        var catalog = document.Catalog;
+        catalog[new CosName("OCProperties")] = new CosDictionary
+        {
+            [new CosName("OCGs")] = new CosArray { new CosReference(6, 0) },
+            [new CosName("D")] = new CosDictionary { [new CosName("OFF")] = new CosArray { new CosReference(6, 0) } },
+        };
+        PdfPage page = document.Pages[0];
+        Assert.Equal("Name", Text(page));
+
+        PdfTextEditResult result = document.ReplaceText(new TextQuery("Name").WithMatchCase().WithWholeWord(), "vn", new PdfTextReplaceOptions().WithFit(PdfTextFit.ShiftLine));
+
+        Assert.Equal(1, result.Replaced);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("vn", Text(page));
+        Assert.Contains("(Name) Tj", RedactionSamples.Content(document, page), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_replacement_reads_back_and_the_old_text_is_gone_after_a_save()
     {
