@@ -165,6 +165,28 @@ public sealed class GifImportTests
         Assert.Contains(document.Diagnostics, d => d.Code == ImageDiagnostics.ImageImportRepaired.Name);
     }
 
+    [Fact]
+    public void An_animation_that_ends_early_is_the_same_images_when_made_again()
+    {
+        // Fuzz finding (gif, 1.1.0-rc.1): the scan counts two frames, but the second's LZW code size of 12 ends the animation after
+        // the first. The cache looked for the scanned count of frames, missed, and made the frames again as new images.
+        byte[] gif =
+        [
+            .. "GIF89a"u8, 2, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255,
+            0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0,
+            0x2C, 1, 0, 0, 0, 1, 0, 1, 0, 0, 12, 2, 0x44, 0x01, 0,
+            0x3B,
+        ];
+        using PdfDocument document = PdfDocument.Create();
+
+        IReadOnlyList<PdfImage> images = document.CreateImagesFromGif(gif);
+
+        PdfImage frame = Assert.Single(images);
+        Assert.Equal((2, 1), (frame.Width, frame.Height));
+        Assert.Contains(document.Diagnostics, d => d.Code == ImageDiagnostics.ImageImportRepaired.Name);
+        Assert.Same(frame.Stream, Assert.Single(document.CreateImagesFromGif(gif)).Stream);
+    }
+
     private static byte[] Fill(int width, int height, Func<int, int, int> index) =>
         [.. Enumerable.Range(0, width * height).Select(i => (byte)index(i % width, i / width))];
 
