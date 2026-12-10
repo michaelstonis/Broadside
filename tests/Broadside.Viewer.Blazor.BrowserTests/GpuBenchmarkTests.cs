@@ -163,8 +163,8 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
         var table = new StringBuilder();
         table.AppendLine(CultureInfo.InvariantCulture, $"## {label}: 256-pixel tiles of a 2560 x 1800 viewport");
         table.AppendLine();
-        table.AppendLine("| Document | Renderer | Zoom | Display-list build (ms) | Tiles | Viewport total (ms) | Mean / max tile (ms) | Vertices per tile | Upload per tile (MiB) | Geometry cache uploads (MiB) | WASM heap (MiB) | Diagnostics |");
-        table.AppendLine("|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|");
+        table.AppendLine("| Document | Renderer | Zoom | Display-list build (ms) | Tiles | First pass (ms) | Viewport total (ms) | Mean / max tile (ms) | Vertices per tile | Upload per tile (MiB) | Geometry cache uploads (MiB) | WASM heap (MiB) | Diagnostics |");
+        table.AppendLine("|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|");
 
         // A scale of 0 fits the page in the viewport; the others are 100 %, 400 % and 1600 % at a device pixel ratio of 2.
         (string Name, double Scale)[] zooms = [("fit", 0), ("1x", 96.0 / 72 * 2), ("4x", 4 * 96.0 / 72 * 2), ("16x", 16 * 96.0 / 72 * 2)];
@@ -210,11 +210,11 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
                     catch (PlaywrightException exception)
                     {
                         // Before the WebGL fixes, its vertex buffer could exhaust the WebAssembly heap at deep zoom.
-                        result = "-;-;-;-;-;" + exception.Message.Split('\n')[0] + ";-;-;-;-";
+                        result = "-;-;-;-;-;" + exception.Message.Split('\n')[0] + ";-;-;-;-;-";
                     }
 
                     string[] f = result.Split(';');
-                    table.AppendLine(CultureInfo.InvariantCulture, $"| {name} | {(webgl ? "webgl" : "software")} | {zoom} | {f[0]} | {f[1]} | {f[2]} | {f[3]} / {f[4]} | {f[6]} | {f[7]} | {f[8]} | {f[9]} | {(f[5].Length == 0 ? "-" : f[5])} |");
+                    table.AppendLine(CultureInfo.InvariantCulture, $"| {name} | {(webgl ? "webgl" : "software")} | {zoom} | {f[0]} | {f[1]} | {f[6]} | {f[2]} | {f[3]} / {f[4]} | {f[7]} | {f[8]} | {f[9]} | {f[10]} | {(f[5].Length == 0 ? "-" : f[5])} |");
                 }
             }
         }

@@ -113,6 +113,7 @@ public sealed class WebGLRender : IDisposable
     private void Fallback(Diagnostic reason)
     {
         ReleaseTemporary();
+        _owner.Commands.Trim();
         _owner.DiagnosticList.Add(reason);
         _software = _owner.Software.BeginRender(_list, _target, _device, null, _token);
     }

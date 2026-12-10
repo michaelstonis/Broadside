@@ -253,7 +253,7 @@ public static partial class RenderStats
     /// <summary>
     /// Builds one page's display list, then renders the 256-pixel tiles a 2560 x 1800 device-pixel viewport (1280 x 900 at a device
     /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point (0: the page fits the viewport), centered on the page, with either backend, outside the
-    /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes"
+    /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes;first pass total ms"
     /// (docs/benchmarks/huge-vector-page.md: the browser counterpart of bench/Broadside.HugeVectorPage). WebGL reads every tile back.
     /// </summary>
     [JSExport]
@@ -294,10 +294,11 @@ public static partial class RenderStats
         using var tile = new Bitmap(TileSize, TileSize);
         using var rasterizer = new SoftwareRasterizer();
         using WebGLBackend? gpu = webgl ? new WebGLBackend() : null;
-        double total = 0, max = 0;
+        double total = 0, max = 0, first = 0;
         string codes = "";
         for (int pass = 0; pass < 2; pass++)
         {
+            first = total;
             total = max = 0;
             foreach (Matrix transform in tiles)
             {
@@ -318,7 +319,7 @@ public static partial class RenderStats
             }
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{build:0.#};{tiles.Count};{total:0.#};{total / tiles.Count:0.##};{max:0.#};{codes}");
+        return string.Create(CultureInfo.InvariantCulture, $"{build:0.#};{tiles.Count};{total:0.#};{total / tiles.Count:0.##};{max:0.#};{codes};{first:0.#}");
     }
 
     /// <summary>
