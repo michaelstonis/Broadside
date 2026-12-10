@@ -44,20 +44,31 @@ internal static class TextLayerWriter
             for (int index = 0; index < words.Count; index++)
             {
                 Placed word = words[index];
+                double scaling = Scaling(word.Length, font.MeasureWidth(word.Text, word.Size));
+                if (!double.IsFinite(scaling))
+                {
+                    // A box so much longer than it is thick that the scaling overflows: Tz cannot stretch the text over it.
+                    continue;
+                }
+
                 if (canvas.Font is null || canvas.FontSize != word.Size)
                 {
                     canvas.SetFont(font, word.Size);
                 }
 
                 canvas.SetTextMatrix(word.Matrix);
-                canvas.SetHorizontalScaling(Scaling(word.Length, font.MeasureWidth(word.Text, word.Size)));
+                canvas.SetHorizontalScaling(scaling);
                 canvas.ShowText(word.Text);
                 if (index + 1 < words.Count)
                 {
                     // A real space, so extraction splits the words: stretched over the gap to the next word along the line.
                     double gap = Math.Max(words[index + 1].Start - word.End, MinimumSpace * word.Size);
-                    canvas.SetHorizontalScaling(Scaling(gap, font.MeasureWidth(" ", word.Size)));
-                    canvas.ShowText(" ");
+                    double spacing = Scaling(gap, font.MeasureWidth(" ", word.Size));
+                    if (double.IsFinite(spacing))
+                    {
+                        canvas.SetHorizontalScaling(spacing);
+                        canvas.ShowText(" ");
+                    }
                 }
             }
 
@@ -143,7 +154,12 @@ internal static class TextLayerWriter
                     continue;
                 }
 
-                words.Add(Placed.Create(word.Text.Trim(), left, bottom, right - left, top - bottom, angle, toUser));
+                Placed placed = Placed.Create(word.Text.Trim(), left, bottom, right - left, top - bottom, angle, toUser);
+                if (placed.Size > 0)
+                {
+                    // A box too thin for a font size (it rounds to 0) has no height to stretch text over; it is skipped like a flat one.
+                    words.Add(placed);
+                }
             }
 
             if (words.Count > 0)

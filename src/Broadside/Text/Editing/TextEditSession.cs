@@ -679,14 +679,42 @@ internal sealed class TextEditSession
     private sealed class TextLocator(Dictionary<GlyphMatching.GlyphKey, int> wanted) : ContentProcessor
     {
         private readonly Dictionary<PdfFont, (double Descent, double Ascent)> _extents = new(ReferenceEqualityComparer.Instance);
+        private int _markedDepth;
+        private int _artifactDepth;
 
-        public override ContentEvents Events => ContentEvents.Glyphs | ContentEvents.Forms | ContentEvents.HiddenContent;
+        // Glyphs as the extraction the matches come from reads them (§14.8.2.2, §8.11): an artifact or content that optional content
+        // hides is not counted, so it cannot stand in for a match's glyph.
+        public override ContentEvents Events => ContentEvents.Glyphs | ContentEvents.Forms | ContentEvents.MarkedContent;
 
         public override ContentVisit BeginForm(in FormEvent form, ContentContext context) => ContentVisit.Enter;
 
+        public override void BeginMarkedContent(in MarkedContentEvent mc, ContentContext context)
+        {
+            _markedDepth++;
+            if (_artifactDepth == 0 && mc.Tag.SequenceEqual("Artifact"u8))
+            {
+                _artifactDepth = _markedDepth;
+            }
+        }
+
+        public override void EndMarkedContent(in MarkedContentEvent mc, ContentContext context)
+        {
+            if (_markedDepth == 0)
+            {
+                return;
+            }
+
+            if (_markedDepth == _artifactDepth)
+            {
+                _artifactDepth = 0;
+            }
+
+            _markedDepth--;
+        }
+
         public override void ShowGlyph(in GlyphEvent glyph, ContentContext context)
         {
-            if (glyph.Font is not { } font)
+            if (glyph.Font is not { } font || _artifactDepth != 0 || glyph.IsHidden)
             {
                 return;
             }

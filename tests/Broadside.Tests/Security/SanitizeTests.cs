@@ -191,6 +191,78 @@ public sealed class SanitizeTests
         Assert.Equal(PdfActionKind.GoTo, reopened.GetAction((CosDictionary)reopened.Resolve(reopened.Pages[0].Annotations[0].Dictionary[A]))!.Kind);
     }
 
+    /// <summary>
+    /// A link's action array names one array object twice, and that array holds a kept action after a value that is no action (the
+    /// out-of-memory <c>sanitize</c> fuzz finding of run 48393781921): the action is kept twice, and splicing must not make it its own
+    /// <c>Next</c>, a direct dictionary that holds itself, which no later walk or save could finish.
+    /// </summary>
+    [Fact]
+    public void An_action_kept_twice_through_a_shared_array_does_not_become_its_own_successor()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A [5 0 R 5 0 R] >>",
+            "[/Junk << /S /Named /N /NextPage /Next << /S /Named /N /Print >> >>]",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions().WithActions(PdfSanitizeActions.All));
+
+        var action = (CosDictionary)document.Resolve(document.Pages[0].Annotations[0].Dictionary[A]);
+        var visited = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<CosObject>([action]);
+        while (pending.TryPop(out CosObject? value))
+        {
+            Assert.True(value is CosReference || visited.Add(value), "A direct object holds itself.");
+            switch (value)
+            {
+                case CosDictionary dictionary:
+                    foreach (CosObject item in dictionary.Values)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case CosArray array:
+                    foreach (CosObject item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+        PdfAction kept = reopened.GetAction((CosDictionary)reopened.Resolve(reopened.Pages[0].Annotations[0].Dictionary[A]))!;
+        Assert.Equal(PdfActionKind.Named, kept.Kind);
+    }
+
+    /// <summary>
+    /// An open action that is an array is a destination (§7.7.2, Table 29; §12.3.2.2), even when a damaged file names a script
+    /// dictionary where its page should be (the <c>sanitize</c> fuzz findings of run 48393781921, a harness fix): the document has no
+    /// open action to perform, and the dictionary is never one.
+    /// </summary>
+    [Fact]
+    public void An_open_destination_naming_a_script_dictionary_is_not_an_action()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OpenAction [4 0 R /XYZ null null 0] >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /S /JavaScript /JS (app.alert\\(1\\);) >>",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions().WithActions(PdfSanitizeActions.All));
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+
+        Assert.Null(reopened.OpenAction);
+        Assert.IsType<CosArray>(reopened.Resolve(reopened.Catalog[new CosName("OpenAction")]));
+    }
+
     [Fact]
     public void Embedded_and_associated_files_are_removed_with_their_annotations()
     {

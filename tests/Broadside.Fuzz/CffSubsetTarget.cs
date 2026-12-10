@@ -181,6 +181,13 @@ internal static class CffSubsetTarget
                 continue;
             }
 
+            // The random operator gives a number in (0, 1] that Adobe Technical Note #5177 §4.4 leaves unspecified; the interpreter
+            // draws it from the glyph id, which the subset changes, so such a glyph may draw otherwise there (1.1.0-rc.1 fuzz run).
+            if (original is CffFontProgram cffOriginal && cffOriginal.UsesRandom(originalGlyph))
+            {
+                continue;
+            }
+
             GlyphOutlineStatus subsetStatus = program.GetOutline(glyph, after);
 
             // Relative, as for the points (issue #620): a matrix of 134174 makes an advance of 53,669,600, which the subset carries
