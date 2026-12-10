@@ -259,7 +259,7 @@ public static partial class RenderStats
     [JSExport]
     public static async Task<string> RenderTilesAsync(string address, int page, double scale, bool webgl)
     {
-        const int TileSize = 256;
+        const int tileSize = 256;
         using var http = new HttpClient();
         byte[] bytes = await http.GetByteArrayAsync(new Uri(address)).ConfigureAwait(true);
         if (webgl)
@@ -283,15 +283,15 @@ public static partial class RenderStats
         double left = Math.Max(0, (width - 2560) / 2), top = Math.Max(0, (height - 1800) / 2);
         double right = Math.Min(width, left + 2560), bottom = Math.Min(height, top + 1800);
         var tiles = new List<Matrix>();
-        for (int row = (int)(top / TileSize); row * TileSize < bottom; row++)
+        for (int row = (int)(top / tileSize); row * tileSize < bottom; row++)
         {
-            for (int column = (int)(left / TileSize); column * TileSize < right; column++)
+            for (int column = (int)(left / tileSize); column * tileSize < right; column++)
             {
-                tiles.Add(device * Matrix.CreateTranslation(-column * TileSize, -row * TileSize));
+                tiles.Add(device * Matrix.CreateTranslation(-column * tileSize, -row * tileSize));
             }
         }
 
-        using var tile = new Bitmap(TileSize, TileSize);
+        using var tile = new Bitmap(tileSize, tileSize);
         using var rasterizer = new SoftwareRasterizer();
         using WebGLBackend? gpu = webgl ? new WebGLBackend() : null;
         double total = 0, max = 0, first = 0;
