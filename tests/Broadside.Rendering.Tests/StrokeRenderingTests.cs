@@ -312,6 +312,57 @@ public sealed class StrokeRenderingTests
         Assert.Equal(sha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bitmap.Pixels)));
     }
 
+    [Fact]
+    public void A_curve_far_larger_than_the_page_strokes_where_it_passes()
+    {
+        // A circle of radius 10^6 around (1000300, 400): its leftmost point is (300, 400), where it runs vertically (over 100 pixels
+        // it bends by 100^2 / 2·10^6 = 0.005 pixels). The stroker halves its curves until the pieces near the page are small and
+        // draws the rest as chords (issue #620); the band 20 wide is where it would be anyway.
+        using Bitmap bitmap = Render("20 w " + HugeCircle(1e6, 300, 400) + " S");
+
+        Assert.Equal(Black, bitmap.At(291, 400));
+        Assert.Equal(Black, bitmap.At(308, 330));
+        Assert.Equal(Black, bitmap.At(300, 470));
+        Assert.Equal(White, bitmap.At(288, 400));
+        Assert.Equal(White, bitmap.At(312, 400));
+        Assert.Equal(White, bitmap.At(500, 400));
+    }
+
+    [Fact]
+    public void A_huge_pen_on_a_huge_curve_strokes_in_a_bounded_time()
+    {
+        // Issue #620 (fuzz run on 1.1.0-rc.1, rasterize and rasterize-page timeouts): a pen 10^12 wide joins the thousand
+        // flattened pieces of each curve with arcs of a thousand segments, eight million edges per circle, all but none of them far
+        // off the page. The arcs whose region misses the page are drawn as chords, which change no pixel: the band covers the page.
+        var content = new StringBuilder("1 j 1000000000000 w ");
+        for (int i = 0; i < 300; i++)
+        {
+            content.Append(HugeCircle(1e6, 300, 400)).Append(" S ");
+        }
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        using Bitmap bitmap = Render(content.ToString());
+        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+
+        Assert.Equal(Black, bitmap.At(0, 0));
+        Assert.Equal(Black, bitmap.At(300, 400));
+        Assert.Equal(Black, bitmap.At(bitmap.Width - 1, bitmap.Height - 1));
+
+        // Before the fix this took about 20 seconds; after it, well under one.
+        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Stroking took {elapsed}.");
+    }
+
+    /// <summary>A circle of radius <paramref name="r"/> whose leftmost point is (<paramref name="x"/>, <paramref name="y"/>), as four cubics.</summary>
+    private static string HugeCircle(double r, double x, double y)
+    {
+        double cx = x + r;
+        double k = 0.5522847498 * r;
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{x} {y} m {x} {y - k} {cx - k} {y - r} {cx} {y - r} c {cx + k} {y - r} {cx + r} {y - k} {cx + r} {y} c "
+            + $"{cx + r} {y + k} {cx + k} {y + r} {cx} {y + r} c {cx - k} {y + r} {x} {y + k} {x} {y} c h");
+    }
+
     private static bool IsBlank(Bitmap bitmap)
     {
         for (int y = 0; y < bitmap.Height; y++)

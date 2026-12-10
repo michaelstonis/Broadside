@@ -28,6 +28,7 @@ public sealed class ImageFilterContext
         ArgumentNullException.ThrowIfNull(filter);
         Filter = filter;
         MaxDecodedLength = filter.MaxDecodedLength;
+        MaxPixels = filter.MaxImagePixels;
     }
 
     /// <summary>Gets the filter context: <see cref="FilterContext.Parameters"/>, <see cref="FilterContext.StreamDictionary"/>, diagnostics.</summary>
@@ -72,8 +73,8 @@ public sealed class ImageFilterContext
         }
     }
 
-    /// <summary>Gets the most pixels one image may have.</summary>
-    public long MaxPixels { get; init; } = PdfOptions.DefaultMaxImagePixels;
+    /// <summary>Gets the most pixels one image may have; by default the engine's limit the filter context carries (<see cref="PdfOptions.MaxImagePixels"/>).</summary>
+    public long MaxPixels { get; init; }
 
     /// <summary>Gets the most bytes one image's samples may take; the same limit as <see cref="FilterContext.MaxDecodedLength"/>, which it defaults to.</summary>
     public long MaxDecodedLength { get; init; }

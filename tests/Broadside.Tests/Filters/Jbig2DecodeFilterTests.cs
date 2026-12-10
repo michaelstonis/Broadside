@@ -39,6 +39,18 @@ public sealed class Jbig2DecodeFilterTests
         Assert.Empty(codes);
     }
 
+    [Fact]
+    public void The_plain_filter_path_keeps_the_engines_image_limit()
+    {
+        // Issue #620 (document, windowed-document and range-response timeouts): the plain path built its image context with the
+        // default 2^28-pixel limit whatever the engine's MaxImagePixels said, so a whole-file read with small limits still decoded
+        // JBIG2 regions and symbol dictionaries of hundreds of millions of pixels.
+        (byte[] decoded, string[] codes) = Jbig2Testing.Decode(Jbig2Samples.AnnexHArithmeticGeneric, 64, 56, maxPixels: 1000);
+
+        Assert.Empty(decoded);
+        Assert.Contains("ImageTooLarge", codes);
+    }
+
     public static TheoryData<int, bool, string> Templates => new()
     {
         { 0, false, "nominal" }, { 0, true, "nominal" }, { 0, false, "moved" }, { 0, true, "moved" }, { 0, true, "current-row" },

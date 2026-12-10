@@ -66,7 +66,8 @@ public sealed class DctDecodeFilter : IImageFilter, ISlicedImageFilter
     /// <inheritdoc/>
     /// <remarks>
     /// ISO 32000-2 §7.4.8 and §8.9.3: rows of width x components bytes, top to bottom, the colour transform applied. Nothing is
-    /// written when the data has no decodable frame or is larger than <see cref="FilterContext.MaxDecodedLength"/>.
+    /// written when the data has no decodable frame, has more pixels than the engine's <see cref="PdfOptions.MaxImagePixels"/>, or is
+    /// larger than <see cref="FilterContext.MaxDecodedLength"/>.
     /// </remarks>
     public void Decode(ReadOnlyMemory<byte> encoded, IBufferWriter<byte> output, FilterContext context)
     {
@@ -81,7 +82,19 @@ public sealed class DctDecodeFilter : IImageFilter, ISlicedImageFilter
                 return;
             }
 
-            long size = (long)decoder.Width * decoder.Height * decoder.ComponentCount;
+            long pixels = (long)decoder.Width * decoder.Height;
+            long size = pixels * decoder.ComponentCount;
+            if (pixels > context.MaxImagePixels)
+            {
+                // Issue #620: the image layer checks the pixel limit before it asks for samples; a DCT stream decoded as a plain
+                // filter (a content or object stream, or DecodeStream) must not claim more pixels than it allows either.
+                context.Report(
+                    ImageDiagnostics.ImageTooLarge,
+                    DiagnosticSeverity.Error,
+                    FormattableString.Invariant($"The DCT image is not decoded: its {decoder.Width} x {decoder.Height} pixels are more than the {context.MaxImagePixels} allowed (PdfOptions.MaxImagePixels)."));
+                return;
+            }
+
             if (size > context.MaxDecodedLength)
             {
                 context.Report(
