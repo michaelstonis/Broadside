@@ -252,7 +252,7 @@ public static partial class RenderStats
 
     /// <summary>
     /// Builds one page's display list, then renders the 256-pixel tiles a 2560 x 1800 device-pixel viewport (1280 x 900 at a device
-    /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point, centered on the page, with either backend, outside the
+    /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point (0: the page fits the viewport), centered on the page, with either backend, outside the
     /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes"
     /// (docs/benchmarks/huge-vector-page.md: the browser counterpart of bench/Broadside.HugeVectorPage). WebGL reads every tile back.
     /// </summary>
@@ -273,6 +273,11 @@ public static partial class RenderStats
         DisplayList list = pdfPage.CreateDisplayList();
         double build = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         PdfRectangle crop = pdfPage.CropBox;
+        if (scale <= 0)
+        {
+            scale = Math.Min(2560 / crop.Width, 1800 / crop.Height);
+        }
+
         var device = new Matrix(scale, 0, 0, -scale, -crop.Left * scale, crop.Top * scale);
         double width = crop.Width * scale, height = crop.Height * scale;
         double left = Math.Max(0, (width - 2560) / 2), top = Math.Max(0, (height - 1800) / 2);

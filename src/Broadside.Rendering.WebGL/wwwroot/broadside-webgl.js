@@ -356,6 +356,8 @@ export function render(w, h, red, green, blue, alpha, vertexBytes, commandView, 
   if (target.byteLength > 0) {
     readLast(w, h, target);
   }
+  // Benchmarks (GpuBenchmarkTests) create this array to count what each render sends to the GPU.
+  globalThis.__broadsideWebGLStats?.push({ vertices: vertexBytes.byteLength / 16, streamBytes: vertexBytes.byteLength, cacheBytes: 0 });
 }
 
 /** Reads the last render (w x h, the canvas's top-left corner) into `target`: premultiplied RGBA, bottom row first. */

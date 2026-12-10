@@ -147,52 +147,75 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
 
     /// <summary>
     /// docs/benchmarks/huge-vector-page.md: the display-list build and the tiles of a 1280 x 900 viewport at 2x on
-    /// <c>samples/documents/pdf/contour-map.pdf</c> at fit, 100 %, 400 % and 1600 %, with each renderer, outside the viewer.
+    /// <c>samples/documents/pdf/contour-map.pdf</c> at fit, 100 %, 400 % and 1600 %, with each renderer, outside the viewer: tile times,
+    /// and for WebGL the vertices and bytes each tile sends to the GPU and the WebAssembly heap. <c>BROADSIDE_TILE_BENCH_FILES</c>
+    /// (comma-separated paths, absolute or from the repository root) measures other documents' first pages the same way.
     /// </summary>
     [Fact(Explicit = true)]
     public async Task Measure_the_tiles_of_a_huge_vector_page()
     {
         BrowserHost.RequireApp();
         string label = Environment.GetEnvironmentVariable("BROADSIDE_GPU_BENCH_LABEL") ?? "app";
-        string file = Path.Combine(FindArtifacts(), "..", "samples", "documents", "pdf", "contour-map.pdf");
-        host.Serve("contour-map.pdf", await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken));
-        string address = new Uri(host.BaseAddress, "files/contour-map.pdf").ToString();
+        string root = Path.Combine(FindArtifacts(), "..");
+        string[] files = Environment.GetEnvironmentVariable("BROADSIDE_TILE_BENCH_FILES") is { Length: > 0 } named
+            ? named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [Path.Combine("samples", "documents", "pdf", "contour-map.pdf")];
         var table = new StringBuilder();
-        table.AppendLine(CultureInfo.InvariantCulture, $"## {label}: contour-map.pdf, 256-pixel tiles of a 2560 x 1800 viewport");
+        table.AppendLine(CultureInfo.InvariantCulture, $"## {label}: 256-pixel tiles of a 2560 x 1800 viewport");
         table.AppendLine();
-        table.AppendLine("| Renderer | Zoom | Display-list build (ms) | Tiles | Viewport total (ms) | Mean / max tile (ms) | Diagnostics |");
-        table.AppendLine("|---|---|---:|---:|---:|---|---|");
-        double fit = Math.Min(2560 / 2383.94, 1800 / 1683.78);
-        (string Name, double Scale)[] zooms = [("fit", fit), ("1x", 96.0 / 72 * 2), ("4x", 4 * 96.0 / 72 * 2), ("16x", 16 * 96.0 / 72 * 2)];
-        foreach (bool webgl in new[] { false, true })
-        {
-            foreach ((string name, double scale) in zooms)
-            {
-                // A fresh page per run: each starts with an unused WebAssembly heap (it grows and never shrinks).
-                await using IBrowserContext context = await host.Browser.NewContextAsync();
-                IPage page = await context.NewPageAsync();
-                await page.GotoAsync(host.AppAddress.ToString());
-                await page.WaitForFunctionAsync("() => globalThis.getDotnetRuntime && document.querySelector('.bs-viewer')", null, new PageWaitForFunctionOptions { Timeout = 180_000 });
-                string result;
-                try
-                {
-                    result = await page.EvaluateAsync<string>(
-                        """
-                        async ([address, scale, webgl]) => {
-                          const exports = await getDotnetRuntime(0).getAssemblyExports('Broadside.Viewer.Blazor.Sample.dll');
-                          return await exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderTilesAsync(address, 0, scale, webgl);
-                        }
-                        """,
-                        new object[] { address, scale, webgl });
-                }
-                catch (PlaywrightException exception)
-                {
-                    // WebGL tessellates every stroke of the page for each tile; its vertex buffer can exhaust the WebAssembly heap.
-                    result = "-;-;-;-;-;" + exception.Message.Split('\n')[0];
-                }
+        table.AppendLine("| Document | Renderer | Zoom | Display-list build (ms) | Tiles | Viewport total (ms) | Mean / max tile (ms) | Vertices per tile | Upload per tile (MiB) | Geometry cache uploads (MiB) | WASM heap (MiB) | Diagnostics |");
+        table.AppendLine("|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|");
 
-                string[] f = result.Split(';');
-                table.AppendLine(CultureInfo.InvariantCulture, $"| {(webgl ? "webgl" : "software")} | {name} | {f[0]} | {f[1]} | {f[2]} | {f[3]} / {f[4]} | {(f[5].Length == 0 ? "-" : f[5])} |");
+        // A scale of 0 fits the page in the viewport; the others are 100 %, 400 % and 1600 % at a device pixel ratio of 2.
+        (string Name, double Scale)[] zooms = [("fit", 0), ("1x", 96.0 / 72 * 2), ("4x", 4 * 96.0 / 72 * 2), ("16x", 16 * 96.0 / 72 * 2)];
+        foreach (string file in files)
+        {
+            string path = Path.IsPathRooted(file) ? file : Path.Combine(root, file);
+            string name = Path.GetFileName(path);
+            host.Serve(name, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+            string address = new Uri(host.BaseAddress, "files/" + Uri.EscapeDataString(name)).ToString();
+            foreach (bool webgl in new[] { false, true })
+            {
+                foreach ((string zoom, double scale) in zooms)
+                {
+                    // A fresh page per run: each starts with an unused WebAssembly heap (it grows and never shrinks).
+                    await using IBrowserContext context = await host.Browser.NewContextAsync();
+                    IPage page = await context.NewPageAsync();
+                    await page.GotoAsync(host.AppAddress.ToString());
+                    await page.WaitForFunctionAsync("() => globalThis.getDotnetRuntime && document.querySelector('.bs-viewer')", null, new PageWaitForFunctionOptions { Timeout = 180_000 });
+                    string result;
+                    try
+                    {
+                        // broadside-webgl.js appends one record per GPU render to __broadsideWebGLStats when it exists: the vertices drawn,
+                        // the bytes of vertices streamed, and the bytes of cached geometry uploaded. The second pass is the steady state.
+                        result = await page.EvaluateAsync<string>(
+                            """
+                            async ([address, scale, webgl]) => {
+                              globalThis.__broadsideWebGLStats = [];
+                              const exports = await getDotnetRuntime(0).getAssemblyExports('Broadside.Viewer.Blazor.Sample.dll');
+                              const text = await exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderTilesAsync(address, 0, scale, webgl);
+                              const all = globalThis.__broadsideWebGLStats;
+                              const second = all.slice(all.length / 2);
+                              const sum = (list, key) => list.reduce((total, r) => total + r[key], 0);
+                              const n = Math.max(1, second.length);
+                              const mib = 1024 * 1024;
+                              const heap = getDotnetRuntime(0).Module.HEAPU8.byteLength;
+                              return webgl && all.length > 0
+                                ? `${text};${Math.round(sum(second, 'vertices') / n)};${(sum(second, 'streamBytes') / n / mib).toFixed(2)};${(sum(all, 'cacheBytes') / mib).toFixed(1)};${(heap / mib).toFixed(0)}`
+                                : `${text};-;-;-;${(heap / mib).toFixed(0)}`;
+                            }
+                            """,
+                            new object[] { address, scale, webgl });
+                    }
+                    catch (PlaywrightException exception)
+                    {
+                        // Before the WebGL fixes, its vertex buffer could exhaust the WebAssembly heap at deep zoom.
+                        result = "-;-;-;-;-;" + exception.Message.Split('\n')[0] + ";-;-;-;-";
+                    }
+
+                    string[] f = result.Split(';');
+                    table.AppendLine(CultureInfo.InvariantCulture, $"| {name} | {(webgl ? "webgl" : "software")} | {zoom} | {f[0]} | {f[1]} | {f[2]} | {f[3]} / {f[4]} | {f[6]} | {f[7]} | {f[8]} | {f[9]} | {(f[5].Length == 0 ? "-" : f[5])} |");
+                }
             }
         }
 
