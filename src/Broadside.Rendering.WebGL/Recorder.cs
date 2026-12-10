@@ -25,6 +25,7 @@ internal sealed class Recorder : IRenderingBackend
 
     private readonly CommandList _commands;
     private readonly Tessellator _tessellator = new();
+    private readonly PathCuller _culler = new();
     private readonly List<int> _temporary = [];
     private readonly List<Diagnostic> _diagnostics;
     private readonly float[] _color = new float[4];
@@ -57,6 +58,9 @@ internal sealed class Recorder : IRenderingBackend
         _commands = commands;
         _diagnostics = diagnostics;
     }
+
+    /// <summary>Gets the culler of the paths this recorder tessellates (<see cref="PathCuller"/>).</summary>
+    public PathCuller Culler => _culler;
 
     /// <summary>Gets the reason the recording stopped (the tile then needs the software rasterizer); null while it can continue.</summary>
     public Diagnostic? Fallback { get; private set; }
@@ -128,7 +132,7 @@ internal sealed class Recorder : IRenderingBackend
         }
 
         _tessellator.Begin(_commands);
-        _tessellator.Flatten(path, _toDevice, 0.2);
+        _tessellator.Flatten(_culler.Fill(path, _toDevice, 0, 0, _width, _height), _toDevice, 0.2);
         Fill(rule == FillRule.EvenOdd ? CommandList.EvenOdd : CommandList.NonZero, allowDirect: true);
     }
 
@@ -142,7 +146,7 @@ internal sealed class Recorder : IRenderingBackend
         _tessellator.Begin(_commands);
         SyncClip();
         int first = _commands.VertexCount;
-        Stroke(path, Matrix.Identity, style);
+        Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _width, _height), Matrix.Identity, style);
         Cover(CommandList.Union, first);
     }
 
@@ -154,7 +158,7 @@ internal sealed class Recorder : IRenderingBackend
         }
 
         _tessellator.Begin(_commands);
-        _tessellator.Flatten(path, _toDevice, 0.2);
+        _tessellator.Flatten(_culler.Clip(path, _toDevice, 0, 0, _width, _height), _toDevice, 0.2);
         int first = _commands.VertexCount;
         int count = _tessellator.EmitFill();
         if (_clipCount == _clips.Length)

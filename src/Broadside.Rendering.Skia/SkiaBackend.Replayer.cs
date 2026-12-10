@@ -15,6 +15,7 @@ public sealed partial class SkiaBackend
         // The geometry of the operation being drawn, and the Skia paths built from such geometry (see PathCache).
         private readonly PathRecorder _path = new();
         private readonly PathCache _paths = new();
+        private readonly PathCuller _culler = new();
         private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
         private SKCanvas? _canvas;
         private SKMatrix _base;
@@ -161,7 +162,7 @@ public sealed partial class SkiaBackend
                 return;
             }
 
-            AddDevicePath(path);
+            AddDevicePath(CullFill(path));
             _path.FillType = rule == FillRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
             _fill.Color = paint.WithAlpha(_compositing.FillAlpha);
             _fill.BlendMode = PaintBlend;
@@ -172,7 +173,7 @@ public sealed partial class SkiaBackend
         /// <summary>Intersects the clip with the inside of the path (ISO 32000-2 §8.5.4), anti-aliased like a fill.</summary>
         public void IntersectClip(PathView path, FillRule rule)
         {
-            AddDevicePath(path);
+            AddDevicePath(CullClip(path));
             _path.FillType = rule == FillRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
             _canvas!.SetMatrix(in _base);
             _canvas.ClipPath(_paths.Get(_path), SKClipOperation.Intersect, antialias: true);
@@ -220,6 +221,33 @@ public sealed partial class SkiaBackend
             paint = new SKColor(Channel(rgb[0]), Channel(rgb[1]), Channel(rgb[2]));
             return true;
         }
+
+        /// <summary>Gets the culler of this replayer's paths.</summary>
+        public PathCuller Culler => _culler;
+
+        /// <summary>
+        /// Gets the transform from user space to the canvas's device pixels and the device bounds of the clip, for
+        /// <see cref="PathCuller"/>; false when the canvas maps with perspective, which the culler does not bound.
+        /// </summary>
+        private bool TryGetCullFrame(out Matrix toPixels, out SKRectI clip)
+        {
+            SKMatrix m = _base;
+            clip = _canvas!.DeviceClipBounds;
+            toPixels = _toDevice * new Matrix(m.ScaleX, m.SkewY, m.SkewX, m.ScaleY, m.TransX, m.TransY);
+            return m.Persp0 == 0 && m.Persp1 == 0 && m.Persp2 == 1;
+        }
+
+        /// <summary>Returns the subpaths of <paramref name="path"/> whose fill can reach the clip (<see cref="PathCuller.Fill"/>).</summary>
+        private PathView CullFill(PathView path) =>
+            TryGetCullFrame(out Matrix toPixels, out SKRectI clip) ? _culler.Fill(path, toPixels, clip.Left, clip.Top, clip.Right, clip.Bottom) : path;
+
+        /// <summary>Returns the subpaths of <paramref name="path"/> that can reach the clip, for a clip (<see cref="PathCuller.Clip"/>).</summary>
+        private PathView CullClip(PathView path) =>
+            TryGetCullFrame(out Matrix toPixels, out SKRectI clip) ? _culler.Clip(path, toPixels, clip.Left, clip.Top, clip.Right, clip.Bottom) : path;
+
+        /// <summary>Returns the pieces of <paramref name="path"/> whose stroke can reach the clip (<see cref="PathCuller.Stroke"/>).</summary>
+        private PathView CullStroke(PathView path, in StrokeStyle style) =>
+            TryGetCullFrame(out Matrix toPixels, out SKRectI clip) ? _culler.Stroke(path, style, toPixels, clip.Left, clip.Top, clip.Right, clip.Bottom) : path;
 
         /// <summary>
         /// Records in <see cref="_path"/> <paramref name="path"/> mapped to the device. Skia closes open subpaths for filling and

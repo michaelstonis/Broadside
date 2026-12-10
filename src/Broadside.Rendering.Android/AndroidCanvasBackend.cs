@@ -331,6 +331,8 @@ public sealed partial class AndroidCanvasBackend : IDisposable
         private static readonly Paint.Join BevelJoin = Paint.Join.Bevel!;
 
         private readonly AndroidPath _path = new();
+        private readonly PathCuller _culler = new();
+        private readonly global::Android.Graphics.Rect _cullClip = new();
         // Fills draw paths and native glyphs: unhinted, positioned exactly (subpixel), with linear metrics.
         private readonly Paint _fill = new(PaintFlags.AntiAlias | PaintFlags.SubpixelText | PaintFlags.LinearText);
         private readonly Paint _stroke = new(PaintFlags.AntiAlias);
@@ -452,7 +454,7 @@ public sealed partial class AndroidCanvasBackend : IDisposable
 
             SetColor(_fill, converter, color.Components, _compositing.FillAlpha);
             SetBlendMode(_fill, ref _fillBlendMode);
-            BuildDevicePath(path, rule);
+            BuildDevicePath(CullFill(path), rule);
             _canvas!.DrawPath(_path, _fill);
         }
 
@@ -480,7 +482,7 @@ public sealed partial class AndroidCanvasBackend : IDisposable
         {
             double width = StrokeWidth(style);
             _strokeInDevice = width == 0;
-            if (!BuildStrokePath(path, style.LineCap == LineCap.Round, extendEnds: !style.DashArray.IsEmpty && style.LineCap != LineCap.Butt))
+            if (!BuildStrokePath(CullStroke(path, style), style.LineCap == LineCap.Round, extendEnds: !style.DashArray.IsEmpty && style.LineCap != LineCap.Butt))
             {
                 return false;
             }
@@ -530,7 +532,7 @@ public sealed partial class AndroidCanvasBackend : IDisposable
         /// <summary>Intersects the canvas clip with the inside of the path under the rule (§8.5.4); <see cref="RestoreState"/> undoes it.</summary>
         public void IntersectClip(PathView path, FillRule rule)
         {
-            BuildDevicePath(path, rule);
+            BuildDevicePath(CullClip(path), rule);
             _canvas!.ClipPath(_path);
         }
 
@@ -545,6 +547,7 @@ public sealed partial class AndroidCanvasBackend : IDisposable
             }
 
             _path.Dispose();
+            _cullClip.Dispose();
             _fill.Dispose();
             _stroke.Dispose();
             _layerPaint.Dispose();
@@ -700,6 +703,53 @@ public sealed partial class AndroidCanvasBackend : IDisposable
             _dashes[slot] = new Dash(array.ToArray(), phase, factor, scale, effect);
             return effect;
         }
+
+        /// <summary>
+        /// Gets the transform from user space to the canvas's device pixels and the device bounds of its clip, for
+        /// <see cref="PathCuller"/>; false when the canvas's own transform cannot be inverted.
+        /// </summary>
+        private bool TryGetCullFrame(out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+        {
+            toPixels = _toDevice * _pixels;
+            (left, top, right, bottom) = (0, 0, 0, 0);
+            if (!_baseInvertible)
+            {
+                return false;
+            }
+
+            // An empty clip leaves an empty rectangle: nothing can reach it.
+            if (_canvas!.GetClipBounds(_cullClip))
+            {
+                PathPoint a = _pixels.Transform(_cullClip.Left, _cullClip.Top);
+                PathPoint b = _pixels.Transform(_cullClip.Right, _cullClip.Top);
+                PathPoint c = _pixels.Transform(_cullClip.Right, _cullClip.Bottom);
+                PathPoint d = _pixels.Transform(_cullClip.Left, _cullClip.Bottom);
+                left = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X));
+                right = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
+                top = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y));
+                bottom = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
+            }
+
+            return true;
+        }
+
+        /// <summary>Returns the subpaths of <paramref name="path"/> whose fill can reach the clip (<see cref="PathCuller.Fill"/>).</summary>
+        private PathView CullFill(PathView path) =>
+            TryGetCullFrame(out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+                ? _culler.Fill(path, toPixels, left, top, right, bottom)
+                : path;
+
+        /// <summary>Returns the subpaths of <paramref name="path"/> that can reach the clip, for a clip (<see cref="PathCuller.Clip"/>).</summary>
+        private PathView CullClip(PathView path) =>
+            TryGetCullFrame(out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+                ? _culler.Clip(path, toPixels, left, top, right, bottom)
+                : path;
+
+        /// <summary>Returns the pieces of <paramref name="path"/> whose stroke can reach the clip (<see cref="PathCuller.Stroke"/>).</summary>
+        private PathView CullStroke(PathView path, in StrokeStyle style) =>
+            TryGetCullFrame(out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+                ? _culler.Stroke(path, style, toPixels, left, top, right, bottom)
+                : path;
 
         /// <summary>
         /// Puts <paramref name="path"/>, mapped to the device, into the Android path with the fill rule: open subpaths are closed by

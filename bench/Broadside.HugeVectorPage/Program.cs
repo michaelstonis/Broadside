@@ -1,3 +1,6 @@
+extern alias skia;
+extern alias webgl;
+
 using System.Diagnostics;
 using System.Globalization;
 using Broadside;
@@ -18,6 +21,7 @@ string file = "samples/documents/pdf/contour-map.pdf";
 int runs = 5;
 bool stages = false;
 string? hashFile = null;
+var backends = new List<string>();
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -27,6 +31,10 @@ for (int i = 0; i < args.Length; i++)
             break;
         case "--stages":
             stages = true;
+            break;
+        case "--backend":
+            // Times the tiles of one backend with path culling off and on and checks that every hashed tile is the same both ways.
+            backends.Add(args[++i]);
             break;
         case "--hash":
             // Writes a SHA-256 of every tile's pixels at every zoom, to compare two builds bit for bit.
@@ -67,6 +75,25 @@ double build = Median(runs, () =>
 using PdfDocument document = PdfDocument.Open(bytes);
 PdfPage page = document.Pages[0];
 DisplayList list = page.CreateDisplayList();
+if (backends.Count > 0)
+{
+    int differing = 0;
+    foreach (string name in backends)
+    {
+        using ITileRendererOwner renderer = name switch
+        {
+            "software" => new SoftwareTiles(list),
+            "skia" => new SkiaTiles(list),
+            _ => throw new ArgumentException($"Unknown backend '{name}': software or skia (CoreGraphics: bench/Broadside.Rendering.CoreGraphics.Benchmarks --huge-vector-page)."),
+        };
+        using var oracle = new SoftwareTiles(list);
+        differing += HugeVectorTiles.Run(Console.Out, page, runs, renderer, hashFile, name == "software" ? null : oracle);
+    }
+
+    Console.WriteLine();
+    Console.WriteLine(differing == 0 ? "Every hashed tile is identical with and without culling." : $"{differing} hashed tiles differ with and without culling.");
+    return differing == 0 ? 0 : 1;
+}
 var census = new Census();
 list.Replay(census);
 Console.WriteLine("| Stage | Time (ms) | Notes |");
@@ -149,21 +176,29 @@ foreach ((string name, double scale) in zooms)
     if (stages)
     {
         // The WebGL backend's CPU side: the recorder tessellates every paint of the tile into its vertex buffer (no GPU here).
-        var commands = new Broadside.Rendering.WebGL.CommandList();
-        var recorder = new Broadside.Rendering.WebGL.Recorder(commands, []);
+        // Recorded with the recorder's path culling off (before) and on (after).
+        var commands = new webgl::Broadside.Rendering.WebGL.CommandList();
+        var recorder = new webgl::Broadside.Rendering.WebGL.Recorder(commands, []);
         using var stop = new CancellationTokenSource();
         long vertices = 0;
-        double recordMs = Median(runs, () =>
+        string cells = "";
+        foreach (bool cull in (ReadOnlySpan<bool>)[false, true])
         {
-            vertices = 0;
-            foreach ((int Column, int Row) t in tiles)
+            recorder.Culler.Enabled = cull;
+            double recordMs = Median(runs, () =>
             {
-                recorder.Reset(document, TileTransform(device, t), TileSize, TileSize, stop);
-                list.Replay(recorder, Region(TileTransform(device, t), TileSize, TileSize));
-                vertices += commands.VertexCount;
-            }
-        });
-        webglRows.Add(string.Create(CultureInfo.InvariantCulture, $"| {name} | {tiles.Count} | {recordMs / tiles.Count:0.0} | {vertices / tiles.Count:N0} | {vertices / tiles.Count * 16 / 1048576.0:0.0} |"));
+                vertices = 0;
+                foreach ((int Column, int Row) t in tiles)
+                {
+                    recorder.Reset(document, TileTransform(device, t), TileSize, TileSize, stop);
+                    list.Replay(recorder, Region(TileTransform(device, t), TileSize, TileSize));
+                    vertices += commands.VertexCount;
+                }
+            });
+            cells += string.Create(CultureInfo.InvariantCulture, $" {recordMs / tiles.Count:0.0} | {vertices / tiles.Count:N0} | {vertices / tiles.Count * 16 / 1048576.0:0.0} |");
+        }
+
+        webglRows.Add(string.Create(CultureInfo.InvariantCulture, $"| {name} | {tiles.Count} |{cells}"));
 
         using var probe = new StageProbe(TileSize, TileSize);
         foreach ((int Column, int Row) t in tiles)
@@ -180,23 +215,23 @@ foreach ((string name, double scale) in zooms)
         }
 
         stageRows.Add(string.Create(CultureInfo.InvariantCulture,
-            $"| {name} | {tiles.Count} | {probe.Strokes / tiles.Count:N0} | {probe.Subpaths / tiles.Count:N0} | {probe.Segments / tiles.Count:N0} | {100.0 * probe.SubpathsOutside / Math.Max(1, probe.Subpaths):0.0} % | {probe.MapMs / tiles.Count:0.00} | {probe.OutlineMs / tiles.Count:0.00} | {probe.SweepMs / tiles.Count:0.00} | {probe.OtherMs / tiles.Count:0.00} |"));
+            $"| {name} | {tiles.Count} | {probe.Strokes / tiles.Count:N0} | {probe.Subpaths / tiles.Count:N0} | {probe.Segments / tiles.Count:N0} | {100.0 * probe.SubpathsOutside / Math.Max(1, probe.Subpaths):0.0} % | {probe.KeptSegments / tiles.Count:N0} | {probe.MapMs / tiles.Count:0.00} | {probe.CullMs / tiles.Count:0.00} | {probe.OutlineMs / tiles.Count:0.00} | {probe.SweepMs / tiles.Count:0.00} | {probe.OtherMs / tiles.Count:0.00} |"));
     }
 }
 
 if (stages)
 {
     Console.WriteLine();
-    Console.WriteLine("| Zoom | Tiles | Strokes reaching a tile | Their subpaths | Their segments | Subpaths wholly outside the tile | Map points (ms/tile) | Outline edges (ms/tile) | Sweep (ms/tile) | Fills and text (ms/tile) |");
-    Console.WriteLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    Console.WriteLine("| Zoom | Tiles | Strokes reaching a tile | Their subpaths | Their segments | Subpaths wholly outside the tile | Segments kept by the culler | Map points (ms/tile) | Cull (ms/tile) | Outline edges (ms/tile) | Sweep (ms/tile) | Fills and text (ms/tile) |");
+    Console.WriteLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     foreach (string row in stageRows)
     {
         Console.WriteLine(row);
     }
 
     Console.WriteLine();
-    Console.WriteLine("| Zoom | Tiles | WebGL recording, CPU (ms/tile) | Vertices per tile | Vertex upload per tile (MiB) |");
-    Console.WriteLine("|---|---:|---:|---:|---:|");
+    Console.WriteLine("| Zoom | Tiles | Before: WebGL recording, CPU (ms/tile) | Before: vertices per tile | Before: upload per tile (MiB) | After: recording (ms/tile) | After: vertices per tile | After: upload per tile (MiB) |");
+    Console.WriteLine("|---|---:|---:|---:|---:|---:|---:|---:|");
     foreach (string row in webglRows)
     {
         Console.WriteLine(row);
@@ -252,6 +287,76 @@ static double Median(int runs, Action action)
 
 namespace Broadside.Benchmarks
 {
+    /// <summary>A tile renderer that owns native resources.</summary>
+    internal interface ITileRendererOwner : ITileRenderer, IDisposable
+    {
+    }
+
+    /// <summary>The software rasterizer drawing a tile as <c>SoftwareTileBackend</c> does: <c>Render(list, tile, transform)</c> on a cleared bitmap.</summary>
+    internal sealed class SoftwareTiles(DisplayList list) : ITileRendererOwner
+    {
+        private readonly SoftwareRasterizer _rasterizer = new();
+        private readonly Bitmap _tile = new(HugeVectorTiles.TileSize, HugeVectorTiles.TileSize);
+
+        public string Name => "software";
+
+        public bool Cull
+        {
+            set => _rasterizer.CullPaths = value;
+        }
+
+        public ReadOnlySpan<byte> Pixels => _tile.Pixels;
+
+        public void Render(in Matrix tileTransform)
+        {
+            _tile.Pixels.Fill(255);
+            _rasterizer.Render(list, _tile, tileTransform);
+        }
+
+        public void Dispose()
+        {
+            _rasterizer.Dispose();
+            _tile.Dispose();
+        }
+    }
+
+    /// <summary>The Skia backend drawing a tile onto a raster canvas, cleared to white.</summary>
+    internal sealed class SkiaTiles : ITileRendererOwner
+    {
+        private readonly DisplayList _list;
+        private readonly skia::Broadside.Rendering.Skia.SkiaBackend _backend = new();
+        private readonly SkiaSharp.SKBitmap _bitmap = new(HugeVectorTiles.TileSize, HugeVectorTiles.TileSize, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul);
+        private readonly SkiaSharp.SKCanvas _canvas;
+
+        public SkiaTiles(DisplayList list)
+        {
+            _list = list;
+            _canvas = new SkiaSharp.SKCanvas(_bitmap);
+        }
+
+        public string Name => "skia";
+
+        public bool Cull
+        {
+            set => _backend.CullPaths = value;
+        }
+
+        public ReadOnlySpan<byte> Pixels => _bitmap.GetPixelSpan();
+
+        public void Render(in Matrix tileTransform)
+        {
+            _canvas.Clear(SkiaSharp.SKColors.White);
+            _backend.Render(_list, _canvas, tileTransform);
+        }
+
+        public void Dispose()
+        {
+            _canvas.Dispose();
+            _bitmap.Dispose();
+            _backend.Dispose();
+        }
+    }
+
     /// <summary>Counts what a display list paints.</summary>
     internal sealed class Census : IRenderingBackend
     {
@@ -305,6 +410,7 @@ namespace Broadside.Benchmarks
     {
         private readonly ScanlineRasterizer _scan = new();
         private readonly Stroker _stroker;
+        private readonly PathCuller _culler = new();
         private readonly int _width;
         private readonly int _height;
         private Matrix _device;
@@ -324,6 +430,8 @@ namespace Broadside.Benchmarks
         public long SubpathsOutside;
         public long Segments;
         public double MapMs;
+        public double CullMs;
+        public long KeptSegments;
         public double OutlineMs;
         public double SweepMs;
         public double OtherMs;
@@ -339,7 +447,8 @@ namespace Broadside.Benchmarks
         public void Reset()
         {
             Strokes = Subpaths = SubpathsOutside = Segments = 0;
-            MapMs = OutlineMs = SweepMs = OtherMs = 0;
+            MapMs = CullMs = OutlineMs = SweepMs = OtherMs = 0;
+            KeptSegments = 0;
         }
 
         public void StrokePath(PathView path, in StrokeStyle style, in DisplayColor color)
@@ -390,9 +499,15 @@ namespace Broadside.Benchmarks
 
             MapMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
+            // The shared culler (PathCuller), as SoftwareRasterizer applies it, then the outline of what it keeps.
+            start = Stopwatch.GetTimestamp();
+            PathView kept = _culler.Stroke(path, style, _toDevice, 0, 0, _width, _height);
+            KeptSegments += kept.Verbs.Length - CountMoves(kept.Verbs);
+            CullMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
             start = Stopwatch.GetTimestamp();
             _scan.Reset(_width, _height);
-            _stroker.Stroke(path, style, _toDevice);
+            _stroker.Stroke(kept, style, _toDevice);
             OutlineMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
             start = Stopwatch.GetTimestamp();
@@ -400,6 +515,17 @@ namespace Broadside.Benchmarks
             _scan.Paint(FillRule.NonZero, ref sink);
             Sink += sink.Total;
             SweepMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+
+        private static int CountMoves(ReadOnlySpan<PathVerb> verbs)
+        {
+            int moves = 0;
+            foreach (PathVerb verb in verbs)
+            {
+                moves += verb == PathVerb.MoveTo ? 1 : 0;
+            }
+
+            return moves;
         }
 
         private void Close(double left, double top, double right, double bottom, double reach)

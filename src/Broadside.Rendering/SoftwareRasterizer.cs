@@ -58,6 +58,16 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
     private readonly Backend _backend = new();
     private DisplayListReplay? _progressive;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the paths of this render's own paints are culled to the bitmap (<see cref="PathCuller"/>);
+    /// on by default, off only to measure the culling or to compare with the unculled output.
+    /// </summary>
+    internal bool CullPaths
+    {
+        get => _backend.Culler.Enabled;
+        set => _backend.Culler.Enabled = value;
+    }
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 
@@ -588,6 +598,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         private readonly ScanlineRasterizer _scan = new();
         private readonly Stroker _stroker;
+        private readonly PathCuller _culler = new();
         private readonly RasterClip _clip = new();
         private Matrix[] _stack = new Matrix[16];
         private int _depth;
@@ -605,6 +616,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
         private PdfColorConverter? _converter;
 
         public Backend() => _stroker = new Stroker(_scan);
+
+        /// <summary>Gets the culler of this backend's paths.</summary>
+        public PathCuller Culler => _culler;
 
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {
@@ -722,7 +736,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             }
 
             _scan.Reset(_width, _height);
-            AddPath(path);
+            AddCulledPath(path);
             PaintSolid(rule, pixel, _fillCompositor, _fillInk);
         }
 
@@ -747,7 +761,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             }
 
             _scan.Reset(_width, _height);
-            _stroker.Stroke(path, style, _toDevice);
+            StrokeCulled(path, style);
             PaintSolid(FillRule.NonZero, pixel, _strokeCompositor, _strokeInk);
         }
 
@@ -775,7 +789,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             }
 
             _scan.Reset(_width, _height);
-            AddPath(path);
+            AddPath(_culler.Clip(path, _toDevice, 0, 0, _scan.Width, _scan.Height));
             _clip.IntersectPath(_scan, rule);
         }
 
@@ -856,6 +870,19 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
             return _converter;
         }
+
+        /// <summary>
+        /// Adds the subpaths of <paramref name="path"/> that can reach the bitmap to the scan converter (<see cref="PathCuller.Fill"/>:
+        /// one wholly outside adds no winding inside it), applying the filling rules of §8.5.3.3.1.
+        /// </summary>
+        private void AddCulledPath(PathView path) => AddPath(_culler.Fill(path, _toDevice, 0, 0, _scan.Width, _scan.Height));
+
+        /// <summary>
+        /// Outlines the pieces of the stroke of <paramref name="path"/> that can reach the bitmap into the scan converter
+        /// (<see cref="PathCuller.Stroke"/>: subpaths and runs of segments whose outline lies wholly outside are left out).
+        /// </summary>
+        private void StrokeCulled(PathView path, in StrokeStyle style) =>
+            _stroker.Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _scan.Width, _scan.Height), style, _toDevice);
 
         /// <summary>Adds every subpath of <paramref name="path"/> to the scan converter, applying the filling rules of §8.5.3.3.1.</summary>
         /// <param name="path">The path, mapped to the device by the current transform.</param>

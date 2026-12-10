@@ -23,6 +23,8 @@
     <ProjectReference Include="../Broadside.Rendering/Broadside.Rendering.csproj" />
     <!-- ImageIODecodeBenchmarks measures ImageIO's own reductions, which the decoder never uses. -->
     <InternalsVisibleTo Include="Broadside.Rendering.CoreGraphics.Benchmarks" />
+    <!-- Culls the parts of huge paths that cannot reach the clip before they reach the platform: the same culling every backend applies. -->
+    <Compile Include="../Broadside.Rendering/PathCuller.cs" Link="PathCuller.cs" />
   </ItemGroup>
 
   <!-- No-op targets for a host that cannot build this project. The SDK, when imported below, replaces every one of them. -->

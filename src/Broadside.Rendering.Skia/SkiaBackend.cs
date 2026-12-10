@@ -97,6 +97,16 @@ public sealed partial class SkiaBackend : IDisposable
 
     private readonly Replayer _replayer = new();
     private readonly ReadOnlyCollection<Diagnostic> _diagnostics;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether paths are culled to the canvas's clip before they reach Skia (<see cref="PathCuller"/>);
+    /// on by default, off only to measure the culling or to compare with the unculled output.
+    /// </summary>
+    internal bool CullPaths
+    {
+        get => _replayer.Culler.Enabled;
+        set => _replayer.Culler.Enabled = value;
+    }
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
     private SoftwareRasterizer? _filtered;
     private bool _disposed;

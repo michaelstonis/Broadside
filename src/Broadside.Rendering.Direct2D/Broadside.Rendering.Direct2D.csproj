@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="../Broadside.Rendering/Broadside.Rendering.csproj" />
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <!-- Culls the parts of huge paths that cannot reach the clip before they reach the platform: the same culling every backend applies. -->
+    <Compile Include="../Broadside.Rendering/PathCuller.cs" Link="PathCuller.cs" />
   </ItemGroup>
 
 </Project>

@@ -63,7 +63,7 @@ public sealed partial class AndroidCanvasBackend
 
             AndroidCanvas canvas = _canvas!;
             int count = canvas.Save();
-            BuildDevicePath(path, rule);
+            BuildDevicePath(CullClip(path), rule);
             canvas.ClipPath(_path);
             Prepare(_tilePaint, ref _tileBlendMode, _compositing.FillAlpha, _compositing.BlendMode);
             PaintTiles(tile, toPixels);

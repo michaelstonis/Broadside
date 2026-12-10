@@ -22,6 +22,11 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args.Length > 1 && args[0] == "--huge-vector-page")
+        {
+            return HugeVectorPageRun.Run(args);
+        }
+
         Job job = Job.Default;
         string[] arguments = args;
         int index = Array.FindIndex(args, static arg => string.Equals(arg, "--job", StringComparison.OrdinalIgnoreCase));

@@ -89,10 +89,6 @@ internal sealed class Stroker
     private bool _snapping;
     private double _snapOffset;
 
-    // Whether subpaths whose outline cannot reach the bitmap are skipped, and how far an outline reaches from its points, in pixels.
-    private bool _cull;
-    private double _cullReach;
-
     // The outline polygon being emitted, in device pixels.
     private bool _hasPoint;
     private Vec _first;
@@ -116,41 +112,18 @@ internal sealed class Stroker
         bool hasSegments = false;
         bool degenerate = true;
         PathPoint first = default;
-
-        // Within an open subpath that reaches the bitmap, runs of line segments whose outline cannot reach it are cut out: the
-        // subpath is stroked as the pieces between them (skipping: inside such a run, nothing collected).
-        bool cutting = false;
-        bool skipping = false;
-        PathPoint last = default;
         int p = 0;
-        for (int v = 0; v < verbs.Length; v++)
+        foreach (PathVerb verb in verbs)
         {
-            PathVerb verb = verbs[v];
-            if (skipping && verb is PathVerb.QuadTo or PathVerb.CubicTo)
-            {
-                // A curve after a cut run starts a new piece at the run's end.
-                Restart(last, ref first, ref hasSegments, ref degenerate, ref skipping);
-            }
-
             switch (verb)
             {
                 case PathVerb.MoveTo:
-                    if (open && !skipping)
+                    if (open)
                     {
                         Finish(closed: false, hasSegments, degenerate);
                     }
 
-                    skipping = false;
-                    bool closed = false;
-                    if (_cull && IsOutside(verbs, points, ref v, ref p, out closed))
-                    {
-                        // Its outline cannot reach the bitmap: skipped whole, verbs and points.
-                        open = false;
-                        break;
-                    }
-
-                    cutting = _cull && !closed && !_snapping;
-                    first = last = points[p];
+                    first = points[p];
                     _count = 0;
                     Add(User(points[p++]), smooth: false);
                     (open, hasSegments, degenerate) = (true, false, true);
@@ -160,42 +133,20 @@ internal sealed class Stroker
                     p += verb == PathVerb.LineTo ? 1 : verb == PathVerb.QuadTo ? 2 : 3;
                     break;
                 case PathVerb.LineTo:
-                    PathPoint to = points[p++];
-                    if (cutting && IsOutside(last, to))
-                    {
-                        if (!skipping)
-                        {
-                            // The piece so far ends at the start of the run, which lies outside: its end cap cannot show.
-                            Finish(closed: false, hasSegments, degenerate);
-                            skipping = true;
-                        }
-
-                        last = to;
-                        break;
-                    }
-
-                    if (skipping)
-                    {
-                        Restart(last, ref first, ref hasSegments, ref degenerate, ref skipping);
-                    }
-
-                    degenerate &= to == first;
+                    degenerate &= points[p] == first;
                     hasSegments = true;
-                    Add(User(to), smooth: false);
-                    last = to;
+                    Add(User(points[p++]), smooth: false);
                     break;
                 case PathVerb.QuadTo:
                     degenerate &= points[p] == first && points[p + 1] == first;
                     hasSegments = true;
                     Quad(User(points[p]), User(points[p + 1]));
-                    last = points[p + 1];
                     p += 2;
                     break;
                 case PathVerb.CubicTo:
                     degenerate &= points[p] == first && points[p + 1] == first && points[p + 2] == first;
                     hasSegments = true;
                     Cubic(User(points[p]), User(points[p + 1]), User(points[p + 2]));
-                    last = points[p + 2];
                     p += 3;
                     break;
                 case PathVerb.Close:
@@ -209,78 +160,10 @@ internal sealed class Stroker
             }
         }
 
-        if (open && !skipping)
+        if (open)
         {
             Finish(closed: false, hasSegments, degenerate);
         }
-    }
-
-    /// <summary>Starts a new piece of a cut subpath at <paramref name="start"/>, the end of the run cut out (which lies outside).</summary>
-    private void Restart(PathPoint start, ref PathPoint first, ref bool hasSegments, ref bool degenerate, ref bool skipping)
-    {
-        first = start;
-        _count = 0;
-        Add(User(start), smooth: false);
-        (hasSegments, degenerate, skipping) = (false, true, false);
-    }
-
-    /// <summary>Whether the outline of the line segment from <paramref name="from"/> to <paramref name="to"/>, joins and caps at its ends included, lies wholly outside the bitmap.</summary>
-    private bool IsOutside(PathPoint from, PathPoint to)
-    {
-        Vec a = Apply(_userToDevice, User(from));
-        Vec b = Apply(_userToDevice, User(to));
-        double reach = _cullReach;
-        return Math.Max(a.X, b.X) + reach < 0 || Math.Min(a.X, b.X) - reach > _scan.Width
-            || Math.Max(a.Y, b.Y) + reach < 0 || Math.Min(a.Y, b.Y) - reach > _scan.Height;
-    }
-
-    /// <summary>
-    /// Whether the subpath that starts at verb <paramref name="v"/> (a moveto) and point <paramref name="p"/> strokes an outline that
-    /// lies wholly outside the bitmap; if so, moves both to the subpath's last verb and the point after its last point.
-    /// </summary>
-    /// <remarks>
-    /// The outline of a subpath lies within its points' bounds (curve control points bound the curve) widened by the pen's reach in
-    /// device space: the pen's radius, times the miter limit for miter joins (§8.4.3.5) or √2 for projecting square caps
-    /// (§8.4.3.3), plus the pixel stroke adjustment may move a vertex by (§10.7.5) and a pixel of anti-aliasing. Such an outline
-    /// adds nothing to any pixel of the bitmap, so skipping it changes no pixel.
-    /// </remarks>
-    private bool IsOutside(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<PathPoint> points, ref int v, ref int p, out bool closed)
-    {
-        closed = false;
-        int end = v + 1;
-        int q = p + 1;
-        double left = points[p].X, right = left, bottom = points[p].Y, top = bottom;
-        for (; end < verbs.Length && verbs[end] != PathVerb.MoveTo; end++)
-        {
-            closed |= verbs[end] == PathVerb.Close;
-            int n = verbs[end] switch { PathVerb.LineTo => 1, PathVerb.QuadTo => 2, PathVerb.CubicTo => 3, _ => 0 };
-            for (int k = 0; k < n; k++, q++)
-            {
-                PathPoint point = points[q];
-                left = Math.Min(left, point.X);
-                right = Math.Max(right, point.X);
-                bottom = Math.Min(bottom, point.Y);
-                top = Math.Max(top, point.Y);
-            }
-        }
-
-        // The bounds' corners in device space bound the subpath there (an affine map keeps a point inside the hull of the corners).
-        Vec a = Apply(_userToDevice, User(new PathPoint(left, bottom)));
-        Vec b = Apply(_userToDevice, User(new PathPoint(right, bottom)));
-        Vec c = Apply(_userToDevice, User(new PathPoint(left, top)));
-        Vec d = Apply(_userToDevice, User(new PathPoint(right, top)));
-        double reach = _cullReach;
-        if (Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X)) + reach < 0
-            || Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)) - reach > _scan.Width
-            || Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y)) + reach < 0
-            || Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)) - reach > _scan.Height)
-        {
-            v = end - 1;
-            p = q;
-            return true;
-        }
-
-        return false;
     }
 
     private static Vec User(PathPoint point) => new(Math.Clamp(point.X, -UserLimit, UserLimit), Math.Clamp(point.Y, -UserLimit, UserLimit));
@@ -352,12 +235,6 @@ internal sealed class Stroker
         double arcRadius = _radius * _arcScale;
         _arcStep = arcRadius > Tolerance && double.IsFinite(arcRadius) ? 2 * DeterministicMath.Acos(1 - (Tolerance / arcRadius)) : double.NaN;
         _arcStepCosine = _arcStep > 0 ? DeterministicMath.Cos(_arcStep) : double.PositiveInfinity;
-
-        // A dashed stroke dispenses a budget of dashes across its subpaths, so skipping one could change the next; those keep all.
-        double factor = _join == LineJoin.Miter ? Math.Max(1, style.MiterLimit) : 1;
-        factor = _cap == LineCap.ProjectingSquare ? Math.Max(factor, 1.4142135623730951) : factor;
-        _cullReach = (_radius * _arcScale * factor) + 2;
-        _cull = style.DashArray.IsEmpty && double.IsFinite(_cullReach);
 
         _dashLength = 0;
         ReadOnlySpan<double> dash = style.DashArray;
