@@ -150,7 +150,7 @@
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"linearized.pdf\")": 18864,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"object-stream.pdf\")": 12856,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"page-tree-inherited.pdf\")": 11080,
-    "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"png-predictor.pdf\")": 12248,
+    "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"png-predictor.pdf\")": 12256,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"xref-stream.pdf\")": 10592,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndWalkPages(File: \"empty-page.pdf\")": 13152,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndWalkPages(File: \"hybrid-xref.pdf\")": 18912,
