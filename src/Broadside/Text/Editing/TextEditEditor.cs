@@ -68,6 +68,10 @@ internal sealed class TextEditEditor : ContentEditor
     private MarkedEntry[] _marked = new MarkedEntry[8];
     private int _markedCount;
 
+    // The depth of the marked-content sequence tagged Artifact the run is in, 0 for none: its glyphs are not in the extracted text the
+    // matches were found in (§14.8.2.2), so none of them is a match's glyph.
+    private int _artifactDepth;
+
     // The TJ being written: whether its array and a hexadecimal string are open, and the number waiting to be written.
     private bool _arrayOpen;
     private bool _stringOpen;
@@ -103,6 +107,7 @@ internal sealed class TextEditEditor : ContentEditor
         _textOperator = -1;
         _textHit = false;
         _markedCount = 0;
+        _artifactDepth = 0;
         ResetLine();
     }
 
@@ -168,8 +173,10 @@ internal sealed class TextEditEditor : ContentEditor
         int match = -1;
         bool anchor = false;
         double adjustment = 0;
-        if (glyph.Font is { } font && _session.HasTargets)
+        if (glyph.Font is { } font && _session.HasTargets && _artifactDepth == 0 && !glyph.IsHidden)
         {
+            // An artifact, or a glyph optional content hides, is not in the extracted text: another glyph of the same code at the same
+            // place (a page number drawn twice, a hidden copy) must not take a match's glyph's place, or the text it found stays.
             if (!_extents.TryGetValue(font, out (double Descent, double Ascent) extent))
             {
                 extent = TextExtractor.ReadExtent(font);
@@ -201,8 +208,9 @@ internal sealed class TextEditEditor : ContentEditor
 
     public override ContentVisit BeginForm(in FormEvent form, ContentContext context)
     {
-        if (context.Depth != 0 || !_session.HasTargets || form.Form is not { } view)
+        if (context.Depth != 0 || !_session.HasTargets || _artifactDepth != 0 || form.Form is not { } view)
         {
+            // A form painted in an artifact sequence shows artifacts only (§14.8.2.2): none of its glyphs is extracted text.
             return ContentVisit.Skip;
         }
 
@@ -256,12 +264,21 @@ internal sealed class TextEditEditor : ContentEditor
         }
 
         _marked[_markedCount++] = new MarkedEntry(CurrentOperator, replacement, replacement is null ? null : new CosName(mc.Tag.ToArray()));
+        if (_artifactDepth == 0 && mc.Tag.SequenceEqual("Artifact"u8))
+        {
+            _artifactDepth = _markedCount;
+        }
     }
 
     public override void EndMarkedContent(in MarkedContentEvent mc, ContentContext context)
     {
         if (context.Depth == 0 && _markedCount > 0)
         {
+            if (_markedCount == _artifactDepth)
+            {
+                _artifactDepth = 0;
+            }
+
             CloseMarked();
         }
     }
