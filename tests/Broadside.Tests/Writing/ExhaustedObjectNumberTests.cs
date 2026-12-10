@@ -35,6 +35,39 @@ public sealed class ExhaustedObjectNumberTests
     }
 
     [Fact]
+    public void Objects_added_past_the_last_number_never_share_a_number()
+    {
+        // The form-fill fuzz finding of run 48393781921: the file's highest number is 2147483645, so added objects take 2147483646,
+        // then the lowest free numbers; the next one took 2147483646 again, replacing the first, and a created field's parent was lost.
+        using PdfDocument document = PdfDocument.Open(Document.TestPdf.AppendUpdate(
+            Document.TestPdf.OnePage(string.Empty, $"/Extra {int.MaxValue - 2} 0 R"),
+            string.Create(CultureInfo.InvariantCulture, $"/Size {int.MaxValue - 1} /Root 1 0 R"),
+            (int.MaxValue - 2, 0, "<< /Value 1 >>")));
+
+        CosReference[] added = [.. Enumerable.Range(0, 4).Select(value => document.AddObject(new CosInteger(value)))];
+
+        Assert.Equal(added.Length, added.Select(reference => reference.ObjectNumber).Distinct().Count());
+        Assert.Equal([0L, 1, 2, 3], added.Select(reference => ((CosInteger)document.Resolve(reference)).Value));
+        Assert.Equal(int.MaxValue - 1, added[0].ObjectNumber);
+        Assert.Contains(document.Diagnostics, item => item.Code == OutOfRange);
+    }
+
+    [Fact]
+    public void Creating_a_field_after_the_numbers_above_run_out_finds_the_field()
+    {
+        using PdfDocument document = PdfDocument.Open(Document.TestPdf.AppendUpdate(
+            Document.TestPdf.OnePage(string.Empty, $"/Extra {int.MaxValue - 2} 0 R"),
+            string.Create(CultureInfo.InvariantCulture, $"/Size {int.MaxValue - 1} /Root 1 0 R"),
+            (int.MaxValue - 2, 0, "<< /Value 1 >>")));
+        _ = document.AddObject(new CosInteger(0));
+
+        PdfTextField field = document.CreateAcroForm().AddTextField("Group.name", document.Pages[0], new PdfRectangle(72, 700, 272, 724));
+
+        Assert.Equal("Group.name", field.FullyQualifiedName);
+        Assert.Same(field.Dictionary, document.AcroForm!.FindField("Group.name")!.Dictionary);
+    }
+
+    [Fact]
     public void In_strict_mode_adding_an_object_throws_and_adds_nothing()
     {
         using PdfDocument document = PdfDocument.Open(FileHoldingTheLargestNumber(string.Empty), new PdfOptions().UseStrict());
