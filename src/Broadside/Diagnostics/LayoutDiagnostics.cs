@@ -117,6 +117,12 @@ public static class LayoutDiagnostics
     public static DiagnosticCode FootnoteSplit { get; } = new(nameof(FootnoteSplit), DiagnosticArea.Layout, DiagnosticSeverity.Information, "ISO 32000-2 §7.7.3.3",
         "A footnote was too long for the foot of the page that cites it. It continues at the foot of the next page.");
 
+    /// <summary>Gets the <c>LinkAreaEmpty</c> code: a piece of linked text (a <c>TextRun</c> with a link or a destination) takes no
+    /// space on the page, so it has no rectangle to click and no link annotation is added over it; the text is drawn as usual.</summary>
+    /// <remarks>ISO 32000-2 §12.5.2, §12.5.6.5</remarks>
+    public static DiagnosticCode LinkAreaEmpty { get; } = new(nameof(LinkAreaEmpty), DiagnosticArea.Layout, DiagnosticSeverity.Information, "ISO 32000-2 §12.5.6.5",
+        "A piece of linked text takes no space on the page. No link annotation is added over it.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -139,5 +145,6 @@ public static class LayoutDiagnostics
         FloatMovedToNextPage,
         FootnoteSplit,
         VerticalBlockRotated,
+        LinkAreaEmpty,
     ];
 }
