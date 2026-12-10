@@ -45,6 +45,7 @@ public sealed class FilterContext
         _depth = depth;
         ReadingMode = decoder.ReadingMode;
         MaxDecodedLength = decoder.MaxDecodedLength;
+        MaxImagePixels = decoder.MaxImagePixels;
     }
 
     /// <summary>Gets the filter's parameter dictionary, or <see langword="null"/> when it has none and every parameter takes its default.</summary>
@@ -68,6 +69,17 @@ public sealed class FilterContext
     /// its header) checks the size against this first.
     /// </remarks>
     public long MaxDecodedLength { get; init; } = PdfOptions.DefaultMaxDecodedLength;
+
+    /// <summary>
+    /// Gets the most pixels one image may have (<see cref="PdfOptions.MaxImagePixels"/>): the limit an image codec run as a plain
+    /// filter (outside the image layer, which brings its own <see cref="ImageFilterContext.MaxPixels"/>) checks its header against.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §8.9.5.1, Table 87. Issue #620: a DCT-encoded content or object stream decoded through the plain filter path used
+    /// to be checked against <see cref="MaxDecodedLength"/> alone, so a few header bytes could claim 2^28 pixels or more under the
+    /// default limits whatever the engine's image limit said.
+    /// </remarks>
+    internal long MaxImagePixels { get; init; } = PdfOptions.DefaultMaxImagePixels;
 
     /// <summary>
     /// Gets the token that cancels the decode: a filter that runs long (an image codec, an inflater) checks it between units of work

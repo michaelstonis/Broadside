@@ -291,4 +291,39 @@ public sealed class Jbig2RepairTests
 
         Assert.Equal("Jbig2FileHeaderPresent", exception.Diagnostic.Code);
     }
+
+    [Fact]
+    public void A_text_region_draws_no_more_instances_than_cover_it_four_times()
+    {
+        // Issue #620 (document timeout, 1.1.0-rc.1 run): a 37 x 8 page whose text region's arithmetic-coded data, a run of FF bytes,
+        // decodes to instance after instance of an empty symbol. The budget was four times the image limit (2^30 at the defaults),
+        // millions of instances that took seconds; it now follows the region's area.
+        byte[] page = Convert.FromHexString(
+            "0000000f3000010000001300000025000000080000000000000000010000000000110021100100000020080202ffffffffff00000003000000024fe9d7d5"
+            + "90c3b526b7fb6d14983fffac00000012072011010000002500000025000000080000000000000000008c12" + new string('f', 200)
+            + "00000004a95c8bf4c37d966a28e5768fffac");
+        byte[] globals = Convert.FromHexString(
+            "0000000b1700000000000000010000000100000001e9cbf40026af04bff0782fe000400000001000010000000016080002ff00000001000000014fe78d68"
+            + "1b142f3fffac");
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        (_, string[] codes) = Jbig2Testing.Decode(page, 37, 8, globals);
+        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+
+        // The fixed decode takes about 20 ms where the old one took 360 ms; the bound only catches a return to seconds.
+        Assert.Contains("Jbig2LimitExceeded", codes);
+        Assert.True(elapsed < TimeSpan.FromSeconds(2), $"Decoding took {elapsed}.");
+    }
+
+    [Theory]
+    [InlineData(37, 8, 1L << 28, 68L << 16)]
+    [InlineData(1000, 1000, 1L << 28, 68_000_000)]
+    [InlineData(100_000, 100_000, 1L << 28, 4L << 28)]
+    [InlineData(1000, 1000, 1L << 16, 4L << 16)]
+    public void A_text_regions_instance_budget_follows_its_area_within_the_image_limit(long width, long height, long maxPixels, long budget)
+    {
+        // Issue #620: the budget was four times the image limit whatever the region's size, 2^30 for a 37 x 8 region; it is now an
+        // instance on every pixel plus four coverings, 68 times the area (at least 2^16 pixels' worth).
+        Assert.Equal(budget, Broadside.Filters.Jbig2.Jbig2PageDecoder.TextWork(maxPixels, width, height));
+    }
 }
