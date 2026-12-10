@@ -125,6 +125,7 @@ So the target for the browser is the fit view in a few hundred ms and deep zoom 
   - dashed strokes are not culled at all: the dash phase runs along the path, and carrying it across cuts is not worth its risk here;
   - closed subpaths are dropped only whole: their last segment joins the first;
   - strokes with stroke adjustment or of the thinnest line are dropped only whole: snapping looks at neighboring segments.
+- **Small paths** (fewer than 32 points) are returned as they came without a look: the backend clips so few edges at least as fast as the culler would bound them. Without this, the culler's fixed cost made a nearly empty 256-pixel tile of `paths-fill-rules.pdf` (two small fills) 1.3x slower in the benchmark gate (`TileRenderingBenchmarks`, 1.8 to 2.3 µs).
 - **Allocation:** when nothing is dropped the path is returned as it came. Otherwise the pieces go into buffers the culler keeps, which start empty and grow once, so a warm culler allocates nothing (`PathCullerAllocationTests`, `ContourTileBenchmarks`).
 
 What each backend gives it:
