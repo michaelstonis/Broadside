@@ -89,7 +89,15 @@ internal sealed partial class SvgImporter
                     continue;
                 }
 
+                int before = combined.Segments.Count;
                 Append(combined, path, childTransform * toUser);
+                if (!combined.IsFiniteFrom(before))
+                {
+                    combined.Truncate(before);
+                    Report(child, SvgDiagnostics.SvgValueInvalid, $"The geometry of {child} in the clipPath '#{id}' reaches past the range of numbers under its transforms; it is left out.");
+                    continue;
+                }
+
                 rule = childStyle.ClipRule;
                 shapes++;
             }
