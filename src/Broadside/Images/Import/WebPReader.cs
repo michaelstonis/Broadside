@@ -50,10 +50,11 @@ internal static class WebPReader
 
     /// <summary>
     /// Decodes the image, or the first <paramref name="limit"/> composited frames of an animation, passing each to
-    /// <paramref name="frame"/> (which disposes it).
+    /// <paramref name="frame"/> (which disposes it). The frames decode to four bytes a pixel together; the animation ends before a
+    /// frame after the first that would take them past <paramref name="maxBytes"/>, with the repair in <paramref name="repairs"/>.
     /// </summary>
     /// <exception cref="InvalidDataException">The file is malformed or larger than <paramref name="maxPixels"/>.</exception>
-    public static void ReadFrames(ReadOnlySpan<byte> webp, long maxPixels, int limit, Action<ImportedImage> frame)
+    public static void ReadFrames(ReadOnlySpan<byte> webp, long maxPixels, long maxBytes, int limit, List<string> repairs, Action<ImportedImage> frame)
     {
         ReadOnlySpan<byte> chunks = Chunks(webp);
         int at = 0;
@@ -148,6 +149,12 @@ internal static class WebPReader
             if (!type.SequenceEqual("ANMF"u8))
             {
                 continue;
+            }
+
+            if (ImportCanvas.ExceedsBudget(frames, canvasWidth, canvasHeight, maxBytes, out string? stop))
+            {
+                repairs.Add(stop);
+                break;
             }
 
             if (payload.Length < 16)
