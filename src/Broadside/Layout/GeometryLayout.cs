@@ -106,6 +106,9 @@ internal sealed partial class GeometryLayout
     private double _height;
     private double _lineGap;
 
+    /// <summary>Gets how deep the cut of the last page laid out recursed: below <see cref="MaxDepth"/> unless the page needs it.</summary>
+    internal int DeepestCut { get; private set; }
+
     /// <summary>Takes this thread's detector, or a new one.</summary>
     /// <returns>An empty detector.</returns>
     public static GeometryLayout Rent()
@@ -468,6 +471,7 @@ internal sealed partial class GeometryLayout
         _lineGap = analysis.LineGap;
         count = Lattices(analysis, items[..count]);
         count = Figures(analysis, items, count);
+        DeepestCut = 0;
         Cut(items[..count], 0, columnsFirst: false);
         for (int index = 0; index < original; index++)
         {
@@ -538,8 +542,11 @@ internal sealed partial class GeometryLayout
             return;
         }
 
+        DeepestCut = Math.Max(DeepestCut, depth);
         if (depth < MaxDepth && items.Length > 1
-            && (columnsFirst ? Table(items) || Columns(items, depth) || Bands(items, depth) : Bands(items, depth) || Table(items) || Columns(items, depth)))
+            && (columnsFirst
+                ? Table(items) || Columns(items, depth) || Bands(items, depth, triedOthers: true)
+                : Bands(items, depth, triedOthers: false) || Table(items) || Columns(items, depth)))
         {
             return;
         }
@@ -630,8 +637,13 @@ internal sealed partial class GeometryLayout
         return region.IsOneRow || !singleRowColumn;
     }
 
-    /// <summary>Cuts <paramref name="items"/> into bands top to bottom, if white space crosses it from side to side; bands with the same columns go together.</summary>
-    private bool Bands(Span<int> items, int depth)
+    /// <summary>
+    /// Cuts <paramref name="items"/> into bands top to bottom, if white space crosses it from side to side; bands with the same columns
+    /// go together. When they all go together, the group is the whole region again: it is cut columns first, unless
+    /// <paramref name="triedOthers"/> says the caller already found it is neither a table nor columns, in which case cutting it again
+    /// would only repeat that until <see cref="MaxDepth"/>, and the region is not cut.
+    /// </summary>
+    private bool Bands(Span<int> items, int depth, bool triedOthers)
     {
         items.Sort(new ByTop(_fragments));
         double gap = _lineGap + (BlockGap * _height);
@@ -663,6 +675,13 @@ internal sealed partial class GeometryLayout
             if (band + 1 < bandCount && SameColumns(items[groupStart..groupEnd], items[groupEnd.._bands[mark + band + 1]], items[groupStart.._bands[mark + band + 1]]))
             {
                 continue;
+            }
+
+            if (triedOthers && groupStart == 0 && groupEnd == items.Length)
+            {
+                // Fuzz run 48654281359 (layout-detection): this repeated the table search 64 times over the same region.
+                _bands.RemoveRange(mark, _bands.Count - mark);
+                return false;
             }
 
             Cut(items[groupStart..groupEnd], depth + 1, columnsFirst: groupStart != (band == 0 ? 0 : _bands[mark + band - 1]));

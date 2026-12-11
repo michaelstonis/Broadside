@@ -81,6 +81,8 @@ internal sealed partial class GeometryLayout
     private readonly List<Fragment> _pending = [];
     private int[] _parents = [];
     private int[] _counts = [];
+    private int[] _lineStarts = [];
+    private Word[] _wordsByLine = [];
     private int[] _grid = [];
     private bool[] _edges = [];
     private int _fragmentCount;
@@ -1010,6 +1012,7 @@ internal sealed partial class GeometryLayout
     private void KindGutters(Span<int> items, Span<int> counts, int modal)
     {
         _words.Clear();
+        Span<int> lineStarts = Grow(ref _lineStarts, counts.Length + 1);
         int lines = 0;
         for (int row = 0; row < counts.Length; row++)
         {
@@ -1018,6 +1021,7 @@ internal sealed partial class GeometryLayout
                 continue;
             }
 
+            lineStarts[lines] = _words.Count;
             (int start, int count) = _tableRows[row];
             foreach (int item in items.Slice(start, count))
             {
@@ -1027,6 +1031,11 @@ internal sealed partial class GeometryLayout
             lines++;
         }
 
+        // The words line by line, as added, for KindsChange to read each line's words alone (fuzz run 48654281359,
+        // layout-detection: reading every word for every line made each candidate gap cost the words times the lines).
+        lineStarts[lines] = _words.Count;
+        Span<Word> byLine = Grow(ref _wordsByLine, _words.Count);
+        CollectionsMarshal.AsSpan(_words).CopyTo(byLine);
         _words.Sort(static (x, y) => x.Low.CompareTo(y.Low));
         ReadOnlySpan<Word> words = CollectionsMarshal.AsSpan(_words);
         int gutters = _tableGutters.Count;
@@ -1042,7 +1051,7 @@ internal sealed partial class GeometryLayout
                     continue;
                 }
 
-                if (!double.IsNaN(reach) && word.Low > reach && KindsChange(words, lines, low, reach, word.Low, high))
+                if (!double.IsNaN(reach) && word.Low > reach && KindsChange(byLine, lineStarts[..(lines + 1)], low, reach, word.Low, high))
                 {
                     _tableGutters.Add((reach, word.Low));
                 }
@@ -1058,20 +1067,23 @@ internal sealed partial class GeometryLayout
     }
 
     /// <summary>
-    /// Whether, in each of <paramref name="lines"/> rows, the words of <c>[low, from]</c> are of one kind and those of <c>[to, high]</c>
-    /// of another, the same in every row, one side text and the other dates or numbers.
+    /// Whether, in each row, the words of <c>[low, from]</c> are of one kind and those of <c>[to, high]</c> of another, the same in
+    /// every row, one side text and the other dates or numbers. <paramref name="words"/> holds the rows' words row by row, row
+    /// <c>i</c> from <c>lineStarts[i]</c> to <c>lineStarts[i + 1]</c>; the rows are the entries of <paramref name="lineStarts"/> but
+    /// its last.
     /// </summary>
-    private static bool KindsChange(ReadOnlySpan<Word> words, int lines, double low, double from, double to, double high)
+    private static bool KindsChange(ReadOnlySpan<Word> words, ReadOnlySpan<int> lineStarts, double low, double from, double to, double high)
     {
+        int lines = lineStarts.Length - 1;
         WordKind before = WordKind.None;
         WordKind after = WordKind.None;
         for (int line = 0; line < lines; line++)
         {
             WordKind left = WordKind.None;
             WordKind right = WordKind.None;
-            foreach (Word word in words)
+            foreach (Word word in words[lineStarts[line]..lineStarts[line + 1]])
             {
-                if (word.Line != line || word.Low < low || word.High > high)
+                if (word.Low < low || word.High > high)
                 {
                     continue;
                 }
