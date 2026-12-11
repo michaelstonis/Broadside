@@ -123,6 +123,28 @@ public sealed class AltoParserTests
     }
 
     [Fact]
+    public void A_byte_outside_ascii_in_the_xml_declaration_throws_a_format_exception()
+    {
+        // Fuzz findings (alto, 1.1.0-rc.1): XmlReader threw ArgumentOutOfRangeException from Buffer.BlockCopy when it switched to
+        // the declared (or default) encoding after reading such bytes. The declaration is ASCII (XML 1.0 §2.8), so this is not XML.
+        byte[][] inputs =
+        [
+            [.. "<?xml version=\"1.0"u8, 0xFF, 0xFF, .. "\"?>"u8],
+            [.. "<?xml version=\"1.0"u8, .. Enumerable.Repeat((byte)0xBE, 32), .. "\" encoding=\"UTF-8\"?><alto/>"u8],
+            [0xEF, 0xBB, 0xBF, .. "<?xml version=\"1.0\" encoding=\"UTF-8"u8, 0xE2, .. "\"?><alto/>"u8],
+        ];
+
+        foreach (byte[] input in inputs)
+        {
+            Assert.Throws<FormatException>(() => OcrPage.FromAlto(new MemoryStream(input)));
+        }
+
+        // Outside the declaration, text is the document's encoding; a processing instruction named xml-* is not a declaration.
+        Assert.Empty(OcrPage.FromAlto(new MemoryStream([.. "<?xml version=\"1.0\" encoding=\"UTF-8\"?><alto><!-- "u8, 0xC3, 0xA9, .. " --></alto>"u8])));
+        Assert.Empty(OcrPage.FromAlto(new MemoryStream([.. "<?xml-stylesheet href=\"a"u8, 0xC3, 0xA9, .. "\"?><alto/>"u8])));
+    }
+
+    [Fact]
     public void A_document_without_pages_reads_as_none()
     {
         Assert.Empty(Read("<alto><Description/></alto>"));

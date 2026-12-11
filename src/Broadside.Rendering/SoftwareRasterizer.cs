@@ -68,6 +68,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
         get => _backend.Culler.Enabled;
         set => _backend.Culler.Enabled = value;
     }
+
+    /// <summary>Gets the culler of this rasterizer's paths, for tests that tune it.</summary>
+    internal PathCuller Culler => _backend.Culler;
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 

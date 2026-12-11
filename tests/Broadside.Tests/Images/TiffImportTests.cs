@@ -303,6 +303,28 @@ public sealed class TiffImportTests
     }
 
     [Fact]
+    public void Damaged_ccitt_data_passes_through_as_it_is_and_decodes_as_far_as_it_goes()
+    {
+        // Fuzz findings (tiff, 1.1.0-rc.1): three bytes of the G4 strip changed, so a code word at row 76 is invalid (libtiff's
+        // Fax4Decode reports it too). The data passes through undecoded, as documented; decoding it stops there with a diagnostic.
+        byte[] tiff = ImportTesting.File("bilevel-g4.tif");
+        tiff[2522] = 0x2F;
+        tiff[2523] = 0x52;
+        tiff[2524] = 0x4C;
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfImage image = Assert.Single(document.CreateImagesFromTiff(tiff));
+
+        Assert.Equal("CCITTFaxDecode", ImportTesting.Filter(image));
+        Assert.Equal((203, 97), (image.Width, image.Height));
+        Assert.True(tiff.AsSpan().IndexOf(image.Stream!.EncodedData.Span) > 0, "The damaged strip is not stored as it stands.");
+        Assert.Empty(document.Diagnostics);
+        using DecodedImage decoded = image.Decode()!;
+        Assert.Equal((203, 76), (decoded.Geometry.Width, decoded.DecodedRows));
+        Assert.NotEmpty(document.Diagnostics);
+    }
+
+    [Fact]
     public void Wrong_strip_byte_counts_are_repaired_and_reported()
     {
         byte[] data = ImportSamples.Pack(20, 10, 8, 1, (x, y, _) => (x * 10) + y);

@@ -41,6 +41,10 @@ internal static class ImageBlanker
     private static readonly CosName[] InlineEncodingEntries =
         [ImageNames.F, ImageNames.Filter, ImageNames.DP, ImageNames.DecodeParms, ImageNames.L, ImageNames.Length];
 
+    private static readonly CosName[] InlineGeometryEntries = [ImageNames.W, ImageNames.Width, ImageNames.H, ImageNames.Height];
+
+    private static readonly CosName[] InlineDepthEntries = [ImageNames.Bpc, ImageNames.BitsPerComponent];
+
     /// <summary>What a blanked image's samples stand for, which sets the value a covered sample takes.</summary>
     private enum Role
     {
@@ -100,8 +104,9 @@ internal static class ImageBlanker
 
     /// <summary>
     /// Returns the content bytes of an inline image (<c>BI</c> … <c>EI</c>) that is <paramref name="image"/> with the samples under
-    /// <paramref name="areas"/> blanked: its dictionary as written (abbreviations and named color spaces included) with the data
-    /// Flate-encoded, then ASCII hexadecimal; or <see langword="null"/>, with the reason, when it cannot be.
+    /// <paramref name="areas"/> blanked: its dictionary as written (abbreviations and named color spaces included), with the width,
+    /// height and depth the samples were decoded at, and the data Flate-encoded, then ASCII hexadecimal; or <see langword="null"/>,
+    /// with the reason, when it cannot be.
     /// </summary>
     /// <param name="document">The document whose encoders compress the data.</param>
     /// <param name="image">The inline image.</param>
@@ -121,12 +126,29 @@ internal static class ImageBlanker
             return null;
         }
 
+        bool mask = image.IsImageMask;
         var dictionary = new CosDictionary();
         foreach (KeyValuePair<CosName, CosObject> pair in written)
         {
-            if (Array.IndexOf(InlineEncodingEntries, pair.Key) < 0)
+            if (Array.IndexOf(InlineEncodingEntries, pair.Key) < 0 && Array.IndexOf(InlineGeometryEntries, pair.Key) < 0
+                && (mask || Array.IndexOf(InlineDepthEntries, pair.Key) < 0))
             {
                 dictionary[pair.Key] = pair.Value;
+            }
+        }
+
+        // The samples are written at the size and depth they were decoded at, which is the data's own when it disagrees with the
+        // dictionary (a DCT image whose frame header gives another height): the dictionary as written would place every row
+        // elsewhere in the unit square, so the blanked samples would no longer be under the areas.
+        dictionary[ImageNames.W] = new CosInteger(blanked.Width);
+        dictionary[ImageNames.H] = new CosInteger(blanked.Height);
+        if (!mask)
+        {
+            dictionary[ImageNames.Bpc] = new CosInteger(blanked.BitsPerComponent);
+            if (blanked.ColorSpace is { } space)
+            {
+                dictionary.Remove(ImageNames.ColorSpace);
+                dictionary[ImageNames.CS] = space;
             }
         }
 

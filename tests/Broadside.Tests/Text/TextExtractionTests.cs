@@ -108,6 +108,38 @@ public sealed class TextExtractionTests
     }
 
     [Fact]
+    public void Matrices_that_overflow_past_the_largest_number_never_give_a_glyph_geometry_that_is_not_finite()
+    {
+        // Fuzz finding (1.1.0-rc.1, text-extraction): finite numbers whose products overflow made the CTM infinite, and every glyph
+        // origin, advance and quad NaN. Now a cm or Td that would overflow is ignored, and a glyph whose own matrix overflows is not
+        // shown, each with a diagnostic.
+        string big = "1" + new string('0', 200);
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            ContentPdf.HelveticaResources,
+            $"q {big} 0 0 {big} 0 0 cm {big} 0 0 {big} 0 0 cm BT /F1 12 Tf (a) Tj ET Q "
+            + $"BT /F1 12 Tf {big} 0 0 {big} 0 0 Tm {big} {big} Td (b) Tj ET "
+            + $"BT /F1 {big} Tf {big} 0 0 {big} 0 0 Tm (c) Tj ET "
+            + "BT /F1 12 Tf 72 700 Td (d) Tj ET",
+            ContentPdf.Helvetica));
+
+        TextPage text = document.Pages[0].ExtractText();
+
+        Assert.Equal("abd", string.Concat(text.Glyphs.Select(glyph => text.Text.Substring(glyph.TextStart, glyph.TextLength))));
+        Assert.All(text.Glyphs, glyph =>
+        {
+            Assert.True(double.IsFinite(glyph.Origin.X) && double.IsFinite(glyph.Origin.Y), $"origin {glyph.Origin}");
+            Assert.True(double.IsFinite(glyph.Advance.X) && double.IsFinite(glyph.Advance.Y), $"advance {glyph.Advance}");
+            Assert.True(double.IsFinite(glyph.Quad.TopRight.X) && double.IsFinite(glyph.Quad.BottomLeft.Y), $"quad {glyph.Quad}");
+        });
+
+        // a: the second cm is ignored, so the CTM scales by 10^200; b: the Td is ignored, so b is where the Tm puts it.
+        Assert.Equal(1e200 * 12 * 0.556, text.Glyphs[0].Advance.X, 1e188);
+        AssertPoint(0, 0, text.Glyphs[1].Origin);
+        AssertPoint(72, 700, text.Glyphs[2].Origin);
+        Assert.Equal(["ContentGraphicsStateRange"], ContentPdf.Codes(document.Diagnostics));
+    }
+
+    [Fact]
     public void Glyphs_of_a_form_xobject_shown_inside_an_artifact_are_artifacts_and_lie_where_the_form_matrix_puts_them()
     {
         string form = ContentPdf.Stream("BT /F1 10 Tf (f) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Matrix [2 0 0 2 10 20] /Resources << /Font << /F1 5 0 R >> >>");

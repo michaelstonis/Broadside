@@ -41,7 +41,9 @@ namespace Broadside.Rendering;
 /// </list>
 /// <para>
 /// When nothing is dropped the path is returned as it came, without a copy; otherwise the surviving pieces are copied into buffers
-/// this instance keeps and reuses, so a warm culler allocates nothing. The result is valid until the next call. A bound that is not
+/// this instance keeps and reuses, so a warm culler allocates nothing. The result is valid until the next call. A path of fewer than
+/// <see cref="DefaultMinimumPoints"/> points is returned as it came without a look: the backend clips so few edges at least as
+/// fast as the culler would bound them, so culling it would only add the culler's fixed cost to the most common paths. A bound that is not
 /// a number (a point or transform that is not finite) culls nothing. One instance serves one backend on one thread.
 /// </para>
 /// </remarks>
@@ -52,6 +54,9 @@ internal sealed class PathCuller
     /// supersampling) and a pixel for snapping and rounding, as the display list's region replay widens a tile by.
     /// </summary>
     public const double Margin = 2;
+
+    /// <summary>The default of <see cref="MinimumPoints"/>: below it, culling costs more than the edges it saves.</summary>
+    public const int DefaultMinimumPoints = 32;
 
     private const double Sqrt2 = 1.4142135623730951;
 
@@ -74,6 +79,10 @@ internal sealed class PathCuller
     /// default; off only to measure what culling saves or to compare its output with the unculled render.
     /// </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Gets or sets the fewest points a path must have to be culled; smaller paths are returned as they came.</summary>
+    /// <remarks><see cref="DefaultMinimumPoints"/> by default; 0 in tests that cull small paths on purpose.</remarks>
+    public int MinimumPoints { get; set; } = DefaultMinimumPoints;
 
     /// <summary>Gets how many subpaths the last call dropped whole.</summary>
     public int CulledSubpaths { get; private set; }
@@ -140,7 +149,7 @@ internal sealed class PathCuller
     {
         CulledSubpaths = 0;
         CulledSegments = 0;
-        if (!Enabled || !style.DashArray.IsEmpty)
+        if (!Enabled || path.Points.Length < MinimumPoints || !style.DashArray.IsEmpty)
         {
             return path;
         }
@@ -176,7 +185,7 @@ internal sealed class PathCuller
     {
         CulledSubpaths = 0;
         CulledSegments = 0;
-        if (!Enabled)
+        if (!Enabled || path.Points.Length < MinimumPoints)
         {
             return path;
         }
