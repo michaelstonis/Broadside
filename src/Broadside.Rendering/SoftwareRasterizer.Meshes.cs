@@ -122,7 +122,7 @@ public sealed partial class SoftwareRasterizer
             }
 
             _scan.Reset(_width, _height);
-            AddPath(path);
+            AddCulledPath(path);
             PaintMeshShading(shading, toDevice, inverse, background: true, clipToBox: true, _fillCompositor, _deviceParameters.FillOverprint, rule);
         }
 
@@ -135,7 +135,7 @@ public sealed partial class SoftwareRasterizer
             }
 
             _scan.Reset(_width, _height);
-            _stroker.Stroke(path, style, _toDevice);
+            StrokeCulled(path, style);
             PaintMeshShading(shading, toDevice, inverse, background: true, clipToBox: true, _strokeCompositor, _deviceParameters.StrokeOverprint);
         }
 

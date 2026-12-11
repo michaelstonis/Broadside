@@ -111,7 +111,7 @@ internal sealed unsafe partial class Direct2DReplayer
             try
             {
                 _sink = sink;
-                WriteStroke(path);
+                WriteStroke(CullStroke(path, style));
                 sink->Close();
             }
             finally

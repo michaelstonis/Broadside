@@ -47,7 +47,7 @@ public sealed partial class SoftwareRasterizer
             }
 
             _scan.Reset(_width, _height);
-            AddPath(path);
+            AddCulledPath(path);
             PaintTiling(pattern, rule, _fillCompositor, _deviceParameters.FillOverprint);
         }
 
@@ -60,7 +60,7 @@ public sealed partial class SoftwareRasterizer
             }
 
             _scan.Reset(_width, _height);
-            _stroker.Stroke(path, style, _toDevice);
+            StrokeCulled(path, style);
             PaintTiling(pattern, FillRule.NonZero, _strokeCompositor, _deviceParameters.StrokeOverprint);
         }
 

@@ -43,6 +43,9 @@ internal sealed unsafe partial class Direct2DReplayer : IRenderingBackend
 
     // The device pixels drawn into.
     private D2D_RECT_F _area;
+
+    // Drops the parts of paths that cannot reach the clip's bounds before they become geometries.
+    private readonly PathCuller _culler = new();
     private PdfDocument? _document;
     private Matrix _device;
     private Matrix _ctm;
@@ -184,7 +187,7 @@ internal sealed unsafe partial class Direct2DReplayer : IRenderingBackend
     private void FillWith(PathView path, FillRule rule)
     {
         _pixelCount = 0;
-        ID2D1PathGeometry* geometry = CreateFillGeometry(path, rule, collectPixels: true, out bool hasFigures);
+        ID2D1PathGeometry* geometry = CreateFillGeometry(CullFill(path), rule, collectPixels: true, out bool hasFigures);
         try
         {
             if (hasFigures)
@@ -213,7 +216,7 @@ internal sealed unsafe partial class Direct2DReplayer : IRenderingBackend
             return;
         }
 
-        ID2D1PathGeometry* geometry = CreateFillGeometry(path, rule, collectPixels: false, out bool hasFigures);
+        ID2D1PathGeometry* geometry = CreateFillGeometry(CullClip(path), rule, collectPixels: false, out bool hasFigures);
         if (!hasFigures)
         {
             // A path with no area: nothing is inside the clip any more.
@@ -291,6 +294,27 @@ internal sealed unsafe partial class Direct2DReplayer : IRenderingBackend
 
     /// <summary>Gets the device bounds of the current clip within the area drawn.</summary>
     private D2D_RECT_F ClipBounds => _clipCount == 0 ? _area : _clips[_clipCount - 1].Bounds;
+
+    /// <summary>Returns the subpaths of <paramref name="path"/> whose fill can reach the clip's bounds (<see cref="PathCuller.Fill"/>).</summary>
+    private PathView CullFill(PathView path)
+    {
+        D2D_RECT_F clip = ClipBounds;
+        return _culler.Fill(path, _toDevice, clip.left, clip.top, clip.right, clip.bottom);
+    }
+
+    /// <summary>Returns the subpaths of <paramref name="path"/> that can reach the clip's bounds, for a clip (<see cref="PathCuller.Clip"/>).</summary>
+    private PathView CullClip(PathView path)
+    {
+        D2D_RECT_F clip = ClipBounds;
+        return _culler.Clip(path, _toDevice, clip.left, clip.top, clip.right, clip.bottom);
+    }
+
+    /// <summary>Returns the pieces of <paramref name="path"/> whose stroke can reach the clip's bounds (<see cref="PathCuller.Stroke"/>).</summary>
+    private PathView CullStroke(PathView path, in StrokeStyle style)
+    {
+        D2D_RECT_F clip = ClipBounds;
+        return _culler.Stroke(path, style, _toDevice, clip.left, clip.top, clip.right, clip.bottom);
+    }
 
     /// <summary>Returns the device bounds of <paramref name="geometry"/> under <paramref name="transform"/>.</summary>
     private static D2D_RECT_F GeometryBounds(ID2D1Geometry* geometry, in Matrix transform)

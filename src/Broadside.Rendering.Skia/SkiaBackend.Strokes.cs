@@ -72,7 +72,7 @@ public sealed partial class SkiaBackend
             float width = Configure(style);
             _path.Clear();
             _path.FillType = SKPathFillType.Winding;
-            CollectSubpaths(path);
+            CollectSubpaths(CullStroke(path, style));
             if (_path.IsEmpty)
             {
                 return false;

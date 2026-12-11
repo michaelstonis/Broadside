@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - 'src/Broadside.Rendering.Android/**'
+      # Linked into the Android backend's assembly (the culling every backend applies before it strokes, fills and clips).
+      - 'src/Broadside.Rendering/PathCuller.cs'
       - 'src/Broadside/Rendering/**'
       - 'src/Broadside/Graphics/**'
       - 'tests/Broadside.Rendering.Android.Device/**'

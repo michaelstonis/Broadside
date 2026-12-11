@@ -29,6 +29,7 @@ internal sealed partial class CoreGraphicsReplayer : IRenderingBackend, IDisposa
 
     private readonly nfloat[] _color = new nfloat[4];
     private readonly CoreGraphicsStroker _stroker = new();
+    private readonly PathCuller _culler = new();
     private SavedState[] _stack = new SavedState[16];
     private int _depth;
     private Matrix _device;
@@ -153,6 +154,12 @@ internal sealed partial class CoreGraphicsReplayer : IRenderingBackend, IDisposa
         }
 
         CGContext context = _context!;
+        path = CullFill(context, path);
+        if (path.IsEmpty)
+        {
+            return;
+        }
+
         context.SetFillColor(_color);
         context.BeginPath();
         AddMappedPath(context, path);
@@ -174,12 +181,13 @@ internal sealed partial class CoreGraphicsReplayer : IRenderingBackend, IDisposa
         }
 
         _context!.SetStrokeColor(_color);
-        _stroker.Stroke(_context, path, style, _toDevice);
+        _stroker.Stroke(_context, CullStroke(_context, path, style), style, _toDevice);
     }
 
     public void IntersectClip(PathView path, FillRule rule)
     {
         CGContext context = _context!;
+        path = CullClip(context, path);
         context.BeginPath();
         if (!AddMappedPath(context, path))
         {
@@ -197,6 +205,48 @@ internal sealed partial class CoreGraphicsReplayer : IRenderingBackend, IDisposa
             context.Clip();
         }
     }
+
+    /// <summary>Gets the culler of this backend's paths.</summary>
+    public PathCuller Culler => _culler;
+
+    /// <summary>
+    /// Gets the transform from user space to the context's device pixels and the device bounds of its clip, for
+    /// <see cref="PathCuller"/>; false when the clip is not bounded.
+    /// </summary>
+    private bool TryGetCullFrame(CGContext context, out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+    {
+        CGRect clip = context.GetClipBoundingBox();
+        CGAffineTransform ctm = context.GetCTM();
+        var device = new Matrix(ctm.A, ctm.B, ctm.C, ctm.D, ctm.Tx, ctm.Ty);
+        toPixels = _toDevice * device;
+        PathPoint a = device.Transform(clip.Left, clip.Top);
+        PathPoint b = device.Transform(clip.Right, clip.Top);
+        PathPoint c = device.Transform(clip.Right, clip.Bottom);
+        PathPoint d = device.Transform(clip.Left, clip.Bottom);
+        left = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X));
+        right = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
+        top = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y));
+        bottom = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
+        return !clip.IsNull() && !clip.IsInfinite() && double.IsFinite(left + top + right + bottom);
+    }
+
+    /// <summary>Returns the subpaths of <paramref name="path"/> whose fill can reach the clip (<see cref="PathCuller.Fill"/>).</summary>
+    private PathView CullFill(CGContext context, PathView path) =>
+        TryGetCullFrame(context, out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+            ? _culler.Fill(path, toPixels, left, top, right, bottom)
+            : path;
+
+    /// <summary>Returns the subpaths of <paramref name="path"/> that can reach the clip, for a clip (<see cref="PathCuller.Clip"/>).</summary>
+    private PathView CullClip(CGContext context, PathView path) =>
+        TryGetCullFrame(context, out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+            ? _culler.Clip(path, toPixels, left, top, right, bottom)
+            : path;
+
+    /// <summary>Returns the pieces of <paramref name="path"/> whose stroke can reach the clip (<see cref="PathCuller.Stroke"/>).</summary>
+    private PathView CullStroke(CGContext context, PathView path, in StrokeStyle style) =>
+        TryGetCullFrame(context, out Matrix toPixels, out double left, out double top, out double right, out double bottom)
+            ? _culler.Stroke(path, style, toPixels, left, top, right, bottom)
+            : path;
 
     /// <summary>Releases the fonts, kept images, shadings and pattern tiles; the backend can render again afterwards.</summary>
     public void Dispose()
