@@ -253,6 +253,28 @@ public sealed class IncrementalSaveTests
         Assert.Equal(90, reopened.Pages[0].Rotation);
     }
 
+    [Fact]
+    public void An_incremental_update_of_a_file_with_an_object_that_runs_to_its_end_is_refused_and_a_complete_file_reopens()
+    {
+        // Fuzz target save (issue #620, second 1.1.0-rc.1 run): an encryption dictionary's literal string had no closing
+        // parenthesis and ran to the end of the file, so the updated file's reader took the update's bytes for part of it and,
+        // depending on the update's encrypted bytes, found no P or U entry and could not open the file. Here the catalog runs on.
+        byte[] file = Broadside.Tests.Document.TestPdf.OnePage(string.Empty, "/Lang (en");
+        using PdfDocument document = PdfDocument.Open(file);
+        Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "StringUnterminated");
+        document.Pages[0].Dictionary[Rotate] = new CosInteger(90);
+        using var output = new MemoryStream();
+
+        var exception = Assert.Throws<NotSupportedException>(() => document.Save(output, new PdfSaveOptions().WithIncrementalUpdate(true)));
+
+        Assert.Contains("complete file", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+        document.Save(output);
+        using PdfDocument reopened = PdfDocument.Open(output.ToArray());
+        Assert.Empty(reopened.Diagnostics);
+        Assert.Equal(90, Assert.Single(reopened.Pages).Rotation);
+    }
+
     [Theory]
     [MemberData(nameof(LocallyRepairedCrossReferences))]
     public void An_incremental_update_of_a_file_with_a_local_cross_reference_repair_is_written(string fileName)
