@@ -481,9 +481,21 @@ internal ref struct CosParser
 
         var dictionary = CosDictionary.FromOwnedEntries(entries);
         CosToken after = _lexer.Peek();
-        return after.Kind == CosTokenKind.Keyword && Bytes(after).SequenceEqual("stream"u8)
-            ? ParseStreamData(dictionary, after)
-            : dictionary;
+        if (after.Kind != CosTokenKind.Keyword || !Bytes(after).SequenceEqual("stream"u8))
+        {
+            return dictionary;
+        }
+
+        if (depth > 1)
+        {
+            // §7.3.8.1: "All streams shall be indirect objects". A stream inside an array or dictionary has no object number of
+            // its own (to decrypt it with, or to write it as), so its data is skipped and its dictionary is read in its place.
+            Report(ObjectSyntaxDiagnostics.StreamNotIndirect, after.Start, "A stream appears inside an array or dictionary; every stream shall be an indirect object. Its data is skipped.");
+            _ = ParseStreamData(dictionary, after);
+            return dictionary;
+        }
+
+        return ParseStreamData(dictionary, after);
     }
 
     /// <summary>Reads the data of a stream whose <c>stream</c> keyword is <paramref name="keyword"/>, through <c>endstream</c> (§7.3.8).</summary>

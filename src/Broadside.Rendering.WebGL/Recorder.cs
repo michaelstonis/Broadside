@@ -24,8 +24,10 @@ internal sealed class Recorder : IRenderingBackend
         "A transparency group with opacity, a soft mask or knockout (ISO 32000-2 §11.4) was drawn by the software rasterizer into a texture that WebGL composited.");
 
     private readonly CommandList _commands;
+    private readonly GeometryCache? _cache;
     private readonly Tessellator _tessellator = new();
     private readonly PathCuller _culler = new();
+    private CommandList? _scratch;
     private readonly List<int> _temporary = [];
     private readonly List<Diagnostic> _diagnostics;
     private readonly float[] _color = new float[4];
@@ -53,13 +55,21 @@ internal sealed class Recorder : IRenderingBackend
     private ColorConversion _conversion;
     private PdfColorConverter? _converter;
 
-    public Recorder(CommandList commands, List<Diagnostic> diagnostics)
+    /// <summary>Initializes a new instance of the <see cref="Recorder"/> class.</summary>
+    /// <param name="commands">The list recorded into.</param>
+    /// <param name="diagnostics">The render's diagnostics.</param>
+    /// <param name="cache">Where large paths are tessellated once and reused by later tiles, or null to tessellate every path per render.</param>
+    public Recorder(CommandList commands, List<Diagnostic> diagnostics, GeometryCache? cache = null)
     {
         _commands = commands;
         _diagnostics = diagnostics;
+        _cache = cache;
     }
 
-    /// <summary>Gets the culler of the paths this recorder tessellates (<see cref="PathCuller"/>).</summary>
+    /// <summary>Gets the geometry cache, or null.</summary>
+    public GeometryCache? Cache => _cache;
+
+    /// <summary>Gets the culler of the paths this recorder tessellates directly (<see cref="PathCuller"/>); cached paths are tessellated whole.</summary>
     public PathCuller Culler => _culler;
 
     /// <summary>Gets the reason the recording stopped (the tile then needs the software rasterizer); null while it can continue.</summary>
@@ -91,6 +101,7 @@ internal sealed class Recorder : IRenderingBackend
         _defaults = null;
         _commands.Clear(width, height);
         _tessellator.Begin(_commands);
+        _cache?.BeginRender();
     }
 
     public void SaveState()
@@ -131,9 +142,16 @@ internal sealed class Recorder : IRenderingBackend
             return;
         }
 
+        int stencil = rule == FillRule.EvenOdd ? CommandList.EvenOdd : CommandList.NonZero;
         _tessellator.Begin(_commands);
+        if (TryCached(path, default, stroke: false, stencil))
+        {
+            return;
+        }
+
         _tessellator.Flatten(_culler.Fill(path, _toDevice, 0, 0, _width, _height), _toDevice, 0.2);
-        Fill(rule == FillRule.EvenOdd ? CommandList.EvenOdd : CommandList.NonZero, allowDirect: true);
+        Fill(stencil, allowDirect: true);
+        CheckFull();
     }
 
     public void StrokePath(PathView path, in StrokeStyle style, in DisplayColor color)
@@ -144,10 +162,16 @@ internal sealed class Recorder : IRenderingBackend
         }
 
         _tessellator.Begin(_commands);
+        if (TryCached(path, style, stroke: true, CommandList.Union))
+        {
+            return;
+        }
+
         SyncClip();
         int first = _commands.VertexCount;
-        Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _width, _height), Matrix.Identity, style);
+        Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _width, _height), Matrix.Identity, style, _toDevice);
         Cover(CommandList.Union, first);
+        CheckFull();
     }
 
     public void IntersectClip(PathView path, FillRule rule)
@@ -167,6 +191,7 @@ internal sealed class Recorder : IRenderingBackend
         }
 
         _clips[_clipCount++] = new ClipPath(first, count, rule == FillRule.EvenOdd ? CommandList.EvenOdd : CommandList.NonZero, ++_clipIds);
+        CheckFull();
     }
 
     public void DrawImage(DisplayImage image, PdfDefaultColorSpaces defaultColorSpaces, ColorConversion conversion)
@@ -348,12 +373,14 @@ internal sealed class Recorder : IRenderingBackend
                 PathView outline = run.GetOutline(i);
                 if (!outline.IsEmpty)
                 {
-                    Stroke(outline, run.GetGlyphTransform(i), style);
+                    Stroke(outline, run.GetGlyphTransform(i), style, _toDevice);
                 }
             }
 
             Cover(CommandList.Union, first);
         }
+
+        CheckFull();
     }
 
     public void DrawShading(in DisplayShading shading) =>
@@ -441,7 +468,7 @@ internal sealed class Recorder : IRenderingBackend
             _temporary.Add(texture);
             Report(GroupRasterized);
             SyncClip();
-            int first = _commands.VertexCount;
+            int first = _commands.TexturedCount;
             _commands.Add(0, 0, 0, 0);
             _commands.Add(_width, 0, 1, 0);
             _commands.Add(_width, _height, 1, 1);
@@ -503,10 +530,13 @@ internal sealed class Recorder : IRenderingBackend
     private bool Visible() =>
         _tessellator.Right >= 0 && _tessellator.Bottom >= 0 && _tessellator.Left <= _width && _tessellator.Top <= _height;
 
-    /// <summary>Emits the stroke of <paramref name="path"/> (mapped by <paramref name="toUser"/> to user space) as union triangles.</summary>
-    private void Stroke(PathView path, in Matrix toUser, in StrokeStyle style)
+    /// <summary>
+    /// Emits the stroke of <paramref name="path"/> (mapped by <paramref name="toUser"/> to user space, then by <paramref name="device"/>
+    /// to the target) as union triangles.
+    /// </summary>
+    private void Stroke(PathView path, in Matrix toUser, in StrokeStyle style, in Matrix device)
     {
-        Matrix m = _toDevice;
+        Matrix m = device;
         double sx = Math.Sqrt((m.A * m.A) + (m.B * m.B));
         double sy = Math.Sqrt((m.C * m.C) + (m.D * m.D));
         double max = Math.Max(sx, sy);
@@ -517,7 +547,7 @@ internal sealed class Recorder : IRenderingBackend
 
         double width = style.LineWidth;
         double deviceWidth = width * max;
-        Matrix toDevice = toUser * _toDevice;
+        Matrix toDevice = toUser * device;
         if (!(width > 0) || (style.StrokeAdjustment && deviceWidth < 0.5))
         {
             // §8.4.3.2, §10.7.5: the thinnest line, one device pixel wide.
@@ -526,18 +556,165 @@ internal sealed class Recorder : IRenderingBackend
             return;
         }
 
-        if (style.StrokeAdjustment && double.IsFinite(deviceWidth) && _toDevice.TryInvert(out Matrix toPen))
+        if (style.StrokeAdjustment && double.IsFinite(deviceWidth) && device.TryInvert(out Matrix toPen))
         {
             // §10.7.5: a whole number of pixels, no more than half a pixel from the requested width, edges on pixel boundaries.
             double pixels = Math.Max(1, Math.Round(deviceWidth, MidpointRounding.AwayFromZero));
             _tessellator.Flatten(path, toDevice, 0.2);
             _tessellator.Snap(pixels % 2 == 1 ? 0.5 : 0, toPen);
-            _tessellator.EmitStroke(style, pixels / (2 * max), _toDevice, max, device: false);
+            _tessellator.EmitStroke(style, pixels / (2 * max), device, max, device: false);
             return;
         }
 
         _tessellator.Flatten(path, toUser, 0.2 / max);
-        _tessellator.EmitStroke(style, width / 2, _toDevice, max, device: false);
+        _tessellator.EmitStroke(style, width / 2, device, max, device: false);
+    }
+
+    /// <summary>Leaves the render to the software rasterizer when its geometry reached the command list's cap.</summary>
+    private void CheckFull()
+    {
+        if (_commands.IsFull)
+        {
+            Stop("BackendGeometryTooLarge", "A tile needing more vertices than one WebGL render holds made the software rasterizer draw it.");
+        }
+    }
+
+    /// <summary>
+    /// Draws a large fill or stroke from the geometry cache: tessellated once for this scale (without the translation) and reused by
+    /// every tile, which draws only the chunks that reach it. False when the path is drawn directly: no cache, a small path, stroke
+    /// adjustment (it snaps to this render's pixel grid), coordinates too large for the cache's precision, or not admitted.
+    /// </summary>
+    private bool TryCached(PathView path, in StrokeStyle style, bool stroke, int rule)
+    {
+        if (_cache is null || _cache.Budget == 0 || path.Points.Length < GeometryCache.MinPoints || (stroke && style.StrokeAdjustment))
+        {
+            return false;
+        }
+
+        Matrix m = _toDevice;
+        ulong hash = stroke ? GeometryCache.Hash(path, style) : GeometryCache.Hash(path);
+        var key = new GeometryKey(hash, path.Points.Length, path.Verbs.Length, stroke, m.A, m.B, m.C, m.D);
+        GeometryCache.Entry? entry = _cache.Find(key, out bool rejected);
+        if (rejected)
+        {
+            return false;
+        }
+
+        entry ??= Build(path, style, stroke, key);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        DrawCached(entry, rule);
+        return true;
+    }
+
+    /// <summary>Tessellates a whole path relative to an anchor near its middle (for float precision) and offers it to the cache.</summary>
+    private GeometryCache.Entry? Build(PathView path, in StrokeStyle style, bool stroke, in GeometryKey key)
+    {
+        GeometryCache cache = _cache!;
+        PdfRectangle bounds = path.Bounds;
+        var linear = new Matrix(_toDevice.A, _toDevice.B, _toDevice.C, _toDevice.D, 0, 0);
+        PathPoint a = linear.Transform(bounds.Left, bounds.Bottom);
+        PathPoint b = linear.Transform(bounds.Right, bounds.Top);
+        PathPoint c = linear.Transform(bounds.Left, bounds.Top);
+        PathPoint d = linear.Transform(bounds.Right, bounds.Bottom);
+        double left = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X));
+        double right = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
+        double top = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y));
+        double bottom = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
+        if (!(right - left <= MaxCachedExtent && bottom - top <= MaxCachedExtent))
+        {
+            // Floats relative to the anchor would lose more than about 1/16 pixel.
+            cache.Reject(key);
+            return null;
+        }
+
+        double anchorX = Math.Round((left + right) / 2);
+        double anchorY = Math.Round((top + bottom) / 2);
+        var device = new Matrix(linear.A, linear.B, linear.C, linear.D, -anchorX, -anchorY);
+        CommandList scratch = _scratch ??= new CommandList((int)Math.Clamp(cache.Budget / 64, CommandList.BlockVertices, 1 << 26));
+        scratch.Reset();
+        _tessellator.Begin(scratch);
+        if (stroke)
+        {
+            Stroke(path, Matrix.Identity, style, device);
+        }
+        else
+        {
+            _tessellator.Flatten(path, device, 0.2);
+            _tessellator.EmitFill();
+        }
+
+        _tessellator.Begin(_commands);
+        GeometryCache.Entry? entry = null;
+        if (scratch.IsFull)
+        {
+            cache.Reject(key);
+        }
+        else
+        {
+            entry = cache.Add(key, scratch, anchorX, anchorY);
+        }
+
+        scratch.Trim();
+        return entry;
+    }
+
+    /// <summary>Draws the chunks of a cached path that reach this render, moved into place, then covers their bounds.</summary>
+    private void DrawCached(GeometryCache.Entry entry, int rule)
+    {
+        SyncClip();
+        double offsetX = entry.AnchorX + _toDevice.E;
+        double offsetY = entry.AnchorY + _toDevice.F;
+        float minX = (float)(-offsetX - 1);
+        float minY = (float)(-offsetY - 1);
+        float maxX = (float)(_width - offsetX + 1);
+        float maxY = (float)(_height - offsetY + 1);
+        float[] bounds = entry.Bounds;
+        int chunks = bounds.Length / 4;
+        int run = -1;
+        float left = float.MaxValue;
+        float top = float.MaxValue;
+        float right = float.MinValue;
+        float bottom = float.MinValue;
+        bool any = false;
+        for (int c = 0; c <= chunks; c++)
+        {
+            int i = 4 * c;
+            if (c < chunks && bounds[i] <= maxX && bounds[i + 2] >= minX && bounds[i + 1] <= maxY && bounds[i + 3] >= minY)
+            {
+                run = run < 0 ? c : run;
+                left = Math.Min(left, bounds[i]);
+                top = Math.Min(top, bounds[i + 1]);
+                right = Math.Max(right, bounds[i + 2]);
+                bottom = Math.Max(bottom, bounds[i + 3]);
+                continue;
+            }
+
+            if (run >= 0)
+            {
+                int first = run * GeometryCache.ChunkVertices;
+                int count = Math.Min(c * GeometryCache.ChunkVertices, entry.Vertices) - first;
+                _commands.StencilFromCache(rule, entry.Id, first, count, (float)offsetX, (float)offsetY);
+                any = true;
+                run = -1;
+            }
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        int quad = _commands.VertexCount;
+        float coverLeft = (float)Math.Max(0, Math.Floor(left + offsetX) - 1);
+        float coverTop = (float)Math.Max(0, Math.Floor(top + offsetY) - 1);
+        float coverRight = (float)Math.Min(_width, Math.Ceiling(right + offsetX) + 1);
+        float coverBottom = (float)Math.Min(_height, Math.Ceiling(bottom + offsetY) + 1);
+        _commands.AddQuad(coverLeft, coverTop, coverRight, coverBottom);
+        _commands.Paint(CommandList.Cover, quad, 6, _color);
     }
 
     /// <summary>
@@ -547,7 +724,7 @@ internal sealed class Recorder : IRenderingBackend
     private void DrawUnitSquare(int op, int texture, float extentU, float extentV)
     {
         SyncClip();
-        int first = _commands.VertexCount;
+        int first = _commands.TexturedCount;
         PathPoint p00 = _toDevice.Transform(0, 0);
         PathPoint p10 = _toDevice.Transform(1, 0);
         PathPoint p11 = _toDevice.Transform(1, 1);
@@ -658,6 +835,9 @@ internal sealed class Recorder : IRenderingBackend
 
         _diagnostics.Add(diagnostic);
     }
+
+    /// <summary>The widest a cached path may be in device pixels: its float coordinates then keep about 1/16 pixel.</summary>
+    private const double MaxCachedExtent = 1 << 20;
 
     private readonly record struct Saved(Matrix Ctm, int ClipCount, double StrokeAlpha, double FillAlpha);
 

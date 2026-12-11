@@ -106,6 +106,11 @@ public static class ObjectSyntaxDiagnostics
     public static DiagnosticCode EndstreamMissing { get; } = new(nameof(EndstreamMissing), DiagnosticArea.ObjectSyntax, DiagnosticSeverity.Warning, "ISO 32000-2 §7.2, §7.3",
         "A stream has no endstream keyword. The stream data is read as far as it can be determined.");
 
+    /// <summary>Gets the <c>StreamNotIndirect</c> code.</summary>
+    /// <remarks>ISO 32000-2 §7.3.8.1</remarks>
+    public static DiagnosticCode StreamNotIndirect { get; } = new(nameof(StreamNotIndirect), DiagnosticArea.ObjectSyntax, DiagnosticSeverity.Warning, "ISO 32000-2 §7.3.8.1",
+        "A stream appears inside an array or dictionary, but every stream shall be an indirect object. Its data is skipped and its dictionary is read in its place.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -129,5 +134,6 @@ public static class ObjectSyntaxDiagnostics
         StreamKeywordEndOfLine,
         StreamLengthInvalid,
         EndstreamMissing,
+        StreamNotIndirect,
     ];
 }
