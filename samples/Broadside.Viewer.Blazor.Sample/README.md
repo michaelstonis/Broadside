@@ -81,7 +81,7 @@ on; the Documents panel (☰) lists the same entries under "New in 1.1", above t
 | **Measurement.** Calibrated distance, perimeter and area with a live readout and a calibration prompt. | Annotate › Measure | topographic map |
 | **Redaction.** Mark areas, the selection or every search result, preview, apply after a confirmation. | Search › Mark all for redaction; Annotate › Draw, sign and redact | colorful invoice |
 | **XFDF and FDF.** Export and import comments and form data. | Documents › Viewer file commands; Form › Import and export | paper with a referee's annotations |
-| **Languages and themes.** Seven draft translations (the two Chinese ones do not load under the demo's invariant globalization), Arabic right to left, the pseudo-locale, and the light, dark and high-contrast themes. | View › Language and theme | any |
+| **Languages and themes.** Nine draft translations, Arabic right to left, the pseudo-locale, and the light, dark and high-contrast themes. | View › Language and theme | any |
 | **Compare.** `PdfCompareView` on a contract and its revision. | View › Compare two revisions (or `?compare=1`); Close in the bar above it | the corpus pair |
 
 A language reloads the demo with `?culture=` (`?culture=de`, `?culture=ar`, `?culture=qps-ploc`): `wwwroot/js/start.js` starts the

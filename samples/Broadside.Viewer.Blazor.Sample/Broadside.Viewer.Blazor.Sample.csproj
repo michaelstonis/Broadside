@@ -41,16 +41,21 @@
   <!--
     The viewer's draft translations ship with the demo (#665): the View panel's language picker reloads the app with ?culture=, and
     the runtime loads that language's satellite assembly (Broadside.Viewer.resources.dll) at startup, only that one. They keep the
-    resource reader that the UseTranslations feature switch would otherwise trim away. The two Chinese ones are dropped: with
-    invariant globalization .NET names their cultures zh-HANS and zh-HANT, and neither the runtime's satellite loader nor the
-    resource lookup finds the zh-hans and zh-hant assemblies under those names (see Panels/ViewPanel.razor).
+    resource reader that the UseTranslations feature switch would otherwise trim away. The two Chinese ones move from zh-hans and
+    zh-hant to zh-HANS and zh-HANT: invariant globalization spells their cultures that way, and the runtime loads a satellite
+    assembly only from a folder with exactly that name.
   -->
-  <Target Name="BroadsideDropChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
+
+  <Target Name="BroadsideNameChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <_BroadsideChineseTranslations Include="@(ReferenceSatellitePaths)"
-          Condition="'%(ReferenceSatellitePaths.Filename)%(ReferenceSatellitePaths.Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh'))" />
+          Condition="'%(Filename)%(Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh-han'))" />
       <ReferenceSatellitePaths Remove="@(_BroadsideChineseTranslations)" />
       <ReferenceCopyLocalPaths Remove="@(_BroadsideChineseTranslations)" />
+      <_BroadsideChineseTranslations Update="@(_BroadsideChineseTranslations)"
+          DestinationSubDirectory="$([System.String]::Copy('%(DestinationSubDirectory)').Replace('hans', 'HANS').Replace('hant', 'HANT'))" />
+      <ReferenceSatellitePaths Include="@(_BroadsideChineseTranslations)" />
+      <ReferenceCopyLocalPaths Include="@(_BroadsideChineseTranslations)" />
     </ItemGroup>
   </Target>
 

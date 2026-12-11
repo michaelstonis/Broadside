@@ -34,6 +34,17 @@ public sealed class LocalizationTests(BrowserHost host)
         Assert.Equal("Zoom in", await toolbar.Locator("[data-command='zoom.in']").GetAttributeAsync("aria-label"));
     }
 
+    // The demo runs with invariant globalization, which spells these cultures zh-HANS and zh-HANT (#903).
+    [Theory]
+    [InlineData("zh-Hans", "书签")]
+    [InlineData("zh-Hant", "書籤")]
+    [InlineData("de", "Lesezeichen")]
+    public async Task A_translation_reaches_the_sidebar(string culture, string outline)
+    {
+        IPage page = await OpenViewPanelAsync(culture);
+        Assert.Equal(outline, await page.Locator("[data-sheet=view] .bs-sidebar [data-tab=outline]").InnerTextAsync());
+    }
+
     [Fact]
     public async Task The_pseudo_locale_reaches_the_toolbar_and_the_sidebar()
     {

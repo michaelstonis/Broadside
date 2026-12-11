@@ -1,6 +1,8 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Reflection;
 using System.Resources;
 using System.Text;
 
@@ -217,6 +219,9 @@ public sealed class ViewerStrings : IViewerStrings
     {
         private static readonly ResourceManager Resources = new("Broadside.Viewer.ViewerStrings", typeof(ViewerStrings).Assembly);
 
+        // The last culture Loaded looked for, with what it found.
+        private static LoadedTable? _loaded;
+
         public static string? Lookup(string key, CultureInfo culture)
         {
             string? text = Find(key, culture);
@@ -273,19 +278,76 @@ public sealed class ViewerStrings : IViewerStrings
 
         private static string? Find(string key, CultureInfo culture)
         {
+            string? text;
             try
             {
-                return Resources.GetString(key, culture);
+                text = Resources.GetString(key, culture);
             }
             catch (MissingManifestResourceException)
             {
-                return null;
+                text = null;
             }
             catch (MissingSatelliteAssemblyException)
             {
+                text = null;
+            }
+
+            return text ?? Loaded(culture.Name)?.GetValueOrDefault(key);
+        }
+
+        // The strings of a satellite assembly that is already loaded, whatever the case of its culture's name. The browser's runtime
+        // matches that name exactly, so it misses the zh-hans assembly for zh-Hans, and for zh-HANS as invariant globalization spells it.
+        private static Dictionary<string, string>? Loaded(string name)
+        {
+            LoadedTable? loaded = _loaded;
+            if (loaded is null || !string.Equals(loaded.Name, name, StringComparison.Ordinal))
+            {
+                _loaded = loaded = new LoadedTable(name, Load(name));
+            }
+
+            return loaded.Strings;
+        }
+
+        private static Dictionary<string, string>? Load(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
                 return null;
             }
+
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                AssemblyName identity = assembly.GetName();
+                if (!string.Equals(identity.Name, "Broadside.Viewer.resources", StringComparison.Ordinal)
+                    || !string.Equals(identity.CultureName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (string resource in assembly.GetManifestResourceNames())
+                {
+                    if (resource.StartsWith("Broadside.Viewer.ViewerStrings.", StringComparison.Ordinal))
+                    {
+                        using Stream stream = assembly.GetManifestResourceStream(resource)!;
+                        using ResourceReader reader = new(stream);
+                        Dictionary<string, string> strings = new(StringComparer.Ordinal);
+                        foreach (DictionaryEntry entry in reader)
+                        {
+                            if (entry.Key is string key && entry.Value is string value)
+                            {
+                                strings[key] = value;
+                            }
+                        }
+
+                        return strings;
+                    }
+                }
+            }
+
+            return null;
         }
+
+        private sealed record LoadedTable(string Name, Dictionary<string, string>? Strings);
     }
 
     private static bool IsPseudo(CultureInfo culture)
