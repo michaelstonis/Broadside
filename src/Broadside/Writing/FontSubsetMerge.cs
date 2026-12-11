@@ -29,7 +29,9 @@ namespace Broadside.Writing;
 /// 0 (§9.7.4.2), or, with an <c>Identity</c> map or a CFF program, when the glyph it selects has an outline; and in all cases when its
 /// <c>W</c> array (§9.7.4.3) or its ToUnicode CMap lists the CID. Every font of a set uses the same CMap. With an Identity CMap
 /// each shown CID's text is read through the font view (§9.10.2, fallbacks past the ToUnicode CMap included); with another, every
-/// shown CID must have ToUnicode text. A content stream that shows a CID or code its own font does not show (a damaged font) may get
+/// shown CID must have ToUnicode text. With an Identity CMap, a CID a font does not show but whose text the font view still reads
+/// through a fallback (a blank glyph the program's own cmap maps) keeps that text in the merged ToUnicode CMap when no font of the set
+/// shows it. A content stream that shows a CID or code its own font does not show (a damaged font) may get
 /// another font's glyph after a merge: content streams are not scanned.
 /// </para>
 /// <para>
@@ -349,9 +351,18 @@ internal static partial class FontSubsetMerge
             replacements.Add((keeper.Program, new CosStream(programDictionary, program)));
         }
 
-        // ToUnicode: one bfchar entry per CID with text.
+        // ToUnicode: one bfchar entry per CID with text, a CID no font shows included when a font read text for it (a fallback).
+        var texts = new SortedDictionary<int, string>(cluster.Texts);
+        foreach ((int cid, string text) in cluster.UnshownTexts)
+        {
+            if (!cluster.IsShown(cid))
+            {
+                _ = texts.TryAdd(cid, text);
+            }
+        }
+
         var toUnicodeStream = (CosStream)context.Value(keeper.ToUnicode)!;
-        replacements.Add((keeper.ToUnicode, new CosStream(Copy(toUnicodeStream.Dictionary, Filter, DecodeParms, KnownNames.Length, DL), ToUnicodeCMap(cluster.Texts, 2))));
+        replacements.Add((keeper.ToUnicode, new CosStream(Copy(toUnicodeStream.Dictionary, Filter, DecodeParms, KnownNames.Length, DL), ToUnicodeCMap(texts, 2))));
 
         // CIDSet (§9.8.3, Table 122): one bit per CID the program holds, high bit first.
         if (keeper.CidSet is { } cidSet)
@@ -753,6 +764,29 @@ internal static partial class FontSubsetMerge
                 shown[cid] = (widths.TryGetValue(cid, out double width) ? width : defaultWidth, text);
             }
 
+            // The text of each CID the font does not show whose glyph extraction still reads text for through a fallback (the
+            // program's own cmap, say, for a blank glyph with no W or ToUnicode entry): with an Identity CMap the merged ToUnicode
+            // CMap carries it when no font of the set shows the CID, so a merge does not change what such a code extracts.
+            var unshown = new Dictionary<int, string>();
+            if (view is not null)
+            {
+                int count = cffSource is { Font: var unshownFont } ? unshownFont.GlyphCount : mapStream is null ? table!.Value.Count : 0;
+                for (int glyph = 1; glyph < count; glyph++)
+                {
+                    int cid = cffSource is { Font: { IsCidKeyed: true } keyed } ? (glyph < keyed.Charset.Length ? keyed.Charset[glyph] : 0) : glyph;
+                    if (cid <= 0 || glyphs.ContainsKey(cid) || unshown.ContainsKey(cid))
+                    {
+                        continue;
+                    }
+
+                    int written = view.GetUnicode(new CharacterCode((uint)cid, 2, IsValid: true), buffer, out UnicodeSource source);
+                    if (source != UnicodeSource.Unmapped && written > 0)
+                    {
+                        unshown[cid] = new string(buffer[..written]);
+                    }
+                }
+            }
+
             CosObject vertical = new CosArray([
                 Resolve(descendant.GetValueOrDefault(CompositeFontNames.W2)) ?? CosNull.Instance,
                 Resolve(descendant.GetValueOrDefault(CompositeFontNames.DW2)) ?? CosNull.Instance,
@@ -779,6 +813,7 @@ internal static partial class FontSubsetMerge
                 cffSource,
                 glyphs,
                 shown,
+                unshown,
                 own);
         }
 
@@ -921,6 +956,7 @@ internal static partial class FontSubsetMerge
         CffMergeSource? cff,
         Dictionary<int, int> glyphs,
         Dictionary<int, (double Width, string? Text)> shown,
+        Dictionary<int, string> unshown,
         HashSet<CosReference> own) : Candidate(reference, own, programLength)
     {
         public CosDictionary Font { get; } = font;
@@ -951,6 +987,9 @@ internal static partial class FontSubsetMerge
 
         public Dictionary<int, (double Width, string? Text)> Shown { get; } = shown;
 
+        /// <summary>The text extraction reads for each CID the font does not show, through a fallback past its ToUnicode CMap.</summary>
+        public Dictionary<int, string> Unshown { get; } = unshown;
+
         public override MergeSet CreateSet() => new CompositeSet(Cff is not null);
     }
 
@@ -967,7 +1006,13 @@ internal static partial class FontSubsetMerge
 
         public SortedDictionary<int, string> Texts { get; } = [];
 
+        /// <summary>The text of the CIDs no font of the set shows, from the first font that reads text for each.</summary>
+        public Dictionary<int, string> UnshownTexts { get; } = [];
+
         public override Written? Write(Context context) => WriteComposite(context, this);
+
+        /// <summary>Whether a font of the set shows the CID.</summary>
+        public bool IsShown(int cid) => _shown.Contains(cid);
 
         /// <summary>Adds a font, unless its kind, encoding, vertical metrics, CID system, widths, texts or outlines conflict with the set's.</summary>
         public override bool TryAdd(Candidate candidate, out string? reason)
@@ -1035,6 +1080,11 @@ internal static partial class FontSubsetMerge
                         Texts[cid] = text;
                     }
                 }
+            }
+
+            foreach ((int cid, string text) in member.Unshown)
+            {
+                _ = UnshownTexts.TryAdd(cid, text);
             }
 
             Members.Add(member);
