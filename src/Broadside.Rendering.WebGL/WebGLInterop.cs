@@ -40,6 +40,22 @@ internal static partial class WebGLInterop
     [JSImport("readLast", Module)]
     public static partial void ReadLast(int width, int height, [JSMarshalAs<JSType.MemoryView>] Span<byte> target);
 
+    [JSImport("beginStream", Module)]
+    public static partial void BeginStream(int bytes);
+
+    [JSImport("writeStream", Module)]
+    public static partial void WriteStream(int offset, [JSMarshalAs<JSType.MemoryView>] Span<byte> data);
+
+    [JSImport("createGeometry", Module)]
+    public static partial void CreateGeometry(int id, int bytes);
+
+    [JSImport("writeGeometry", Module)]
+    public static partial void WriteGeometry(int id, int offset, [JSMarshalAs<JSType.MemoryView>] Span<byte> data);
+
+    [JSImport("releaseGeometry", Module)]
+    public static partial void ReleaseGeometry(int id);
+
+    /// <summary>Draws the commands over the geometry streamed by <see cref="BeginStream"/> and <see cref="WriteStream"/>.</summary>
     [JSImport("render", Module)]
     public static partial void Render(
         int width,
@@ -48,7 +64,7 @@ internal static partial class WebGLInterop
         double green,
         double blue,
         double alpha,
-        [JSMarshalAs<JSType.MemoryView>] Span<byte> vertices,
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> textured,
         [JSMarshalAs<JSType.MemoryView>] Span<int> commands,
         [JSMarshalAs<JSType.MemoryView>] Span<byte> target);
 }

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The WebGL backend's CPU side, off the browser: stroke tessellation (round joins and caps), the geometry cache's eviction and
+    the command list's bounded blocks. The GPU side runs in tests/Broadside.Viewer.Blazor.BrowserTests.
+  -->
+  <PropertyGroup>
+    <!-- The backend's types are marked browser-only; these tests reach only the parts that need no browser. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside.Rendering.WebGL/Broadside.Rendering.WebGL.csproj" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+</Project>

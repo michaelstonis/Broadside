@@ -113,6 +113,7 @@ public sealed class WebGLRender : IDisposable
     private void Fallback(Diagnostic reason)
     {
         ReleaseTemporary();
+        _owner.Commands.Trim();
         _owner.DiagnosticList.Add(reason);
         _software = _owner.Software.BeginRender(_list, _target, _device, null, _token);
     }
@@ -129,7 +130,22 @@ public sealed class WebGLRender : IDisposable
         double alpha = (background >> 24) / 255.0;
         CommandList commands = _owner.Commands;
         Span<byte> pixels = _readBack ? _owner.ReadBackBuffer(width * height * 4) : default;
-        WebGLInterop.Render(width, height, red, green, blue, alpha, commands.VertexBytes, commands.Commands, pixels);
+
+        // The geometry goes to the GPU block by block: no copy of the whole stream on either side.
+        WebGLInterop.BeginStream(commands.VertexCount * 8);
+        int offset = 0;
+        for (int b = 0; b < commands.BlockCount; b++)
+        {
+            Span<byte> block = commands.GetBlockBytes(b);
+            if (block.Length > 0)
+            {
+                WebGLInterop.WriteStream(offset, block);
+                offset += block.Length;
+            }
+        }
+
+        WebGLInterop.Render(width, height, red, green, blue, alpha, commands.TexturedBytes, commands.Commands, pixels);
+        commands.Trim();
         if (_readBack)
         {
             WebGLBackend.CopyFlipped(pixels, _target);
