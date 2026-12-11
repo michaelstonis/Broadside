@@ -11,12 +11,25 @@ using Broadside.Rendering;
 // Where the time of one huge vector page goes (docs/benchmarks/huge-vector-page.md).
 //
 //   Broadside.Benchmarks [contour-map.pdf] [--runs 5] [--stages]
+//   Broadside.Benchmarks --pages file.pdf#index ... [--runs 3] [--backend software|skia|webgl] [--pool 15] [--skip-tiles | --tiles-only] [--image-cache-mib 64]   (text-and-image-pages.md)
+//   Broadside.Benchmarks --census file.pdf
 //
 // Prints Markdown tables: open, display-list build (with allocations), the list's content, a whole-page render, and the viewer's
 // 256-pixel tiles at fit, 1x, 4x and 16x (a 1280x900 CSS-pixel viewport at device pixel ratio 2, centered on the page), each tile
 // timed through SoftwareRasterizer.Render(list, tile, transform) as SoftwareTileBackend draws it. With --stages, the same tiles
 // are replayed through a probe backend that times the stroke stages apart: mapping the points to the device (the flattening
 // floor: the contours have no curves), building the outline edges (Stroker into the ScanlineRasterizer), and the sweep.
+if (args.Length > 0 && args[0] == "--pages")
+{
+    // The text- and image-heavy page profile (docs/benchmarks/text-and-image-pages.md).
+    return TextImagePages.Run(args[1..]);
+}
+
+if (args.Length > 1 && args[0] == "--census")
+{
+    return TextImagePages.Census(args[1]);
+}
+
 string file = "samples/documents/pdf/contour-map.pdf";
 int runs = 5;
 bool stages = false;
