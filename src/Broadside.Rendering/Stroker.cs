@@ -305,7 +305,11 @@ internal sealed class Stroker
         _areaCoverable = false;
         int width = _scan.Width;
         int height = _scan.Height;
-        if (width <= 0 || height <= 0 || !_penToDevice.TryInvert(out Matrix deviceToPen))
+
+        // The pen reaches at most its radius times the largest stretch in device pixels: most strokes are far too thin to cover
+        // the area, and are decided here without mapping it.
+        if (width <= 0 || height <= 0 || !(2 * _radius * _arcScale >= Math.Sqrt(((double)width * width) + ((double)height * height)))
+            || !_penToDevice.TryInvert(out Matrix deviceToPen))
         {
             return;
         }
