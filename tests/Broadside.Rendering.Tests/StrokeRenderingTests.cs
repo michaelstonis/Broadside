@@ -1,4 +1,5 @@
 using System.Text;
+using Broadside.Graphics;
 using Broadside.TestSupport;
 
 namespace Broadside.Rendering.Tests;
@@ -351,6 +352,75 @@ public sealed class StrokeRenderingTests
         // Before the fix this took about 20 seconds; after it, well under one. The bound leaves room for a CI runner busy with the
         // parallel test collections, which took 6.6 seconds once.
         Assert.True(elapsed < TimeSpan.FromSeconds(15), $"Stroking took {elapsed}.");
+    }
+
+    [Fact]
+    public void Thousands_of_glyphs_stroked_with_a_pen_wider_than_the_bitmap_render_in_a_bounded_time()
+    {
+        // Issue #620 (second fuzz run on 1.1.0-rc.1, rasterize timeout): text rendering mode 6 (fill, stroke, clip) with a pen 4050
+        // units wide under a CTM that scales by 2500, so each glyph's stroke is millions of pixels wide and covers the 48-pixel bitmap.
+        // Every glyph's outline still put hundreds of edges through the bitmap (the inner offsets of its flattened curves, turning
+        // through each vertex), about a millisecond per glyph, eleven seconds for the input. A stroke that covers the whole bitmap is
+        // now drawn as the bitmap.
+        var content = new StringBuilder("2500 0 0 2500 0 0 cm 4050 w BT /F1 5 Tf 6 Tr -1 -1 Td ");
+        for (int i = 0; i < 6000; i++)
+        {
+            content.Append("0 0 Td (O) Tj ");
+        }
+
+        content.Append("ET");
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        using var bitmap = new Bitmap(48, 48);
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        rasterizer.Render(list, bitmap, new Matrix(0, -0.0625, -0.0625, 0, 48, 48));
+        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+
+        Assert.Equal(Black, bitmap.At(0, 0));
+        Assert.Equal(Black, bitmap.At(47, 47));
+
+        // Before the fix this took about 6 seconds here; after it, under half a second. The bound leaves room for a busy CI runner.
+        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("0 j 4000 w 300 400 m 310 400 l 310 410 l h S")]
+    [InlineData("2 j 4000 w 300 400 m 400 400 l 300 400.5 l h S")]
+    [InlineData("0 j 1 M 4000 w 300 400 m 400 400 l 300 420 l h S")]
+    [InlineData("0 j 10 M 4000 w 300 400 m 400 400 l 300 420 l h S")]
+    [InlineData("0 j 20 M 4000 w 300 400 m 400 400 l 300 420 l h S")]
+    [InlineData("4000 w 300 400 m 310 410 l S")]
+    [InlineData("1 J 4000 w 300 400 m 310 410 l S")]
+    [InlineData("2 J 4000 w 300 400 m 310 410 l S")]
+    [InlineData("1 J 900 w 300 400 m 310 410 l S")]
+    [InlineData("1 J 1300 w 300 400 m 310 410 l S")]
+    [InlineData("1 j 4000 w 300 400 m 300 300 400 300 400 400 c 400 500 300 500 300 400 c h S")]
+    [InlineData("1 0 0 0.01 0 0 cm 1 J 4000 w 300 400 m 310 410 l S")]
+    [InlineData("-1 0 0 1 612 0 cm 1 J 4000 w 300 400 m 310 410 l S")]
+    [InlineData("[5 5] 0 d 1 J 4000 w 300 400 m 400 400 l S")]
+    [InlineData("1 J 4000 w 300 400 m 310 410 l 1 1 m 2 2 l S 0 0 1 RG 5 w 100 100 m 200 200 l S")]
+    [InlineData("1 0 0 -1 0 792 cm 2 J 1 j 3000 w 100 100 m 110 100 l 105 90 l h 500 500 m 520 510 l S")]
+    public void A_stroke_that_covers_the_bitmap_paints_what_its_outline_paints(string content)
+    {
+        // A subpath whose stroke contains the whole bitmap is drawn as the bitmap (Stroker.CoversArea); where it does not (a butt
+        // cap, a bevel at a sharp turn, a pen too thin across one axis) the outline is drawn as before. Either way, the pixels are
+        // those of the outlined stroke.
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content)));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        using var bitmap = new Bitmap(96, 96);
+        var device = new Matrix(0.15, 0, 0, -0.15, 0, 96);
+
+        rasterizer.CoverStrokedAreas = false;
+        rasterizer.Render(list, bitmap, device);
+        byte[] outlined = bitmap.Pixels.ToArray();
+        bitmap.Pixels.Clear();
+        rasterizer.CoverStrokedAreas = true;
+        rasterizer.Render(list, bitmap, device);
+
+        Assert.True(outlined.AsSpan().SequenceEqual(bitmap.Pixels), "The covered stroke paints other pixels than its outline.");
     }
 
     /// <summary>A circle of radius <paramref name="r"/> whose leftmost point is (<paramref name="x"/>, <paramref name="y"/>), as four cubics.</summary>

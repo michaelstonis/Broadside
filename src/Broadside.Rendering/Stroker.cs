@@ -100,12 +100,27 @@ internal sealed class Stroker
     private bool _cullCurves;
     private double _curveReach;
 
+    // The scan converter's area in pen space (its corners in order), whether a subpath's stroke may cover it, and whether one has.
+    private Vec _area0;
+    private Vec _area1;
+    private Vec _area2;
+    private Vec _area3;
+    private bool _areaCoverable;
+    private bool _areaFlipped;
+    private bool _covered;
+
     // The outline polygon being emitted, in device pixels.
     private bool _hasPoint;
     private Vec _first;
     private Vec _last;
 
     public Stroker(ScanlineRasterizer scan) => _scan = scan;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a subpath whose stroke covers the whole scan converter's area is drawn as that area
+    /// (<see cref="CoversArea"/>); on by default, off only to compare with the outlined stroke.
+    /// </summary>
+    public bool CoversAreas { get; set; } = true;
 
     /// <summary>Adds the outline of <paramref name="path"/> stroked with <paramref name="style"/> to the scan converter.</summary>
     /// <param name="path">The path in user space.</param>
@@ -132,6 +147,12 @@ internal sealed class Stroker
                     if (open)
                     {
                         Finish(closed: false, hasSegments, degenerate);
+                    }
+
+                    if (_covered)
+                    {
+                        // The stroke already paints every pixel of the area; the rest of the path can add nothing (§8.5.3.1).
+                        return;
                     }
 
                     first = points[p];
@@ -271,6 +292,117 @@ internal sealed class Stroker
         double extent = _join == LineJoin.Miter ? Math.Max(Math.Sqrt(_miterLimitSquared), Math.Sqrt(2)) : Math.Sqrt(2);
         _curveReach = (_radius * _arcScale * extent) + 1;
         _cullCurves = _dashLength == 0 && !_snapping && double.IsFinite(_curveReach);
+        ConfigureArea();
+    }
+
+    /// <summary>
+    /// Maps the scan converter's area to pen space for <see cref="CoversArea"/>, and decides whether the pen is wide enough for any
+    /// subpath to cover it: its radius at least half the area's longest diagonal there.
+    /// </summary>
+    private void ConfigureArea()
+    {
+        _covered = false;
+        _areaCoverable = false;
+        int width = _scan.Width;
+        int height = _scan.Height;
+        if (width <= 0 || height <= 0 || !_penToDevice.TryInvert(out Matrix deviceToPen))
+        {
+            return;
+        }
+
+        _area0 = Apply(deviceToPen, new Vec(0, 0));
+        _area1 = Apply(deviceToPen, new Vec(width, 0));
+        _area2 = Apply(deviceToPen, new Vec(width, height));
+        _area3 = Apply(deviceToPen, new Vec(0, height));
+        _areaFlipped = deviceToPen.Determinant < 0;
+        double diagonal = Math.Max(Distance(_area0, _area2), Distance(_area1, _area3));
+        _areaCoverable = double.IsFinite(diagonal) && _radius >= diagonal / 2;
+    }
+
+    /// <summary>
+    /// Whether the stroke of the polyline (consecutive duplicates removed) paints every point of the scan converter's area, so
+    /// that the area itself can stand for its outline (issue #620: thousands of glyphs, each stroked with a pen millions of pixels
+    /// wide, put hundreds of edges each through the bitmap, though each covered all of it).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The stroke is the set of points within the pen's radius r of a segment, measured perpendicular to it (§8.5.3.2), plus the
+    /// joins (§8.4.3.4, §8.4.3.5) and, of an open polyline, the caps (§8.4.3.3). Every point p of the area lies within D of one vertex
+    /// v, the vertex whose farthest area corner is nearest (distance to a point is convex, so it is largest at a corner). The point q
+    /// of the polyline nearest to p is then within D too. Where q lies inside a segment, p lies on that segment's perpendicular, in
+    /// the stroke if D ≤ r. Where q is a vertex, p lies in the wedge between its segments' normals on its outer side, which a round
+    /// join covers out to r cos(s/2) for the arc step s the outline flattens it with, a miter within its limit out to r, and a bevel
+    /// (also a miter past its limit) out to r cos(φ/2) for the turn φ; where q is an end, p lies beyond it, which a round or projecting
+    /// square cap covers out to r and a butt cap not at all. So D ≤ r times the least of those factors puts the whole area in the
+    /// stroke. The check asks a thousandth less, for rounding.
+    /// </para>
+    /// <para>ISO 32000-2 §8.5.3.2, §8.4.3.3 to §8.4.3.5.</para>
+    /// </remarks>
+    private bool CoversArea(Vec[] points, bool[] smooth, int count, bool closed)
+    {
+        if (!CoversAreas || !_areaCoverable || count < 2 || (!closed && _cap == LineCap.Butt))
+        {
+            return false;
+        }
+
+        // The arc of a round join is flattened in steps of at most the arc step, and at most MaxSegments to a half turn.
+        double roundFactor = double.IsNaN(_arcStep) ? 0 : DeterministicMath.Cos(Math.Max(_arcStep, Math.PI / MaxSegments) / 2);
+        double factor = 1;
+        double nearest = double.PositiveInfinity;
+        int first = closed ? 0 : 1;
+        int last = closed ? count - 1 : count - 2;
+        for (int i = 0; i < count; i++)
+        {
+            Vec v = points[i];
+            double reach = Math.Max(
+                Math.Max(Distance(v, _area0), Distance(v, _area1)),
+                Math.Max(Distance(v, _area2), Distance(v, _area3)));
+            nearest = Math.Min(nearest, reach);
+            if (i < first || i > last)
+            {
+                continue; // An end: its cap, which is not a butt cap, covers what lies beyond it out to r.
+            }
+
+            Vec previous = points[i == 0 ? count - 1 : i - 1];
+            Vec next = points[i == count - 1 ? 0 : i + 1];
+            Vec incoming = Unit(v.X - previous.X, v.Y - previous.Y);
+            Vec outgoing = Unit(next.X - v.X, next.Y - v.Y);
+            double dot = (incoming.X * outgoing.X) + (incoming.Y * outgoing.Y);
+            double bevel = Math.Sqrt(Math.Max(0, (1 + dot) / 2));
+            double vertex = (smooth[i] && !(closed && i == 0)) || _join == LineJoin.Round
+                ? Math.Min(roundFactor, 1)
+                : _join == LineJoin.Miter && 1 + dot > 0 && 2 <= _miterLimitSquared * (1 + dot) ? 1 : bevel;
+
+            // A straight continuation needs no join at all.
+            factor = Math.Min(factor, dot >= 1 ? 1 : vertex);
+        }
+
+        return nearest <= _radius * factor * 0.999;
+    }
+
+    /// <summary>Adds the scan converter's area as one polygon, running the way the outlines do, and records that it is covered.</summary>
+    private void FillArea()
+    {
+        // Outlines run clockwise in pen space (counterclockwise positive), so the area does too: its corners reversed where the
+        // map from pen space to device pixels keeps orientation.
+        int width = _scan.Width;
+        int height = _scan.Height;
+        if (_areaFlipped)
+        {
+            _scan.AddLine(0, 0, width, 0);
+            _scan.AddLine(width, 0, width, height);
+            _scan.AddLine(width, height, 0, height);
+            _scan.AddLine(0, height, 0, 0);
+        }
+        else
+        {
+            _scan.AddLine(0, 0, 0, height);
+            _scan.AddLine(0, height, width, height);
+            _scan.AddLine(width, height, width, 0);
+            _scan.AddLine(width, 0, 0, 0);
+        }
+
+        _covered = true;
     }
 
     private void Add(Vec point, bool smooth)
@@ -711,6 +843,16 @@ internal sealed class Stroker
             return;
         }
 
+        if (_covered || CoversArea(points, smooth, count, closed: false))
+        {
+            if (!_covered)
+            {
+                FillArea();
+            }
+
+            return;
+        }
+
         Vec first = Unit(points[1].X - points[0].X, points[1].Y - points[0].Y);
         LineTo(points[0] + (Left(first) * _radius));
         Vec incoming = first;
@@ -756,6 +898,16 @@ internal sealed class Stroker
             if (count == 1 && _cap == LineCap.Round)
             {
                 Dot(points[0], default, hasDirection: false);
+            }
+
+            return;
+        }
+
+        if (_covered || CoversArea(points, smooth, count, closed: true))
+        {
+            if (!_covered)
+            {
+                FillArea();
             }
 
             return;
