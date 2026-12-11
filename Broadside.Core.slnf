@@ -38,6 +38,7 @@
       "bench/SizeProbes/Sign/SizeProbe.Sign.csproj",
       "bench/SizeProbes/TrustedList/SizeProbe.TrustedList.csproj",
       "tests/Broadside.Rendering.Skia.Tests/Broadside.Rendering.Skia.Tests.csproj",
+      "tests/Broadside.Rendering.WebGL.Tests/Broadside.Rendering.WebGL.Tests.csproj",
       "tests/Broadside.Fonts.Standard14.Tests/Broadside.Fonts.Standard14.Tests.csproj",
       "tests/Broadside.ApiGuard.Tests/Broadside.ApiGuard.Tests.csproj",
       "tests/Broadside.Fonts.Cmaps.Tests/Broadside.Fonts.Cmaps.Tests.csproj",

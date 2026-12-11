@@ -14,6 +14,12 @@ namespace Broadside.Rendering.WebGL;
 /// </remarks>
 internal sealed class Tessellator
 {
+    /// <summary>The largest distance, in device pixels, from a round join's or cap's pieces to its circle (as the software rasterizer).</summary>
+    internal const double ArcTolerance = 0.1;
+
+    /// <summary>The most pieces of a round join, cap or dot per full turn.</summary>
+    internal const int MaxArcSegments = 256;
+
     private double[] _xs = new double[1024];
     private double[] _ys = new double[1024];
     private int _points;
@@ -28,6 +34,9 @@ internal sealed class Tessellator
     private int[] _dashStarts = new int[64];
     private bool[] _dashSkip = new bool[64];
     private int _dashes;
+
+    private int[] _keep = new int[256];
+    private double _arcStep;
 
     private CommandList _out = null!;
     private Matrix _emit;
@@ -336,12 +345,18 @@ internal sealed class Tessellator
     /// Strokes the flattened contours (in pen space) with half-width <paramref name="half"/>, emitting device-space triangles through
     /// <paramref name="toDevice"/>; returns the vertex count.
     /// </summary>
+    /// <remarks>
+    /// Round joins and caps follow the software rasterizer's stroker: an arc is cut into as few pieces as keep it within
+    /// <see cref="ArcTolerance"/> of the circle at the pen's device radius (<see cref="ArcStep"/>), so a hairline pen gets one or two.
+    /// A round join is a fan on the outer side of the turn only, where the segments' quads leave a gap, unless a segment next to it is
+    /// shorter than the half-width (part of the disk then lies behind that segment's quad): that join is a whole disk. A round cap is
+    /// the half disk facing away from the line.
+    /// </remarks>
     public int EmitStroke(in StrokeStyle style, double half, in Matrix toDevice, double deviceScale, bool device)
     {
         int start = _out.VertexCount;
         _emit = toDevice;
-        double radius = half * deviceScale;
-        int disk = radius <= 0.5 ? 8 : Math.Clamp((int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(-1, 1 - (0.25 / radius)))), 8, 128);
+        _arcStep = ArcStep(half * deviceScale);
         ReadOnlySpan<double> dashes = style.DashArray;
         double total = 0;
         foreach (double d in dashes)
@@ -353,7 +368,7 @@ internal sealed class Tessellator
         if (dashed && !device)
         {
             Dash(dashes, total, style.DashPhase);
-            StrokeDashes(style, half, disk);
+            StrokeDashes(style, half);
         }
         else if (dashed)
         {
@@ -365,7 +380,7 @@ internal sealed class Tessellator
             }
 
             Dash(scaled, total * deviceScale, style.DashPhase * deviceScale);
-            StrokeDashes(style, half, disk);
+            StrokeDashes(style, half);
         }
         else
         {
@@ -373,14 +388,36 @@ internal sealed class Tessellator
             {
                 int first = _starts[c];
                 int end = c + 1 < _contours ? _starts[c + 1] : _points;
-                StrokePolyline(_xs, _ys, first, end, _closed[c], style, half, disk);
+                StrokePolyline(_xs, _ys, first, end, _closed[c], style, half);
             }
         }
 
         return _out.VertexCount - start;
     }
 
-    private void StrokeDashes(in StrokeStyle style, double half, int disk)
+    /// <summary>
+    /// The largest angle one piece of a round join or cap spans at device radius <paramref name="radius"/>, so that its chord stays
+    /// within <see cref="ArcTolerance"/> of the circle; NaN when the radius is within the tolerance (the arc is one chord).
+    /// </summary>
+    internal static double ArcStep(double radius) =>
+        radius > ArcTolerance && double.IsFinite(radius) ? 2 * Math.Acos(1 - (ArcTolerance / radius)) : double.NaN;
+
+    /// <summary>
+    /// The number of triangles of a fan that spans <paramref name="sweep"/> radians in pieces of at most <paramref name="step"/>
+    /// (<see cref="ArcStep"/>): at least one (the chord), at most <see cref="MaxArcSegments"/> per full turn.
+    /// </summary>
+    internal static int ArcSegments(double step, double sweep)
+    {
+        if (!(sweep > 0) || double.IsNaN(step))
+        {
+            return 1;
+        }
+
+        int max = Math.Max(1, (int)Math.Ceiling(MaxArcSegments * sweep / (2 * Math.PI)));
+        return step > 0 ? (int)Math.Clamp(Math.Ceiling(sweep / step), 1, max) : max;
+    }
+
+    private void StrokeDashes(in StrokeStyle style, double half)
     {
         for (int d = 0; d < _dashes; d++)
         {
@@ -391,15 +428,20 @@ internal sealed class Tessellator
 
             int first = _dashStarts[d];
             int end = d + 1 < _dashes ? _dashStarts[d + 1] : _dashPoints;
-            StrokePolyline(_dx, _dy, first, end, closed: false, style, half, disk);
+            StrokePolyline(_dx, _dy, first, end, closed: false, style, half);
         }
     }
 
-    private void StrokePolyline(double[] xs, double[] ys, int first, int end, bool closed, in StrokeStyle style, double half, int disk)
+    private void StrokePolyline(double[] xs, double[] ys, int first, int end, bool closed, in StrokeStyle style, double half)
     {
         // Drop repeated points.
+        if (_keep.Length < end - first)
+        {
+            _keep = new int[Math.Max(end - first, _keep.Length * 2)];
+        }
+
+        int[] keep = _keep;
         int n = 0;
-        Span<int> keep = end - first <= 256 ? stackalloc int[end - first] : new int[end - first];
         for (int i = first; i < end; i++)
         {
             if (n == 0 || Math.Abs(xs[i] - xs[keep[n - 1]]) > 1e-12 || Math.Abs(ys[i] - ys[keep[n - 1]]) > 1e-12)
@@ -423,7 +465,7 @@ internal sealed class Tessellator
             // A degenerate subpath (a point with at least one segment) paints a dot only with round caps; a lone moveto paints nothing.
             if (style.LineCap == LineCap.Round && (end - first >= 2 || closed))
             {
-                Disk(xs[keep[0]], ys[keep[0]], half, disk);
+                Disk(xs[keep[0]], ys[keep[0]], half, dot: true);
             }
 
             return;
@@ -471,17 +513,23 @@ internal sealed class Tessellator
             int prev = keep[(vi - 1 + n) % n];
             int at = keep[vi];
             int next = keep[(vi + 1) % n];
-            Join(xs[prev], ys[prev], xs[at], ys[at], xs[next], ys[next], style, half, disk);
+            Join(xs[prev], ys[prev], xs[at], ys[at], xs[next], ys[next], style, half);
         }
 
         if (!closed && style.LineCap == LineCap.Round)
         {
-            Disk(xs[keep[0]], ys[keep[0]], half, disk);
-            Disk(xs[keep[n - 1]], ys[keep[n - 1]], half, disk);
+            // Half disks facing away from the line: the end quads cover the other halves (a stadium for a single segment), and a
+            // point within the half-width behind a short end segment is within it of the next vertex, whose join covers it.
+            int a = keep[0];
+            int b = keep[1];
+            Cap(xs[a], ys[a], xs[a] - xs[b], ys[a] - ys[b], half);
+            a = keep[n - 1];
+            b = keep[n - 2];
+            Cap(xs[a], ys[a], xs[a] - xs[b], ys[a] - ys[b], half);
         }
     }
 
-    private void Join(double px, double py, double vx, double vy, double qx, double qy, in StrokeStyle style, double half, int disk)
+    private void Join(double px, double py, double vx, double vy, double qx, double qy, in StrokeStyle style, double half)
     {
         double d1x = vx - px;
         double d1y = vy - py;
@@ -500,17 +548,24 @@ internal sealed class Tessellator
             return;
         }
 
-        if (style.LineJoin == LineJoin.Round)
-        {
-            Disk(vx, vy, half, disk);
-            return;
-        }
-
         double side = cross > 0 ? -1 : 1;
         double n1x = -d1y * half * side;
         double n1y = d1x * half * side;
         double n2x = -d2y * half * side;
         double n2y = d2x * half * side;
+        if (style.LineJoin == LineJoin.Round)
+        {
+            if (l1 < half || l2 < half)
+            {
+                Disk(vx, vy, half, dot: false);
+                return;
+            }
+
+            // The outer side of the turn: from one segment's offset round to the other's, turning as the path turns.
+            Fan(vx, vy, n1x, n1y, n2x, n2y, Math.Atan2(cross, dot));
+            return;
+        }
+
         Triangle(vx, vy, vx + n1x, vy + n1y, vx + n2x, vy + n2y);
         if (style.LineJoin != LineJoin.Miter)
         {
@@ -537,17 +592,73 @@ internal sealed class Tessellator
         Triangle(vx + n1x, vy + n1y, tipX, tipY, vx + n2x, vy + n2y);
     }
 
-    private void Disk(double cx, double cy, double radius, int segments)
+    /// <summary>A round cap at (x, y): the half disk facing (<paramref name="ox"/>, <paramref name="oy"/>), the way out of the line.</summary>
+    private void Cap(double x, double y, double ox, double oy, double half)
     {
-        double step = 2 * Math.PI / segments;
-        double px = cx + radius;
-        double py = cy;
+        double length = Math.Sqrt((ox * ox) + (oy * oy));
+        if (!(length > 0))
+        {
+            return;
+        }
+
+        // From one offset round to the other through the outward direction: a positive half turn from (u.y, -u.x) passes u.
+        double ux = ox / length;
+        double uy = oy / length;
+        double nx = uy * half;
+        double ny = -ux * half;
+        Fan(x, y, nx, ny, -nx, -ny, Math.PI);
+    }
+
+    /// <summary>
+    /// A fan around (cx, cy) from offset (ax, ay) to offset (bx, by), turning by <paramref name="sweep"/> radians (positive: from
+    /// the x axis towards the y axis), in <see cref="ArcSegments"/> triangles.
+    /// </summary>
+    private void Fan(double cx, double cy, double ax, double ay, double bx, double by, double sweep)
+    {
+        int n = ArcSegments(_arcStep, Math.Abs(sweep));
+        double px = ax;
+        double py = ay;
+        if (n > 1)
+        {
+            (double sin, double cos) = Math.SinCos(sweep / n);
+            for (int i = 1; i < n; i++)
+            {
+                double x = (px * cos) - (py * sin);
+                double y = (px * sin) + (py * cos);
+                Triangle(cx, cy, cx + px, cy + py, cx + x, cy + y);
+                px = x;
+                py = y;
+            }
+        }
+
+        Triangle(cx, cy, cx + px, cy + py, cx + bx, cy + by);
+    }
+
+    /// <summary>
+    /// A whole disk. A dot (a degenerate subpath with round caps) of fewer than three pieces is left out, as the software
+    /// rasterizer's polygon then has no area; a join's disk is at least a triangle.
+    /// </summary>
+    private void Disk(double cx, double cy, double radius, bool dot)
+    {
+        int segments = ArcSegments(_arcStep, 2 * Math.PI);
+        if (segments < 3)
+        {
+            if (dot)
+            {
+                return;
+            }
+
+            segments = 3;
+        }
+
+        (double sin, double cos) = Math.SinCos(2 * Math.PI / segments);
+        double px = radius;
+        double py = 0;
         for (int i = 1; i <= segments; i++)
         {
-            double angle = i * step;
-            double x = cx + (radius * Math.Cos(angle));
-            double y = cy + (radius * Math.Sin(angle));
-            Triangle(cx, cy, px, py, x, y);
+            double x = i == segments ? radius : (px * cos) - (py * sin);
+            double y = i == segments ? 0 : (px * sin) + (py * cos);
+            Triangle(cx, cy, cx + px, cy + py, cx + x, cy + y);
             px = x;
             py = y;
         }
