@@ -203,6 +203,18 @@ internal static class StructureWriter
         CosObject streamKey = (CosObject?)form?.Stream ?? page.Dictionary;
         CosArray parents = ContentArray(context, form?.Dictionary ?? page.Dictionary);
         int id = mcid ?? NextMcid(context, parents, streamKey);
+        if (id >= StructureContext.MaxParentTreeArray)
+        {
+            // The parent-tree array is padded to the MCID, and readers take only its first MaxParentTreeArray entries: a larger MCID
+            // would cost memory in proportion to its value and never be found again.
+            if (mcid is not null)
+            {
+                throw new ArgumentOutOfRangeException(nameof(mcid), mcid, $"An MCID added through the structure API is below {StructureContext.MaxParentTreeArray}, the longest parent-tree array read.");
+            }
+
+            throw new InvalidOperationException($"The content stream has no free MCID below {StructureContext.MaxParentTreeArray}, the longest parent-tree array read.");
+        }
+
         if (id < parents.Count && context.Resolve(parents[id]) is not CosNull)
         {
             throw new InvalidOperationException($"MCID {id} of this content stream is already a content item of a structure element (§14.7.5.2: MCIDs are unique per content stream).");
@@ -265,7 +277,7 @@ internal static class StructureWriter
         {
             foreach (int used in owned.Keys)
             {
-                next = Math.Max(next, (int)Math.Min((long)used + 1, int.MaxValue));
+                next = used < StructureContext.MaxParentTreeArray ? Math.Max(next, used + 1) : next;
             }
         }
 
