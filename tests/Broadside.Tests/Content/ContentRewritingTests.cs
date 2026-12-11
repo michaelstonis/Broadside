@@ -280,8 +280,8 @@ public sealed class ContentRewritingTests
     [Fact]
     public void An_inline_image_is_left_as_it_is_when_its_end_does_not_depend_on_what_follows_or_nothing_after_it_changes()
     {
-        const string Exact = "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI 10 10 5 5 re f";
-        using PdfDocument exact = PdfDocument.Open(ContentPdf.Build(Exact));
+        const string exactContent = "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI 10 10 5 5 re f";
+        using PdfDocument exact = PdfDocument.Open(ContentPdf.Build(exactContent));
         exact.Pages[0].RewriteContent(new ScriptedEditor(editor => editor.Remove(2)));
         Assert.Equal("BI /W 1 /H 1 /BPC 8 /CS /G ID x EI 10 10 5 5 re ", Decoded(exact, exact.Pages[0]));
 
@@ -297,9 +297,9 @@ public sealed class ContentRewritingTests
     /// </summary>
     private static string HiddenAfterInlineImage()
     {
-        const string Head = "BI ID ]EI Q 72 250 120 40 re f (";
-        int window = Head.Length - (Head.IndexOf("EI", StringComparison.Ordinal) + 2);
-        return Head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET";
+        const string head = "BI ID ]EI Q 72 250 120 40 re f (";
+        int window = head.Length - (head.IndexOf("EI", StringComparison.Ordinal) + 2);
+        return head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET";
     }
 
     [Fact]

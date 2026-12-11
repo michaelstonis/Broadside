@@ -72,9 +72,9 @@ public sealed class RedactionVerificationTests
         // 75 bytes that read as content, and the control byte lies one past that window. Removing the rectangle under the area
         // pulled the control byte into the window: read again, the image ended at the later EI, and the text that had been inside
         // the unterminated string was shown inside the area. The image is now written with L (ISO 32000-2 §8.9.7).
-        const string Head = "BI ID ]EI Q 72 250 120 40 re f (";
-        int window = Head.Length - (Head.IndexOf("EI", StringComparison.Ordinal) + 2);
-        using PdfDocument document = RedactionSamples.Open(Head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET");
+        const string head = "BI ID ]EI Q 72 250 120 40 re f (";
+        int window = head.Length - (head.IndexOf("EI", StringComparison.Ordinal) + 2);
+        using PdfDocument document = RedactionSamples.Open(head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET");
         PdfPage page = document.Pages[0];
         var area = new PdfRectangle(58, 177, 227, 297);
         Assert.Equal(string.Empty, RedactionSamples.TextIn(page, area));
