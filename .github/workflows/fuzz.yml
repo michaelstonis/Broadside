@@ -103,9 +103,26 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Some runners' apt-get update has fetched only packages.microsoft.com and not the Ubuntu archive, so clang was "Unable
+      # to locate" and the target never fuzzed (display-list, figure-detection and first-page-first in run 48654281359). Retry
+      # the update until the archive's clang is visible, restoring the image's Ubuntu source if it is missing.
       - name: Install clang with libFuzzer
         run: |
-          sudo apt-get update
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
+          codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+          for attempt in 1 2 3 4 5; do
+            sudo apt-get update || true
+            if apt-cache show clang >/dev/null 2>&1 && apt-cache show libclang-rt-dev >/dev/null 2>&1; then
+              break
+            fi
+            echo "::warning title=Fuzz setup::apt-get update did not list clang (attempt ${attempt}); sources:"
+            ls /etc/apt/sources.list.d/ || true
+            if ! grep -rqs 'archive.ubuntu.com\|azure.archive.ubuntu.com' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+              printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+                "${codename}" "${codename}" "${codename}" | sudo tee /etc/apt/sources.list.d/ubuntu-archive-fallback.sources
+            fi
+            sleep $((attempt * 10))
+          done
           sudo apt-get install -y --no-install-recommends clang libclang-rt-dev
 
       - name: Build the libFuzzer driver
