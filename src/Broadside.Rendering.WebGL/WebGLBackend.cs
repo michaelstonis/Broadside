@@ -34,7 +34,7 @@ public sealed partial class WebGLBackend : IDisposable
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 
     /// <summary>Initializes a new instance of the <see cref="WebGLBackend"/> class.</summary>
-    public WebGLBackend() => _recorder = new Recorder(_commands, _diagnostics);
+    public WebGLBackend() => _recorder = new Recorder(_commands, _diagnostics, WebGLGeometryStore.Cache);
 
     /// <summary>Gets a value indicating whether WebGL 2 is available (after <see cref="InitializeAsync"/>).</summary>
     public static bool IsAvailable { get; private set; }
@@ -50,6 +50,24 @@ public sealed partial class WebGLBackend : IDisposable
     {
         get => TextureCache.Budget;
         set => TextureCache.Budget = Math.Max(0, value);
+    }
+
+    /// <summary>Gets the bytes of GPU memory that cached path geometry uses.</summary>
+    /// <remarks>
+    /// A fill or stroke of many points is tessellated once per zoom level (the scale of the device transform) and kept on the GPU, so
+    /// the other tiles and frames at that zoom draw it without tessellating or uploading it again (ISO 32000-2 §8.5.3).
+    /// </remarks>
+    public static long GeometryBytes => WebGLGeometryStore.Cache.Bytes;
+
+    /// <summary>
+    /// Gets or sets the most GPU memory cached path geometry keeps (64 MiB) before the least recently used paths are released; paths
+    /// that do not fit are tessellated for each tile instead.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.5.3. 0 turns the cache off.</remarks>
+    public static long GeometryBudget
+    {
+        get => WebGLGeometryStore.Cache.Budget;
+        set => WebGLGeometryStore.Cache.Budget = Math.Max(0, value);
     }
 
     /// <summary>Gets the canvas that holds the last render drawn without read-back (its top-left corner), to draw into a 2D canvas.</summary>

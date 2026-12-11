@@ -105,6 +105,7 @@
     <Project Path="tests/Broadside.Rendering.Direct2D.Tests/Broadside.Rendering.Direct2D.Tests.csproj" />
     <Project Path="tests/Broadside.Rendering.Skia.Tests/Broadside.Rendering.Skia.Tests.csproj" />
     <Project Path="tests/Broadside.Rendering.Tests/Broadside.Rendering.Tests.csproj" />
+    <Project Path="tests/Broadside.Rendering.WebGL.Tests/Broadside.Rendering.WebGL.Tests.csproj" />
     <Project Path="tests/Broadside.Tests/Broadside.Tests.csproj" />
     <Project Path="tests/Broadside.TestSupport/Broadside.TestSupport.csproj" />
     <Project Path="tests/BenchGate.Tests/BenchGate.Tests.csproj" />

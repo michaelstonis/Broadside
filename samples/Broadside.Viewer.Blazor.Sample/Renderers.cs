@@ -252,14 +252,14 @@ public static partial class RenderStats
 
     /// <summary>
     /// Builds one page's display list, then renders the 256-pixel tiles a 2560 x 1800 device-pixel viewport (1280 x 900 at a device
-    /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point, centered on the page, with either backend, outside the
-    /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes"
+    /// pixel ratio of 2) shows at <paramref name="scale"/> pixels per point (0: the page fits the viewport), centered on the page, with either backend, outside the
+    /// viewer, twice; returns "build ms;tiles;second pass total ms;mean tile ms;max tile ms;diagnostic codes;first pass total ms"
     /// (docs/benchmarks/huge-vector-page.md: the browser counterpart of bench/Broadside.HugeVectorPage). WebGL reads every tile back.
     /// </summary>
     [JSExport]
     public static async Task<string> RenderTilesAsync(string address, int page, double scale, bool webgl)
     {
-        const int TileSize = 256;
+        const int tileSize = 256;
         using var http = new HttpClient();
         byte[] bytes = await http.GetByteArrayAsync(new Uri(address)).ConfigureAwait(true);
         if (webgl)
@@ -273,26 +273,32 @@ public static partial class RenderStats
         DisplayList list = pdfPage.CreateDisplayList();
         double build = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         PdfRectangle crop = pdfPage.CropBox;
+        if (scale <= 0)
+        {
+            scale = Math.Min(2560 / crop.Width, 1800 / crop.Height);
+        }
+
         var device = new Matrix(scale, 0, 0, -scale, -crop.Left * scale, crop.Top * scale);
         double width = crop.Width * scale, height = crop.Height * scale;
         double left = Math.Max(0, (width - 2560) / 2), top = Math.Max(0, (height - 1800) / 2);
         double right = Math.Min(width, left + 2560), bottom = Math.Min(height, top + 1800);
         var tiles = new List<Matrix>();
-        for (int row = (int)(top / TileSize); row * TileSize < bottom; row++)
+        for (int row = (int)(top / tileSize); row * tileSize < bottom; row++)
         {
-            for (int column = (int)(left / TileSize); column * TileSize < right; column++)
+            for (int column = (int)(left / tileSize); column * tileSize < right; column++)
             {
-                tiles.Add(device * Matrix.CreateTranslation(-column * TileSize, -row * TileSize));
+                tiles.Add(device * Matrix.CreateTranslation(-column * tileSize, -row * tileSize));
             }
         }
 
-        using var tile = new Bitmap(TileSize, TileSize);
+        using var tile = new Bitmap(tileSize, tileSize);
         using var rasterizer = new SoftwareRasterizer();
         using WebGLBackend? gpu = webgl ? new WebGLBackend() : null;
-        double total = 0, max = 0;
+        double total = 0, max = 0, first = 0;
         string codes = "";
         for (int pass = 0; pass < 2; pass++)
         {
+            first = total;
             total = max = 0;
             foreach (Matrix transform in tiles)
             {
@@ -313,7 +319,7 @@ public static partial class RenderStats
             }
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{build:0.#};{tiles.Count};{total:0.#};{total / tiles.Count:0.##};{max:0.#};{codes}");
+        return string.Create(CultureInfo.InvariantCulture, $"{build:0.#};{tiles.Count};{total:0.#};{total / tiles.Count:0.##};{max:0.#};{codes};{first:0.#}");
     }
 
     /// <summary>

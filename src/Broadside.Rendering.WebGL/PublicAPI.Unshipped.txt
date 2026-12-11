@@ -1,1 +1,4 @@
 #nullable enable
+static Broadside.Rendering.WebGL.WebGLBackend.GeometryBudget.get -> long
+static Broadside.Rendering.WebGL.WebGLBackend.GeometryBudget.set -> void
+static Broadside.Rendering.WebGL.WebGLBackend.GeometryBytes.get -> long
