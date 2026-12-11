@@ -1,6 +1,7 @@
 using Broadside.Graphics;
 using Broadside.Rendering;
 using Broadside.Rendering.WebGL;
+using Broadside.TestSupport;
 
 namespace Broadside.Rendering.WebGL.Tests;
 
@@ -8,6 +9,7 @@ namespace Broadside.Rendering.WebGL.Tests;
 /// Round joins and caps (ISO 32000-2 §8.4.3.3, §8.4.3.4): as few triangles as keep the arcs within the software rasterizer's
 /// tolerance, a fan on the outer side of a join only, and the same region as the stroke's exact outline.
 /// </summary>
+[Collection(HeavyTestCollection.Name)]
 public sealed class TessellatorTests
 {
     [Theory]
@@ -134,14 +136,11 @@ public sealed class TessellatorTests
         (PathVerb[] verbs, PathPoint[] points) = Pens.Polyline(false, coordinates);
         var list = new CommandList();
         var tessellator = new Tessellator();
-        long allocated = 0;
-        for (int run = 0; run < 3; run++)
+        long allocated = Allocations.Measure(() =>
         {
             list.Reset();
-            long before = GC.GetAllocatedBytesForCurrentThread();
             Stroke(tessellator, list, verbs, points);
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+        });
 
         Assert.Equal(0, allocated);
 
