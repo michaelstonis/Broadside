@@ -1141,7 +1141,8 @@ internal static class FuzzTargets
                 // An expected refusal: among others, a damaged input whose trailer (or an earlier one) has an Encrypt entry that is
                 // not an encryption dictionary reads as not encrypted, and an update of it is refused, as is an update of an input
                 // whose cross-reference information had to be rebuilt, whose damaged sections the update's Prev would lead back
-                // through (issue #620).
+                // through (issue #620), and an update of an input one of whose objects runs to the end of the file, which would read
+                // the update as part of it (issue #620, second 1.1.0-rc.1 run).
                 return;
             }
 

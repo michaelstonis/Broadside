@@ -161,6 +161,26 @@ public sealed partial class RepairTests
     }
 
     [Fact]
+    public void A_stream_inside_an_array_or_dictionary_is_read_as_its_dictionary_and_its_data_is_skipped()
+    {
+        // Fuzz target document (issue #620, second 1.1.0-rc.1 run): a damaged page's OutputIntents array held streams as direct
+        // objects (§7.3.8.1: every stream shall be indirect), so the walk counted more streams than indirect objects.
+        using PdfDocument document = PdfDocument.Open(new TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [] /Count 0 /X [<< /Length 5 >>\nstream\nthree\nendstream] /Y << /Z << /Length 99 >>\nstream\nfour\nendstream /W 1 >> >>"));
+
+        CosDictionary pages = Assert.IsType<CosDictionary>(document.Resolve(new CosReference(2, 0)));
+        CosDictionary x = Assert.IsType<CosDictionary>(Assert.Single(Assert.IsType<CosArray>(pages[new CosName("X")])));
+        CosDictionary y = Assert.IsType<CosDictionary>(pages[new CosName("Y")]);
+
+        Assert.Equal(new CosInteger(5), x[new CosName("Length")]);
+        Assert.IsNotType<CosStream>(y[new CosName("Z")]);
+        Assert.Equal(new CosInteger(1), y[new CosName("W")]);
+        Assert.Equal(["StreamLengthInvalid", "StreamNotIndirect", "StreamNotIndirect"], document.Diagnostics.Select(static diagnostic => diagnostic.Code).Order(StringComparer.Ordinal));
+        Assert.Throws<FormatException>(() => CosObject.Parse("[<< /Length 5 >>\nstream\nthree\nendstream]"u8));
+    }
+
+    [Fact]
     public void A_repair_met_twice_is_recorded_once()
     {
         byte[] file = Encoding.Latin1.GetBytes(Latin1("empty-page.pdf").Replace("0000000115 00000 n", "0000000117 00000 n", StringComparison.Ordinal));
