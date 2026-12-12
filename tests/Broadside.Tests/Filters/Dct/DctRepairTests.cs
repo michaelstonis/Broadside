@@ -129,6 +129,23 @@ public sealed class DctRepairTests
     }
 
     [Fact]
+    public void Data_whose_every_scan_is_skipped_decodes_nothing_with_an_error()
+    {
+        // Fuzz run 48928970216 (tiff): a scan naming a component the frame does not have is skipped with a warning; when no scan is
+        // left, the decode failed with nothing but that warning.
+        byte[] jpeg = Jpeg("testorig");
+        int sos = FindMarker(jpeg, 0xDA);
+        jpeg[sos + 5] = 0xEE; // the scan's first component selector names no frame component
+
+        (byte[] samples, Broadside.Filters.FilterContext context) = DecodeBytes(jpeg);
+
+        Assert.Empty(samples);
+        Assert.Equal(
+            [("DctScanInvalid", DiagnosticSeverity.Warning), ("DctScanInvalid", DiagnosticSeverity.Error)],
+            context.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity)));
+    }
+
+    [Fact]
     public void A_missing_quantization_table_is_reported_as_an_error_after_a_missing_Huffman_table_was_repaired()
     {
         // Fuzz run 48654281359 (tiff): the Annex K warning for the Huffman table took the code's one report, so the error that left

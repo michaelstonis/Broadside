@@ -325,12 +325,19 @@ internal sealed class JpegDecoder
         }
     }
 
-    /// <summary>After the last scan: false when nothing was decoded; reports the components no scan reached.</summary>
+    /// <summary>After the last scan: false, with an error, when nothing was decoded; reports the components no scan reached.</summary>
     private bool FinishScans()
     {
         JpegFrame frame = _frame;
         if (!frame.StorageReady)
         {
+            // Every scan was skipped, each with a warning; the image is not decoded at all, which is an error (ADR 0005). Its own
+            // key, so the skipped scans' warnings under the same code do not hide it.
+            frame.Reporter.Report(
+                DctDiagnostics.DctScanInvalid,
+                DiagnosticSeverity.Error,
+                "The DCT data has no scan that could be decoded; the image is not decoded.",
+                key: "none");
             return false;
         }
 

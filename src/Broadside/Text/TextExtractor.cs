@@ -341,12 +341,25 @@ public sealed class TextExtractor : ContentProcessor
             Array.Resize(ref _glyphItems, _glyphs.Length);
         }
 
+        // The interpreter shows only glyphs whose origin, advance and end are finite (§9.4.4), but the font's extent (its Ascent,
+        // Descent or FontBBox) can still carry a corner past the largest number: such a glyph keeps the line from its origin to its end
+        // (or the origin alone, should rounding carry the end past it).
+        PathPoint origin = glyph.DeviceOrigin;
+        var advance = new PathPoint(glyph.DeviceAdvanceX, glyph.DeviceAdvanceY);
+        Quad quad = Quad.FromRectangle(toPage, 0, descent, glyph.HorizontalDisplacement, ascent);
+        if (!IsFinite(quad))
+        {
+            var end = new PathPoint(origin.X + advance.X, origin.Y + advance.Y);
+            end = double.IsFinite(end.X) && double.IsFinite(end.Y) ? end : origin;
+            quad = new Quad(origin, end, end, origin);
+        }
+
         _glyphItems[_glyphCount] = _openItemCount == 0 ? -1 : _openItems[_openItemCount - 1].Item;
         _glyphs[_glyphCount++] = new TextGlyph
         {
-            Quad = Quad.FromRectangle(toPage, 0, descent, glyph.HorizontalDisplacement, ascent),
-            Origin = glyph.DeviceOrigin,
-            Advance = new PathPoint(glyph.DeviceAdvanceX, glyph.DeviceAdvanceY),
+            Quad = quad,
+            Origin = origin,
+            Advance = advance,
             Font = font,
             FontSize = context.State.FontSize,
             RenderingMode = glyph.RenderingMode,
@@ -363,6 +376,10 @@ public sealed class TextExtractor : ContentProcessor
         _textLength += written;
         _layoutCurrent = false;
     }
+
+    private static bool IsFinite(in Quad quad) =>
+        double.IsFinite(quad.BottomLeft.X) && double.IsFinite(quad.BottomLeft.Y) && double.IsFinite(quad.BottomRight.X) && double.IsFinite(quad.BottomRight.Y)
+        && double.IsFinite(quad.TopRight.X) && double.IsFinite(quad.TopRight.Y) && double.IsFinite(quad.TopLeft.X) && double.IsFinite(quad.TopLeft.Y);
 
     /// <summary>
     /// The <c>ActualText</c> of a <c>BDC</c> property list, inline or named in the resources (§14.9.4, Table 352a); allocates the
