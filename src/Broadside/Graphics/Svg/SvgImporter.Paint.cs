@@ -48,8 +48,28 @@ internal sealed partial class SvgImporter
             foldable: !(fills && strokes));
     }
 
-    /// <summary>Returns the path of a shape element in its user space, or <see langword="null"/> when it draws nothing (a zero or negative size disables it).</summary>
+    /// <summary>
+    /// Returns the path of a shape element in its user space, or <see langword="null"/> when it draws nothing (a zero or negative size
+    /// disables it) or when a point of it lies past the range of numbers (a size or position near the largest double, added to
+    /// another), which the PDF path operators cannot write.
+    /// </summary>
     private SvgPath? Geometry(SvgElement element, SvgStyle style, bool report)
+    {
+        SvgPath? path = Shape(element, style, report);
+        if (path is null || path.IsFinite)
+        {
+            return path;
+        }
+
+        if (report)
+        {
+            Report(element, SvgDiagnostics.SvgValueInvalid, $"The geometry of {element} reaches past the range of numbers; it is not drawn.");
+        }
+
+        return null;
+    }
+
+    private SvgPath? Shape(SvgElement element, SvgStyle style, bool report)
     {
         var path = new SvgPath();
         switch (element.Name)
