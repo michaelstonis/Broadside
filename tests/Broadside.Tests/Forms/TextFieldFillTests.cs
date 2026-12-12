@@ -4,6 +4,7 @@ using Broadside.Diagnostics;
 using Broadside.Forms;
 using Broadside.Graphics;
 using Broadside.Objects;
+using Broadside.Tests.Document;
 using Broadside.Tests.Writing;
 using Broadside.TestSupport;
 using Broadside.Text;
@@ -303,6 +304,33 @@ public sealed class TextFieldFillTests
         using PdfDocument reopened = PdfDocument.Open(saved);
         var field = (PdfTextField)reopened.AcroForm!.FindField("person.last")!;
         Assert.Equal("Löv", AppearanceText(field.Widgets[0]).Text);
+    }
+
+    [Fact]
+    public void An_appearance_shows_one_glyph_per_character_whatever_text_the_fonts_to_unicode_cmap_maps_it_to()
+    {
+        // Fuzz finding (form-fill, the third 1.1.0-rc.1 run): the DA font's ToUnicode CMap mapped the code of "l" to a long string,
+        // which §9.10.3 allows (a destination of up to 512 bytes). The appearance is right, one glyph per character; the text
+        // extracted from it is what the CMap says, so it can be longer than the value.
+        const string cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test-UCS def /CMapType 2 def\n"
+            + "1 begincodespacerange <00> <FF> endcodespacerange\n"
+            + "1 beginbfchar <6C> <004C004F004E0047002D004C> endbfchar\n"
+            + "endcmap CMapName currentdict /CMap defineresource pop end end";
+        byte[] file = new TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 12 Tf 0 g) >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [10 10 210 30] /P 3 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>",
+            $"<< /Length {cmap.Length} >>\nstream\n{cmap}\nendstream");
+        using PdfDocument document = PdfDocument.Open(file);
+        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+
+        field.SetValue("Fill");
+
+        TextPage text = AppearanceText(Assert.Single(field.Widgets));
+        Assert.Equal([0x46u, 0x69u, 0x6Cu, 0x6Cu], text.Glyphs.Select(glyph => glyph.CharacterCode));
+        Assert.Equal("FiLONG-LLONG-L", text.Text);
     }
 
     internal static byte[] Save(PdfDocument document) => Save(document, new PdfSaveOptions());

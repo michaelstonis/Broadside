@@ -238,12 +238,12 @@ internal sealed partial class ContentInterpreter
         ContentOperands entries = dictionary.Items;
         bool stencil = false;
         bool hasLength = false;
-        for (int index = 0; index + 1 < entries.Count; index += 2)
+        for (ContentOperands.PairEnumerator pairs = entries.Pairs(); pairs.MoveNext();)
         {
-            ContentOperand key = entries[index];
+            ContentOperand key = pairs.Key;
             if (key.IsName("IM"u8) || key.IsName("ImageMask"u8))
             {
-                stencil = entries[index + 1].Boolean;
+                stencil = pairs.Value.Boolean;
             }
             else if (key.IsName("L"u8) || key.IsName("Length"u8))
             {
