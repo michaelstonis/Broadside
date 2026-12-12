@@ -538,10 +538,10 @@ internal ref struct ContentReader
         int components = -1;
         bool mask = false;
         InlineImageFilter filter = InlineImageFilter.None;
-        for (int index = 0; index + 1 < entries.Count; index += 2)
+        for (ContentOperands.PairEnumerator pairs = entries.Pairs(); pairs.MoveNext();)
         {
-            ContentOperand key = entries[index];
-            ContentOperand value = entries[index + 1];
+            ContentOperand key = pairs.Key;
+            ContentOperand value = pairs.Value;
             long number = value.Kind == ContentOperandKind.Integer && value.Number >= 0 && value.Number <= int.MaxValue ? (long)value.Number : -1;
             CosName? full = key.Kind == ContentOperandKind.Name ? InlineImageAbbreviations.Key(key.Bytes) : null;
             if (full is null)

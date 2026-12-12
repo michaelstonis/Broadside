@@ -266,16 +266,16 @@ public abstract class ContentEditor : ContentProcessor
         bool ascii = false;
         _pin.Clear();
         _pin.Operator("BI");
-        for (int index = 0; index + 1 < entries.Count; index += 2)
+        for (ContentOperands.PairEnumerator pairs = entries.Pairs(); pairs.MoveNext();)
         {
-            ContentOperand key = entries[index];
+            ContentOperand key = pairs.Key;
             Objects.CosName? name = key.Kind == ContentOperandKind.Name ? Images.InlineImageAbbreviations.Key(key.Bytes) : null;
             if (key.Kind != ContentOperandKind.Name || Images.ImageNames.Length.Equals(name))
             {
                 continue;
             }
 
-            ContentOperand value = entries[index + 1];
+            ContentOperand value = pairs.Value;
             if (Filters.FilterNames.Filter.Equals(name))
             {
                 ContentOperand first = value.Kind == ContentOperandKind.Array && value.Items.Count > 0 ? value.Items[0] : value;

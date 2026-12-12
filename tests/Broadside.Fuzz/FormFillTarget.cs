@@ -1,4 +1,5 @@
 using Broadside.Annotations;
+using Broadside.Fonts;
 using Broadside.Forms;
 using Broadside.Text;
 
@@ -9,12 +10,13 @@ namespace Broadside.Fuzz;
 /// to the field's <c>MaxLen</c>), which generates their appearances from whatever <c>DA</c>, <c>DR</c>, <c>MK</c>, <c>BS</c>,
 /// <c>Rect</c>, <c>Q</c> and flags the file holds; then runs every generated appearance through a text extractor, saves, and
 /// reopens. Invariants: filling never throws (the value is one Helvetica can always show, so no font program is needed; the system
-/// font resolver is off so runs are deterministic); each widget's normal appearance is afterwards a form XObject whose text is
-/// at most the value's length; the saved file opens with the same page count. Check boxes, radio buttons and choice fields are
-/// then set too (issue #168, <see cref="FillButtonsAndChoices"/>). An encrypted input stops after filling (the <c>save</c> target
-/// covers encrypted saves); one read as not encrypted, a damaged <c>Encrypt</c> entry included, must save (issue #283:
-/// <see cref="PdfDocument.IsEncrypted"/> and the save agree), so no exception is tolerated there. Fields of every kind are then
-/// created on the first page (issue #169, <see cref="CreateFields"/>) and must re-read after the save.
+/// font resolver is off so runs are deterministic); each widget's normal appearance is afterwards a form XObject that shows at
+/// most one glyph per character of the value, and whose text is no longer than the value apart from what the file's
+/// <c>ToUnicode</c> CMaps map (<see cref="Shown"/>); the saved file opens with the same page count. Check boxes, radio buttons
+/// and choice fields are then set too (issue #168, <see cref="FillButtonsAndChoices"/>). An encrypted input stops after filling
+/// (the <c>save</c> target covers encrypted saves); one read as not encrypted, a damaged <c>Encrypt</c> entry included, must save
+/// (issue #283: <see cref="PdfDocument.IsEncrypted"/> and the save agree), so no exception is tolerated there. Fields of every kind
+/// are then created on the first page (issue #169, <see cref="CreateFields"/>) and must re-read after the save.
 /// </summary>
 /// <remarks>ISO 32000-2 §12.7.3, §12.7.4, §12.7.4.3, §12.7.5.2, §12.7.5.3, §12.7.5.4, §12.5.5, §7.6.2.</remarks>
 internal static class FormFillTarget
@@ -44,9 +46,9 @@ internal static class FormFillTarget
                 }
 
                 var extractor = new TextExtractor();
-                if (widget.ProcessAppearance(appearance, extractor) && extractor.Text.Length > value.Length)
+                if (widget.ProcessAppearance(appearance, extractor) && Shown(extractor) is var (glyphs, characters) && (glyphs > value.Length || characters > value.Length))
                 {
-                    throw new InvalidOperationException($"The appearance shows {extractor.Text.Length} characters for a value of {value.Length}.");
+                    throw new InvalidOperationException($"The appearance shows {glyphs} glyphs and {characters} characters not mapped by a ToUnicode CMap for a value of {value.Length}.");
                 }
             }
         }
@@ -74,6 +76,23 @@ internal static class FormFillTarget
         _ = saved.AcroForm?.TerminalFields.OfType<PdfTextField>().Select(field => field.Value).Count();
         _ = saved.AcroForm?.TerminalFields.OfType<PdfToggleButtonField>().Select(field => field.SelectedWidgets.Count).Count();
         _ = saved.AcroForm?.TerminalFields.OfType<PdfChoiceField>().Select(field => field.SelectedIndices.Count).Count();
+    }
+
+    /// <summary>
+    /// The glyphs an appearance shows, and the characters extracted from those whose text does not come from a <c>ToUnicode</c>
+    /// CMap. One character of the value is at most one glyph, but the file's <c>ToUnicode</c> CMap may map a glyph's code to a
+    /// string of up to 512 bytes (§9.10.3), so the text extracted from such a glyph can be longer than the value: those characters
+    /// say nothing about what the appearance shows.
+    /// </summary>
+    private static (int Glyphs, int Characters) Shown(TextExtractor extractor)
+    {
+        int characters = 0;
+        foreach (TextGlyph glyph in extractor.Glyphs)
+        {
+            characters += glyph.UnicodeSource == UnicodeSource.ToUnicode ? 0 : glyph.TextLength;
+        }
+
+        return (extractor.Glyphs.Length, characters);
     }
 
     /// <summary>The fields <see cref="CreateFields"/> adds.</summary>

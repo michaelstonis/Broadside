@@ -257,10 +257,9 @@ internal sealed partial class ContentInterpreter
             return null;
         }
 
-        ContentOperands items = properties.Items;
-        for (int index = 0; index + 1 < items.Count; index += 2)
+        for (ContentOperands.PairEnumerator pairs = properties.Items.Pairs(); pairs.MoveNext();)
         {
-            if (items[index].IsName("MCID"u8) && items[index + 1] is { Kind: ContentOperandKind.Integer, Number: >= 0 and <= int.MaxValue } mcid)
+            if (pairs.Key.IsName("MCID"u8) && pairs.Value is { Kind: ContentOperandKind.Integer, Number: >= 0 and <= int.MaxValue } mcid)
             {
                 return (int)mcid.Number;
             }
