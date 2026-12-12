@@ -325,6 +325,23 @@ public sealed class TiffImportTests
     }
 
     [Fact]
+    public void Jpeg_data_without_a_decodable_scan_passes_through_and_its_decode_records_an_error()
+    {
+        // Fuzz run 48928970216 (tiff): the strip's only scan names a component the frame does not have. The data passes through
+        // undecoded, as documented; its decode leaves nothing, which must be an error, not only the skipped scan's warning.
+        byte[] tiff = ImportTesting.File("smooth8-jpeg-rgb.tif");
+        int sos = tiff.AsSpan().IndexOf([(byte)0xFF, (byte)0xDA]);
+        tiff[sos + 5] = 0xEE;
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfImage image = Assert.Single(document.CreateImagesFromTiff(tiff));
+
+        Assert.Equal("DCTDecode", ImportTesting.Filter(image));
+        Assert.Null(image.Decode());
+        Assert.Contains(document.Diagnostics, d => d.Code == DctDiagnostics.DctScanInvalid.Name && d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void Wrong_strip_byte_counts_are_repaired_and_reported()
     {
         byte[] data = ImportSamples.Pack(20, 10, 8, 1, (x, y, _) => (x * 10) + y);

@@ -140,6 +140,46 @@ public sealed class TextExtractionTests
     }
 
     [Fact]
+    public void A_glyph_whose_end_or_extent_overflows_past_the_largest_number_never_gives_a_geometry_that_is_not_finite()
+    {
+        // Fuzz finding (1.1.0-rc.1 run 48928970216, text-extraction): an origin near 1.78E+308 and a finite advance whose sum
+        // overflows gave a quad corner at Infinity. Now such a glyph has no place on the page and is not shown, with a diagnostic;
+        // and a glyph whose end is finite but whose ascent carries the quad past the largest number keeps the line along its advance.
+        string origin = "89" + new string('0', 306);
+        string spacing = "1" + new string('0', 306);
+        string size = "1" + new string('0', 307);
+        string top = "179" + new string('0', 306);
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            ContentPdf.HelveticaResources,
+            $"q 2 0 0 2 0 0 cm BT /F1 12 Tf {spacing} Tc 1 0 0 1 {origin} 0 Tm (a) Tj ET Q "
+            + "BT /F1 12 Tf 72 700 Td (d) Tj ET "
+            + $"BT /F1 {size} Tf 1 0 0 1 0 {top} Tm (e) Tj ET",
+            ContentPdf.Helvetica));
+
+        TextPage text = document.Pages[0].ExtractText();
+
+        Assert.Equal("de", string.Concat(text.Glyphs.Select(glyph => text.Text.Substring(glyph.TextStart, glyph.TextLength))));
+        Assert.All(text.Glyphs, glyph =>
+        {
+            Quad quad = glyph.Quad;
+            Assert.True(double.IsFinite(glyph.Origin.X) && double.IsFinite(glyph.Origin.Y), $"origin {glyph.Origin}");
+            Assert.True(double.IsFinite(glyph.Advance.X) && double.IsFinite(glyph.Advance.Y), $"advance {glyph.Advance}");
+            Assert.True(
+                new[] { quad.BottomLeft, quad.BottomRight, quad.TopRight, quad.TopLeft }.All(point => double.IsFinite(point.X) && double.IsFinite(point.Y)),
+                $"quad {quad}");
+        });
+
+        // e: the quad runs along the advance from the origin, with no height.
+        Quad e = text.Glyphs[1].Quad;
+        Assert.Equal(text.Glyphs[1].Origin, e.BottomLeft);
+        Assert.Equal(e.BottomLeft, e.TopLeft);
+        Assert.Equal(e.BottomRight, e.TopRight);
+        Assert.Equal(1.79e308, e.TopLeft.Y, 1e295);
+        Assert.Equal(0.556e307, e.TopRight.X, 1e295);
+        Assert.Equal(["ContentGraphicsStateRange"], ContentPdf.Codes(document.Diagnostics));
+    }
+
+    [Fact]
     public void Glyphs_of_a_form_xobject_shown_inside_an_artifact_are_artifacts_and_lie_where_the_form_matrix_puts_them()
     {
         string form = ContentPdf.Stream("BT /F1 10 Tf (f) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Matrix [2 0 0 2 10 20] /Resources << /Font << /F1 5 0 R >> >>");

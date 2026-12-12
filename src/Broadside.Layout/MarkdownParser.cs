@@ -577,9 +577,11 @@ internal sealed class MarkdownParser
         }
         else
         {
+            // Insert the table first: finalizing unlinks a paragraph left with only link reference definitions, and a table inserted
+            // after an unlinked paragraph would have no parent.
             paragraph.Content = new StringBuilder(content, 0, lastBreak + 1, lastBreak + 1);
-            Finalize(paragraph, _lineNumber - 2);
             paragraph.InsertAfter(table);
+            Finalize(paragraph, _lineNumber - 2);
         }
 
         _tip = table;

@@ -525,7 +525,7 @@ internal ref struct CosParser
             int dataEnd = dataStart + found;
             dataEnd -= EndOfLineLengthBefore(source, dataStart, dataEnd);
             // Without a resolver an indirect Length cannot be checked, so finding the data by endstream is not a repair.
-            if (lengthEntry is not CosReference || _lengthResolver is not null)
+            if (lengthEntry is not CosReference || _lengthResolver is { ChecksIndirectLength: true })
             {
                 Report(
                     ObjectSyntaxDiagnostics.StreamLengthInvalid,

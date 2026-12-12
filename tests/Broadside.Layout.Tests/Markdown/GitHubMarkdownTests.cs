@@ -60,6 +60,20 @@ public sealed class GitHubMarkdownTests
         Assert.Equal(html, MarkdownHtmlRenderer.Render(markdown, gfm: false));
 
     [Fact]
+    public void A_table_under_lines_that_are_only_link_reference_definitions_replaces_the_emptied_paragraph()
+    {
+        // Fuzz finding (markdown target): the lines above the header row were all reference definitions, so finalizing the
+        // paragraph unlinked it before the table was inserted after it, leaving the table detached and the next line crashing.
+        const string markdown = "[o]: /url\n| a | b |\n|:--|--:|\n| 1 | [o] |\nnext\n";
+
+        Assert.Equal(
+            "<table>\n<thead>\n<tr>\n<th align=\"left\">a</th>\n<th align=\"right\">b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n"
+            + "<td align=\"left\">1</td>\n<td align=\"right\"><a href=\"/url\">o</a></td>\n</tr>\n<tr>\n<td align=\"left\">next</td>\n"
+            + "<td align=\"right\"></td>\n</tr>\n</tbody>\n</table>\n",
+            MarkdownHtmlRenderer.Render(markdown, gfm: true));
+    }
+
+    [Fact]
     public void The_parser_keeps_no_state_between_documents()
     {
         _ = MarkdownParser.Parse("[a]: /first\n", gitHubExtensions: true);

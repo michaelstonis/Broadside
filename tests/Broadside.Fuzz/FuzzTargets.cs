@@ -1035,9 +1035,10 @@ internal static class FuzzTargets
 
     /// <summary>
     /// Opens the input as a whole file in lenient mode, saves it in the layout, object numbering and garbage collection the input's
-    /// length selects, and reopens the output. Whatever opened must save, and what was saved must open again with the same number of
-    /// pages: a full save writes every object the trailer reaches (repaired ones re-serialized, references renumbered), so nothing the
-    /// first open could read through the page tree may become unreadable. The input's length also selects the encryption: the
+    /// length selects, and reopens the output with the same small limits. Whatever opened must save, and what was saved must open
+    /// again with the same number of pages: a full save writes every object the trailer reaches (repaired ones re-serialized,
+    /// references renumbered), so nothing the first open could read through the page tree may become unreadable. The input's length
+    /// also selects the encryption: the
     /// document's own, new AES-256 or AES-GCM with an integrity MAC encryption with an empty user password, or none (issues #180,
     /// #181); either way the output opens without a password, and a MAC written new or kept from a verified one verifies. It also
     /// selects a linearized save (issue #228), which must read as linearized, with hint tables that read.
@@ -1093,7 +1094,9 @@ internal static class FuzzTargets
             return;
         }
 
-        using PdfDocument saved = PdfDocument.Open(output.ToArray());
+        // Read back with the limits the input was read with (issue #620, third 1.1.0-rc.1 run): a saved file keeps the input's
+        // streams as they were encoded, and the default limits would spend on a hostile one what the small limits never allowed.
+        using PdfDocument saved = Names.WholeFileEngine.Open(output.ToArray());
         if (saved.Pages.Count != pages)
         {
             throw new InvalidOperationException($"The saved file has {saved.Pages.Count} pages; the input had {pages}.");
@@ -1154,7 +1157,8 @@ internal static class FuzzTargets
 
             // A damaged input's old sections stay in the file, and a reader repairs them from where the new chain reaches them,
             // which may read differently from the original's own repair; only a clean input must reopen with the same pages.
-            using PdfDocument saved = PdfDocument.Open(written);
+            // Read back with the input's own limits: the update holds the input's bytes unchanged (issue #620, third 1.1.0-rc.1 run).
+            using PdfDocument saved = Names.WholeFileEngine.Open(written);
             if ((clean && saved.Pages.Count != pages) || document.Pages.Count != pages)
             {
                 throw new InvalidOperationException($"The updated file has {saved.Pages.Count} pages; the input had {pages}.");

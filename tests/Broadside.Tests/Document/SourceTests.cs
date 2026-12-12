@@ -1,3 +1,4 @@
+using Broadside.IO;
 using Broadside.Objects;
 using Broadside.TestSupport;
 
@@ -47,6 +48,34 @@ public sealed class SourceTests
         var contents = (CosStream)document.Resolve(new CosReference(4, 0));
         Assert.Equal(content, contents.EncodedData.ToArray());
         Assert.Empty(document.Diagnostics);
+    }
+
+    /// <summary>
+    /// A window too small for the object reads a stream the whole object holds as data: the first nested stream's Length is wrong and
+    /// its endstream lies past the window, so its data ends at the Length and what follows parses as a second stream whose Length is
+    /// object 4. That parse is discarded, and must not load object 4, which reports a repair that the read of the whole file never
+    /// makes (the <c>windowed-document</c> fuzz findings of run 48928970216).
+    /// </summary>
+    [Fact]
+    public void A_parse_in_a_window_too_small_for_the_object_loads_nothing_its_stream_lengths_name()
+    {
+        string padding = new('C', 300);
+        byte[] file = new TestPdf().Build(
+            $"<< /Type /Catalog /Pages 2 0 R /X << /Length 4 >> stream\nAAAA<< /Length 4 0 R >> stream\nBBBB{padding}\nendstream\n>>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "[1 2");
+
+        using PdfDocument whole = PdfDocument.Open(file);
+        using var stream = new MemoryStream(file, writable: false);
+        using var source = new StreamSource(stream, ownsStream: false, initialWindow: 16);
+        using PdfDocument windowed = PdfDocument.Read(source, EngineConfiguration.From(new PdfOptions()));
+
+        Assert.DoesNotContain(whole.Diagnostics, diagnostic => diagnostic.ObjectReference?.ObjectNumber == 4);
+        Assert.Equal(
+            whole.Diagnostics.Select(static diagnostic => diagnostic.ToString()).Order(StringComparer.Ordinal),
+            windowed.Diagnostics.Select(static diagnostic => diagnostic.ToString()).Order(StringComparer.Ordinal));
+        Assert.Single(windowed.Pages);
     }
 
     [Fact]

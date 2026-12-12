@@ -840,17 +840,25 @@ internal sealed class ObjectLoader
 
         lexer.SkipWhitespaceAndComments();
         int bodyStart = lexer.Position;
-        var repairs = new CosRepairLog(keepAll: true);
-        var parser = new CosParser(window, repairs, bodyStart, new StreamLengthResolver(this, context), new StreamDataFactory(_source, context.Offset));
-        CosObject value = parser.ParseObject();
-        int bodyEnd = parser.Position;
-        lexer.Position = parser.Position;
-        CosToken end = lexer.Next();
-        bool ended = StructureTokens.IsKeyword(window, end, "endobj"u8);
-        // Not final: read again in a larger window unless the object, and the token after it, end inside this one.
+
+        // A window that may not hold the whole object is parsed with a resolver that loads nothing: a parse that is discarded must not
+        // load, and report on, the objects its stream lengths name, which the parse of the whole object may never ask for (issue
+        // #620, third 1.1.0-rc.1 run). When the object ends inside the window and a stream length is indirect, it is parsed again,
+        // loading them.
+        StreamLengthResolver? probe = final ? null : new StreamLengthResolver(this, context) { Probe = true };
+        (CosObject value, CosRepairLog repairs, int bodyEnd, CosToken end, bool ended) = ParseBody(context, window, bodyStart, probe);
         if (!final && (!ended || repairs.Count > 0 || end.End >= window.Length))
         {
             return null;
+        }
+
+        if (probe is { Deferred: true })
+        {
+            (value, repairs, bodyEnd, end, ended) = ParseBody(context, window, bodyStart, resolver: null);
+            if (!ended || repairs.Count > 0 || end.End >= window.Length)
+            {
+                return null;
+            }
         }
 
         foreach (CosRepair repair in repairs.All)
@@ -879,6 +887,22 @@ internal sealed class ObjectLoader
         }
 
         return value;
+    }
+
+    /// <summary>
+    /// Parses the object body at <paramref name="bodyStart"/> and the token after it, resolving stream lengths with
+    /// <paramref name="resolver"/>, or with one that loads when it is <see langword="null"/>.
+    /// </summary>
+    private (CosObject Value, CosRepairLog Repairs, int BodyEnd, CosToken End, bool Ended) ParseBody(
+        in ObjectLoadContext context, ReadOnlySpan<byte> window, int bodyStart, StreamLengthResolver? resolver)
+    {
+        var repairs = new CosRepairLog(keepAll: true);
+        var parser = new CosParser(window, repairs, bodyStart, resolver ?? new StreamLengthResolver(this, context), new StreamDataFactory(_source, context.Offset));
+        CosObject value = parser.ParseObject();
+        int bodyEnd = parser.Position;
+        var lexer = new CosLexer(window, bodyEnd);
+        CosToken end = lexer.Next();
+        return (value, repairs, bodyEnd, end, StructureTokens.IsKeyword(window, end, "endobj"u8));
     }
 
     /// <summary>Keeps a parsed stream's data in the source: the parser's window starts at <paramref name="windowOffset"/>.</summary>
