@@ -680,8 +680,17 @@ internal static partial class FontSubsetMerge
                 return null;
             }
 
+            // Widths come from the font view, as text extraction and rendering read them (§9.7.4.3), so a damaged W or DW entry the
+            // view repairs gives each CID the width it advances by; the W array is read here only for the CIDs it lists.
+            var fontView = PdfFont.Create(Document, font, reference) as PdfType0Font;
+            if (fontView?.DescendantFont is not { } metrics)
+            {
+                reason = "its descendant font cannot be read";
+                return null;
+            }
+
             ToUnicodeMap unicode = ToUnicodeMap.Parse(streams.Decode(toUnicodeStream).Span, new CMapContext());
-            double defaultWidth = descendant.TryGetValue(CompositeFontNames.DW, out CosObject? dw) && Resolve(dw) is CosNumber number ? number.ToDouble() : 1000;
+            double defaultWidth = metrics.DefaultWidth;
             Dictionary<int, double> widths = ReadWidths(Resolve(descendant.TryGetValue(CompositeFontNames.W, out CosObject? w) ? w : null));
 
             // The CIDs the font shows, and the glyph of each.
@@ -745,7 +754,7 @@ internal static partial class FontSubsetMerge
             // Each shown CID's text as extraction reads it (§9.10.2): with an Identity CMap the code is the CID, so the font view gives
             // it, a fallback past the ToUnicode CMap included (the program's own cmap, say), which the merged ToUnicode CMap then
             // carries. With another CMap only the ToUnicode CMap is read, so a shown CID it does not map cannot be carried over.
-            PdfType0Font? view = encoding.Value is "Identity-H" or "Identity-V" ? PdfFont.Create(Document, font, reference) as PdfType0Font : null;
+            PdfType0Font? view = encoding.Value is "Identity-H" or "Identity-V" ? fontView : null;
             var shown = new Dictionary<int, (double Width, string? Text)>(glyphs.Count);
             foreach (int cid in glyphs.Keys)
             {
@@ -761,7 +770,7 @@ internal static partial class FontSubsetMerge
                     return null;
                 }
 
-                shown[cid] = (widths.TryGetValue(cid, out double width) ? width : defaultWidth, text);
+                shown[cid] = (metrics.GetWidth(cid), text);
             }
 
             // The text of each CID the font does not show whose glyph extraction still reads text for through a fallback (the
@@ -848,12 +857,14 @@ internal static partial class FontSubsetMerge
 
             for (int index = 0; index < array.Count;)
             {
-                if (Resolve(array[index]) is not CosNumber first || index + 1 >= array.Count)
+                // A group starts with an integer CID, and a range ends with one; the font view ignores the rest of the array past a
+                // group that does not (§9.7.4.3), so the CIDs listed here are the ones it reads.
+                if (Resolve(array[index]) is not CosInteger first || index + 1 >= array.Count)
                 {
                     break;
                 }
 
-                int start = (int)first.ToDouble();
+                int start = (int)Math.Clamp(first.Value, int.MinValue, int.MaxValue);
                 if (Resolve(array[index + 1]) is CosArray run)
                 {
                     for (int offset = 0; offset < run.Count && start + offset <= ushort.MaxValue; offset++)
@@ -866,9 +877,9 @@ internal static partial class FontSubsetMerge
 
                     index += 2;
                 }
-                else if (index + 2 < array.Count && Resolve(array[index + 1]) is CosNumber last && Resolve(array[index + 2]) is CosNumber width)
+                else if (index + 2 < array.Count && Resolve(array[index + 1]) is CosInteger last && Resolve(array[index + 2]) is CosNumber width)
                 {
-                    for (int cid = Math.Max(start, 0); cid <= Math.Min((int)last.ToDouble(), ushort.MaxValue); cid++)
+                    for (int cid = Math.Max(start, 0); cid <= Math.Min(last.Value, ushort.MaxValue); cid++)
                     {
                         widths[cid] = width.ToDouble();
                     }

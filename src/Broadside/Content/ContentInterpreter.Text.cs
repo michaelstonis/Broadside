@@ -306,12 +306,15 @@ internal sealed partial class ContentInterpreter
                 advanceY = 0;
             }
 
-            // Finite operands can still overflow in the products (a huge size, CTM or advance): such a glyph has no place on the page,
-            // so it is neither reported nor clipped to, and the text matrix does not move (§9.4.4).
+            // Finite operands can still overflow in the products (a huge size, CTM or advance), or in the sum of a finite origin and a
+            // finite advance near the largest number (where the glyph ends, the next glyph's origin): such a glyph has no place on the
+            // page, so it is neither reported nor clipped to, and the text matrix does not move (§9.4.4).
             Matrix moved = Matrix.CreateTranslation(advanceX, advanceY) * _textMatrix;
-            if (!IsFinite(glyphMatrix * State.Ctm) || !IsFinite(moved) || !IsFinite(Advance(State.Ctm, _textMatrix, advanceX, advanceY)))
+            Matrix device = glyphMatrix * State.Ctm;
+            PathPoint deviceAdvance = Advance(State.Ctm, _textMatrix, advanceX, advanceY);
+            if (!IsFinite(device) || !IsFinite(moved) || !IsFinite(deviceAdvance) || !double.IsFinite(device.E + deviceAdvance.X) || !double.IsFinite(device.F + deviceAdvance.Y))
             {
-                Report(ContentIssue.GraphicsStateRange, -1, "A glyph's text rendering matrix or advance overflows past the largest number; the glyph is not shown.");
+                Report(ContentIssue.GraphicsStateRange, -1, "A glyph's text rendering matrix, advance or end overflows past the largest number; the glyph is not shown.");
                 _pendingAdjustment = 0;
                 position += length;
                 continue;
