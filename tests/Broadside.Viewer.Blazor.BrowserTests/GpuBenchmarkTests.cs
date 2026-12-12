@@ -149,7 +149,8 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
     /// docs/benchmarks/huge-vector-page.md: the display-list build and the tiles of a 1280 x 900 viewport at 2x on
     /// <c>samples/documents/pdf/contour-map.pdf</c> at fit, 100 %, 400 % and 1600 %, with each renderer, outside the viewer: tile times,
     /// and for WebGL the vertices and bytes each tile sends to the GPU and the WebAssembly heap. <c>BROADSIDE_TILE_BENCH_FILES</c>
-    /// (comma-separated paths, absolute or from the repository root) measures other documents' first pages the same way.
+    /// (comma-separated paths, absolute or from the repository root, each with an optional <c>#page</c> index from 0) measures other
+    /// documents' pages the same way (docs/benchmarks/text-and-image-pages.md).
     /// </summary>
     [Fact(Explicit = true)]
     public async Task Measure_the_tiles_of_a_huge_vector_page()
@@ -168,8 +169,11 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
 
         // A scale of 0 fits the page in the viewport; the others are 100 %, 400 % and 1600 % at a device pixel ratio of 2.
         (string Name, double Scale)[] zooms = [("fit", 0), ("1x", 96.0 / 72 * 2), ("4x", 4 * 96.0 / 72 * 2), ("16x", 16 * 96.0 / 72 * 2)];
-        foreach (string file in files)
+        foreach (string entry in files)
         {
+            int hash = entry.LastIndexOf('#');
+            int pageIndex = hash > 0 ? int.Parse(entry[(hash + 1)..], CultureInfo.InvariantCulture) : 0;
+            string file = hash > 0 ? entry[..hash] : entry;
             string path = Path.IsPathRooted(file) ? file : Path.Combine(root, file);
             string name = Path.GetFileName(path);
             host.Serve(name, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
@@ -190,10 +194,10 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
                         // the bytes of vertices streamed, and the bytes of cached geometry uploaded. The second pass is the steady state.
                         result = await page.EvaluateAsync<string>(
                             """
-                            async ([address, scale, webgl]) => {
+                            async ([address, pageIndex, scale, webgl]) => {
                               globalThis.__broadsideWebGLStats = [];
                               const exports = await getDotnetRuntime(0).getAssemblyExports('Broadside.Viewer.Blazor.Sample.dll');
-                              const text = await exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderTilesAsync(address, 0, scale, webgl);
+                              const text = await exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderTilesAsync(address, pageIndex, scale, webgl);
                               const all = globalThis.__broadsideWebGLStats;
                               const second = all.slice(all.length / 2);
                               const sum = (list, key) => list.reduce((total, r) => total + r[key], 0);
@@ -205,7 +209,7 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
                                 : `${text};-;-;-;${(heap / mib).toFixed(0)}`;
                             }
                             """,
-                            new object[] { address, scale, webgl });
+                            new object[] { address, pageIndex, scale, webgl });
                     }
                     catch (PlaywrightException exception)
                     {
@@ -214,7 +218,7 @@ public sealed class GpuBenchmarkTests(BrowserHost host)
                     }
 
                     string[] f = result.Split(';');
-                    table.AppendLine(CultureInfo.InvariantCulture, $"| {name} | {(webgl ? "webgl" : "software")} | {zoom} | {f[0]} | {f[1]} | {f[6]} | {f[2]} | {f[3]} / {f[4]} | {f[7]} | {f[8]} | {f[9]} | {f[10]} | {(f[5].Length == 0 ? "-" : f[5])} |");
+                    table.AppendLine(CultureInfo.InvariantCulture, $"| {name}#{pageIndex} | {(webgl ? "webgl" : "software")} | {zoom} | {f[0]} | {f[1]} | {f[6]} | {f[2]} | {f[3]} / {f[4]} | {f[7]} | {f[8]} | {f[9]} | {f[10]} | {(f[5].Length == 0 ? "-" : f[5])} |");
                 }
             }
         }

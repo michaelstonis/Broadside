@@ -27,6 +27,11 @@ internal static class Program
             return HugeVectorPageRun.Run(args);
         }
 
+        if (args.Length > 1 && args[0] == "--text-image-pages")
+        {
+            return TextImagePagesRun.Run(args);
+        }
+
         Job job = Job.Default;
         string[] arguments = args;
         int index = Array.FindIndex(args, static arg => string.Equals(arg, "--job", StringComparison.OrdinalIgnoreCase));
