@@ -12,4 +12,11 @@ internal interface IStreamLengthResolver
     /// <param name="lengthEntry">The <c>Length</c> entry as stored in the stream dictionary.</param>
     /// <returns>The length, or <see langword="null"/>.</returns>
     long? ResolveLength(CosObject lengthEntry);
+
+    /// <summary>
+    /// Gets whether a <see langword="null"/> from <see cref="ResolveLength"/> for an indirect <c>Length</c> means it is unusable, so
+    /// finding the data by <c>endstream</c> is a repair; <see langword="false"/> for a resolver that only looks and does not load,
+    /// whose caller parses again with one that does.
+    /// </summary>
+    bool ChecksIndirectLength { get; }
 }

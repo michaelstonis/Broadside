@@ -241,6 +241,53 @@ public sealed class SanitizeTests
     }
 
     /// <summary>
+    /// A script action's <c>Next</c> is a kept action that holds, under an entry where a name belongs, a typeless dictionary whose
+    /// <c>Next</c> names the script again (the out-of-memory <c>sanitize</c> fuzz finding of run 48928970216): the script goes, and
+    /// the kept action spliced in its place in that dictionary's <c>Next</c> would hold itself, a direct cycle no save could finish.
+    /// </summary>
+    [Fact]
+    public void An_action_is_not_spliced_into_a_dictionary_it_holds()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /Extra 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /S /JavaScript /JS (app.alert\\(1\\);) /Next << /S /Named /N << /Next 4 0 R >> >> >>",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions().WithActions(PdfSanitizeActions.All));
+
+        var visited = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<CosObject>([document.Resolve(new CosReference(4, 0))]);
+        while (pending.TryPop(out CosObject? value))
+        {
+            Assert.True(value is CosReference || visited.Add(value), "A direct object holds itself.");
+            switch (value)
+            {
+                case CosDictionary dictionary:
+                    foreach (CosObject item in dictionary.Values)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case CosArray array:
+                    foreach (CosObject item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+        Assert.Single(reopened.Pages);
+        Assert.Contains("JavaScript actions: 1", result.Removed);
+    }
+
+    /// <summary>
     /// An open action that is an array is a destination (§7.7.2, Table 29; §12.3.2.2), even when a damaged file names a script
     /// dictionary where its page should be (the <c>sanitize</c> fuzz findings of run 48393781921, a harness fix): the document has no
     /// open action to perform, and the dictionary is never one.

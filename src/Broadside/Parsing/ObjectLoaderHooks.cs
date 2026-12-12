@@ -110,12 +110,35 @@ internal sealed class StreamLengthResolver(ObjectLoader loader, ObjectLoadContex
     [ThreadStatic]
     private static List<(ObjectLoader Loader, CosReference Stream)>? _resolving;
 
+    /// <summary>
+    /// Gets a value indicating whether this resolver only looks: it resolves an indirect <c>Length</c> from the objects already
+    /// loaded and loads nothing, recording in <see cref="Deferred"/> that it met one. The loader parses with it
+    /// in a window that may not hold the whole object, whose parse it may discard: a load there would read, and report on, objects
+    /// the parse of the whole object never asks for (issue #620, third 1.1.0-rc.1 run).
+    /// </summary>
+    public bool Probe { get; init; }
+
+    /// <summary>Gets a value indicating whether a probe met an indirect <c>Length</c>, so the object must be parsed again to keep it.</summary>
+    public bool Deferred { get; private set; }
+
+    /// <inheritdoc/>
+    public bool ChecksIndirectLength => !Probe;
+
     /// <inheritdoc/>
     public long? ResolveLength(CosObject lengthEntry)
     {
         if (lengthEntry is not CosReference reference)
         {
             return lengthEntry is CosInteger { Value: >= 0 } direct ? direct.Value : null;
+        }
+
+        if (Probe)
+        {
+            // Whether or not the length is known already, the parse that keeps the object resolves it again, and reports a wrong one.
+            Deferred = true;
+            return !reference.Equals(context.Reference) && loader.TryGetLoaded(reference, out CosObject? loaded) && loaded is CosInteger { Value: >= 0 } known
+                ? known.Value
+                : null;
         }
 
         List<(ObjectLoader Loader, CosReference Stream)> resolving = _resolving ??= [];

@@ -167,10 +167,11 @@ internal sealed class ActionPruner
 
     /// <summary>
     /// The actions of <paramref name="following"/> that can follow <paramref name="head"/>: one whose own <c>Next</c> sequence holds
-    /// <paramref name="head"/>, or an action an earlier one already reaches, is left out. Splicing can otherwise make an action its
-    /// own successor: a damaged file that names one action twice, through an array or object it shares, has that action kept twice,
-    /// and the copy spliced into the first's <c>Next</c> is the action itself. A direct dictionary that holds itself has no end, so
-    /// every later walk over it, the save's included, would never finish. §12.6.2: a sequence of actions is a tree.
+    /// <paramref name="head"/>, one that holds <paramref name="head"/> as a direct object under another entry, or an action an earlier
+    /// one already reaches, is left out. Splicing can otherwise make an action its own successor: a damaged file that names one
+    /// action twice, through an array or object it shares, has that action kept twice, and the copy spliced into the first's
+    /// <c>Next</c> is the action itself. A direct dictionary that holds itself has no end, so every later walk over it, the save's
+    /// included, would never finish. §12.6.2: a sequence of actions is a tree.
     /// </summary>
     private List<CosObject> Acyclic(CosDictionary head, List<CosObject> following)
     {
@@ -185,7 +186,7 @@ internal sealed class ActionPruner
             }
 
             HashSet<CosDictionary> sequence = Sequence(action);
-            if (sequence.Overlaps(reached))
+            if (sequence.Overlaps(reached) || HoldsDirectly(value, head))
             {
                 continue;
             }
@@ -195,6 +196,55 @@ internal sealed class ActionPruner
         }
 
         return kept;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/>, written in place, holds <paramref name="head"/> through direct objects under any key: a
+    /// damaged file can put the dictionary that heads a sequence inside an action's other entries (a dictionary where a name belongs),
+    /// out of <see cref="Sequence"/>'s sight, and that action written as the head's <c>Next</c> would hold itself (the out-of-memory
+    /// <c>sanitize</c> fuzz finding of run 48928970216). An indirect reference ends the walk: the file holds it once, however often
+    /// it is named.
+    /// </summary>
+    private static bool HoldsDirectly(CosObject value, CosDictionary head)
+    {
+        var seen = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<CosObject>();
+        pending.Push(value);
+        while (pending.TryPop(out CosObject? current))
+        {
+            if (ReferenceEquals(current, head))
+            {
+                return true;
+            }
+
+            if (!seen.Add(current))
+            {
+                continue;
+            }
+
+            switch (current)
+            {
+                case CosDictionary dictionary:
+                    foreach (CosObject item in dictionary.Values)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case CosArray array:
+                    foreach (CosObject item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case CosStream stream:
+                    pending.Push(stream.Dictionary);
+                    break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary><paramref name="action"/> and every dictionary its <c>Next</c> entries reach, each once.</summary>
