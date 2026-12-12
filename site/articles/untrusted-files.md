@@ -31,7 +31,7 @@ drawn, the nested object reads as null, and the rest of the document reads as us
 
 | Limit | Default | Set with |
 |---|---|---|
-| Bytes one stream may decode to (decompression bombs) | 1 GiB | `PdfOptions.WithMaxDecodedLength` |
+| Bytes one stream may decode to (decompression bombs); also the frames of one imported GIF or WebP animation together | 1 GiB | `PdfOptions.WithMaxDecodedLength` |
 | Pixels in one image | 2^28 (16384 x 16384) | `PdfOptions.WithMaxImagePixels` |
 | Vertices in one mesh shading | 2^22 | `PdfOptions.WithMaxMeshVertices` |
 | Operands before one content operator | 65,536 | `ContentOptions.WithMaxOperands` |

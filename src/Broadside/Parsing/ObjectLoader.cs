@@ -58,6 +58,7 @@ internal sealed class ObjectLoader
     private HashSet<int>? _removedAdded; // numbers of added objects removed again: Restore may put them back
     private HashSet<int>? _referencedAbove;
     private int _nextNumber; // Negative once no number is left above: minus the lowest number LowestUnusedNumber may take next.
+    private volatile bool _objectRunsToEndOfFile;
 
     /// <summary>Initializes a new instance of the <see cref="ObjectLoader"/> class.</summary>
     /// <param name="source">The file.</param>
@@ -135,6 +136,13 @@ internal sealed class ObjectLoader
     /// (<see cref="CosMutation.EpochOf"/>).
     /// </summary>
     public int ObjectsVersion { get; private set; }
+
+    /// <summary>
+    /// Gets whether an object read from the file so far did not end before the end of the file (an unterminated string, array or
+    /// dictionary, no <c>endobj</c>): bytes appended to the file, an incremental update's among them, would be read as part of it.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.3.10, §7.5.6.</remarks>
+    public bool ObjectRunsToEndOfFile => _objectRunsToEndOfFile;
 
     /// <summary>
     /// Gets whether anything changed since the document was read or last re-pointed (an incremental save): an object was added or
@@ -852,6 +860,11 @@ internal sealed class ObjectLoader
 
         if (!ended)
         {
+            if (end.Kind == CosTokenKind.EndOfInput && context.Offset + window.Length >= _source.Length)
+            {
+                _objectRunsToEndOfFile = true;
+            }
+
             _diagnostics.Report(
                 FileStructureDiagnostics.MissingEndobj,
                 DiagnosticSeverity.Warning,

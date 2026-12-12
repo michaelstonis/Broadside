@@ -130,7 +130,11 @@ public sealed class PdfOptions
     }
 
     /// <summary>Gets or sets the most bytes one stream may decode to; longer output is truncated with a diagnostic. Default 1 GiB.</summary>
-    /// <remarks>ISO 32000-2 §7.4. Guards against decompression bombs; a stream's <c>DL</c> entry is only a hint (§7.3.8.2, Table 5).</remarks>
+    /// <remarks>
+    /// ISO 32000-2 §7.4. Guards against decompression bombs; a stream's <c>DL</c> entry is only a hint (§7.3.8.2, Table 5). It also
+    /// bounds the composited frames of one GIF or WebP animation together (<see cref="PdfDocument.CreateImagesFromGif"/>,
+    /// <see cref="PdfDocument.CreateImagesFromWebP"/>), at four bytes a pixel: the animation ends before the frame that would pass it.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxDecodedLength
     {

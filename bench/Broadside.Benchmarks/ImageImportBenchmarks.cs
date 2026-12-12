@@ -57,7 +57,7 @@ public class ImageImportBenchmarks
         if (Input.StartsWith("webp", StringComparison.Ordinal))
         {
             int height = 0;
-            WebPReader.ReadFrames(_file, long.MaxValue, 1, image =>
+            WebPReader.ReadFrames(_file, long.MaxValue, long.MaxValue, 1, [], image =>
             {
                 height = image.Height;
                 image.Dispose();

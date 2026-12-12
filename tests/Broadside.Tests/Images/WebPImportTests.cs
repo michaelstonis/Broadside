@@ -92,6 +92,22 @@ public sealed class WebPImportTests
     }
 
     [Fact]
+    public void An_animation_stops_before_its_frames_pass_the_decoded_length_limit()
+    {
+        // As for GIF (fuzz run of the second 1.1.0-rc.1 candidate): each 64 x 40 frame takes 10240 bytes, so two fit.
+        byte[] webp = ImportTesting.File("webp-animated.webp");
+        using PdfDocument document = PdfDocument.Create(new PdfOptions().WithMaxDecodedLength(2 * 10240));
+
+        IReadOnlyList<PdfImage> frames = document.CreateImagesFromWebP(webp);
+
+        Assert.Equal(2, frames.Count);
+        Assert.Equal(Pattern(64, 40, Square(1)), ImportTesting.Rgba(frames[1]));
+        Diagnostic diagnostic = Assert.Single(document.Diagnostics);
+        Assert.Equal((ImageDiagnostics.ImageImportRepaired.Name, DiagnosticSeverity.Warning), (diagnostic.Code, diagnostic.Severity));
+        Assert.Equal(frames.Select(f => f.Stream), document.CreateImagesFromWebP(webp).Select(f => f.Stream));
+    }
+
+    [Fact]
     public void Gif2webp_frames_match_the_gif_frames()
     {
         using PdfDocument document = PdfDocument.Create();

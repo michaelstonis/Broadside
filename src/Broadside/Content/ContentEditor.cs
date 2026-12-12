@@ -48,6 +48,8 @@ public abstract class ContentEditor : ContentProcessor
     private byte[] _text = [];
     private int _textLength;
     private readonly ContentWriter _output = new();
+    private readonly ContentWriter _pin = new();
+    private OperandArena? _pinArena;
     private bool _afterInsert;
     private int _sourceEnd;
     private bool _active;
@@ -185,8 +187,126 @@ public abstract class ContentEditor : ContentProcessor
         }
 
         _edits.AsSpan(0, _editCount).Sort(static (x, y) => Compare(x, y));
+        if (PinInlineImages())
+        {
+            _edits.AsSpan(0, _editCount).Sort(static (x, y) => Compare(x, y));
+        }
+
         Write();
         return true;
+    }
+
+    /// <summary>
+    /// Pins the end of every inline image that the edits leave in place but change the bytes after: an image whose <c>EI</c> was found
+    /// by scanning for one followed by content (<see cref="Images.InlineImageEnd"/>) is written again with an <c>L</c> entry giving
+    /// its data's length, so the edits cannot move its end. Without it, removing an operator after such an image can make the reader
+    /// take a later <c>EI</c>, or an earlier one inside the data, and read as content bytes no operator stood in before (inside a
+    /// string, or image data), or hide content in the image. Returns whether an edit was added. The edits are sorted.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.9.7 (Table 92, <c>L</c>).</remarks>
+    private bool PinInlineImages()
+    {
+        // The operators up to `reach` have edited bytes after them: an edit at a later operator, or text after their own keyword.
+        int reach = -1;
+        for (int index = 0; index < _editCount; index++)
+        {
+            Edit edit = _edits[index];
+            reach = Math.Max(reach, edit.Order > EditOrder.Replace ? edit.Operator : edit.Operator - 1);
+        }
+
+        int edits = _editCount;
+        int next = 0;
+        bool pinned = false;
+        for (int index = 0; index <= reach && index < _operatorCount; index++)
+        {
+            while (next < edits && _edits[next].Operator < index)
+            {
+                next++;
+            }
+
+            if (_operators[index].Code != ContentOperatorCode.BeginInlineImage)
+            {
+                continue;
+            }
+
+            bool replaced = false;
+            for (int edit = next; edit < edits && _edits[edit].Operator == index; edit++)
+            {
+                replaced |= _edits[edit].Order == EditOrder.Replace;
+            }
+
+            if (!replaced && Pin(_operators[index]))
+            {
+                AddEdit(index, EditOrder.Replace, 0, _pin.Written);
+                pinned = true;
+            }
+        }
+
+        return pinned;
+    }
+
+    /// <summary>
+    /// Writes into <see cref="_pin"/> the inline image at <paramref name="op"/> with an <c>L</c> entry, its other entries and its data
+    /// as they are, when its end was found by scanning; returns whether that reads back as the same image, ended by its <c>L</c>.
+    /// </summary>
+    private bool Pin(Operator op)
+    {
+        ReadOnlySpan<byte> source = _content.Span;
+        OperandArena arena = _pinArena ??= new OperandArena();
+        arena.Clear();
+        var reader = new ContentReader(source, arena, op.Start);
+        if (!reader.Next(out ReadOperator read) || read.Code != ContentOperatorCode.BeginInlineImage || read.End != op.End
+            || !read.EndScanned || arena.Count == 0 || arena.Last(1)[0].Kind != ContentOperandKind.Dictionary)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> data = source.Slice(read.DataStart, read.DataLength);
+        ContentOperands entries = arena.Last(1)[0].Items;
+        bool ascii = false;
+        _pin.Clear();
+        _pin.Operator("BI");
+        for (int index = 0; index + 1 < entries.Count; index += 2)
+        {
+            ContentOperand key = entries[index];
+            Objects.CosName? name = key.Kind == ContentOperandKind.Name ? Images.InlineImageAbbreviations.Key(key.Bytes) : null;
+            if (key.Kind != ContentOperandKind.Name || Images.ImageNames.Length.Equals(name))
+            {
+                continue;
+            }
+
+            ContentOperand value = entries[index + 1];
+            if (Filters.FilterNames.Filter.Equals(name))
+            {
+                ContentOperand first = value.Kind == ContentOperandKind.Array && value.Items.Count > 0 ? value.Items[0] : value;
+                Objects.CosName? filter = first.Kind == ContentOperandKind.Name ? Images.InlineImageAbbreviations.Filter(first.Bytes) : null;
+                ascii = Filters.FilterNames.AsciiHexDecode.Equals(filter) || Filters.FilterNames.Ascii85Decode.Equals(filter);
+            }
+
+            Objects.CosWriter.Write(key.ToCosObject(), _pin);
+            _pin.Write((byte)' ');
+            Objects.CosWriter.Write(value.ToCosObject(), _pin);
+            _pin.Write((byte)'\n');
+        }
+
+        // L counts from the data's first byte, past white-space for the ASCII filters (InlineImageEnd.Find).
+        int length = data.Length;
+        while (ascii && length > 0 && Objects.CosLexer.IsWhitespace(data[data.Length - length]))
+        {
+            length--;
+        }
+
+        _pin.Write("/L "u8);
+        _pin.Number(length);
+        _pin.Operator("ID");
+        _pin.Write(data);
+        _pin.Write((byte)'\n');
+        _pin.Write("EI"u8);
+
+        arena.Clear();
+        reader = new ContentReader(_pin.Written, arena);
+        return reader.Next(out read) && read.Code == ContentOperatorCode.BeginInlineImage && read.End == _pin.Length && !read.EndScanned
+            && _pin.Written.Slice(read.DataStart, read.DataLength).SequenceEqual(data);
     }
 
     /// <summary>Ends the rewrite, keeping the buffers and letting go of the content.</summary>

@@ -141,10 +141,14 @@ public sealed class SerializationTests
             [new CosName("Type")] = new CosName("Page"),
             [new CosName("MediaBox")] = new CosArray([new CosInteger(0), new CosInteger(0), new CosReal(595.276), new CosReal(841.89)]),
             [new CosName("Parent")] = new CosReference(2, 0),
-            [new CosName("Contents")] = new CosStream(new CosDictionary(), "BT ET"u8.ToArray()),
+            [new CosName("Contents")] = new CosReference(4, 0),
         };
+        // A stream is written and read on its own: §7.3.8.1, every stream shall be an indirect object, so a parsed array or
+        // dictionary never holds one (StreamNotIndirect).
+        var contents = new CosStream(new CosDictionary(), "BT ET"u8.ToArray());
 
         Assert.True(CosObject.DeepEquals(page, CosObject.Parse(WriteBytes(page))));
+        Assert.True(CosObject.DeepEquals(contents, CosObject.Parse(WriteBytes(contents))));
     }
 
     [Fact]

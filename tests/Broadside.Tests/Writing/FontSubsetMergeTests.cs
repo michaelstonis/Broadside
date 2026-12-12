@@ -124,6 +124,27 @@ public sealed class FontSubsetMergeTests
     }
 
     [Fact]
+    public void A_blank_CID_no_font_shows_keeps_the_text_its_program_cmap_gives_it()
+    {
+        // 1.1.0-rc.1 fuzz run 48654281359 (font-subset-merge): CID 4 is blank in both subsets and neither W nor ToUnicode lists it,
+        // so neither shows it, but extraction reads "D" for it through the program's own cmap. The merged program has no cmap, so
+        // the merged ToUnicode CMap must carry that text.
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages.Add(document.Pages[0].MediaBox);
+        CosReference left = AddType0(document, "AAAAAA+BroadsideTest", Program(blank: [4, 5]), map: null, [1, 3], "AC");
+        CosReference right = AddType0(document, "BBBBBB+BroadsideTest", Program(blank: [1, 4]), map: null, [3, 5], "CE");
+        ShowCids(document, 0, left, [1, 3, 4]);
+        ShowCids(document, 1, right, [3, 5, 4]);
+        Assert.Equal("ACD", document.Pages[0].ExtractText().Text);
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, Merging()));
+
+        Assert.Equal(left, FontReference(reopened, 1));
+        Assert.Equal("ACD", reopened.Pages[0].ExtractText().Text);
+        Assert.Equal("CED", reopened.Pages[1].ExtractText().Text);
+    }
+
+    [Fact]
     public void A_subset_whose_glyph_for_a_shared_CID_differs_is_left_alone_with_a_diagnostic()
     {
         using PdfDocument first = PdfDocument.Open(Show(Program(), "AC"));
