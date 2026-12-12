@@ -503,7 +503,13 @@ internal static class JpegMarkerReader
             int destination = component.QuantizationTable;
             if (!frame.Tables.QuantizationDefined[destination])
             {
-                frame.Report(DctDiagnostics.DctTableMissing, DiagnosticSeverity.Error, "A DCT component uses a quantization table that was never defined; the image is not decoded.");
+                // Its own key: a missing Huffman table, reported earlier under the same code as a repaired warning, must not hide
+                // the error that leaves the image undecoded (ADR 0005).
+                frame.Reporter.Report(
+                    DctDiagnostics.DctTableMissing,
+                    DiagnosticSeverity.Error,
+                    "A DCT component uses a quantization table that was never defined; the image is not decoded.",
+                    key: "quantization");
                 return false;
             }
 

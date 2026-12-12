@@ -1,3 +1,4 @@
+using Broadside.Diagnostics;
 using Broadside.Filters;
 using Broadside.Images;
 using Broadside.Objects;
@@ -12,14 +13,16 @@ namespace Broadside.Fuzz;
 /// through <see cref="PdfDocument.CreateImagesFromTiff"/>, <see cref="PdfDocument.CreateImageFromGif"/> or
 /// <see cref="PdfDocument.CreateImageFromBmp"/>; refusals are an <see cref="ArgumentException"/> made from the reader's
 /// <see cref="InvalidDataException"/> or a <see cref="NotSupportedException"/>, and anything else is a finding. Every image made must
-/// decode to exactly its width x height (at most its height for TIFF CCITT and JPEG data, which passes through undecoded), as must its
-/// soft mask, and be the same image when made again.
+/// decode to exactly its width x height (at most its height for TIFF CCITT and JPEG data, which passes through undecoded, or not at all
+/// when that decode records an error), as must its soft mask, and be the same image when made again.
 /// </summary>
 /// <remarks>TIFF 6.0; GIF89a; the Windows GDI bitmap formats; ISO 32000-2 §8.9.5, §7.4.6, §7.4.8, §11.6.5.2.</remarks>
 internal static class ImageImportTarget
 {
-    // A pixel limit that keeps a mutated header from asking for gigabytes; the readers check it before allocating.
-    private static readonly PdfOptions Options = new PdfOptions().WithMaxImagePixels(1 << 22);
+    // A pixel limit that keeps a mutated header from asking for gigabytes; the readers check it before allocating. The decoded
+    // length limit (64 MiB, above the 32 MiB of the largest image the pixel limit allows) bounds an animation's frames together,
+    // which a few bytes each could otherwise make whole screens of.
+    private static readonly PdfOptions Options = new PdfOptions().WithMaxImagePixels(1 << 22).WithMaxDecodedLength(1 << 26);
 
     // (samples, bits, photometric, compression): the TIFF layouts the synthesizer writes.
     private static readonly (int Samples, int Bits, int Photometric, int Compression)[] TiffLayouts =
@@ -155,13 +158,26 @@ internal static class ImageImportTarget
 
     private static void Check(PdfImage image)
     {
-        using DecodedImage decoded = image.Decode() ?? throw new InvalidOperationException("A made image does not decode.");
-
         // TIFF CCITT and JPEG data passes through undecoded (CCITTFaxDecode, DCTDecode), as CreateImageFromJpeg passes a JPEG file:
-        // damaged data stays damaged, and its decode stops at the damage with a diagnostic, as the jpeg-reader target accepts.
-        // Every image the importers decode and write themselves must decode whole.
+        // damaged data stays damaged, and its decode stops at the damage with a diagnostic, as the jpeg-reader target accepts. Damage
+        // before the first row (a missing quantization table) leaves nothing to decode, so such data may not decode at all, but only
+        // with an error recorded by that decode. Every image the importers decode and write themselves must decode whole.
         bool passedThrough = image.Dictionary.TryGetValue(FilterNames.Filter, out CosObject? filter)
             && (FilterNames.CcittFaxDecode.Equals(filter) || FilterNames.DctDecode.Equals(filter));
+        IReadOnlyList<Diagnostic> before = image.Document.Diagnostics;
+        DecodedImage? result = image.Decode();
+        if (result is null)
+        {
+            // The document keeps the most severe diagnostic of a code in place, so the decode's error may replace an earlier entry.
+            if (passedThrough && image.Document.Diagnostics.Except(before).Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("A made image does not decode.");
+        }
+
+        using DecodedImage decoded = result;
         if (decoded.Geometry.Width != image.Width || decoded.DecodedRows > image.Height || (!passedThrough && decoded.DecodedRows != image.Height))
         {
             throw new InvalidOperationException($"A made {image.Width} x {image.Height} image decodes to {decoded.Geometry.Width} x {decoded.DecodedRows}.");

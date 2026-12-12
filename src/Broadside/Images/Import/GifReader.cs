@@ -79,10 +79,12 @@ internal static class GifReader
 
     /// <summary>
     /// Composites every image on the logical screen and passes each composited frame, an 8-bit RGB image with its alpha, to
-    /// <paramref name="frame"/> (which disposes it); repairs that end the animation early go to <paramref name="repairs"/>.
+    /// <paramref name="frame"/> (which disposes it); repairs that end the animation early go to <paramref name="repairs"/>. The
+    /// frames decode to four bytes a pixel together; the animation ends before a frame after the first that would take them past
+    /// <paramref name="maxBytes"/> (a few bytes per frame can otherwise ask for a whole screen each).
     /// </summary>
     /// <exception cref="InvalidDataException">The header or the first image is malformed, or the screen is larger than <paramref name="maxPixels"/>.</exception>
-    public static void ReadFrames(ReadOnlySpan<byte> gif, long maxPixels, List<string> repairs, Action<ImportedImage> frame)
+    public static void ReadFrames(ReadOnlySpan<byte> gif, long maxPixels, long maxBytes, List<string> repairs, Action<ImportedImage> frame)
     {
         int position = ReadHeader(gif, out ReadOnlySpan<byte> global, out int screenWidth, out int screenHeight);
         int start = position;
@@ -119,6 +121,12 @@ internal static class GifReader
 
                 if (!found)
                 {
+                    break;
+                }
+
+                if (ImportCanvas.ExceedsBudget(frames, screenWidth, screenHeight, maxBytes, out string? stop))
+                {
+                    repairs.Add(stop);
                     break;
                 }
 

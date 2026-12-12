@@ -97,8 +97,8 @@ public sealed class ImageImportAllocationTests
         List<string> repairs = [];
         Action<ImportedImage> dispose = image => image.Dispose();
 
-        long forSmall = Allocations.Measure(() => GifReader.ReadFrames(small, long.MaxValue, repairs, dispose));
-        long forLarge = Allocations.Measure(() => GifReader.ReadFrames(large, long.MaxValue, repairs, dispose));
+        long forSmall = Allocations.Measure(() => GifReader.ReadFrames(small, long.MaxValue, long.MaxValue, repairs, dispose));
+        long forLarge = Allocations.Measure(() => GifReader.ReadFrames(large, long.MaxValue, long.MaxValue, repairs, dispose));
 
         Assert.InRange(forLarge, 0, forSmall);
     }
@@ -119,7 +119,7 @@ public sealed class ImageImportAllocationTests
 
     private static readonly Action<ImportedImage> DisposeImage = image => image.Dispose();
 
-    private static void ReadWebP(byte[] webp) => WebPReader.ReadFrames(webp, long.MaxValue, int.MaxValue, DisposeImage);
+    private static void ReadWebP(byte[] webp) => WebPReader.ReadFrames(webp, long.MaxValue, long.MaxValue, int.MaxValue, [], DisposeImage);
 
     internal static byte[] Tiff(int height, int compression, int predictor, int samples, int bits, int photometric)
     {
