@@ -16,8 +16,9 @@ namespace Broadside.Sanitizing;
 /// ISO 32000-2 §12.6 (actions), §7.7.4 (name dictionary), §12.7.3 (XFA), §7.11.4 and §14.13 (embedded and associated files), §14.3
 /// and §14.5 (metadata, page-piece dictionaries), §12.3.4 (thumbnails), §8.11 (optional content, also in tiling patterns §8.7.3,
 /// Type 3 glyphs §9.6.4 and alternate images §8.9.5.4), §9.3.6 (rendering mode 3). The actions are pruned by
-/// <see cref="ActionPruner"/>, which <see cref="Writing.PdfAConverter"/> shares; removals go through the owners the live views use
-/// (<see cref="PdfDocument.RemoveEmbeddedFile"/>, <see cref="PdfPage.RemoveAnnotation"/>).
+/// <see cref="ActionPruner"/>, which <see cref="Writing.PdfAConverter"/> shares; annotations are removed through the owner the live
+/// views use (<see cref="PdfPage.RemoveAnnotation"/>), and the <c>EmbeddedFiles</c> tree leaves the name dictionary whole, its nodes
+/// unedited.
 /// </remarks>
 internal sealed class DocumentSanitizer
 {
@@ -217,15 +218,10 @@ internal sealed class DocumentSanitizer
         {
             if (_document.Names?.EmbeddedFiles is { } tree)
             {
-                int removed = 0;
-                foreach (string name in tree.Select(entry => entry.Key.DecodeText()).Distinct(StringComparer.Ordinal).ToArray())
-                {
-                    if (_document.RemoveEmbeddedFile(name))
-                    {
-                        removed++;
-                    }
-                }
-
+                // The whole tree leaves the name dictionary below, so its nodes are not edited: removing keys one by one rebuilds a
+                // damaged tree in place, and a node the file also uses elsewhere (a damaged file's page tree root, say) would lose
+                // its Kids. A file specification a shared node still lists is data only; the walk below strips its EF.
+                int removed = tree.Select(entry => entry.Key.DecodeText()).Distinct(StringComparer.Ordinal).Count();
                 Count("embedded files (EmbeddedFiles name tree)", removed);
                 _filesRemoved |= removed > 0;
             }

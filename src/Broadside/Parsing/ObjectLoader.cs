@@ -845,7 +845,7 @@ internal sealed class ObjectLoader
         // load, and report on, the objects its stream lengths name, which the parse of the whole object may never ask for (issue
         // #620, third 1.1.0-rc.1 run). When the object ends inside the window and a stream length is indirect, it is parsed again,
         // loading them.
-        StreamLengthResolver? probe = final ? null : new StreamLengthResolver(this, context) { Probe = true };
+        StreamLengthProbe? probe = final ? null : new StreamLengthProbe(this, context);
         (CosObject value, CosRepairLog repairs, int bodyEnd, CosToken end, bool ended) = ParseBody(context, window, bodyStart, probe);
         if (!final && (!ended || repairs.Count > 0 || end.End >= window.Length))
         {
@@ -894,7 +894,7 @@ internal sealed class ObjectLoader
     /// <paramref name="resolver"/>, or with one that loads when it is <see langword="null"/>.
     /// </summary>
     private (CosObject Value, CosRepairLog Repairs, int BodyEnd, CosToken End, bool Ended) ParseBody(
-        in ObjectLoadContext context, ReadOnlySpan<byte> window, int bodyStart, StreamLengthResolver? resolver)
+        in ObjectLoadContext context, ReadOnlySpan<byte> window, int bodyStart, IStreamLengthResolver? resolver)
     {
         var repairs = new CosRepairLog(keepAll: true);
         var parser = new CosParser(window, repairs, bodyStart, resolver ?? new StreamLengthResolver(this, context), new StreamDataFactory(_source, context.Offset));
