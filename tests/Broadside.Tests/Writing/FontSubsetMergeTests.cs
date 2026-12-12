@@ -177,6 +177,31 @@ public sealed class FontSubsetMergeTests
     }
 
     [Fact]
+    public void A_subset_whose_W_array_the_font_view_ignores_merges_only_with_the_widths_it_advances_by()
+    {
+        // 1.1.0-rc.1 fuzz run 48928970216 (font-subset-merge): a W group that starts with a real (3.0) is malformed, so the font
+        // view ignores the array and every CID advances by DW (§9.7.4.3). The merge read the group as CID 3 of width 700, matched
+        // the other subset and gave CID 3 the width 700 the merged font then advanced by.
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages.Add(document.Pages[0].MediaBox);
+        CosReference left = AddType0(document, "AAAAAA+BroadsideTest", Program(blank: [4, 5]), map: null, [1, 3], "AC");
+        CosReference right = AddType0(document, "BBBBBB+BroadsideTest", Program(blank: [1, 4]), map: null, [3, 5], "CE");
+        var descendant = (CosDictionary)document.Resolve(((CosArray)((CosDictionary)document.Resolve(right))[new CosName("DescendantFonts")])[0]);
+        descendant[new CosName("W")] = new CosArray([new CosReal(3), new CosArray([new CosInteger(700)])]);
+        ShowCids(document, 0, left, [1, 3]);
+        ShowCids(document, 1, right, [3, 5]);
+        double before = document.Pages[1].ExtractText().Glyphs[0].Advance.X;
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, Merging()));
+
+        Assert.Equal(20, before, 6);
+        Assert.Equal(before, reopened.Pages[1].ExtractText().Glyphs[0].Advance.X, 6);
+        Assert.Equal(right, FontReference(reopened, 1));
+        Diagnostic diagnostic = Assert.Single(document.Diagnostics, item => item.Code == SavingDiagnostics.FontSubsetNotMerged.Name);
+        Assert.Contains("CID 3 has the width 1000, not 700", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_subset_whose_text_for_a_shared_CID_differs_is_left_alone()
     {
         using PdfDocument document = PdfDocument.Create();
