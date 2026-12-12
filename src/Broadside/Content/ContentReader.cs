@@ -36,7 +36,8 @@ internal enum ReaderIssues
 /// <param name="End">The offset one past the operator: past the keyword, or past <c>EI</c> for an inline image.</param>
 /// <param name="DataStart">For an inline image, the offset of its data.</param>
 /// <param name="DataLength">For an inline image, the length of its data.</param>
-internal readonly record struct ReadOperator(ContentOperatorCode Code, int Start, int KeywordStart, int KeywordLength, int End, int DataStart = 0, int DataLength = 0);
+/// <param name="EndScanned">For an inline image, whether the end of its data was found by scanning, so depends on the bytes after it (<see cref="InlineImageEnd.Find"/>).</param>
+internal readonly record struct ReadOperator(ContentOperatorCode Code, int Start, int KeywordStart, int KeywordLength, int End, int DataStart = 0, int DataLength = 0, bool EndScanned = false);
 
 /// <summary>
 /// Reads a decoded content stream as a sequence of operators, each preceded by its operands in an <see cref="OperandArena"/>, without
@@ -504,12 +505,12 @@ internal ref struct ContentReader
             dataStart++;
         }
 
-        int end = InlineImageEnd.Find(source, dataStart, ReadInlineLayout(), out dataStart, out int dataEnd, out bool repaired);
+        int end = InlineImageEnd.Find(source, dataStart, ReadInlineLayout(), out dataStart, out int dataEnd, out bool repaired, out bool scanned);
         if (end < 0)
         {
             Issue(ReaderIssues.InlineImageInvalid, keywordStart);
             _lexer.Position = source.Length;
-            return new ReadOperator(ContentOperatorCode.BeginInlineImage, first, keywordStart, 2, source.Length, dataStart, source.Length - dataStart);
+            return new ReadOperator(ContentOperatorCode.BeginInlineImage, first, keywordStart, 2, source.Length, dataStart, source.Length - dataStart, EndScanned: true);
         }
 
         if (repaired)
@@ -518,7 +519,7 @@ internal ref struct ContentReader
         }
 
         _lexer.Position = end + 2;
-        return new ReadOperator(ContentOperatorCode.BeginInlineImage, first, keywordStart, 2, end + 2, dataStart, Math.Max(0, dataEnd - dataStart));
+        return new ReadOperator(ContentOperatorCode.BeginInlineImage, first, keywordStart, 2, end + 2, dataStart, Math.Max(0, dataEnd - dataStart), scanned);
     }
 
     /// <summary>Reads what the inline image dictionary just read into the arena says about its data length, without allocating.</summary>
