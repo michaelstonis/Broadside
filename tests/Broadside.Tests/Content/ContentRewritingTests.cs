@@ -254,6 +254,55 @@ public sealed class ContentRewritingTests
     }
 
     [Fact]
+    public void An_inline_image_whose_end_was_found_by_scanning_is_pinned_with_l_when_an_edit_follows_it()
+    {
+        // ISO 32000-2 §8.9.7. The image has no L, so its EI is the first one followed by 75 bytes that read as content: here the
+        // window ends just before a control byte. Removing the rectangle pulls that byte into the window, so read again the image
+        // would end at the later EI and the text hidden in the unterminated string would become content (fuzz finding, redact
+        // target, run 48654281359). The rewrite writes the image with L, which ends it where it ended.
+        string content = HiddenAfterInlineImage();
+        using PdfDocument document = PdfDocument.Open(ContentPdf.Build(content));
+        PdfPage page = document.Pages[0];
+
+        page.RewriteContent(new ScriptedEditor(editor =>
+        {
+            editor.Remove(2);
+            editor.Remove(3);
+        }));
+
+        Assert.StartsWith("BI\n/L 1 ID\n]\nEI\n Q ", Decoded(document, page), StringComparison.Ordinal);
+        var events = new RecordingProcessor();
+        page.ProcessContent(events);
+        Assert.Equal(0, events.Count("BeginText"));
+        Assert.Equal(1, events.Count("PaintImage"));
+    }
+
+    [Fact]
+    public void An_inline_image_is_left_as_it_is_when_its_end_does_not_depend_on_what_follows_or_nothing_after_it_changes()
+    {
+        const string exactContent = "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI 10 10 5 5 re f";
+        using PdfDocument exact = PdfDocument.Open(ContentPdf.Build(exactContent));
+        exact.Pages[0].RewriteContent(new ScriptedEditor(editor => editor.Remove(2)));
+        Assert.Equal("BI /W 1 /H 1 /BPC 8 /CS /G ID x EI 10 10 5 5 re ", Decoded(exact, exact.Pages[0]));
+
+        string scanned = HiddenAfterInlineImage();
+        using PdfDocument before = PdfDocument.Open(ContentPdf.Build("0 g " + scanned));
+        before.Pages[0].RewriteContent(new ScriptedEditor(editor => editor.Remove(0)));
+        Assert.Equal(" " + scanned, Decoded(before, before.Pages[0]));
+    }
+
+    /// <summary>
+    /// An inline image without <c>L</c> ended by <c>EI</c>, a rectangle, then text inside an unterminated string, with a control byte
+    /// exactly one past the 75 bytes the reader looks at after the <c>EI</c>.
+    /// </summary>
+    private static string HiddenAfterInlineImage()
+    {
+        const string head = "BI ID ]EI Q 72 250 120 40 re f (";
+        int window = head.Length - (head.IndexOf("EI", StringComparison.Ordinal) + 2);
+        return head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET";
+    }
+
+    [Fact]
     public void A_rewritten_page_saves_compressed_and_reopens_with_the_rewritten_content()
     {
         string content = Encoding.ASCII.GetString(ContentSamples.PathHeavy(16 * 1024));

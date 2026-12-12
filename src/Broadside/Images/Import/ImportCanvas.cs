@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Broadside.Images.Import;
 
@@ -100,6 +102,27 @@ internal sealed class ImportCanvas : IDisposable
                 target[i + 3] = (byte)alpha;
             }
         }
+    }
+
+    /// <summary>
+    /// Returns whether one more composited frame, after the <paramref name="frames"/> already made, would take the animation's
+    /// decoded samples (four bytes a pixel: RGB and alpha) past <paramref name="maxBytes"/> (<see cref="PdfOptions.MaxDecodedLength"/>),
+    /// and if so the repair that ends the animation there. The first frame is always made; its size is bounded by
+    /// <see cref="PdfOptions.MaxImagePixels"/>.
+    /// </summary>
+    public static bool ExceedsBudget(int frames, int width, int height, long maxBytes, [NotNullWhen(true)] out string? repair)
+    {
+        long frameBytes = (long)width * height * 4;
+        if (frames == 0 || (frames + 1) * frameBytes <= maxBytes)
+        {
+            repair = null;
+            return false;
+        }
+
+        repair = string.Create(
+            CultureInfo.InvariantCulture,
+            $"The animation stops after frame {frames}: its {width} x {height} frames would decode to more than the {maxBytes} bytes allowed (PdfOptions.MaxDecodedLength).");
+        return true;
     }
 
     /// <summary>Copies the canvas into <paramref name="other"/>, a canvas of the same size.</summary>

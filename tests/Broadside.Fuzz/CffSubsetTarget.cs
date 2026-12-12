@@ -109,7 +109,7 @@ internal static class CffSubsetTarget
         }
 
         var parser = new CffFontProgramParser();
-        FontProgram original = parser.Parse(cff, new FontProgramContext())!;
+        FontProgram original = Original(cff);
         if (parser.Parse(built, new FontProgramContext()) is not CffFontProgram { Font: var mergedFont } program)
         {
             throw new InvalidOperationException("The merged program does not re-parse.");
@@ -156,7 +156,7 @@ internal static class CffSubsetTarget
         }
 
         var parser = new CffFontProgramParser();
-        FontProgram original = parser.Parse(cff, new FontProgramContext())!;
+        FontProgram original = Original(cff);
         if (parser.Parse(subset.Program, new FontProgramContext()) is not { } program || program.GlyphCount != subset.Glyphs.Length)
         {
             throw new InvalidOperationException($"The subset of {subset.Glyphs.Length} glyphs does not re-parse with that many glyphs.");
@@ -204,6 +204,18 @@ internal static class CffSubsetTarget
                 throw new InvalidOperationException($"Glyph {originalGlyph} ({status}) draws differently in the subset ({subsetStatus}) as glyph {glyph}.");
             }
         }
+    }
+
+    /// <summary>
+    /// The original program as the subsetter and the merger read it: bare CFF data through <see cref="CffFont.Read"/>. Not through
+    /// <see cref="CffFontProgramParser.Parse"/>, which takes data that starts with <c>OTTO</c> for an OpenType program: a "CFF "
+    /// table whose junk before the CFF header (which the reader skips, as pdf.js does) is <c>OTTO</c> parses there as a broken
+    /// OpenType program (1.1.0-rc.1 fuzz run 48654281359).
+    /// </summary>
+    private static CffFontProgram Original(ReadOnlyMemory<byte> cff)
+    {
+        var context = new FontProgramContext();
+        return new CffFontProgram(CffFont.Read(cff, context)!, context, FontProgramFormat.Cff, null, []);
     }
 
     /// <summary>Whether the glyph's Font DICT matrix turns its advance out of the program's x axis.</summary>

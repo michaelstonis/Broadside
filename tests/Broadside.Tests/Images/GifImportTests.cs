@@ -187,6 +187,28 @@ public sealed class GifImportTests
         Assert.Same(frame.Stream, Assert.Single(document.CreateImagesFromGif(gif)).Stream);
     }
 
+    [Fact]
+    public void An_animation_stops_before_its_frames_pass_the_decoded_length_limit()
+    {
+        // Fuzz finding (gif, second 1.1.0-rc.1 run): 141 frames of 45 x 21 pixels in 52 KB, each composited on a 301 x 9521 screen,
+        // kept the import busy for over ten seconds; nothing bounded the frames together. Each 40 x 30 frame here takes 4800 bytes.
+        byte[] palette = [0, 0, 0, 255, 255, 255];
+        GifFrame[] frames = [.. Enumerable.Range(0, 8).Select(i => new GifFrame(i, i, 2, 2, 1, -1, Fill(2, 2, (x, y) => (x + y + i) % 2)))];
+        byte[] gif = ImportSamples.AnimatedGif(40, 30, palette, frames);
+        using PdfDocument document = PdfDocument.Create(new PdfOptions().WithMaxDecodedLength(3 * 4800));
+
+        IReadOnlyList<PdfImage> images = document.CreateImagesFromGif(gif);
+
+        Assert.Equal(3, images.Count);
+        Diagnostic diagnostic = Assert.Single(document.Diagnostics);
+        Assert.Equal((ImageDiagnostics.ImageImportRepaired.Name, DiagnosticSeverity.Warning), (diagnostic.Code, diagnostic.Severity));
+        Assert.Contains("PdfOptions.MaxDecodedLength", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(images.Select(i => i.Stream), document.CreateImagesFromGif(gif).Select(i => i.Stream));
+
+        using PdfDocument unlimited = PdfDocument.Create();
+        Assert.Equal(8, unlimited.CreateImagesFromGif(gif).Count);
+    }
+
     private static byte[] Fill(int width, int height, Func<int, int, int> index) =>
         [.. Enumerable.Range(0, width * height).Select(i => (byte)index(i % width, i / width))];
 

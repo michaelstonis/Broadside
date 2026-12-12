@@ -1,6 +1,7 @@
 using Broadside.Graphics;
 using Broadside.Rendering;
 using Broadside.Rendering.WebGL;
+using Broadside.TestSupport;
 
 namespace Broadside.Rendering.WebGL.Tests;
 
@@ -8,6 +9,7 @@ namespace Broadside.Rendering.WebGL.Tests;
 /// The geometry cache that lets every tile of a zoom level reuse a path's tessellation: bounded by its budget, least recently used
 /// first, never evicting what the current or previous render drew, and remembering what it did not admit.
 /// </summary>
+[Collection(HeavyTestCollection.Name)]
 public sealed class GeometryCacheTests
 {
     private const int Vertices = 1536; // four chunks
@@ -161,14 +163,8 @@ public sealed class GeometryCacheTests
         }
 
         (PathVerb[] verbs, PathPoint[] points) = Pens.Polyline(false, coordinates);
-        long allocated = 0;
         ulong hash = 0;
-        for (int run = 0; run < 3; run++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            hash ^= Look(cache, verbs, points);
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+        long allocated = Allocations.Measure(() => hash ^= Look(cache, verbs, points));
 
         Assert.Equal(0, allocated);
         Assert.NotEqual(0UL, hash);

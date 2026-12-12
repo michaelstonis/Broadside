@@ -65,6 +65,7 @@ ObjectSyntax	NestingTooDeep	Warning	ISO 32000-2 §7.2, §7.3
 ObjectSyntax	StreamKeywordEndOfLine	Warning	ISO 32000-2 §7.2, §7.3
 ObjectSyntax	StreamLengthInvalid	Warning	ISO 32000-2 §7.2, §7.3
 ObjectSyntax	EndstreamMissing	Warning	ISO 32000-2 §7.2, §7.3
+ObjectSyntax	StreamNotIndirect	Warning	ISO 32000-2 §7.3.8.1
 Security	UnencryptedWrapperInvalid	Warning	ISO 32000-2 §7.6.7
 Security	EncryptedPayloadFilterUnknown	Information	ISO 32000-2 §7.6.7
 Security	EncryptedPayloadNotEncrypted	Warning	ISO 32000-2 §7.6.7

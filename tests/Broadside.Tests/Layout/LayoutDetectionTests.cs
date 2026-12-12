@@ -101,6 +101,44 @@ public sealed class LayoutDetectionTests
         Assert.Equal(Shape(document.ExtractLayout().Root), Shape(document.ExtractLayout().Root));
     }
 
+    [Fact]
+    public void A_region_whose_bands_all_share_columns_is_not_cut_again_and_again()
+    {
+        // Fuzz finding (layout-detection, run 48654281359): the bands of this page all had the same columns, so they went back
+        // together as the whole region, which was cut again columns first, failed the table and column searches again, and so on
+        // to the depth limit: 64 table searches over the same fragments, a timeout with a long heading row in them.
+        string content = string.Join('\n', new[]
+        {
+            "BT /F2 16 Tf 72 740 Td (Detected Tables) Tj ET",
+            "BT /F2 16 Tf 155.552 740 Td ( 662 m) Tj ET",
+            "BT /F2 16 Tf 205.36 740 Td ( 352 572 l S 432 680 m) Tj ET",
+            "BT /F1 10 Tf 77 727 Td (Part 12) Tj ET",
+            "BT /F1 10 Tf 257 727 Td (36) Tj ET",
+            "BT /F1 10 Tf 83.67 712 Td (is page tests table detection from ruling lines and from) Tj ET",
+            "BT /F1 10 Tf 77 709 Td (Part 13) Tj ET",
+            "BT /F1 10 Tf 72 700 Td (aligned white space, with merged cells and header rows.) Tj ET",
+            "BT /F1 10 Tf 277 595 Td (150) Tj ET",
+            "BT /F1 10 Tf 357 595 Td (160) Tj ET",
+            "BT /F1 10 Tf 357 577 Td (390) Tj ET",
+        });
+        byte[] file = new Broadside.Tests.Document.TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+        using PdfDocument document = PdfDocument.Open(file);
+
+        LayoutTree tree = document.ExtractLayout(new LayoutOptions().WithDetection(LayoutDetection.AllPages));
+        GeometryLayout detector = GeometryLayout.Rent();
+        int depth = detector.DeepestCut;
+        GeometryLayout.Return(detector);
+
+        Assert.True(tree.Pages[0].IsDetected);
+        Assert.InRange(depth, 0, 4);
+    }
+
     /// <summary>The node kinds and texts of a subtree, depth first.</summary>
     private static string Shape(LayoutNode node) =>
         $"{node.Kind}[{node.Text.Replace('\n', '|')}]({string.Join(", ", node.Children.Select(Shape))})";

@@ -304,6 +304,51 @@ public sealed class SvgImportTests
         Assert.Contains(document.Diagnostics, d => d.Kind == SvgDiagnostics.SvgValueInvalid);
     }
 
+    [Fact]
+    public void An_arc_whose_end_is_huge_has_its_centre_at_the_midpoint_and_stays_finite()
+    {
+        // Issue #620 (fuzz run on 1.1.0-rc.1, svg): the out-of-range radii are scaled up until the ellipse just fits (SVG 1.1 §F.6.6),
+        // which puts its centre at the midpoint of the ends. The general formula's fourth powers overflowed to NaN past 1e77.
+        var path = new SvgPath();
+
+        Assert.True(SvgPathParser.TryParse("M130 1e86 A20 20 0 0 1 150 80", path));
+        Assert.True(path.IsFinite);
+        Assert.Equal(80, path.Segments[^1].Y);
+    }
+
+    [Theory]
+    [InlineData("M1e308 0 l1e308 0 L0 5")]
+    [InlineData("M0 0 L5 5 l1e308 0 l1e308 0 L9 9")]
+    public void Path_data_whose_coordinates_overflow_draws_up_to_them_with_a_diagnostic(string data)
+    {
+        // SVG 1.1 §F.2: a coordinate past the range of a double is an error in the data, and the path is drawn up to it.
+        var path = new SvgPath();
+
+        Assert.False(SvgPathParser.TryParse(data, path));
+        Assert.True(path.IsFinite);
+    }
+
+    [Theory]
+    [InlineData("<path d=\"M10 100 Q 40 70 70 100 T 130 1e86 A 20 20 0 0 1 150 80\" fill=\"none\" stroke=\"black\"/>", true)]
+    [InlineData("<path d=\"M1e308 10 l1e308 0\" stroke=\"black\"/>", false)]
+    [InlineData("<rect x=\"1e308\" width=\"1e308\" height=\"10\" fill=\"url(#g)\"/>", false)]
+    [InlineData("<g opacity=\"0.5\"><polygon points=\"1e308,0 -1e308,0 0,1e308\" stroke=\"red\"/></g>", true)]
+    [InlineData("<defs><clipPath id=\"c\"><rect transform=\"scale(1e200) scale(1e200)\" width=\"10\" height=\"10\"/></clipPath></defs><rect width=\"10\" height=\"10\" clip-path=\"url(#c)\"/>", false)]
+    public void Shapes_whose_geometry_overflows_import_with_a_diagnostic(string shape, bool finite)
+    {
+        // Issue #620 (fuzz run on 1.1.0-rc.1, svg): a non-finite point reached the canvas inside a saved state, and the canvas's
+        // refusal surfaced as an InvalidOperationException from restoring the state with the path still open. A shape whose points
+        // cannot be written is left out (or drawn up to the error) with a diagnostic; one that can is drawn.
+        using PdfDocument document = PdfDocument.Create();
+        string svg = $"<svg {Ns} width=\"200\" height=\"120\"><defs><linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"red\"/>"
+            + $"<stop offset=\"1\" stop-color=\"blue\" stop-opacity=\"0.5\"/></linearGradient></defs>{shape}</svg>";
+
+        PdfFormXObject form = Import(document, svg);
+
+        Assert.NotNull(form.BoundingBox);
+        Assert.Equal(finite, !document.Diagnostics.Any(d => d.Kind == SvgDiagnostics.SvgValueInvalid));
+    }
+
     // ---- Transforms, colours and lengths ----
 
     [Theory]

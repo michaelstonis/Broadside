@@ -71,6 +71,16 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
     /// <summary>Gets the culler of this rasterizer's paths, for tests that tune it.</summary>
     internal PathCuller Culler => _backend.Culler;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a stroke of this render's own paints that covers the whole bitmap is drawn as the
+    /// bitmap (<see cref="Stroker.CoversAreas"/>); on by default, off only to compare with the outlined stroke.
+    /// </summary>
+    internal bool CoverStrokedAreas
+    {
+        get => _backend.Stroker.CoversAreas;
+        set => _backend.Stroker.CoversAreas = value;
+    }
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 
@@ -622,6 +632,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         /// <summary>Gets the culler of this backend's paths.</summary>
         public PathCuller Culler => _culler;
+
+        /// <summary>Gets the stroker of this backend's paths.</summary>
+        public Stroker Stroker => _stroker;
 
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {

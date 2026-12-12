@@ -167,6 +167,27 @@ public sealed class StructureWritingTests
     }
 
     [Fact]
+    public void A_k_entry_with_an_mcid_past_the_parent_tree_limit_does_not_move_the_allocation()
+    {
+        // Fuzz finding (structure-tree, run 48654281359): K named MCID 500002535, the allocation started past it and padded the
+        // page's parent-tree array with half a billion nulls (OutOfMemoryException), and the reader, which takes the first
+        // 1,000,000 entries, never found the element again.
+        using PdfDocument document = PdfDocument.Create();
+        PdfPage page = document.Pages[0];
+        PdfStructureTreeRoot root = document.CreateStructureTree();
+        PdfStructureElement claimed = root.AddElement(new PdfStructureType("P", PdfStructureNamespace.Pdf20));
+        claimed.Dictionary[new CosName("Pg")] = page.Reference!;
+        claimed.Dictionary[new CosName("K")] = new CosArray { new CosInteger(500_002_535), new CosInteger(2) };
+        PdfStructureElement paragraph = root.AddElement(new PdfStructureType("P", PdfStructureNamespace.Pdf20));
+
+        int mcid = paragraph.AddMarkedContent(page).Mcid;
+
+        Assert.Equal(3, mcid);
+        Assert.Same(paragraph.Dictionary, root.FindElement(page, mcid)!.Dictionary);
+        Assert.Throws<ArgumentOutOfRangeException>(() => paragraph.AddMarkedContent(page, 1_000_000));
+    }
+
+    [Fact]
     public void An_element_removed_as_an_object_is_gone_from_the_next_lookup()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("text-tagged-spanning-image.pdf"));

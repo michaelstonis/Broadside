@@ -128,6 +128,23 @@ public sealed class DctRepairTests
         Assert.Equal(("DctTableMissing", DiagnosticSeverity.Error), (diagnostic.Code, diagnostic.Severity));
     }
 
+    [Fact]
+    public void A_missing_quantization_table_is_reported_as_an_error_after_a_missing_Huffman_table_was_repaired()
+    {
+        // Fuzz run 48654281359 (tiff): the Annex K warning for the Huffman table took the code's one report, so the error that left
+        // the image undecoded was dropped and the decode failed with nothing but a warning.
+        byte[] jpeg = Jpeg("no-dht");
+        int dqt = FindMarker(jpeg, 0xDB);
+        jpeg[dqt + 1] = 0xFE; // the DQT segment becomes a comment
+
+        (byte[] samples, Broadside.Filters.FilterContext context) = DecodeBytes(jpeg);
+
+        Assert.Empty(samples);
+        Assert.Equal(
+            [("DctTableMissing", DiagnosticSeverity.Warning), ("DctTableMissing", DiagnosticSeverity.Error)],
+            context.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity)));
+    }
+
     [Theory]
     [InlineData(0xC3, "lossless")]
     [InlineData(0xC5, "differential sequential (hierarchical)")]

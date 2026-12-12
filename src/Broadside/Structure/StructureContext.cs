@@ -85,7 +85,8 @@ internal sealed class StructureContext
                 int next = 0;
                 foreach (int used in owned.Keys)
                 {
-                    next = Math.Max(next, used + 1);
+                    // An MCID past the parent-tree arrays a reader takes cannot clash with one allocated below them.
+                    next = used < MaxParentTreeArray ? Math.Max(next, used + 1) : next;
                 }
 
                 floors[stream] = next;

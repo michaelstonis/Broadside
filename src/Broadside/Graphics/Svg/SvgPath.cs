@@ -35,6 +35,9 @@ internal sealed class SvgPath
     /// <summary>Gets the segments.</summary>
     public IReadOnlyList<SvgSegment> Segments => _segments;
 
+    /// <summary>Gets a value indicating whether every point of the path is finite, so that it can be written as PDF path operators.</summary>
+    public bool IsFinite => IsFiniteFrom(0);
+
     /// <summary>Gets a value indicating whether the path has at least one segment that draws.</summary>
     public bool IsEmpty => _segments.Count == 0 || _segments.TrueForAll(static segment => segment.Kind == SvgSegmentKind.Move);
 
@@ -46,6 +49,25 @@ internal sealed class SvgPath
 
     /// <summary>Gets a value indicating whether a subpath has been begun.</summary>
     public bool HasCurrentPoint { get; private set; }
+
+    /// <summary>Returns whether every point of the segments from <paramref name="index"/> on is finite.</summary>
+    public bool IsFiniteFrom(int index)
+    {
+        for (int i = index; i < _segments.Count; i++)
+        {
+            SvgSegment segment = _segments[i];
+            if (!(double.IsFinite(segment.X) && double.IsFinite(segment.Y) && double.IsFinite(segment.X1) && double.IsFinite(segment.Y1)
+                && double.IsFinite(segment.X2) && double.IsFinite(segment.Y2)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Removes the segments from <paramref name="count"/> on.</summary>
+    public void Truncate(int count) => _segments.RemoveRange(count, _segments.Count - count);
 
     public void MoveTo(double x, double y)
     {
@@ -112,16 +134,23 @@ internal sealed class SvgPath
         double x1p = (cos * dx) + (sin * dy);
         double y1p = (-sin * dx) + (cos * dy);
         double lambda = ((x1p * x1p) / (rx * rx)) + ((y1p * y1p) / (ry * ry));
-        if (lambda > 1)
+        double coefficient;
+        if (lambda >= 1)
         {
+            // F.6.6: the radii are scaled up until the ellipse just reaches both ends, so its centre is their midpoint. The general
+            // formula below gives the same zero up to rounding, but its fourth powers overflow to NaN for coordinates past 1e77.
             double root = Math.Sqrt(lambda);
             rx *= root;
             ry *= root;
+            coefficient = 0;
+        }
+        else
+        {
+            double numerator = (rx * rx * ry * ry) - (rx * rx * y1p * y1p) - (ry * ry * x1p * x1p);
+            double denominator = (rx * rx * y1p * y1p) + (ry * ry * x1p * x1p);
+            coefficient = denominator == 0 ? 0 : Math.Sqrt(Math.Max(0, numerator / denominator));
         }
 
-        double numerator = (rx * rx * ry * ry) - (rx * rx * y1p * y1p) - (ry * ry * x1p * x1p);
-        double denominator = (rx * rx * y1p * y1p) + (ry * ry * x1p * x1p);
-        double coefficient = denominator == 0 ? 0 : Math.Sqrt(Math.Max(0, numerator / denominator));
         if (largeArc == sweep)
         {
             coefficient = -coefficient;
@@ -283,6 +312,16 @@ internal sealed class SvgPath
         foreach (SvgSegment segment in _segments)
         {
             PathPoint end = matrix.Transform(segment.X, segment.Y);
+            PathPoint c1 = matrix.Transform(segment.X1, segment.Y1);
+            PathPoint c2 = matrix.Transform(segment.X2, segment.Y2);
+            if (!(double.IsFinite(end.X) && double.IsFinite(end.Y)
+                && (segment.Kind != SvgSegmentKind.Cubic || (double.IsFinite(c1.X) && double.IsFinite(c1.Y) && double.IsFinite(c2.X) && double.IsFinite(c2.Y)))))
+            {
+                // The canvas takes finite coordinates only; the importer checks paths with IsFinite and reports them, so this only
+                // keeps a path that overflowed after that check drawn up to the point that did (SVG 1.1 §F.2).
+                break;
+            }
+
             switch (segment.Kind)
             {
                 case SvgSegmentKind.Move:
@@ -293,8 +332,6 @@ internal sealed class SvgPath
                     canvas.LineTo(end.X, end.Y);
                     break;
                 case SvgSegmentKind.Cubic when begun:
-                    PathPoint c1 = matrix.Transform(segment.X1, segment.Y1);
-                    PathPoint c2 = matrix.Transform(segment.X2, segment.Y2);
                     canvas.CurveTo(c1.X, c1.Y, c2.X, c2.Y, end.X, end.Y);
                     break;
                 case SvgSegmentKind.Close when begun:
@@ -367,112 +404,144 @@ internal static class SvgPathParser
             bool relative = char.IsAsciiLetterLower(command);
             double ox = relative ? path.CurrentX : 0;
             double oy = relative ? path.CurrentY : 0;
-            switch (char.ToUpperInvariant(command))
+            int before = path.Segments.Count;
+            if (!Command(data, ref position, path, ref command, relative, ox, oy, a, previous, ref lastControlX, ref lastControlY))
             {
-                case 'M':
-                    if (!Read(data, ref position, a[..2]))
-                    {
-                        return false;
-                    }
+                return false;
+            }
 
-                    path.MoveTo(ox + a[0], oy + a[1]);
+            if (!path.IsFiniteFrom(before))
+            {
+                // A coordinate past the range of a double (a relative one added to a huge current point, or an arc through one): an
+                // error in the data, so the path is drawn up to the command (§F.2).
+                path.Truncate(before);
+                return false;
+            }
 
-                    // Further pairs after a moveto are implicit linetos.
-                    command = relative ? 'l' : 'L';
-                    break;
-                case 'L':
-                    if (!Read(data, ref position, a[..2]))
-                    {
-                        return false;
-                    }
+            previous = command;
+        }
+    }
 
-                    path.LineTo(ox + a[0], oy + a[1]);
-                    break;
-                case 'H':
-                    if (!Read(data, ref position, a[..1]))
-                    {
-                        return false;
-                    }
+    /// <summary>Reads the arguments of one command and adds its segments to <paramref name="path"/>.</summary>
+    /// <returns><see langword="false"/> when the arguments are missing or malformed.</returns>
+    private static bool Command(
+        ReadOnlySpan<char> data,
+        ref int position,
+        SvgPath path,
+        ref char command,
+        bool relative,
+        double ox,
+        double oy,
+        Span<double> a,
+        char previous,
+        ref double lastControlX,
+        ref double lastControlY)
+    {
+        switch (char.ToUpperInvariant(command))
+        {
+            case 'M':
+                if (!Read(data, ref position, a[..2]))
+                {
+                    return false;
+                }
 
-                    path.LineTo(ox + a[0], path.CurrentY);
-                    break;
-                case 'V':
-                    if (!Read(data, ref position, a[..1]))
-                    {
-                        return false;
-                    }
+                path.MoveTo(ox + a[0], oy + a[1]);
 
-                    path.LineTo(path.CurrentX, oy + a[0]);
-                    break;
-                case 'C':
-                    if (!Read(data, ref position, a[..6]))
-                    {
-                        return false;
-                    }
+                // Further pairs after a moveto are implicit linetos.
+                command = relative ? 'l' : 'L';
+                break;
+            case 'L':
+                if (!Read(data, ref position, a[..2]))
+                {
+                    return false;
+                }
 
-                    path.CubicTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3], ox + a[4], oy + a[5]);
-                    lastControlX = ox + a[2];
-                    lastControlY = oy + a[3];
-                    break;
-                case 'S':
-                    {
-                        if (!Read(data, ref position, a[..4]))
-                        {
-                            return false;
-                        }
+                path.LineTo(ox + a[0], oy + a[1]);
+                break;
+            case 'H':
+                if (!Read(data, ref position, a[..1]))
+                {
+                    return false;
+                }
 
-                        (double x1, double y1) = char.ToUpperInvariant(previous) is 'C' or 'S'
-                            ? ((2 * path.CurrentX) - lastControlX, (2 * path.CurrentY) - lastControlY)
-                            : (path.CurrentX, path.CurrentY);
-                        path.CubicTo(x1, y1, ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
-                        lastControlX = ox + a[0];
-                        lastControlY = oy + a[1];
-                        break;
-                    }
+                path.LineTo(ox + a[0], path.CurrentY);
+                break;
+            case 'V':
+                if (!Read(data, ref position, a[..1]))
+                {
+                    return false;
+                }
 
-                case 'Q':
+                path.LineTo(path.CurrentX, oy + a[0]);
+                break;
+            case 'C':
+                if (!Read(data, ref position, a[..6]))
+                {
+                    return false;
+                }
+
+                path.CubicTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3], ox + a[4], oy + a[5]);
+                lastControlX = ox + a[2];
+                lastControlY = oy + a[3];
+                break;
+            case 'S':
+                {
                     if (!Read(data, ref position, a[..4]))
                     {
                         return false;
                     }
 
-                    path.QuadraticTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
+                    (double x1, double y1) = char.ToUpperInvariant(previous) is 'C' or 'S'
+                        ? ((2 * path.CurrentX) - lastControlX, (2 * path.CurrentY) - lastControlY)
+                        : (path.CurrentX, path.CurrentY);
+                    path.CubicTo(x1, y1, ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
                     lastControlX = ox + a[0];
                     lastControlY = oy + a[1];
                     break;
-                case 'T':
-                    {
-                        if (!Read(data, ref position, a[..2]))
-                        {
-                            return false;
-                        }
+                }
 
-                        (double x1, double y1) = char.ToUpperInvariant(previous) is 'Q' or 'T'
-                            ? ((2 * path.CurrentX) - lastControlX, (2 * path.CurrentY) - lastControlY)
-                            : (path.CurrentX, path.CurrentY);
-                        path.QuadraticTo(x1, y1, ox + a[0], oy + a[1]);
-                        lastControlX = x1;
-                        lastControlY = y1;
-                        break;
-                    }
+            case 'Q':
+                if (!Read(data, ref position, a[..4]))
+                {
+                    return false;
+                }
 
-                case 'A':
-                    if (!Read(data, ref position, a[..3])
-                        || !ReadFlag(data, ref position, out bool large)
-                        || !ReadFlag(data, ref position, out bool sweep)
-                        || !Read(data, ref position, a.Slice(3, 2)))
+                path.QuadraticTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
+                lastControlX = ox + a[0];
+                lastControlY = oy + a[1];
+                break;
+            case 'T':
+                {
+                    if (!Read(data, ref position, a[..2]))
                     {
                         return false;
                     }
 
-                    path.ArcTo(a[0], a[1], a[2], large, sweep, ox + a[3], oy + a[4]);
+                    (double x1, double y1) = char.ToUpperInvariant(previous) is 'Q' or 'T'
+                        ? ((2 * path.CurrentX) - lastControlX, (2 * path.CurrentY) - lastControlY)
+                        : (path.CurrentX, path.CurrentY);
+                    path.QuadraticTo(x1, y1, ox + a[0], oy + a[1]);
+                    lastControlX = x1;
+                    lastControlY = y1;
                     break;
-                default:
-                    return false;
-            }
+                }
 
-            previous = command;
+            case 'A':
+                if (!Read(data, ref position, a[..3])
+                    || !ReadFlag(data, ref position, out bool large)
+                    || !ReadFlag(data, ref position, out bool sweep)
+                    || !Read(data, ref position, a.Slice(3, 2)))
+                {
+                    return false;
+                }
+
+                path.ArcTo(a[0], a[1], a[2], large, sweep, ox + a[3], oy + a[4]);
+                break;
+            default:
+                return false;
         }
+
+        return true;
     }
 
     private static bool Read(ReadOnlySpan<char> data, ref int position, Span<double> values)

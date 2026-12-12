@@ -82,8 +82,12 @@ internal static class RangeResponseTarget
                 // A linearized file is read remotely through its first-page section and hint tables, which may disagree with a
                 // damaged page tree read whole; only a file without them must read the same both ways. A missing page tree is
                 // rebuilt by scanning the whole file only when read locally (issue #620, a known limitation), so a file either
-                // read repairs that way is not compared either.
-                if (!(local?.IsLinearized ?? document.IsLinearized) && !RepairedPageTree(document) && !(local is not null && RepairedPageTree(local))
+                // read repairs that way is not compared either. Either read counts: a damaged file may read as linearized remotely,
+                // from its first-page section as Annex G, G.2 allows, while the local read, which a missing startxref sends to a
+                // scan of the whole file, finds another object under the parameter dictionary's number and reads it as ordinary
+                // (issue #620, second 1.1.0-rc.1 run; the same file with its startxref intact reads alike both ways).
+                bool linearized = document.IsLinearized || local is { IsLinearized: true };
+                if (!linearized && !RepairedPageTree(document) && !(local is not null && RepairedPageTree(local))
                     && local?.Pages.Count != document.Pages.Count)
                 {
                     throw new InvalidOperationException($"An honest server's file has {document.Pages.Count} pages remotely and {local?.Pages.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "no document"} from memory.");

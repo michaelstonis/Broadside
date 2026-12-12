@@ -352,15 +352,17 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
     /// (<c>ParentTreeNextKey</c> advances), and its parent-tree array lists this element at the MCID: the MCID is the first one that
     /// array and the tree's <c>K</c> entries do not use. MCIDs already in the content but in neither are not seen; pass them to
     /// <see cref="AddMarkedContent(PdfPage, int)"/>. The item is written as an integer when the element's <c>Pg</c> is the page (an
-    /// element without <c>Pg</c> gets this page), else as an MCR dictionary with its own <c>Pg</c>.
+    /// element without <c>Pg</c> gets this page), else as an MCR dictionary with its own <c>Pg</c>. <c>K</c> entries naming MCIDs of
+    /// 1,000,000 or more, past the longest parent-tree array the reader takes, do not move the allocation.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The content already uses every MCID below 1,000,000, the longest parent-tree array the reader takes.</exception>
     public PdfMarkedContentReference AddMarkedContent(PdfPage page) => StructureWriter.AddMarkedContent(_context, this, page, null, null);
 
     /// <summary>Makes the marked-content sequence <paramref name="mcid"/> of <paramref name="page"/>'s content the element's last content item.</summary>
     /// <param name="page">The page whose content holds the sequence.</param>
     /// <param name="mcid">The sequence's MCID.</param>
     /// <returns>The content item.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mcid"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mcid"/> is negative, or 1,000,000 or more: the parent-tree array is padded to the MCID and the reader takes only its first 1,000,000 entries.</exception>
     /// <exception cref="InvalidOperationException">The parent tree already lists an element for that MCID of the page's content.</exception>
     /// <remarks>ISO 32000-2 §14.7.5.2, §14.7.5.4. See <see cref="AddMarkedContent(PdfPage)"/>.</remarks>
     public PdfMarkedContentReference AddMarkedContent(PdfPage page, int mcid) => StructureWriter.AddMarkedContent(_context, this, page, null, mcid);
@@ -369,6 +371,7 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
     /// <param name="page">The page the form is drawn on.</param>
     /// <param name="form">The form XObject whose content will hold the sequence; it must be an indirect object.</param>
     /// <returns>The content item: an MCR with <c>Stm</c> naming the form.</returns>
+    /// <exception cref="InvalidOperationException">The content already uses every MCID below 1,000,000, the longest parent-tree array the reader takes.</exception>
     /// <remarks>
     /// ISO 32000-2 §14.7.5.2 (Table 357, <c>Stm</c>), §14.7.5.4: MCIDs are scoped to their content stream, so the form gets its own
     /// <c>StructParents</c> key and parent-tree array.
@@ -384,6 +387,7 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
     /// <param name="form">The form XObject whose content holds the sequence; it must be an indirect object.</param>
     /// <param name="mcid">The sequence's MCID.</param>
     /// <returns>The content item.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mcid"/> is negative, or 1,000,000 or more (see <see cref="AddMarkedContent(PdfPage, int)"/>).</exception>
     /// <remarks>ISO 32000-2 §14.7.5.2, §14.7.5.4. See <see cref="AddMarkedContent(PdfPage, PdfFormXObject)"/>.</remarks>
     public PdfMarkedContentReference AddMarkedContent(PdfPage page, PdfFormXObject form, int mcid)
     {

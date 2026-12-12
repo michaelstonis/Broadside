@@ -74,7 +74,7 @@ internal static class FontSubsetMergeTarget
 
     /// <summary>
     /// Whether the glyph's own font selects a glyph other than 0 for its code (an embedded program's glyph, §9.6.5, §9.7.4.2) that
-    /// is not a blank of width 0. FontSubsetMerge takes a simple font's code whose glyph draws nothing, has width 0 and has no
+    /// is not a blank of width 0 (a Type 0 font's CID: a blank of the default width). FontSubsetMerge takes a simple font's code whose glyph draws nothing, has width 0 and has no
     /// ToUnicode entry for one its subset left out, as a subset writes it, and lets another font's glyph, width and text replace it
     /// (1.1.0-rc.1 fuzz run; listed in docs/known-limitations.md).
     /// </summary>
@@ -82,7 +82,7 @@ internal static class FontSubsetMergeTarget
     {
         Fonts.PdfTrueTypeFont font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
         Fonts.PdfType1Font font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
-        Fonts.PdfType0Font { DescendantFont: { Program: not null } descendant } => descendant.GetGlyphId((int)glyph.CharacterCode) > 0,
+        Fonts.PdfType0Font { DescendantFont: { Program: not null } descendant } type0 => descendant.GetGlyphId((int)glyph.CharacterCode) is > 0 and int id && !Blank(type0, descendant, (int)glyph.CharacterCode, id),
         _ => true,
     };
 
@@ -93,6 +93,20 @@ internal static class FontSubsetMergeTarget
         return font.GetWidth(code) == 0
             && font.ToUnicodeMap?.TryMap(code, 1, buffer, out _, out _) is not true
             && font.Program!.GetOutline(glyph, new Fonts.GlyphOutline()) == Fonts.GlyphOutlineStatus.Empty;
+    }
+
+    /// <summary>
+    /// Whether a Type 0 font's CID draws nothing, has no width of its own (no <c>W</c> entry: the default width) and has no
+    /// ToUnicode entry: FontSubsetMerge takes such a CID as one the subset left out, as it does a simple font's blank code, and lets
+    /// another font of the set that shows it give it its glyph, width and text (1.1.0-rc.1 fuzz run 48654281359; listed in
+    /// docs/known-limitations.md). When no font of the set shows it, the merge keeps the text extraction read for it.
+    /// </summary>
+    private static bool Blank(Fonts.PdfType0Font font, Fonts.PdfCidFont descendant, int cid, int glyph)
+    {
+        Span<char> buffer = stackalloc char[Fonts.FontUnicode.MaxLength];
+        return descendant.GetWidth(cid) == descendant.DefaultWidth
+            && font.ToUnicodeMap?.TryMap((uint)cid, 2, buffer, out _, out _) is not true
+            && descendant.Program!.GetOutline(glyph, new Fonts.GlyphOutline()) == Fonts.GlyphOutlineStatus.Empty;
     }
 
     private static byte[] Save(PdfDocument document, PdfSaveOptions options)

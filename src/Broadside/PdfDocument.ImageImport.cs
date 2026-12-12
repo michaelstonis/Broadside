@@ -142,8 +142,9 @@ public sealed partial class PdfDocument
     /// image, its Graphic Control Extension's disposal method is applied: 0 and 1 keep it, 2 restores its rectangle to the background
     /// (transparent, as browsers show it), 3 restores the canvas as it was before the image. Each frame is written as
     /// <c>FlateDecode</c> data with the PNG predictors. Data that ends early in a frame keeps what decoded; a damaged frame after the
-    /// first ends the animation there; both are recorded as <see cref="ImageDiagnostics.ImageImportRepaired"/> diagnostics. Delays
-    /// and the loop count are not kept. A mutation.
+    /// first ends the animation there, as does a frame after the first that would take the frames' samples (four bytes a pixel of
+    /// the logical screen each) past <see cref="PdfOptions.MaxDecodedLength"/>; each is recorded as an
+    /// <see cref="ImageDiagnostics.ImageImportRepaired"/> diagnostic. Delays and the loop count are not kept. A mutation.
     /// </remarks>
     public IReadOnlyList<PdfImage> CreateImagesFromGif(ReadOnlySpan<byte> gif)
     {
@@ -173,7 +174,7 @@ public sealed partial class PdfDocument
         var repairs = new List<string>();
         try
         {
-            GifReader.ReadFrames(gif, Streams.MaxImagePixels, repairs, image =>
+            GifReader.ReadFrames(gif, Streams.MaxImagePixels, Streams.MaxDecodedLength, repairs, image =>
             {
                 using (image)
                 {
@@ -229,7 +230,7 @@ public sealed partial class PdfDocument
         PdfImage? first = null;
         try
         {
-            WebPReader.ReadFrames(webp, Streams.MaxImagePixels, 1, image =>
+            WebPReader.ReadFrames(webp, Streams.MaxImagePixels, Streams.MaxDecodedLength, 1, [], image =>
             {
                 using (image)
                 {
@@ -253,7 +254,10 @@ public sealed partial class PdfDocument
     /// ISO 32000-2 §8.9.5 and §11.6.5.2; RFC 9649 §2.7.1.1 and §2.7.2. Each frame (<c>ANMF</c>) is drawn on the canvas, transparent at
     /// the start, at its offset: alpha-blended over the canvas (non-premultiplied, in libwebp's arithmetic) or replacing it, as its
     /// blending method says; a frame whose disposal method is 1 has its rectangle cleared to transparent before the next frame.
-    /// Every frame is decoded as for <see cref="CreateImageFromWebP"/>. Durations and the loop count are not kept. A mutation.
+    /// Every frame is decoded as for <see cref="CreateImageFromWebP"/>. The animation ends, with an
+    /// <see cref="ImageDiagnostics.ImageImportRepaired"/> diagnostic, before a frame after the first that would take the frames'
+    /// samples (four bytes a pixel of the canvas each) past <see cref="PdfOptions.MaxDecodedLength"/>. Durations and the loop count are
+    /// not kept. A mutation.
     /// </remarks>
     public IReadOnlyList<PdfImage> CreateImagesFromWebP(ReadOnlySpan<byte> webp)
     {
@@ -274,9 +278,10 @@ public sealed partial class PdfDocument
         }
 
         var images = new List<PdfImage>(count);
+        var repairs = new List<string>();
         try
         {
-            WebPReader.ReadFrames(webp, Streams.MaxImagePixels, count, image =>
+            WebPReader.ReadFrames(webp, Streams.MaxImagePixels, Streams.MaxDecodedLength, count, repairs, image =>
             {
                 using (image)
                 {
@@ -287,6 +292,11 @@ public sealed partial class PdfDocument
         catch (InvalidDataException e)
         {
             throw new ArgumentException(e.Message, nameof(webp), e);
+        }
+
+        foreach (string repair in repairs)
+        {
+            _diagnostics.Report(ImageDiagnostics.ImageImportRepaired, DiagnosticSeverity.Warning, repair);
         }
 
         return images;

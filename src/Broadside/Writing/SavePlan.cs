@@ -395,6 +395,7 @@ internal static class SavePlan
         CrossReference crossReference = loader.CrossReference;
         CosDictionary sourceTrailer = crossReference.Trailer;
         RefuseRebuiltCrossReference(crossReference, loader.Header.Offset);
+        RefuseObjectRunningToEndOfFile(loader);
         EncryptionPlan encryption = EncryptionPlan.Create(loader, security, options, incremental: true);
 
         var objects = new List<WriterObject>();
@@ -533,6 +534,25 @@ internal static class SavePlan
         {
             throw new NotSupportedException(
                 "The document's newest cross-reference section lies before its %PDF- header, where no offset relative to the header can point; an incremental update could not name it as its Prev. Save a complete file instead.");
+        }
+    }
+
+    /// <summary>
+    /// Refuses, before anything is written, an update of a damaged file one of whose objects read so far runs to the end of the file
+    /// (<see cref="ObjectLoader.ObjectRunsToEndOfFile"/>; issue #620, second 1.1.0-rc.1 run): an unterminated string, array or
+    /// dictionary with no <c>endobj</c> after it. The update is appended after it (§7.5.6), so a reader of the updated file reads the
+    /// update's bytes as part of that object, which then differs from what the document read: an encryption dictionary that ran to the
+    /// end of the file lost its <c>P</c> or <c>U</c> entry that way, and the updated file could not be opened. A complete file is
+    /// written from what the document read and is unaffected.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.3.10, §7.5.6.</remarks>
+    /// <exception cref="NotSupportedException">An object read so far runs to the end of the file.</exception>
+    private static void RefuseObjectRunningToEndOfFile(ObjectLoader loader)
+    {
+        if (loader.ObjectRunsToEndOfFile)
+        {
+            throw new NotSupportedException(
+                "An object of the document is damaged and runs to the end of the file; an incremental update appended after it would be read as part of that object. Save a complete file instead.");
         }
     }
 
