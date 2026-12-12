@@ -58,6 +58,8 @@ internal sealed class RedactionEditor : ContentEditor
     private bool _textHit;
     private Matrix _textStart;
     private bool _textVertical;
+    private CosName? _unitFont;
+    private double _unitSize;
 
     private int _pathStart = -1;
     private bool _afterPaint;
@@ -176,6 +178,7 @@ internal sealed class RedactionEditor : ContentEditor
                 _textVertical = false;
                 _glyphCount = 0;
                 _textHit = false;
+                _unitFont = null;
                 _pathInterrupted |= _pathStart >= 0;
                 break;
             case ContentOperatorCode.Clip or ContentOperatorCode.ClipEvenOdd:
@@ -220,17 +223,27 @@ internal sealed class RedactionEditor : ContentEditor
 
         _textVertical = glyph.IsVertical;
         double adjustment = 0;
+        bool unit = false;
         if (hit)
         {
             double size = context.State.FontSize;
             double scaling = context.State.HorizontalScaling;
-            if (glyph.IsVertical)
+            double advance = glyph.IsVertical ? glyph.AdvanceY : glyph.AdvanceX;
+            double scale = glyph.IsVertical ? size : size * scaling;
+            adjustment = scale == 0 ? double.NaN : -advance * 1000 / scale;
+            if (!double.IsFinite(adjustment))
             {
-                adjustment = size == 0 ? 0 : -glyph.AdvanceY * 1000 / size;
-            }
-            else
-            {
-                adjustment = size * scaling == 0 ? 0 : -glyph.AdvanceX * 1000 / (size * scaling);
+                // A TJ number moves by n/1000 of the font size (Table 107), so at a size of 0 it cannot move at all, while the
+                // spacing still advances each glyph (§9.4.4). The removed glyph's advance is moved at a size of 1, between Tf
+                // operators that select the font at 1 and set it back.
+                adjustment = 0;
+                double unitScale = glyph.IsVertical ? 1 : scaling;
+                if (advance != 0 && unitScale != 0 && glyph.Font is { } unitFont)
+                {
+                    UnitFont(unitFont, size);
+                    adjustment = -advance * 1000 / unitScale;
+                    unit = true;
+                }
             }
 
             _textHit = true;
@@ -243,7 +256,49 @@ internal sealed class RedactionEditor : ContentEditor
             Array.Resize(ref _glyphs, _glyphs.Length * 2);
         }
 
-        _glyphs[_glyphCount++] = new GlyphRecord(glyph.SourceIndex, glyph.CodeLength, hit, adjustment);
+        _glyphs[_glyphCount++] = new GlyphRecord(glyph.SourceIndex, glyph.CodeLength, hit, adjustment, unit);
+    }
+
+    /// <summary>
+    /// Finds the name the run's resources give <paramref name="font"/>, adding a private one when they have none (a font set by
+    /// <c>gs</c>, or inherited by a form), so that the text operator being rebuilt can select it at a size of 1 and set it back to
+    /// <paramref name="size"/>.
+    /// </summary>
+    private void UnitFont(PdfFont font, double size)
+    {
+        if (_unitFont is not null)
+        {
+            return;
+        }
+
+        PdfDocument document = _session.Document;
+        CosDictionary? fonts = document.Resolve(_resources is not null && _resources.TryGetValue(FontNames.Font, out CosObject? value) ? value : null) as CosDictionary;
+        if (fonts is not null)
+        {
+            foreach (KeyValuePair<CosName, CosObject> pair in fonts)
+            {
+                if (ReferenceEquals(document.Resolve(pair.Value), font.Dictionary))
+                {
+                    _unitFont = pair.Key;
+                    _unitSize = size;
+                    return;
+                }
+            }
+        }
+
+        CosDictionary resources = Shallow(_resources);
+        CosDictionary copy = Shallow(fonts);
+        CosName name;
+        for (int suffix = 0; copy.ContainsKey(name = new CosName("RedactionFont" + suffix)); suffix++)
+        {
+        }
+
+        copy[name] = font.Reference is { } reference ? reference : font.Dictionary;
+        resources[FontNames.Font] = copy;
+        _owner[KnownNames.Resources] = resources;
+        _resources = resources;
+        _unitFont = name;
+        _unitSize = size;
     }
 
     public override void PaintPath(in PathEvent path, ContentContext context)
@@ -742,7 +797,14 @@ internal sealed class RedactionEditor : ContentEditor
     /// </summary>
     private void ReplaceWithAdvance(int index, ContentContext context)
     {
-        TextAdvance.Write(_writer, _textCode, _textStart, _textVertical, context);
+        ref readonly GraphicsState state = ref context.State;
+        double scale = _textVertical ? state.FontSize : state.FontSize * state.HorizontalScaling;
+        if (state.Font is { } font && !double.IsFinite(1000 / scale) && (_textVertical || state.HorizontalScaling != 0))
+        {
+            UnitFont(font, state.FontSize);
+        }
+
+        TextAdvance.Write(_writer, _textCode, _textStart, _textVertical, context, _unitFont);
         Replace(index, _writer.Written);
     }
 
@@ -759,7 +821,7 @@ internal sealed class RedactionEditor : ContentEditor
 
         ContentOperands operands = _arena.Operands;
         _writer.Clear();
-        var builder = new AdjustedTextBuilder(_writer);
+        var builder = new AdjustedTextBuilder(_writer, _unitFont, _unitSize);
         int glyph = 0;
         switch (_textCode)
         {
@@ -823,20 +885,26 @@ internal sealed class RedactionEditor : ContentEditor
     /// <param name="CodeLength">The number of bytes of its code.</param>
     /// <param name="Removed">Whether it is under an area.</param>
     /// <param name="Adjustment">For a removed glyph, the <c>TJ</c> number that moves as far as its advance.</param>
-    internal readonly record struct GlyphRecord(int SourceIndex, int CodeLength, bool Removed, double Adjustment);
+    /// <param name="Unit">Whether <paramref name="Adjustment"/> is at a font size of 1, the operator's size being 0.</param>
+    internal readonly record struct GlyphRecord(int SourceIndex, int CodeLength, bool Removed, double Adjustment, bool Unit = false);
 
     private record struct MarkedEntry(int Operator, int? Mcid, CosDictionary? Replacement, CosName? Tag)
     {
         public bool Removed { get; set; }
     }
 
-    /// <summary>Writes the <c>[…] TJ</c> that replaces a text-showing operator: codes as hexadecimal strings, adjustments merged.</summary>
-    private ref struct AdjustedTextBuilder(ContentWriter writer)
+    /// <summary>
+    /// Writes the <c>[…] TJ</c> that replaces a text-showing operator: codes as hexadecimal strings, adjustments merged. Adjustments
+    /// at a size of 1 end the array and are written as <c>/F 1 Tf [n] TJ /F s Tf</c> before it goes on.
+    /// </summary>
+    private ref struct AdjustedTextBuilder(ContentWriter writer, CosName? unitFont, double unitSize)
     {
         private bool _started;
         private bool _stringOpen;
         private double _pending;
         private bool _hasPending;
+        private double _unitPending;
+        private bool _hasUnitPending;
 
         public bool AddString(ReadOnlySpan<byte> text, ReadOnlySpan<GlyphRecord> glyphs, ref int next)
         {
@@ -855,7 +923,11 @@ internal sealed class RedactionEditor : ContentEditor
                     return false;
                 }
 
-                if (glyph.Removed)
+                if (glyph.Removed && glyph.Unit)
+                {
+                    AddUnitNumber(glyph.Adjustment);
+                }
+                else if (glyph.Removed)
                 {
                     AddNumber(glyph.Adjustment);
                 }
@@ -883,14 +955,24 @@ internal sealed class RedactionEditor : ContentEditor
             Start();
             CloseString();
             FlushNumber();
+            FlushUnitNumber();
             writer.Write((byte)']');
             writer.Write((byte)' ');
             writer.Operator("TJ");
         }
 
+        private void AddUnitNumber(double value)
+        {
+            Start();
+            CloseString();
+            _unitPending += value;
+            _hasUnitPending = true;
+        }
+
         private void AddCode(ReadOnlySpan<byte> code)
         {
             FlushNumber();
+            FlushUnitNumber();
             if (!_stringOpen)
             {
                 writer.Write((byte)'<');
@@ -933,6 +1015,28 @@ internal sealed class RedactionEditor : ContentEditor
                 _pending = 0;
                 _hasPending = false;
             }
+        }
+
+        private void FlushUnitNumber()
+        {
+            if (_hasUnitPending && unitFont is not null)
+            {
+                CloseString();
+                writer.Write((byte)']');
+                writer.Write((byte)' ');
+                writer.Operator("TJ");
+                writer.Name(unitFont).Number(1).Operator("Tf");
+                writer.Write((byte)'[');
+                writer.Number(_unitPending);
+                writer.Write((byte)']');
+                writer.Write((byte)' ');
+                writer.Operator("TJ");
+                writer.Name(unitFont).Number(unitSize).Operator("Tf");
+                writer.Write((byte)'[');
+            }
+
+            _unitPending = 0;
+            _hasUnitPending = false;
         }
     }
 }

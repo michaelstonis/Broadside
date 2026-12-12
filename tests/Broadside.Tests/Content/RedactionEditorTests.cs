@@ -1,3 +1,4 @@
+using Broadside.Content;
 using Broadside.Graphics;
 using Broadside.Text;
 
@@ -175,6 +176,44 @@ public sealed class RedactionEditorTests
         Assert.Contains("/ActualText (Other)", content, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("BT /F1 0 Tf 20 Tc 72 700 Td (ABC) Tj ET", "")]
+    [InlineData("BT /F1 0 Tf 20 Tc 72 700 Td [(A) 500 (BC)] TJ ET", "")]
+    [InlineData("BT /F1 0 Tf 20 Tc 30 Tw 72 700 Td ( BC) Tj ET", "")]
+    [InlineData("BT /F1 12 Tf 72 714 Td /F1 0 Tf 20 Tc 14 TL (ABC) ' ET", "")]
+    [InlineData("BT /G0 gs 20 Tc 72 700 Td (ABC) Tj ET", "/ExtGState << /G0 << /Font [5 0 R 0] >> >>")]
+    public void A_glyph_removed_at_a_font_size_of_0_does_not_move_the_glyphs_after_it(string content, string resources)
+    {
+        // Fuzz finding (redact target, run 48985340419), minimized. At a font size of 0 a TJ number moves nothing (Table 107), but the
+        // character and word spacing still advance each glyph (§9.4.4); the removed glyph's advance was written as a TJ number, so
+        // every glyph after it moved back by that advance, onto the area.
+        using PdfDocument document = RedactionSamples.Open(content, resources);
+        PdfPage page = document.Pages[0];
+        List<(uint Code, double X, double Y)> before = Origins(page);
+        Assert.Equal(3, before.Count);
+        Assert.Equal(72, before[0].X, 3);
+        Assert.Equal(700, before[0].Y, 3);
+
+        PdfRedactionResult result = page.Redact([RedactionSamples.Area(70, 690, 80, 710)], new PdfRedactionOptions().WithFillColor(null));
+
+        Assert.Equal(1, result.GlyphsRemoved);
+        List<(uint Code, double X, double Y)> after = Origins(page);
+        Assert.Equal(2, after.Count);
+        for (int index = 0; index < after.Count; index++)
+        {
+            Assert.Equal(before[index + 1].Code, after[index].Code);
+            Assert.Equal(before[index + 1].X, after[index].X, 3);
+            Assert.Equal(before[index + 1].Y, after[index].Y, 3);
+        }
+    }
+
+    private static List<(uint Code, double X, double Y)> Origins(PdfPage page)
+    {
+        var collector = new OriginCollector();
+        page.ProcessContent(collector);
+        return collector.Origins;
+    }
+
     private static List<(string Text, PdfRectangle Box)> Glyphs(PdfPage page)
     {
         TextPage text = page.ExtractText();
@@ -191,6 +230,19 @@ public sealed class RedactionEditorTests
             Assert.Equal(wanted[index].Text, found[index].Text);
             Assert.Equal(wanted[index].Box.Left, found[index].Box.Left, 3);
             Assert.Equal(wanted[index].Box.Bottom, found[index].Box.Bottom, 3);
+        }
+    }
+
+    private sealed class OriginCollector : ContentProcessor
+    {
+        public List<(uint Code, double X, double Y)> Origins { get; } = [];
+
+        public override ContentEvents Events => ContentEvents.Glyphs;
+
+        public override void ShowGlyph(in GlyphEvent glyph, ContentContext context)
+        {
+            PathPoint origin = (glyph.TextMatrix * glyph.Ctm).Transform(0, 0);
+            Origins.Add((glyph.CharacterCode, origin.X, origin.Y));
         }
     }
 }

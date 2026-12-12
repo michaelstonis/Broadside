@@ -1,4 +1,5 @@
 using Broadside.Graphics;
+using Broadside.Objects;
 
 namespace Broadside.Content;
 
@@ -23,7 +24,12 @@ internal static class TextAdvance
     /// <param name="start">The text matrix before the operator (for <c>'</c> and <c>"</c>, the line matrix it moves to is used).</param>
     /// <param name="vertical">Whether the font writes vertically.</param>
     /// <param name="context">The run, after the operator.</param>
-    public static void Write(ContentWriter writer, ContentOperatorCode code, Matrix start, bool vertical, ContentContext context)
+    /// <param name="unitFont">
+    /// The resource name of the current font, when its size is 0: a <c>TJ</c> number then moves nothing (Table 107) though the
+    /// spacing moved the glyphs, so the move is written at a size of 1, between <c>Tf</c> operators that select the font at 1 and set
+    /// it back. <see langword="null"/> writes the move at the current size only.
+    /// </param>
+    public static void Write(ContentWriter writer, ContentOperatorCode code, Matrix start, bool vertical, ContentContext context, CosName? unitFont = null)
     {
         ref readonly GraphicsState state = ref context.State;
         writer.Clear();
@@ -39,14 +45,26 @@ internal static class TextAdvance
         }
 
         double adjustment = 0;
+        double size = state.FontSize;
+        bool unit = false;
         if (start.TryInvert(out Matrix inverse))
         {
             Matrix move = context.TextMatrix * inverse;
-            double size = state.FontSize;
             double scaling = state.HorizontalScaling;
-            adjustment = vertical
-                ? (size == 0 ? 0 : -move.F * 1000 / size)
-                : (size * scaling == 0 ? 0 : -move.E * 1000 / (size * scaling));
+            double advance = vertical ? move.F : move.E;
+            double scale = vertical ? size : size * scaling;
+            adjustment = scale == 0 ? double.NaN : -advance * 1000 / scale;
+            if (!double.IsFinite(adjustment))
+            {
+                double unitScale = vertical ? 1 : scaling;
+                unit = unitFont is not null && advance != 0 && unitScale != 0;
+                adjustment = unit ? -advance * 1000 / unitScale : 0;
+            }
+        }
+
+        if (unit)
+        {
+            writer.Name(unitFont!).Number(1).Operator("Tf");
         }
 
         writer.Write((byte)'[');
@@ -54,5 +72,9 @@ internal static class TextAdvance
         writer.Write((byte)']');
         writer.Write((byte)' ');
         writer.Operator("TJ");
+        if (unit)
+        {
+            writer.Name(unitFont!).Number(size).Operator("Tf");
+        }
     }
 }
