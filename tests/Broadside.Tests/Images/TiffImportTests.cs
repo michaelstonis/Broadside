@@ -342,6 +342,46 @@ public sealed class TiffImportTests
     }
 
     [Fact]
+    public void A_jpeg_strip_whose_frame_is_larger_than_the_strip_is_left_undecoded_with_a_repair()
+    {
+        // Fuzz run 48985340419 (tiff, a timeout): the first strip's SOF0 says 30053 x 29810 for a 67 x 16 strip, and decoding that
+        // frame took seconds. TIFF Technical Note 2 makes the frame the strip's size; a larger one is not decoded (its rows are 0).
+        byte[] tiff = ImportTesting.File("smooth8-jpeg-strips.tif");
+        int sof = tiff.AsSpan().IndexOf([(byte)0xFF, (byte)0xC0]);
+        tiff[sof + 5] = 0x74;
+        tiff[sof + 6] = 0x72;
+        tiff[sof + 7] = 0x75;
+        tiff[sof + 8] = 0x65;
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfImage image = Assert.Single(document.CreateImagesFromTiff(tiff));
+
+        ushort[] samples = ImportTesting.Samples(image);
+        ushort[] expected = ImportTesting.Smooth(67, 45);
+        int strip = 67 * 3 * 16;
+        Assert.All(samples[..strip], s => Assert.Equal(0, s));
+        ImportTesting.Near(expected[strip..], samples[strip..], 16);
+        Assert.Contains(document.Diagnostics, d => d.Code == ImageDiagnostics.ImageImportRepaired.Name && d.Message.Contains("larger than the strip", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_deflate_strip_whose_zlib_header_asks_for_a_preset_dictionary_decodes_to_zero_with_a_repair()
+    {
+        // Fuzz run 48985340419 (tiff, a crash): a Deflate strip's zlib header had FDICT set (RFC 1950 §2.2). zlib answers
+        // Z_NEED_DICT, which the BCL throws as a ZLibException rather than an InvalidDataException; it escaped the reader.
+        byte[] data = ImportSamples.Pack(8, 4, 8, 1, (x, y, _) => (x * 20) + y + 1);
+        byte[] tiff = ImportSamples.Tiff(new TiffPage(8, 4, 1, 8, 1, data) { Compression = 8 });
+        int header = tiff.AsSpan(8).IndexOf([(byte)0x78, (byte)0x01]) + 8;
+        tiff[header + 1] = 0xBB; // FLEVEL 2, FDICT set, FCHECK valid: 0x78BB is a multiple of 31
+        using PdfDocument document = PdfDocument.Create();
+
+        PdfImage image = Assert.Single(document.CreateImagesFromTiff(tiff));
+
+        Assert.All(ImportTesting.Samples(image), s => Assert.Equal(0, s));
+        Assert.Contains(document.Diagnostics, d => d.Code == ImageDiagnostics.ImageImportRepaired.Name);
+    }
+
+    [Fact]
     public void Wrong_strip_byte_counts_are_repaired_and_reported()
     {
         byte[] data = ImportSamples.Pack(20, 10, 8, 1, (x, y, _) => (x * 10) + y);
