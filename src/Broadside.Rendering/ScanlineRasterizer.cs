@@ -42,6 +42,9 @@ internal sealed class ScanlineRasterizer : IDisposable
     /// <summary>The height of one sample line, in pixels.</summary>
     private const double SampleHeight = 1.0 / SampleLines;
 
+    /// <summary>The slots of one row in a union shape's left-border sums: one per sample line, then the row's mark.</summary>
+    private const int BorderStride = SampleLines + 1;
+
     /// <summary>The fewest pieces a union shape sorts with a radix sort; fewer are cheaper to sort by comparison.</summary>
     private const int RadixThreshold = 64;
 
@@ -78,6 +81,17 @@ internal sealed class ScanlineRasterizer : IDisposable
     private uint[] _spareRadix = [];
     private long[] _sortedKeys = [];
 
+    // A union shape's edges on the left border, summed per sample line rather than kept as pieces (BorderStride slots a row: the
+    // signed heights of its sample lines, then whether the row has any), and the rows that have some.
+    private double[] _border = [];
+    private int _borderTop = int.MaxValue;
+    private int _borderBottom = -1;
+
+    // A union shape's run of consecutive edges wholly left of the bitmap, not added yet: where it starts and ends, in y.
+    private bool _chain;
+    private double _chainStart;
+    private double _chainEnd;
+
     /// <summary>Gets the width of the area the shape is clipped to, in pixels.</summary>
     public int Width => _width;
 
@@ -87,6 +101,13 @@ internal sealed class ScanlineRasterizer : IDisposable
     /// <summary>Starts a new shape clipped to <c>[0, width) × [0, height)</c>.</summary>
     public void Reset(int width, int height)
     {
+        if (_borderBottom >= 0)
+        {
+            _border.AsSpan(_borderTop * BorderStride, (_borderBottom - _borderTop + 1) * BorderStride).Clear();
+            _borderTop = int.MaxValue;
+            _borderBottom = -1;
+        }
+
         _width = width;
         _height = height;
         _count = 0;
@@ -96,6 +117,7 @@ internal sealed class ScanlineRasterizer : IDisposable
         _reachesRight = false;
         _union = false;
         _resolved = false;
+        _chain = false;
     }
 
     /// <summary>
@@ -143,7 +165,14 @@ internal sealed class ScanlineRasterizer : IDisposable
     public void Clear() => Reset(_width, _height);
 
     /// <summary>Gets a value indicating whether the shape has no edges inside the clip.</summary>
-    public bool IsEmpty => _count == 0;
+    public bool IsEmpty
+    {
+        get
+        {
+            EndChain();
+            return _count == 0;
+        }
+    }
 
     /// <summary>Adds the edge from (x0, y0) to (x1, y1) in device pixels.</summary>
     public void AddLine(double x0, double y0, double x1, double y1)
@@ -153,6 +182,42 @@ internal sealed class ScanlineRasterizer : IDisposable
             return;
         }
 
+        if (_union && x0 <= 0 && x1 <= 0)
+        {
+            // Left of the bitmap an edge becomes a vertical edge on its left border with the same rows (below), so a run of them
+            // that join end to start adds up to one, from the first one's start to the last one's end (their signed heights in each
+            // row telescope). A stroke with a pen far wider than the bitmap outlines most of its pieces out there (issue #620).
+            if (!(_chain && y0 == _chainEnd))
+            {
+                EndChain();
+                _chain = true;
+                _chainStart = y0;
+            }
+
+            _chainEnd = y1;
+            return;
+        }
+
+        EndChain();
+        AddEdge(x0, y0, x1, y1);
+    }
+
+    /// <summary>Adds the run of edges left of the bitmap being collected, if any, as the one edge it adds up to.</summary>
+    private void EndChain()
+    {
+        if (_chain)
+        {
+            _chain = false;
+            if (_chainStart != _chainEnd)
+            {
+                AddEdge(0, _chainStart, 0, _chainEnd);
+            }
+        }
+    }
+
+    /// <summary>Adds the edge from (x0, y0) to (x1, y1) in device pixels, not horizontal and with finite ends.</summary>
+    private void AddEdge(double x0, double y0, double x1, double y1)
+    {
         // Rows outside the bitmap never show; the part of the edge in them is dropped (cover only counts in its own row).
         double top = Math.Min(y0, y1);
         double bottom = Math.Max(y0, y1);
@@ -270,6 +335,7 @@ internal sealed class ScanlineRasterizer : IDisposable
     public void Paint<TSink>(FillRule rule, ref TSink sink, bool keep = false)
         where TSink : ICoverageSink, allows ref struct
     {
+        EndChain();
         RasterClip? clip = Clip;
         if (_count > 0 && clip?.IsEmpty != true)
         {
@@ -296,6 +362,7 @@ internal sealed class ScanlineRasterizer : IDisposable
     public bool PaintRows<TSink>(FillRule rule, ref TSink sink, ref int next, long deadline)
         where TSink : ICoverageSink, allows ref struct
     {
+        EndChain();
         RasterClip? clip = Clip;
         if (_count == 0 || clip?.IsEmpty == true)
         {
@@ -352,6 +419,7 @@ internal sealed class ScanlineRasterizer : IDisposable
     public void Sweep<TSink>(FillRule rule, ref TSink sink)
         where TSink : ICoverageSink, allows ref struct
     {
+        EndChain();
         if (_count > 0)
         {
             Sweep(rule, ref sink, null, zeros: true, hook: null);
@@ -414,6 +482,7 @@ internal sealed class ScanlineRasterizer : IDisposable
     /// </summary>
     public bool TryGetBounds(out int left, out int top, out int right, out int bottom)
     {
+        EndChain();
         if (_count == 0)
         {
             left = top = right = bottom = 0;
@@ -518,6 +587,7 @@ internal sealed class ScanlineRasterizer : IDisposable
         ArrayPool<uint>.Shared.Return(_radix);
         ArrayPool<uint>.Shared.Return(_spareRadix);
         ArrayPool<long>.Shared.Return(_sortedKeys);
+        ArrayPool<double>.Shared.Return(_border);
         _keys = [];
         _cells = [];
         _pieces = [];
@@ -526,6 +596,9 @@ internal sealed class ScanlineRasterizer : IDisposable
         _radix = [];
         _spareRadix = [];
         _sortedKeys = [];
+        _border = [];
+        _borderTop = int.MaxValue;
+        _borderBottom = -1;
         _count = 0;
     }
 
@@ -569,12 +642,19 @@ internal sealed class ScanlineRasterizer : IDisposable
         double slope = (x1 - x0) / (y1 - y0);
         int first = Math.Max(0, (int)Math.Floor(top));
         int last = Math.Min(_height - 1, (int)Math.Ceiling(bottom) - 1);
+        bool border = _union && x0 == 0 && x1 == 0;
         for (int row = first; row <= last; row++)
         {
             double ya = Math.Max(top, row);
             double yb = Math.Min(bottom, row + 1);
             if (yb <= ya)
             {
+                continue;
+            }
+
+            if (border)
+            {
+                AddBorderPiece(row, ya, yb, sign);
                 continue;
             }
 
@@ -671,6 +751,59 @@ internal sealed class ScanlineRasterizer : IDisposable
         _keys[_count] = ((long)row << 32) | (uint)column;
         _pieces[_count] = new Piece((float)(y0 - row), (float)(y1 - row), (float)(x0 - column), (float)((x1 - x0) / (y1 - y0)));
         _count++;
+    }
+
+    /// <summary>
+    /// Adds the piece of a union shape's edge on the left border inside one row, from height <paramref name="ya"/> to
+    /// <paramref name="yb"/> (above it) with the edge's direction <paramref name="sign"/>, to the row's sums: what it adds to each
+    /// sample line's winding, exactly as its piece would cross the line.
+    /// </summary>
+    /// <remarks>
+    /// Every such edge crosses every line it reaches at the left edge of the row's first pixel, where the walk along the line covers
+    /// nothing before it (<see cref="Walk"/> adds no area at x = 0): the line's coverage depends on the sum of their heights only, not
+    /// on their order or number. An outline far left of the bitmap (a stroke with a pen hundreds of pixels wide, issue #620) puts
+    /// thousands of edges there, and as pieces each pixel of the first column would sort and walk them all on every line; summed,
+    /// the row costs one placeholder piece, which keeps its first pixel in the shape, and the sums start its walk.
+    /// </remarks>
+    private void AddBorderPiece(int row, double ya, double yb, double sign)
+    {
+        int needed = _height * BorderStride;
+        if (_border.Length < needed)
+        {
+            ArrayPool<double>.Shared.Return(_border);
+            _border = ArrayPool<double>.Shared.Rent(needed);
+            _border.AsSpan().Clear();
+        }
+
+        Span<double> sums = _border.AsSpan(row * BorderStride, BorderStride);
+        if (sums[SampleLines] == 0)
+        {
+            sums[SampleLines] = 1;
+            _borderTop = Math.Min(_borderTop, row);
+            _borderBottom = Math.Max(_borderBottom, row);
+            if (_count == _keys.Length || _count == _cells.Length || _count == _pieces.Length)
+            {
+                Grow();
+            }
+
+            // A piece of no height: it crosses no sample line, so the pixel resolves from the sums and its other pieces alone.
+            _keys[_count] = (long)row << 32;
+            _pieces[_count] = default;
+            _count++;
+        }
+
+        // As the piece's Cross would: its heights kept relative to the row in single precision, its part in each sample line.
+        double low = (float)(ya - row);
+        double high = (float)(yb - row);
+        for (int line = 0; line < SampleLines; line++)
+        {
+            double top = Math.Max(low, line * SampleHeight);
+            double bottom = Math.Min(high, (line + 1) * SampleHeight);
+            if (bottom > top)
+            {
+                sums[line] += sign > 0 ? bottom - top : top - bottom;
+            }
+        }
     }
 
     /// <summary>
@@ -846,6 +979,7 @@ internal sealed class ScanlineRasterizer : IDisposable
         int resolved = 0;
         long row = -1;
         int index = 0;
+        double borderCover = 0;
         while (index < keys.Length)
         {
             long key = keys[index];
@@ -854,6 +988,18 @@ internal sealed class ScanlineRasterizer : IDisposable
                 row = key >> 32;
                 winding.Clear();
                 coverage.Clear();
+                if (row >= _borderTop && row <= _borderBottom)
+                {
+                    // The edges on the left border come first along every line (see AddBorderPiece); the row's first pixel is its
+                    // first column, where its placeholder piece lies.
+                    ReadOnlySpan<double> sums = _border.AsSpan((int)row * BorderStride, SampleLines);
+                    for (int line = 0; line < SampleLines; line++)
+                    {
+                        winding[line] = sums[line];
+                        coverage[line] = Math.Min(Math.Abs(sums[line]), SampleHeight);
+                        borderCover += coverage[line];
+                    }
+                }
             }
 
             int end = index + 1;
@@ -862,8 +1008,9 @@ internal sealed class ScanlineRasterizer : IDisposable
                 end++;
             }
 
-            double cover = 0;
+            double cover = borderCover;
             double area = 0;
+            borderCover = 0;
             if (end - index == 1)
             {
                 // One edge in this pixel: only the lines it reaches, in order.

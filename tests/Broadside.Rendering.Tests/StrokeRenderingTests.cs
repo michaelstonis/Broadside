@@ -423,6 +423,153 @@ public sealed class StrokeRenderingTests
         Assert.True(outlined.AsSpan().SequenceEqual(bitmap.Pixels), "The covered stroke paints other pixels than its outline.");
     }
 
+    [Fact]
+    public void A_dashed_thinnest_line_a_speck_on_the_device_is_dashed_along_its_own_length()
+    {
+        // Issue #620 (third fuzz run on 1.1.0-rc.1, rasterize-page timeout): a dashed line of width 0 under a CTM that shrinks it to a
+        // speck. Stroke adjustment snapped its points half a pixel, tens of millions of user units here, and the dash pattern was
+        // then measured along the snapped points: a million dashes per stroke. The pattern is measured along the path as drawn
+        // (ISO 32000-2 §8.4.3.6), and the snapped points only place the outline (§10.7.5).
+        var content = new StringBuilder("0 w [12 6] 0 d ");
+        for (int i = 0; i < 100; i++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"{100 + i} 100 m 200 {150 + i} l 150 300 l h S ");
+        }
+
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        using var bitmap = new Bitmap(48, 48);
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        rasterizer.Render(list, bitmap, new Matrix(4e-8, 0, 0, -4e-8, 20.3, 20.6));
+        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+
+        // The specks land around device (20.3, 20.6) less a few millionths of a pixel, as a pixel-wide mark.
+        Assert.NotEqual(0, bitmap.At(20, 20).A);
+        Assert.Equal(0, bitmap.At(0, 0).A);
+        Assert.Equal(0, bitmap.At(30, 30).A);
+
+        // Before the fix this took about 12 seconds here; after it, a few hundredths of a second. The bound leaves room for a busy
+        // CI runner.
+        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+    }
+
+    [Fact]
+    public void A_stroke_outlined_left_of_the_bitmap_renders_in_a_bounded_time()
+    {
+        // Issue #620 (third fuzz run on 1.1.0-rc.1, rasterize timeouts): glyphs stroked under a CTM that stretches them a million
+        // times put most of their outlines' edges left of the 48-pixel bitmap, where each became a vertical edge on its left border,
+        // a piece in every row it spans: over a hundred thousand pieces in column 0, sorted and walked per pixel. Here 40,000 edges
+        // left of a bitmap 4,000 rows tall, and 8,000 more apart from each other. Edges left of the bitmap that join end to start
+        // now add up to one, and those still apart are summed per sample line.
+        var content = new StringBuilder("1 0 0 -1 0 792 cm 1 j 3 w -40 0 m ");
+        for (int i = 0; i < 20000; i++)
+        {
+            content.Append(i % 2 == 0 ? "-20 792 l " : "-40 0 l ");
+        }
+
+        content.Append("300 400 l S 0 J 1 w ");
+        for (int i = 0; i < 4000; i++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"-30 {i % 700} m -50 {(i % 700) + 90} l ");
+        }
+
+        content.Append("200 380 m 400 420 l S");
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        using var bitmap = new Bitmap(48, 4000);
+        var device = new Matrix(0.0784, 0, 0, -5.05, 0, 4000);
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        rasterizer.Render(list, bitmap, device);
+        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+
+        // Only the last piece of each stroke reaches the bitmap. The pixels are those the pieces in column 0 painted before the fix.
+        Assert.Equal(0, bitmap.At(0, 0).A);
+        Assert.Equal(0, bitmap.At(47, 3999).A);
+        Assert.Equal(
+            "6CD2E891AEF32EC5FE03E5DE3F0ACDB8C70B9AB0FD6F6DE2A6FE0EF2CA61456D",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bitmap.Pixels)));
+
+        // Before the fix this took about 19 seconds here; after it, about 50 milliseconds. The bound leaves room for a busy CI runner.
+        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("1 j 400000 w {0} S")]
+    [InlineData("0 j 400000 w {0} S")]
+    [InlineData("2 j 400000 w {0} S")]
+    [InlineData("0 j 1 M 400000 w {0} S")]
+    [InlineData("1 j 399000 w {0} S")]
+    [InlineData("0 J 400000 w {1} S")]
+    [InlineData("1 J 0 j 400000 w {1} S")]
+    [InlineData("2 J 2 j 400000 w {1} S")]
+    [InlineData("1 0 0 2 0 0 cm 1 j 399400 w {2} S")]
+    [InlineData("0.8 0.3 -0.2 1.5 0 0 cm 0 j 400000 w {2} S")]
+    public void A_wide_pen_strokes_a_curve_that_runs_past_the_bitmap_as_its_full_outline(string content)
+    {
+        // The outside edge of a ring two million units across, whose pen is wider than the bitmap, crosses the bitmap: the runs of
+        // the flattened circle whose outline cannot reach the bitmap are stroked as their chords (Stroker.CullRuns, issue #620), and
+        // the pixels are those of the full outline.
+        const double center = 320 - 1199700;
+        string circle = HugeCircle(1e6, center - 1e6, 320);
+        string half = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{center - 1e6} 320 m {center - 1e6} {320 + 552284.7} {center - 552284.7} {320 + 1e6} {center} {320 + 1e6} c {center + 552284.7} {320 + 1e6} {center + 1e6} {320 + 552284.7} {center + 1e6} 320 c");
+        string stretched = HugeCircle(1e6, center - 1e6, 160);
+        AssertCulledRunsPaintTheOutline(string.Format(System.Globalization.CultureInfo.InvariantCulture, content, circle, half, stretched));
+    }
+
+    [Fact]
+    public void A_wide_pen_strokes_random_curves_around_the_bitmap_as_their_full_outlines()
+    {
+        // Curves a few times the bitmap's size around it, with pens about as wide: the culled runs end at every distance from it.
+#pragma warning disable CA5394 // a seeded Random draws the curves, so a failure repeats; not security
+        var random = new Random(620);
+        var content = new StringBuilder("1 0 0 -1 0 792 cm ");
+        for (int i = 0; i < 40; i++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"{random.Next(3)} j {random.Next(3)} J {700 + random.Next(3000)} w ");
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"{Coordinate(random)} {Coordinate(random)} m ");
+            for (int j = 0; j < 3; j++)
+            {
+                for (int k = 0; k < 6; k++)
+                {
+                    content.Append(System.Globalization.CultureInfo.InvariantCulture, $"{Coordinate(random)} ");
+                }
+
+                content.Append("c ");
+            }
+
+            content.Append(i % 2 == 0 ? "h S " : "S ");
+        }
+
+        AssertCulledRunsPaintTheOutline(content.ToString());
+
+        static int Coordinate(Random random) => random.Next(-4000, 4000);
+#pragma warning restore CA5394
+    }
+
+    private static void AssertCulledRunsPaintTheOutline(string content)
+    {
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content)));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        using var bitmap = new Bitmap(96, 96);
+        var device = new Matrix(0.15, 0, 0, -0.15, 0, 96);
+
+        rasterizer.CullStrokeRuns = false;
+        rasterizer.Render(list, bitmap, device);
+        byte[] outlined = bitmap.Pixels.ToArray();
+        bitmap.Pixels.Clear();
+        rasterizer.CullStrokeRuns = true;
+        rasterizer.Render(list, bitmap, device);
+
+        Assert.True(outlined.AsSpan().SequenceEqual(bitmap.Pixels), "The stroke with culled runs paints other pixels than its outline.");
+    }
+
     /// <summary>A circle of radius <paramref name="r"/> whose leftmost point is (<paramref name="x"/>, <paramref name="y"/>), as four cubics.</summary>
     private static string HugeCircle(double r, double x, double y)
     {
