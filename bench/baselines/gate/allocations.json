@@ -147,7 +147,7 @@
     "Broadside.Benchmarks.DisplayListCacheBenchmarks.KeptList": 0,
     "Broadside.Benchmarks.DisplayListCacheBenchmarks.KeptListAfterAnotherDocumentChanges": 0,
     "Broadside.Benchmarks.DocumentBuilderBenchmarks.Hello": 4699792,
-    "Broadside.Benchmarks.DocumentBuilderBenchmarks.HelloFlow": 4683016,
+    "Broadside.Benchmarks.DocumentBuilderBenchmarks.HelloFlow": 4682552,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"empty-page.pdf\")": 8768,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"hybrid-xref.pdf\")": 14528,
     "Broadside.Benchmarks.DocumentOpenBenchmarks.OpenAndReadFileStructure(File: \"incremental-update.pdf\")": 10480,
