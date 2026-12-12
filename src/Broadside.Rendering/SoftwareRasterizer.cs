@@ -81,6 +81,17 @@ public sealed partial class SoftwareRasterizer : IDisposable
         get => _backend.Stroker.CoversAreas;
         set => _backend.Stroker.CoversAreas = value;
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether runs of a flattened curve that a wide pen's outline cannot carry to the bitmap are
+    /// stroked as their chords (<see cref="Stroker.CullsRuns"/>); on by default, off only to compare with the full outline.
+    /// </summary>
+    internal bool CullStrokeRuns
+    {
+        get => _backend.Stroker.CullsRuns;
+        set => _backend.Stroker.CullsRuns = value;
+    }
+
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 

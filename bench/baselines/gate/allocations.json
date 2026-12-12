@@ -185,7 +185,7 @@
     "Broadside.Benchmarks.EncryptedDocumentBenchmarks.OpenAndDecryptContent(File: \"encrypted-aes-gcm.pdf\")": 45800,
     "Broadside.Benchmarks.EncryptedDocumentBenchmarks.OpenAndDecryptContent(File: \"encrypted-mac.pdf\")": 121472,
     "Broadside.Benchmarks.EncryptedDocumentBenchmarks.OpenAndDecryptContent(File: \"encrypted-rc4-128.pdf\")": 20440,
-    "Broadside.Benchmarks.FirstPaintBenchmarks.FirstPaint(Page: \"text-standard14.pdf#0\")": 502368,
+    "Broadside.Benchmarks.FirstPaintBenchmarks.FirstPaint(Page: \"text-standard14.pdf#0\")": 502440,
     "Broadside.Benchmarks.FlateBenchmarks.Decode": 264,
     "Broadside.Benchmarks.FontMetricsBenchmarks.BuildMetrics": 147040,
     "Broadside.Benchmarks.FontMetricsBenchmarks.NameAndWidth": 0,

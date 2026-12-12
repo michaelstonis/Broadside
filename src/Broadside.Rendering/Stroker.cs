@@ -91,6 +91,7 @@ internal sealed class Stroker
     private double _arcScale;
     private double _arcStep;
     private double _arcStepCosine;
+    private double _culledArcCosine;
     private double _radius;
     private LineCap _cap;
     private LineJoin _join;
@@ -109,6 +110,13 @@ internal sealed class Stroker
     private bool _areaFlipped;
     private bool _covered;
 
+    // The scan converter's area in pen space as a circle, how far an outline reaches from its path there, and whether runs of a
+    // flattened curve's points that cannot reach the area are drawn as their chords (CullRuns).
+    private Vec _areaCenter;
+    private double _areaRadius;
+    private double _runReach;
+    private bool _cullRuns;
+
     // The outline polygon being emitted, in device pixels.
     private bool _hasPoint;
     private Vec _first;
@@ -121,6 +129,12 @@ internal sealed class Stroker
     /// (<see cref="CoversArea"/>); on by default, off only to compare with the outlined stroke.
     /// </summary>
     public bool CoversAreas { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a run of a flattened curve's points whose outline cannot reach the scan converter's
+    /// area is drawn as its chord (<see cref="CullRuns"/>); on by default, off only to compare with the full outline.
+    /// </summary>
+    public bool CullsRuns { get; set; } = true;
 
     /// <summary>Adds the outline of <paramref name="path"/> stroked with <paramref name="style"/> to the scan converter.</summary>
     /// <param name="path">The path in user space.</param>
@@ -268,6 +282,10 @@ internal sealed class Stroker
         _arcStep = arcRadius > Tolerance && double.IsFinite(arcRadius) ? 2 * DeterministicMath.Acos(1 - (Tolerance / arcRadius)) : double.NaN;
         _arcStepCosine = _arcStep > 0 ? DeterministicMath.Cos(_arcStep) : double.PositiveInfinity;
 
+        // A join's arc is checked against the bitmap when it has more than CulledArcSegments segments: when its turn's cosine is
+        // below this (a join turns at most half a turn, so never when that many steps reach it).
+        _culledArcCosine = _arcStep > 0 && CulledArcSegments * _arcStep < Math.PI ? DeterministicMath.Cos(CulledArcSegments * _arcStep) : double.NegativeInfinity;
+
         _dashLength = 0;
         ReadOnlySpan<double> dash = style.DashArray;
         double sum = 0;
@@ -293,7 +311,184 @@ internal sealed class Stroker
         _curveReach = (_radius * _arcScale * extent) + 1;
         _cullCurves = _dashLength == 0 && !_snapping && double.IsFinite(_curveReach);
         ConfigureArea();
+        ConfigureRuns(extent);
     }
+
+    /// <summary>
+    /// Decides whether <see cref="CullRuns"/> applies: only for a pen at least as wide as the scan converter's area (a narrower one
+    /// reaches the area from few of a path's points, and the curve culling handles the rest), and not when dashing, whose pattern
+    /// follows every point, nor when snapping, which moves them. Maps the area to pen space as a circle.
+    /// </summary>
+    /// <param name="extent">How far a join or cap sticks out, in pen radii.</param>
+    private void ConfigureRuns(double extent)
+    {
+        _cullRuns = false;
+        int width = _scan.Width;
+        int height = _scan.Height;
+        if (!CullsRuns || _dashLength > 0 || _snapping || width <= 0 || height <= 0
+            || !(2 * _radius * _arcScale >= Math.Sqrt(((double)width * width) + ((double)height * height)))
+            || !_penToDevice.TryInvert(out Matrix deviceToPen))
+        {
+            return;
+        }
+
+        Vec a = Apply(deviceToPen, new Vec(0, 0));
+        Vec b = Apply(deviceToPen, new Vec(width, 0));
+        Vec c = Apply(deviceToPen, new Vec(width, height));
+        Vec d = Apply(deviceToPen, new Vec(0, height));
+        _areaCenter = new Vec((a.X + b.X + c.X + d.X) / 4, (a.Y + b.Y + c.Y + d.Y) / 4);
+        _areaRadius = Math.Max(Math.Max(Distance(_areaCenter, a), Distance(_areaCenter, b)), Math.Max(Distance(_areaCenter, c), Distance(_areaCenter, d)));
+        _runReach = _radius * extent;
+        _cullRuns = double.IsFinite(_areaCenter.X) && double.IsFinite(_areaCenter.Y) && double.IsFinite(_areaRadius) && double.IsFinite(_runReach);
+    }
+
+    /// <summary>
+    /// Replaces each longest run of a polyline's smooth points (inside a flattened curve) whose outline cannot reach the scan
+    /// converter's area by its chord, in place, and returns the number of points left (issue #620: glyphs a hundred thousand times
+    /// larger than the bitmap, stroked with a pen larger still, were each flattened into tens of thousands of points, every one
+    /// outlined, though only a few of their offsets came near the bitmap).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every piece of the outline around a run, from the start point's join to the end point's, lies within a fan from the run's
+    /// points on each side: the offsets, the joins (round, mitered, beveled, or turning through the vertex on an inner corner) and
+    /// the offsets' meeting points all lie within the outline's reach of a point of the run, in a direction between the normals of
+    /// the segments there (§8.5.3.2, §8.4.3.4, §8.4.3.5), on the left of the path for one side and on the right for the other. With
+    /// the normals within a quarter turn, each side's region, the run's bounds widened by that fan, is convex; the chord's outline,
+    /// whose normal lies between the run's, lies in it too, and meets the rest of the outline where the run's does. Where neither
+    /// region meets the area, each side's old and new outline together form a loop inside a convex region the area lies outside, so
+    /// no point of the area winds around it: every pixel keeps its winding number, and its coverage.
+    /// </para>
+    /// <para>The ends of an open polyline and the points next to them stay, so its caps are unchanged.</para>
+    /// </remarks>
+    private int CullRuns(Vec[] points, bool[] smooth, int count, bool closed)
+    {
+        int first = closed ? 0 : 1;
+        int last = closed ? count - 1 : count - 2;
+        if (last - first < 2)
+        {
+            return count;
+        }
+
+        int write = first + 1;
+        int start = first;
+        while (start < last)
+        {
+            int best = start + 1;
+            int previous = start == 0 ? count - 1 : start - 1;
+            Vec low = Normal(points[previous], points[start]);
+            Vec high = low;
+            bool open = Widen(ref low, ref high, Normal(points[start], points[start + 1]))
+                && Widen(ref low, ref high, Normal(points[start + 1], points[start + 2 == count ? 0 : start + 2]));
+            double minX = Math.Min(points[start].X, points[start + 1].X);
+            double minY = Math.Min(points[start].Y, points[start + 1].Y);
+            double maxX = Math.Max(points[start].X, points[start + 1].X);
+            double maxY = Math.Max(points[start].Y, points[start + 1].Y);
+            for (int end = start + 2; open && end <= last && smooth[end - 1]; end++)
+            {
+                // The run from start to end drops the points between them; its segments' normals, from the one into start to the one
+                // out of end, and its points' bounds grow with it, so once one region meets the area every longer run's does too.
+                Vec point = points[end];
+                minX = Math.Min(minX, point.X);
+                minY = Math.Min(minY, point.Y);
+                maxX = Math.Max(maxX, point.X);
+                maxY = Math.Max(maxY, point.Y);
+                if (!Widen(ref low, ref high, Normal(point, points[end + 1 == count ? 0 : end + 1])) || !RunMissesArea(low, high, minX, minY, maxX, maxY))
+                {
+                    break;
+                }
+
+                best = end;
+            }
+
+            points[write] = points[best];
+            smooth[write] = smooth[best];
+            write++;
+            start = best;
+        }
+
+        for (int i = last + 1; i < count; i++)
+        {
+            points[write] = points[i];
+            smooth[write] = smooth[i];
+            write++;
+        }
+
+        return write;
+    }
+
+    /// <summary>The left normal of the segment from <paramref name="a"/> to <paramref name="b"/>, or zero when it has no direction.</summary>
+    private static Vec Normal(Vec a, Vec b) => Left(Unit(b.X - a.X, b.Y - a.Y));
+
+    /// <summary>
+    /// Widens the turn from <paramref name="low"/> to <paramref name="high"/> (counterclockwise, under a quarter turn) to take in
+    /// <paramref name="normal"/>; false when it would reach a quarter turn or the normal has no direction.
+    /// </summary>
+    private static bool Widen(ref Vec low, ref Vec high, Vec normal)
+    {
+        if (normal == default)
+        {
+            return false;
+        }
+
+        if (Cross(low, normal) >= 0 && Cross(normal, high) >= 0 && Dot(low, normal) > 0)
+        {
+            return true;
+        }
+
+        if (Cross(high, normal) > 0 && Dot(low, normal) > 0)
+        {
+            high = normal;
+            return true;
+        }
+
+        if (Cross(normal, low) > 0 && Dot(normal, high) > 0)
+        {
+            low = normal;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the area's circle misses both regions of a run (<see cref="CullRuns"/>): its points' bounds, as a circle, widened by
+    /// the fan of the outline's reach (plus the bounds' diameter, which covers where the offsets of two short segments meet) between
+    /// <paramref name="low"/> and <paramref name="high"/>, and by the opposite fan.
+    /// </summary>
+    private bool RunMissesArea(Vec low, Vec high, double minX, double minY, double maxX, double maxY)
+    {
+        var center = new Vec((minX + maxX) / 2, (minY + maxY) / 2);
+        double size = Length(maxX - minX, maxY - minY) / 2;
+        double reach = _runReach + (2 * size);
+        Vec toArea = _areaCenter - center;
+        double clearance = size + _areaRadius;
+        clearance += 1e-9 * (clearance + reach + Length(toArea.X, toArea.Y));
+        return FanDistance(toArea, low, high, reach) > clearance && FanDistance(-toArea, low, high, reach) > clearance;
+    }
+
+    /// <summary>The distance from <paramref name="point"/> to the sector of radius <paramref name="reach"/> from the origin between <paramref name="low"/> and <paramref name="high"/>.</summary>
+    private static double FanDistance(Vec point, Vec low, Vec high, double reach)
+    {
+        if (Cross(low, point) >= 0 && Cross(point, high) >= 0 && Dot(low, point) + Dot(high, point) > 0)
+        {
+            return Length(point.X, point.Y) - reach;
+        }
+
+        return Math.Min(SegmentDistance(point, low * reach), SegmentDistance(point, high * reach));
+    }
+
+    /// <summary>The distance from <paramref name="point"/> to the segment from the origin to <paramref name="end"/>.</summary>
+    private static double SegmentDistance(Vec point, Vec end)
+    {
+        double squared = Dot(end, end);
+        double t = squared > 0 ? Math.Clamp(Dot(point, end) / squared, 0, 1) : 0;
+        return Length(point.X - (end.X * t), point.Y - (end.Y * t));
+    }
+
+    private static double Cross(Vec a, Vec b) => (a.X * b.Y) - (a.Y * b.X);
+
+    private static double Dot(Vec a, Vec b) => (a.X * b.X) + (a.Y * b.Y);
 
     /// <summary>
     /// Maps the scan converter's area to pen space for <see cref="CoversArea"/>, and decides whether the pen is wide enough for any
@@ -570,11 +765,13 @@ internal sealed class Stroker
         {
             Snap(closed);
         }
-
-        Grow(ref _pen, _count);
-        for (int i = 0; i < _count; i++)
+        else
         {
-            _pen[i] = Pen(_user[i]);
+            Grow(ref _pen, _count);
+            for (int i = 0; i < _count; i++)
+            {
+                _pen[i] = Pen(_user[i]);
+            }
         }
 
         if (_dashLength == 0)
@@ -603,7 +800,14 @@ internal sealed class Stroker
     /// <summary>
     /// Moves the ends of horizontal and vertical device segments (not inside a curve) so that a line of the adjusted width has its
     /// edges on pixel boundaries: centres at half pixels for an odd number of pixels, on pixel boundaries for an even one (§10.7.5).
+    /// Sets the pen space points from the moved ones; the user space points stay where the path put them, so that dashes are
+    /// measured along the path itself (§8.4.3.6).
     /// </summary>
+    /// <remarks>
+    /// Issue #620: under a transform that shrinks a path to a speck, every segment is horizontal and vertical to within the
+    /// test, and a vertex moved half a pixel moved by half a pixel over the scale in user space, millions of units there. Measured
+    /// along the moved points, a [12 6] pattern cut a few hundred units of path into the most dashes a stroke dispenses.
+    /// </remarks>
     private void Snap(bool closed)
     {
         Grow(ref _pen, _count);
@@ -639,15 +843,16 @@ internal sealed class Stroker
 
         for (int i = 0; i < _count; i++)
         {
-            if (flags[i] == 0)
+            Vec user = _user[i];
+            if (flags[i] != 0)
             {
-                continue;
+                Vec device = _pen[i];
+                double x = (flags[i] & 1) != 0 ? SnapCoordinate(device.X) : device.X;
+                double y = (flags[i] & 2) != 0 ? SnapCoordinate(device.Y) : device.Y;
+                user = Apply(_deviceToUser, new Vec(x, y));
             }
 
-            Vec device = _pen[i];
-            double x = (flags[i] & 1) != 0 ? SnapCoordinate(device.X) : device.X;
-            double y = (flags[i] & 2) != 0 ? SnapCoordinate(device.Y) : device.Y;
-            _user[i] = Apply(_deviceToUser, new Vec(x, y));
+            _pen[i] = Pen(user);
         }
     }
 
@@ -836,6 +1041,11 @@ internal sealed class Stroker
     private void StrokeOpen(Vec[] points, bool[] smooth, int count, Vec direction, bool hasDirection)
     {
         count = Compact(points, smooth, count);
+        if (_cullRuns)
+        {
+            count = CullRuns(points, smooth, count, closed: false);
+        }
+
         if (count == 0)
         {
             return;
@@ -895,6 +1105,11 @@ internal sealed class Stroker
         while (count > 1 && points[count - 1] == points[0])
         {
             count--;
+        }
+
+        if (_cullRuns)
+        {
+            count = CullRuns(points, smooth, count, closed: true);
         }
 
         if (count < 2)
@@ -980,10 +1195,12 @@ internal sealed class Stroker
 
         if (smooth || _join == LineJoin.Round)
         {
-            // A turn no wider than one arc segment emits no interior points; skip the angle and the rotation for it.
-            if (!(dot >= _arcStepCosine))
+            // A turn no wider than one arc segment emits no interior points; skip the angle and the rotation for it. An arc of many
+            // segments that misses the bitmap is checked from its ends and the turn's cosine, before any angle is computed (issue
+            // #620: a pen a billion pixels wide made every join of a glyph's thousands of flattened pieces such an arc).
+            if (!(dot >= _arcStepCosine) && !(dot < _culledArcCosine && ArcMissesBitmap(vertex, a, b, dot, quarter: dot >= 0)))
             {
-                Arc(vertex, a, DeterministicMath.Atan2(Math.Abs(cross), dot));
+                Arc(vertex, a, DeterministicMath.Atan2(Math.Abs(cross), dot), cull: false);
             }
         }
         else if (_join == LineJoin.Miter)
@@ -1044,7 +1261,11 @@ internal sealed class Stroker
     /// Emits the points of a circular arc around <paramref name="center"/> starting at offset <paramref name="from"/> and turning by
     /// <paramref name="sweep"/> radians the way the outlines run (clockwise for a counterclockwise-positive frame), except its two ends.
     /// </summary>
-    private void Arc(Vec center, Vec from, double sweep)
+    /// <param name="center">The center.</param>
+    /// <param name="from">The offset of its start from the center.</param>
+    /// <param name="sweep">The angle it turns through.</param>
+    /// <param name="cull">Whether an arc of many segments is first checked against the bitmap (<see cref="ArcMissesBitmap(Vec, Vec, double)"/>); not when the caller has.</param>
+    private void Arc(Vec center, Vec from, double sweep, bool cull = true)
     {
         int n = 1;
         double step = _arcStep;
@@ -1053,7 +1274,7 @@ internal sealed class Stroker
             n = step > 0 ? (int)Math.Clamp(Math.Ceiling(sweep / step), 1, MaxSegments) : MaxSegments;
         }
 
-        if (n == 1 || (n > CulledArcSegments && ArcMissesBitmap(center, from, sweep)))
+        if (n == 1 || (cull && n > CulledArcSegments && ArcMissesBitmap(center, from, sweep)))
         {
             return;
         }
@@ -1079,11 +1300,20 @@ internal sealed class Stroker
     {
         (double sin, double cos) = DeterministicMath.SinCos(-sweep);
         Vec to = new((from.X * cos) - (from.Y * sin), (from.X * sin) + (from.Y * cos));
+        return ArcMissesBitmap(center, from, to, cos, sweep <= Math.PI / 2);
+    }
+
+    /// <summary>
+    /// As <see cref="ArcMissesBitmap(Vec, Vec, double)"/>, for the arc from offset <paramref name="from"/> to offset <paramref name="to"/>
+    /// whose turn has cosine <paramref name="cos"/> and is within a quarter turn when <paramref name="quarter"/> is set.
+    /// </summary>
+    private bool ArcMissesBitmap(Vec center, Vec from, Vec to, double cos, bool quarter)
+    {
         double minX = double.PositiveInfinity;
         double minY = double.PositiveInfinity;
         double maxX = double.NegativeInfinity;
         double maxY = double.NegativeInfinity;
-        if (sweep <= Math.PI / 2)
+        if (quarter)
         {
             Include(center + from);
             Include(center + to);
