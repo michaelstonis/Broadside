@@ -54,6 +54,14 @@ public readonly ref struct ContentOperands
     /// <returns>The enumerator.</returns>
     public Enumerator GetEnumerator() => new(this);
 
+    /// <summary>
+    /// Enumerates the operands two at a time, as the key and value pairs of a dictionary operand's elements, in linear time: the
+    /// indexer walks sibling links from the first element, so indexing every pair would be quadratic in the dictionary's size. A
+    /// trailing key without a value is not returned.
+    /// </summary>
+    /// <returns>The enumerator.</returns>
+    internal PairEnumerator Pairs() => new(this);
+
     private int EntryIndex(int index)
     {
         if (_indexed)
@@ -98,6 +106,40 @@ public readonly ref struct ContentOperands
             }
 
             _entry = _operands._indexed ? _operands._indices[_position] : _position == 0 ? _operands._first : _operands._entries[_entry].End;
+            return true;
+        }
+    }
+
+    /// <summary>Enumerates operands two at a time without allocating; see <see cref="Pairs"/>.</summary>
+    internal ref struct PairEnumerator
+    {
+        private Enumerator _items;
+
+        internal PairEnumerator(ContentOperands operands) => _items = operands.GetEnumerator();
+
+        /// <summary>Gets the first operand of the current pair.</summary>
+        public ContentOperand Key { get; private set; }
+
+        /// <summary>Gets the second operand of the current pair.</summary>
+        public ContentOperand Value { get; private set; }
+
+        /// <summary>Advances to the next whole pair.</summary>
+        /// <returns><see langword="false"/> when fewer than two operands are left.</returns>
+        public bool MoveNext()
+        {
+            if (!_items.MoveNext())
+            {
+                return false;
+            }
+
+            ContentOperand key = _items.Current;
+            if (!_items.MoveNext())
+            {
+                return false;
+            }
+
+            Key = key;
+            Value = _items.Current;
             return true;
         }
     }

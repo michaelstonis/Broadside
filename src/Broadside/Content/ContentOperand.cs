@@ -82,10 +82,9 @@ public readonly ref struct ContentOperand
                 return array;
             case ContentOperandKind.Dictionary:
                 var dictionary = new CosDictionary();
-                ContentOperands items = Items;
-                for (int index = 0; index + 1 < items.Count; index += 2)
+                for (ContentOperands.PairEnumerator pairs = Items.Pairs(); pairs.MoveNext();)
                 {
-                    if (items[index] is { Kind: ContentOperandKind.Name } key && items[index + 1].ToCosObject() is not CosNull and var item)
+                    if (pairs.Key is { Kind: ContentOperandKind.Name } key && pairs.Value.ToCosObject() is not CosNull and var item)
                     {
                         dictionary[new CosName(key.Bytes)] = item;
                     }

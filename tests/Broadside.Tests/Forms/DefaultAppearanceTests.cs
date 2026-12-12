@@ -200,6 +200,37 @@ public sealed class DefaultAppearanceTests
         Assert.Null(document.AcroForm!.FindField("text")!.ParsedDefaultAppearance);
         Assert.Equal(["DefaultAppearanceMissing"], document.Diagnostics.Select(diagnostic => diagnostic.Code));
     }
+
+    [Fact]
+    public void A_string_with_an_inline_image_of_many_dictionary_entries_parses_in_linear_time()
+    {
+        // Fuzz finding (default-appearance, the third 1.1.0-rc.1 run): a BI whose dictionary held tens of thousands of names took
+        // over 10 s, because the reader indexed each key and value pair from the dictionary's first entry. A dictionary as large as
+        // the operand limit (65,536 entries) took seconds per parse that way, so ten parses took tens of seconds; read pair by pair
+        // they take milliseconds.
+        var value = new StringBuilder("/Helv 12 Tf BI");
+        for (int index = 0; index < 32_000; index++)
+        {
+            value.Append(" /F /A");
+        }
+
+        value.Append(" ID x EI 0 g");
+        byte[] bytes = Encoding.ASCII.GetBytes(value.ToString());
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        PdfDefaultAppearance appearance = PdfDefaultAppearance.Parse(bytes);
+        for (int parse = 1; parse < 10; parse++)
+        {
+            _ = PdfDefaultAppearance.Parse(bytes);
+        }
+
+        watch.Stop();
+
+        Assert.Equal((new CosName("Helv"), 12.0), (appearance.FontName, appearance.FontSize));
+        Assert.Equal(new PdfColor(PdfDeviceGrayColorSpace.Instance, [0f]), appearance.Color);
+        Assert.Equal(PdfDefaultAppearanceProblems.OperatorNotAllowed, appearance.Problems);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+    }
 }
 
 /// <summary>Allocation proof for the default appearance tokenizer (ISO 32000-2 §12.7.4.3).</summary>
