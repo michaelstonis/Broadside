@@ -28,6 +28,10 @@ public sealed class InlineImageTests
         { "BI /W 1 /H 1 /CS /G /BPC 8 /F /A85 ID\n\n  !!~> EI Q", "\n  !!~>" },
         { "BI /W 1 /H 1 /CS /G /BPC 8 /F [/AHx /Fl] ID   0 0 F F > EI Q", "  0 0 F F >" },
 
+        // ASCIIHex data without its EOD: the I of EI is not a hexadecimal digit, so a later > (one closing a hexadecimal string after
+        // the image) is not the image's (1.1.0-rc.1 fuzz run 48654281359, text-replace: a replacement shown as <...> swallowed).
+        { "BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 0F EI Q /Span <</ActualText <41>>> BDC EMC", "0F" },
+
         // A JPEG's EOI marker ends DCT data, whatever bytes its entropy-coded segment holds.
         { "BI /W 1 /H 1 /CS /G /BPC 8 /F /DCT ID ÿØÿà\u0000\u0004abÿÚ\u0000\u0002EI QÿÙ EI Q", "ÿØÿà\u0000\u0004abÿÚ\u0000\u0002EI QÿÙ" },
 

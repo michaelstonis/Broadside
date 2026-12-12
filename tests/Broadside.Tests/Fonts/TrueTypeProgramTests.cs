@@ -120,6 +120,32 @@ public sealed class TrueTypeProgramTests
     }
 
     [Fact]
+    public void The_point_limit_counts_the_points_of_components_dropped_as_truncated()
+    {
+        // 1.1.0-rc.1 fuzz run 48654281359 (font-truetype timeout): thousands of components, each a description that declares tens of
+        // thousands of points and is dropped as truncated, decoded the limit once per component. Their points now count too.
+        var context = new FontProgramContext { MaxGlyphPoints = 6 };
+        byte[] truncated = Square[..^2];
+        FontProgram program = Parse(
+            new TrueTypeBuilder
+            {
+                Glyphs =
+                {
+                    None,
+                    truncated,
+                    Square,
+                    TrueTypeBuilder.Composite((0, 0, 100, 100), (0x0002, 1, 0, 0, []), (0x0002, 1, 0, 0, []), (0x0002, 2, 0, 0, [])),
+                },
+                Metrics = [(500, 0), (500, 0), (500, 0), (500, 0)],
+            },
+            context);
+
+        // Two truncated components decode 8 points, past the limit of 6, so the square after them is dropped too.
+        Assert.Equal("Empty", OutlineText.Of(program, 3));
+        Assert.Equal("FontGlyphInvalid", Assert.Single(context.Diagnostics).Code);
+    }
+
+    [Fact]
     public void Decreasing_contour_end_points_drop_the_glyph()
     {
         byte[] glyph = TrueTypeBuilder.Simple([(0, 0, true), (0, 10, true)], [(5, 5, true), (5, 6, true)]);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Broadside.Content;
 using Broadside.Objects;
@@ -53,6 +54,9 @@ internal static class InlineImageEnd
     /// <summary>How many bytes after a candidate <c>EI</c> are checked to look like content.</summary>
     public const int Lookahead = 75;
 
+    /// <summary>The bytes ASCIIHex data holds before its <c>&gt;</c>: hexadecimal digits and white-space (§7.4.2, §7.2.3).</summary>
+    private static readonly SearchValues<byte> AsciiHexData = SearchValues.Create("0123456789ABCDEFabcdef\0\t\n\f\r "u8);
+
     /// <summary>Finds the end of an inline image's data.</summary>
     /// <param name="source">The content stream.</param>
     /// <param name="dataStart">The offset of the data: after <c>ID</c> and its one white-space byte.</param>
@@ -106,7 +110,7 @@ internal static class InlineImageEnd
         {
             InlineImageFilter.Dct => JpegEnd(source, dataStart),
             InlineImageFilter.Ascii85 => Ascii85End(source, dataStart),
-            InlineImageFilter.AsciiHex => source[dataStart..].IndexOf((byte)'>') is >= 0 and var found ? dataStart + found + 1 : -1,
+            InlineImageFilter.AsciiHex => AsciiHexEnd(source, dataStart),
             _ => -1,
         };
         if (marker >= 0)
@@ -318,6 +322,18 @@ internal static class InlineImageEnd
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Returns the offset after the ASCIIHex end-of-data marker <c>&gt;</c> when only hexadecimal digits and white-space come before
+    /// it (§7.4.2: the filter's data holds nothing else); else -1. A <c>&gt;</c> after another byte is not the image's: the <c>I</c>
+    /// of <c>EI</c> is not a hexadecimal digit, so the image ended before it, and a later <c>&gt;</c> (one closing a hexadecimal string
+    /// shown after the image, say) must not make the data swallow the operators between them.
+    /// </summary>
+    private static int AsciiHexEnd(ReadOnlySpan<byte> source, int position)
+    {
+        int end = source[position..].IndexOfAnyExcept(AsciiHexData);
+        return end >= 0 && source[position + end] == (byte)'>' ? position + end + 1 : -1;
     }
 
     /// <summary>Returns the offset after the ASCII85 end-of-data marker <c>~&gt;</c> (white-space allowed between); after a lone <c>~</c> followed by <c>EI</c>; else -1.</summary>
