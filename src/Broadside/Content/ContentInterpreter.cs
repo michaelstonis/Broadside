@@ -301,6 +301,7 @@ internal sealed partial class ContentInterpreter
         }
 
         _outgrownStates.Clear();
+        ResetNestedRunLog();
         _arena.Trim();
         _path.Trim();
         Clips.Reset();
