@@ -67,6 +67,9 @@ internal sealed partial class TrueTypeFontProgram
         private int _contourCount;
         private int _components;
 
+        // The points of every simple description decoded so far, those of components dropped as damaged included: the work bound.
+        private int _decoded;
+
         public GlyphLoader(TrueTypeFontProgram program, Span<int> ancestors)
         {
             _program = program;
@@ -236,11 +239,16 @@ internal sealed partial class TrueTypeFontProgram
 
             int points = previous + 1;
             position += 2 * contours;
-            if (basePoint + points > _program._context.MaxGlyphPoints)
+
+            // The limit holds for the points decoded, not only those kept: components that each decode tens of thousands of points
+            // and are then dropped as truncated would otherwise cost the limit once per component (1.1.0-rc.1 fuzz run 48654281359).
+            if ((long)_decoded + points > _program._context.MaxGlyphPoints)
             {
-                _program.ReportGlyph(glyphId, string.Create(CultureInfo.InvariantCulture, $"it has more than {_program._context.MaxGlyphPoints} points with its components; it is dropped"));
+                _program.ReportGlyph(glyphId, string.Create(CultureInfo.InvariantCulture, $"it has more than {_program._context.MaxGlyphPoints} points with its components (dropped ones included); it is dropped"));
                 return GlyphOutlineStatus.Invalid;
             }
+
+            _decoded += points;
 
             int instructions = BinaryPrimitives.ReadUInt16BigEndian(glyph[position..]);
             position += 2 + instructions;

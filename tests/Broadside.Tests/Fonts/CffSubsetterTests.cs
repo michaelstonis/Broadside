@@ -59,6 +59,27 @@ public sealed class CffSubsetterTests
     }
 
     [Fact]
+    public void CFF_data_after_junk_that_reads_OTTO_subsets_as_the_shifted_CFF_data_the_parser_does_not_take()
+    {
+        // 1.1.0-rc.1 fuzz run 48654281359 (cff-subset): a "CFF " table whose junk before the header is "OTTO". The subsetter reads it as
+        // CFF data shifted by junk (as pdf.js does); the parser, given the same bytes, takes them for an OpenType program and finds
+        // none, so the fuzz target reads the original through CffFont.Read, as the subsetter does.
+        byte[] program = [.. "OTTO"u8, .. Program(6, cidKeyed: false, computedCall: false)];
+        var context = new FontProgramContext();
+        var original = new CffFontProgram(CffFont.Read(program, context)!, context, FontProgramFormat.Cff, null, []);
+
+        SubsetProgram subset = CffSubsetter.Subset(program, [1, 2, 3])!;
+        CffFontProgram result = Parse(subset.Program);
+
+        Assert.Null(new CffFontProgramParser().Parse(program, new FontProgramContext()));
+        Assert.Equal([0, 1, 2, 3], subset.Glyphs);
+        for (int glyph = 0; glyph < subset.Glyphs.Length; glyph++)
+        {
+            Assert.Equal(Outline(original, subset.Glyphs[glyph]), Outline(result, glyph));
+        }
+    }
+
+    [Fact]
     public void A_subroutine_number_computed_by_arithmetic_keeps_every_subroutine_and_charstring_as_it_is()
     {
         byte[] program = Program(5, cidKeyed: false, computedCall: true);

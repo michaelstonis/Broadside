@@ -92,7 +92,10 @@ public sealed class FontProgramContext
     public int MaxCompositeDepth { get; init; } = DefaultMaxCompositeDepth;
 
     /// <summary>Gets how many points one glyph may have, components included; a larger glyph is dropped with a diagnostic. Default 65,536.</summary>
-    /// <remarks>Guards against composite fan-out: a few levels of many components each multiply into billions of points.</remarks>
+    /// <remarks>
+    /// Guards against composite fan-out: a few levels of many components each multiply into billions of points. TrueType counts the
+    /// points it decodes, those of damaged components it then drops included, so dropped components cannot repeat the work unbounded.
+    /// </remarks>
     public int MaxGlyphPoints { get; init; } = DefaultMaxGlyphPoints;
 
     /// <summary>

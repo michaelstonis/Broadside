@@ -64,4 +64,27 @@ public sealed class RedactionVerificationTests
         Assert.False(result.CreateSaveOptions().IncrementalUpdate);
         Assert.True(result.CreateSaveOptions().RemoveUnreachableObjects);
     }
+
+    [Fact]
+    public void Removing_a_path_after_an_inline_image_does_not_turn_hidden_bytes_into_content_under_the_area()
+    {
+        // Fuzz finding (redact target, run 48654281359), minimized. The inline image has no L, so its EI is the first one followed by
+        // 75 bytes that read as content, and the control byte lies one past that window. Removing the rectangle under the area
+        // pulled the control byte into the window: read again, the image ended at the later EI, and the text that had been inside
+        // the unterminated string was shown inside the area. The image is now written with L (ISO 32000-2 §8.9.7).
+        const string head = "BI ID ]EI Q 72 250 120 40 re f (";
+        int window = head.Length - (head.IndexOf("EI", StringComparison.Ordinal) + 2);
+        using PdfDocument document = RedactionSamples.Open(head + new string('a', 75 - window) + "\u0001EI BT /F1 12 Tf 80 260 Td (Secret) Tj ET");
+        PdfPage page = document.Pages[0];
+        var area = new PdfRectangle(58, 177, 227, 297);
+        Assert.Equal(string.Empty, RedactionSamples.TextIn(page, area));
+
+        PdfRedactionResult result = page.Redact([Quad.FromRectangle(Matrix.Identity, area.Left, area.Bottom, area.Right, area.Top)], new PdfRedactionOptions().WithFillColor(null));
+
+        Assert.Equal(1, result.PathsRemoved);
+        Assert.Equal(string.Empty, RedactionSamples.TextIn(page, area));
+        Assert.DoesNotContain("Secret", page.ExtractText().Text, StringComparison.Ordinal);
+        using PdfDocument reopened = PdfDocument.Open(RedactionSamples.Save(document, result));
+        Assert.Equal(string.Empty, RedactionSamples.TextIn(reopened.Pages[0], area));
+    }
 }

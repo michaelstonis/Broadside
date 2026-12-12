@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Broadside.Content;
 using Broadside.Objects;
@@ -53,6 +54,9 @@ internal static class InlineImageEnd
     /// <summary>How many bytes after a candidate <c>EI</c> are checked to look like content.</summary>
     public const int Lookahead = 75;
 
+    /// <summary>The bytes ASCIIHex data holds before its <c>&gt;</c>: hexadecimal digits and white-space (§7.4.2, §7.2.3).</summary>
+    private static readonly SearchValues<byte> AsciiHexData = SearchValues.Create("0123456789ABCDEFabcdef\0\t\n\f\r "u8);
+
     /// <summary>Finds the end of an inline image's data.</summary>
     /// <param name="source">The content stream.</param>
     /// <param name="dataStart">The offset of the data: after <c>ID</c> and its one white-space byte.</param>
@@ -60,11 +64,16 @@ internal static class InlineImageEnd
     /// <param name="start">The data's start, moved past a second byte of a CR LF after <c>ID</c> when the length shows it is not data.</param>
     /// <param name="dataEnd">The offset one past the data.</param>
     /// <param name="repaired">Whether the end was found despite a deviation: a wrong <c>L</c>, CR LF after <c>ID</c>, or no <c>EI</c> that looks right.</param>
+    /// <param name="scanned">
+    /// Whether the end was found by scanning for an <c>EI</c> followed by content (or not found): then it depends on the bytes after
+    /// the image, and an edit there can move it; the other ways depend only on the dictionary and the data.
+    /// </param>
     /// <returns>The offset of <c>EI</c>; -1 when there is none (the data then runs to the end).</returns>
-    public static int Find(ReadOnlySpan<byte> source, int dataStart, InlineImageLayout layout, out int start, out int dataEnd, out bool repaired)
+    public static int Find(ReadOnlySpan<byte> source, int dataStart, InlineImageLayout layout, out int start, out int dataEnd, out bool repaired, out bool scanned)
     {
         start = dataStart;
         repaired = false;
+        scanned = false;
         if (layout.Length >= 0)
         {
             int position = layout.FirstFilter is InlineImageFilter.AsciiHex or InlineImageFilter.Ascii85 ? SkipWhitespace(source, dataStart) : dataStart;
@@ -101,7 +110,7 @@ internal static class InlineImageEnd
         {
             InlineImageFilter.Dct => JpegEnd(source, dataStart),
             InlineImageFilter.Ascii85 => Ascii85End(source, dataStart),
-            InlineImageFilter.AsciiHex => source[dataStart..].IndexOf((byte)'>') is >= 0 and var found ? dataStart + found + 1 : -1,
+            InlineImageFilter.AsciiHex => AsciiHexEnd(source, dataStart),
             _ => -1,
         };
         if (marker >= 0)
@@ -115,6 +124,7 @@ internal static class InlineImageEnd
             from = marker;
         }
 
+        scanned = true;
         return Scan(source, start, from, out dataEnd, ref repaired);
     }
 
@@ -312,6 +322,18 @@ internal static class InlineImageEnd
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Returns the offset after the ASCIIHex end-of-data marker <c>&gt;</c> when only hexadecimal digits and white-space come before
+    /// it (§7.4.2: the filter's data holds nothing else); else -1. A <c>&gt;</c> after another byte is not the image's: the <c>I</c>
+    /// of <c>EI</c> is not a hexadecimal digit, so the image ended before it, and a later <c>&gt;</c> (one closing a hexadecimal string
+    /// shown after the image, say) must not make the data swallow the operators between them.
+    /// </summary>
+    private static int AsciiHexEnd(ReadOnlySpan<byte> source, int position)
+    {
+        int end = source[position..].IndexOfAnyExcept(AsciiHexData);
+        return end >= 0 && source[position + end] == (byte)'>' ? position + end + 1 : -1;
     }
 
     /// <summary>Returns the offset after the ASCII85 end-of-data marker <c>~&gt;</c> (white-space allowed between); after a lone <c>~</c> followed by <c>EI</c>; else -1.</summary>
