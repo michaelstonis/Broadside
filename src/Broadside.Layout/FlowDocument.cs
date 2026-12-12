@@ -312,7 +312,8 @@ public sealed class FlowLayoutResult
     /// a drawing or page decoration that leaves the canvas unbalanced records <c>DrawingStateUnbalanced</c>, and a group kept together
     /// that is taller than a page <c>KeepTogetherTooTall</c>; a link or page reference to an id nothing has <c>AnchorNotFound</c>, a second
     /// block with an id already used <c>AnchorDuplicate</c>, page numbers that did not settle <c>ForwardReferencesNotConverged</c>, and
-    /// linked text that takes no space, so gets no link annotation, <c>LinkAreaEmpty</c> (<see cref="LayoutDiagnostics"/>).
+    /// linked text that takes no space, so gets no link annotation, <c>LinkAreaEmpty</c>, and table header rows too tall to repeat on the
+    /// pages the table continues on <c>TableHeaderNotRepeated</c> (<see cref="LayoutDiagnostics"/>).
     /// </summary>
     /// <remarks>ISO 32000-2 §14.9.3.</remarks>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
