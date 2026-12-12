@@ -627,6 +627,23 @@ A Blazor WebAssembly app downloads each satellite assembly it publishes (about 3
 
 Blazor WebAssembly loads the satellite assemblies of the culture the app starts in, so set `CultureInfo.DefaultThreadCurrentUICulture` at startup (before `RunAsync`), as ASP.NET Core's Blazor globalization guide describes; to change language, reload the app with the new culture. A browser app built with invariant globalization creates cultures by name only when `PredefinedCulturesOnly` is `false`.
 
+Invariant globalization also spells the Chinese cultures `zh-HANS` and `zh-HANT`, and the browser's runtime loads a satellite assembly only from a folder with exactly that name. Such an app renames the two folders in its project file:
+
+```xml
+<Target Name="NameChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
+  <ItemGroup>
+    <ChineseTranslations Include="@(ReferenceSatellitePaths)"
+        Condition="'%(Filename)%(Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh-han'))" />
+    <ReferenceSatellitePaths Remove="@(ChineseTranslations)" />
+    <ReferenceCopyLocalPaths Remove="@(ChineseTranslations)" />
+    <ChineseTranslations Update="@(ChineseTranslations)"
+        DestinationSubDirectory="$([System.String]::Copy('%(DestinationSubDirectory)').Replace('hans', 'HANS').Replace('hant', 'HANT'))" />
+    <ReferenceSatellitePaths Include="@(ChineseTranslations)" />
+    <ReferenceCopyLocalPaths Include="@(ChineseTranslations)" />
+  </ItemGroup>
+</Target>
+```
+
 A right-to-left culture (Arabic, Hebrew, Persian, Urdu and others) lays the toolbar, the side panels, the page organizer and the dialogs out right to left. Pages are never mirrored. `ViewerStrings.IsRightToLeft(culture)` answers from the culture data, or from the language code in apps built with invariant globalization.
 
 `ViewerTheme` holds the ten colors a view draws with besides the pages' content, each `0xAARRGGBB`: `Background` (around the pages), `Paper`, `Shadow`, `Selection`, `SearchMatch`, `CurrentMatch`, `Focus`, `Chrome` and `ChromeText` (toolbar and panels), and `Accent` (selection handles, selected items). A view without a theme uses `ViewerTheme.Light`, and `ViewerTheme.Dark` while smart dark mode is on. `ViewerTheme.HighContrast` keeps selection and search highlights at a 3:1 contrast against the paper; the WPF and Windows Forms views switch to it when Windows high contrast is on and the app set no theme. Toolbar and panels keep the platform's own look until the app sets a theme.

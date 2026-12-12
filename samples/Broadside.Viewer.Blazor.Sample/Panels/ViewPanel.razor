@@ -140,9 +140,7 @@
   private string? _rendererMessage;
 
   // The viewer's languages (#665): English, the draft translations, Arabic (right to left, English text until it has a translation)
-  // and the pseudo-locale. The value is the ?culture= the demo reloads with. The two Chinese translations are left out: the demo runs
-  // with invariant globalization, where .NET spells their cultures zh-HANS and zh-HANT, and neither the runtime's satellite loader
-  // nor the resource lookup finds the zh-hans and zh-hant assemblies under those names.
+  // and the pseudo-locale. The value is the ?culture= the demo reloads with.
   private static readonly (string Name, string Title)[] Languages =
   [
     ("", "English"),
@@ -153,6 +151,8 @@
     ("ja", "日本語 (draft)"),
     ("ko", "한국어 (draft)"),
     ("pt-BR", "Português do Brasil (draft)"),
+    ("zh-Hans", "简体中文 (draft)"),
+    ("zh-Hant", "繁體中文 (draft)"),
     ("ar", "العربية (right to left)"),
     (ViewerStrings.PseudoCultureName, "Pseudo-locale"),
   ];
