@@ -207,6 +207,7 @@ check counts as passing.
 | #872 | `WebGLBackendTests`, `SvgRenderDiffTests`, `DeferredDecodeCancellationTests`, WinUI `SampleApp` | about 20 flaky failures |
 | #873 (owner's OK) | `ReadAllCorpusFiles` out of the exact allocation comparison; a new corpus file's `OpenAndWalk` case is a notice until it is recorded | 15 gate failures on their own, and the conflicts on `allocations.json` |
 | #870 (separate) | `ContentEditingHandleTests` | 4 |
+| later (#839) | the gate measures allocations in a no-GC region: `DocumentBuilderBenchmarks.HelloFlow` read 4,682,552 or 4,683,016 bytes for the same commit, because a collection between two calls drops the runtime's weakly held reflection caches and the next call rebuilds them (464 bytes) | gate failures on pull requests that change no allocation (after the week measured) |
 | this PR | a pre-push checklist in the `picking-up-an-issue` skill: format, `check-adr-refs.sh`, the diagnostics table, `ConformanceCheck --citations`, the PR title, and which CI-recorded figures the change moves | up to 53 process failures, when followed |
 
 Every job already had `timeout-minutes`.
