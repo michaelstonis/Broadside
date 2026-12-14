@@ -154,7 +154,8 @@ fi
 status=0
 
 # allocations <checkout> <side>: Broadside.Benchmarks --gate-allocations (bench/Broadside.Benchmarks/GateAllocations.cs), with a
-# 256 MB generation-0 budget so that most measured calls see no collection.
+# 256 MB generation-0 budget so that most warm-up calls, and the measured calls of a case too large for the mode's no-GC region,
+# see no collection.
 allocations() {
   local checkout="$1" side="$2"
   echo "::group::allocations/${side}"
