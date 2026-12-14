@@ -32,6 +32,22 @@ public sealed class ReplacementTextUpdateTests
     }
 
     [Fact]
+    public void The_ActualText_of_a_sequence_left_open_at_the_end_of_the_stream_is_updated()
+    {
+        // Fuzz finding (text-replace, 1.1.0-rc.1): the stream ends inside the text object and the sequence, so the interpreter closes
+        // the sequence right after the Tj; the Tj must be rewritten before the sequence's ActualText is.
+        using PdfDocument document = RedactionSamples.Open("/Span << /ActualText (x) >> BDC BT /F1 12 Tf 72 700 Td (5) Tj");
+        PdfPage page = document.Pages[0];
+
+        PdfTextEditResult result = page.ReplaceText(TextReplaceTests.Single(page, "x"), "vn");
+
+        Assert.Equal(1, result.Replaced);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("vn", TextReplaceTests.Text(page));
+        Assert.Contains("/ActualText (vn)", RedactionSamples.Content(document, page), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_marked_content_entry_without_the_old_text_is_removed_with_a_diagnostic()
     {
         using PdfDocument document = RedactionSamples.Open("BT /F1 12 Tf 72 700 Td /Span << /Alt (A greeting) /Lang (en) >> BDC (Hello) Tj EMC ET");

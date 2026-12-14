@@ -1,3 +1,4 @@
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 using Broadside.Structure;
 
@@ -18,6 +19,9 @@ public sealed partial class Table
 
     /// <summary>The deepest nesting of tables (through cells and list items) accepted.</summary>
     private const int MaxDepth = 64;
+
+    /// <summary>The largest part of a fresh page's content height that header rows may take and still be repeated on it.</summary>
+    private const double MaxRepeatedHeaderShare = 0.5;
 
     [ThreadStatic]
     private static int _depth;
@@ -98,7 +102,16 @@ public sealed partial class Table
         int headerEnd = Math.Min(HeaderRows, _rows.Count);
         double header = grid.Height(0, headerEnd);
         double first = headerEnd < _rows.Count ? grid.Height(headerEnd, grid.GroupEnd[headerEnd]) : 0;
-        var state = new PageState(header, headerEnd, !context.AtPageTop);
+        // Header rows repeat only when they leave at least half of a fresh page to the body: taller ones would leave each continued
+        // page little or no room, so a long row would split into a fragment per line, each drawing the header again.
+        bool repeat = Style.RepeatHeaderRows && headerEnd > 0 && headerEnd < _rows.Count;
+        if (repeat && header > context.NextPageHeight * MaxRepeatedHeaderShare)
+        {
+            repeat = false;
+            context.ReportOnce(LayoutDiagnostics.TableHeaderNotRepeated, "A table's header rows take more than half of a page, so they are not drawn again on the pages the table continues on.");
+        }
+
+        var state = new PageState(header, headerEnd, !context.AtPageTop, repeat);
         if (!context.AtPageTop && !FitsHere(context, grid, state, first))
         {
             // Not even the header and the first line of the first row fit: start on the next page, header and all.
@@ -228,8 +241,8 @@ public sealed partial class Table
             && PlanSplit(context, grid, row, room - state.HeaderHeight, FreshHeight(context, state), requireFirstLines: true) is not null;
     }
 
-    private double FreshHeight(FlowContext context, PageState state) =>
-        context.NextPageHeight - (Style.RepeatHeaderRows ? state.HeaderHeight : 0);
+    private static double FreshHeight(FlowContext context, PageState state) =>
+        context.NextPageHeight - (state.RepeatHeader ? state.HeaderHeight : 0);
 
     /// <summary>Breaks the page and draws the header rows again, as a pagination artifact.</summary>
     private void NewPage(FlowContext context, Grid grid, PageState state)
@@ -237,7 +250,7 @@ public sealed partial class Table
         context.BreakPage();
         state.BodyOnPage = false;
         state.CanBreak = false;
-        if (Style.RepeatHeaderRows && state.HeaderEnd > 0)
+        if (state.RepeatHeader)
         {
             context.BeginPart(new FlowPart("Artifact", PdfArtifactType.Pagination, null));
             DrawRows(context, grid, 0, state.HeaderEnd, tagged: false);
@@ -840,11 +853,14 @@ public sealed partial class Table
     }
 
     /// <summary>The table's progress on the current page.</summary>
-    private sealed class PageState(double headerHeight, int headerEnd, bool canBreak)
+    private sealed class PageState(double headerHeight, int headerEnd, bool canBreak, bool repeatHeader)
     {
         public double HeaderHeight { get; } = headerHeight;
 
         public int HeaderEnd { get; } = headerEnd;
+
+        /// <summary>True when the header rows are drawn again at the top of each page the table continues on.</summary>
+        public bool RepeatHeader { get; } = repeatHeader;
 
         /// <summary>True when the table did not start this page, so breaking before its first body row gains room.</summary>
         public bool CanBreak { get; set; } = canBreak;

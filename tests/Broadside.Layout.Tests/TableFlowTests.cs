@@ -1,3 +1,4 @@
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Layout.Flow;
@@ -46,6 +47,41 @@ public sealed class TableFlowTests
         }
 
         Assert.Equal(Enumerable.Range(1, 200), seen);
+    }
+
+    /// <summary>
+    /// The <c>markdown</c> fuzz finding of the fourth 1.1.0-rc.1 run: a header row taller than a page, repeated on every page, left the
+    /// body no room, so a long body row split into a fragment (a page) per line, each laying out the whole row and header again. Header
+    /// rows taller than half of a page are drawn once, with a diagnostic, and the body fills the pages after.
+    /// </summary>
+    [Fact]
+    public void Header_rows_taller_than_half_a_page_are_not_repeated()
+    {
+        using PdfDocument document = NewDocument();
+        PdfCanvasFont font = document.GetStandard14Font(Standard14Font.Helvetica);
+        var text = new ParagraphStyle(font, 10);
+        var table = new Table(ColumnWidth.Proportional()) { HeaderRows = 1 };
+        table.AddRow(new TableCell(string.Join('\n', Enumerable.Range(1, 40).Select(line => $"H{line}")), text));
+        table.AddRow(new TableCell(string.Join('\n', Enumerable.Range(1, 120).Select(line => $"B{line}")), text));
+
+        FlowLayoutResult result = new FlowDocument(PageSetup.Letter.WithMargins(new PageMargins(Margin))).Add(table).Render(document);
+
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Kind == LayoutDiagnostics.TableHeaderNotRepeated);
+        Assert.Equal(DiagnosticSeverity.Information, diagnostic.Severity);
+        Assert.InRange(result.Pages.Count, 2, 4);
+        using PdfDocument reopened = PdfDocument.Open(Saved(document));
+        var header = new List<int>();
+        var body = new List<int>();
+        for (int page = 0; page < reopened.Pages.Count; page++)
+        {
+            foreach (Word word in Words(FlowContentRecorder.Record(reopened.Pages[page])))
+            {
+                (word.Text[0] == 'H' ? header : body).Add(int.Parse(word.Text[1..], System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        Assert.Equal(Enumerable.Range(1, 40), header);
+        Assert.Equal(Enumerable.Range(1, 120), body);
     }
 
     [Fact]

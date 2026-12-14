@@ -147,7 +147,10 @@ public sealed class TableStyle
     /// <summary>True to move a row that does not fit to the next page whole instead of splitting it (a row taller than a page still splits).</summary>
     public bool KeepRowsTogether { get; private init; }
 
-    /// <summary>True to draw the header rows again at the top of every page the table continues on.</summary>
+    /// <summary>
+    /// True to draw the header rows again at the top of every page the table continues on. Header rows taller than half of a page are
+    /// drawn once, where the table starts, and the layout records <c>TableHeaderNotRepeated</c>.
+    /// </summary>
     public bool RepeatHeaderRows { get; private init; } = true;
 
     /// <summary>Returns a copy with default cell padding <paramref name="padding"/>.</summary>
