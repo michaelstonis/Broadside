@@ -1,4 +1,5 @@
 using Broadside.Content;
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Objects;
@@ -43,6 +44,13 @@ public sealed class TextExtractor : ContentProcessor
     internal const int SharedGlyphLimit = 1 << 15;
 
     /// <summary>
+    /// The most glyphs an extractor holds: 2^20 (1,048,576), far more than the densest real page shows, about 230 MB of glyphs. A form
+    /// XObject runs again at every <c>Do</c>, so a small file can show a form's glyphs many times over; past the limit the run's
+    /// further glyphs are dropped with one <see cref="TextDiagnostics.TextGlyphLimitExceeded"/> per run.
+    /// </summary>
+    internal const int GlyphLimit = 1 << 20;
+
+    /// <summary>
     /// The extractor <see cref="PdfPage.ExtractText()"/> reuses on this thread (issue #284), so extracting page after page grows its
     /// buffers once instead of on every page; <see langword="null"/> while it is rented.
     /// </summary>
@@ -73,6 +81,9 @@ public sealed class TextExtractor : ContentProcessor
 
     /// <summary>The form XObjects open in the run.</summary>
     private int _formDepth;
+
+    /// <summary>Whether this run reached <see cref="GlyphLimit"/> and reported it.</summary>
+    private bool _limitReported;
 
     /// <summary>Whether <see cref="_layout"/> describes the glyphs as they are now.</summary>
     private bool _layoutCurrent;
@@ -217,6 +228,7 @@ public sealed class TextExtractor : ContentProcessor
         _actualText = null;
         _openItemCount = 0;
         _formDepth = 0;
+        _limitReported = false;
     }
 
     /// <inheritdoc/>
@@ -305,6 +317,12 @@ public sealed class TextExtractor : ContentProcessor
             return;
         }
 
+        if (_glyphCount >= GlyphLimit)
+        {
+            ReportGlyphLimit(context);
+            return;
+        }
+
         EnsureText(FontUnicode.MaxLength);
         int written = glyph.MapUnicode(_text.AsSpan(_textLength), out UnicodeSource source);
         (double descent, double ascent) = GetExtent(font);
@@ -375,6 +393,23 @@ public sealed class TextExtractor : ContentProcessor
         };
         _textLength += written;
         _layoutCurrent = false;
+    }
+
+    /// <summary>Reports, once per run, that a glyph was dropped because the extractor holds <see cref="GlyphLimit"/> glyphs.</summary>
+    private void ReportGlyphLimit(ContentContext context)
+    {
+        if (_limitReported)
+        {
+            return;
+        }
+
+        _limitReported = true;
+        context.Document.DiagnosticSink.Report(
+            TextDiagnostics.TextGlyphLimitExceeded,
+            DiagnosticSeverity.Warning,
+            $"Text extraction holds {GlyphLimit} glyphs, its limit; the further glyphs the content shows are not extracted.",
+            offset: null,
+            context.CurrentStream ?? context.Page?.Reference);
     }
 
     private static bool IsFinite(in Quad quad) =>

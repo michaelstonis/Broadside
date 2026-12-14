@@ -174,6 +174,36 @@ public sealed class ResourceLimitTests
     }
 
     [Fact]
+    public void A_contents_array_naming_one_stream_many_times_joins_to_no_more_than_the_decoded_length_limit()
+    {
+        // ISO 32000-2 Table 31: a Contents array is one stream split in parts, so its joined data is held to MaxDecodedLength like
+        // one stream (§7.4). Each part alone is within the limit, but naming the same stream 1,000 times joined it 1,000 times over:
+        // a flatten fuzz finding of the fifth 1.1.0-rc.1 run joined a 38 MB stream into 387 MB and ran out of memory.
+        string parts = string.Join(' ', Enumerable.Repeat("4 0 R", 1000));
+        byte[] file = new TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents [{parts}] /Annots [5 0 R] >>",
+            "<< /Length 3 >>\nstream\nq Q\nendstream",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 3 >>\nstream\nq Q\nendstream");
+        using PdfDocument document = PdfDocument.Open(file, new PdfOptions().WithMaxDecodedLength(400));
+        var processor = new RecordingProcessor();
+
+        document.Pages[0].ProcessContent(processor);
+
+        // Each part is "q Q" and a line feed: 100 of them fill the 400 bytes.
+        Assert.Equal(100, processor.Lines.Count(static line => line == "Op q"));
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentStreamInvalid" && diagnostic.Message.Contains("limit of 400 bytes", StringComparison.Ordinal));
+
+        // Flattening rewrites the page from the same joined content: 400 bytes and the appearance's drawing, not 4,000.
+        document.Flatten(new PdfFlattenOptions().WithAnnotations(true));
+        var rewritten = Assert.IsType<CosStream>(document.Resolve(document.Pages[0].Dictionary[new CosName("Contents")]));
+        Assert.Empty(document.Pages[0].Annotations);
+        Assert.InRange(document.DecodeStream(rewritten).Length, 400, 1000);
+    }
+
+    [Fact]
     public void A_JPEG_2000_codestream_with_more_tiles_than_the_limit_is_not_decoded()
     {
         // ITU-T T.800 A.5.1: SIZ gives the image and tile sizes; a 300 x 300 image of 1 x 1 tiles declares 90,000 tiles.

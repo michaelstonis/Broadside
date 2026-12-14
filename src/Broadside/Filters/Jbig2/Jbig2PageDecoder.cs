@@ -541,12 +541,25 @@ internal sealed class Jbig2PageDecoder : IDisposable
             }
         }
 
+        bool intermediate = segment.Type == Jbig2SegmentType.IntermediateGenericRegion;
+        if (!intermediate)
+        {
+            // An immediate region reaches the page only through its rows on the page (§7.4.6, §8.2 step 5 b). Rows are decoded in
+            // order and none depends on a later one (§6.2.5), so decoding stops at the page's last row and a region wholly off the
+            // page is not decoded: a few rows declared millions high cost only the rows that are painted.
+            if (info.X >= (uint)page.Width || info.Y >= (uint)page.Height)
+            {
+                return;
+            }
+
+            rows = Math.Min(rows, page.Height - info.Y);
+        }
+
         if (info.Width == 0 || rows == 0 || !FitsLimits(segment, kind, info.Width, rows))
         {
             return;
         }
 
-        bool intermediate = segment.Type == Jbig2SegmentType.IntermediateGenericRegion;
         using var region = new RegionBuffer(intermediate, (int)info.Width, (int)rows);
         if (mmr)
         {
