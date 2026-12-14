@@ -15,7 +15,10 @@ namespace Broadside.Fuzz;
 /// <remarks>ISO 32000-2 §12.5.5, §12.5.3, §7.8.2, §14.7.5.3, §12.8.4.</remarks>
 internal static class FlattenTarget
 {
-    private static readonly PdfEngine Engine = new(new PdfOptions().UseSystemFontResolver(null));
+    // The small limits of the other whole-file targets (fifth 1.1.0-rc.1 run, 49326226119): at the default 1 GiB a page's content,
+    // which flattening holds several times over (joined, rewritten, copied out, saved and read back), may legally pass the 3 GiB
+    // heap of a fuzzing worker. A page's Contents array is now held to the same limit as one stream (ContentResourceCache).
+    private static readonly PdfEngine Engine = new(new PdfOptions().UseSystemFontResolver(null).WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20));
 
     public static void Target(ReadOnlySpan<byte> data)
     {
