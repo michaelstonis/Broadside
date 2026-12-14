@@ -12,6 +12,34 @@ namespace Broadside.Rendering.Tests.Icc;
 /// </summary>
 public sealed class IccLutTests
 {
+    /// <summary>The 2184-byte RGB profile of the icc-profile fuzz finding in run 48985340419, as the fuzzer wrote it.</summary>
+    private const string FuzzedLutProfile =
+        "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" +
+        "AAB0XXBhcmEAAAAAAAAHOAAAAAAAAABd";
+
     [Theory]
     [MemberData(nameof(IccLutReferences.Srgb), MemberType = typeof(IccLutReferences))]
     public void Lookup_table_profiles_convert_to_sRGB_within_one_delta_E_2000_of_Little_CMS(string resource, float[] components, float[] expected)
@@ -86,6 +114,26 @@ public sealed class IccLutTests
         Assert.All(Enumerable.Range(0, 9), i => Assert.Equal(bradford[i], cs3.ChromaticAdaptation[i], 4));
         Assert.Null(Profile("CS1").ChromaticAdaptation);
         Assert.False(Profile("CS2").TryConvertFromConnectionSpace([50, 0, 0], new float[3]));
+    }
+
+    [Fact]
+    public void Interpolated_table_outputs_stay_within_0_to_1()
+    {
+        // Fuzz run 48985340419 (icc-profile): a profile's B2A1 tag (lutBToAType whose CLUT is its last element) took sRGB colours
+        // to the device value -1.49E-08: the tetrahedral sum of edge differences between samples of 0 rounded below 0. Every table
+        // output is clipped to [0, 1], the range of the encodings the tables store (ICC.1:2022 §10.12, §10.13).
+        byte[] data = Convert.FromBase64String(FuzzedLutProfile);
+        Assert.True(IccProfile.TryParse(data, out IccProfile? profile, out string? problem), problem);
+        float[] samples = [0, 0, 0, 1, 1, 1, 0.5f, 0.25f, 0.75f, float.NaN, -1, 2, 0.001f, 0.999f, 0.5f, 0.3f, 0.6f, 0.9f];
+
+        foreach (RenderingIntent intent in Enum.GetValues<RenderingIntent>())
+        {
+            IccTransform toProfile = IccTransform.Create(IccProfile.Srgb, profile, intent, blackPointCompensation: true);
+            float[] device = new float[toProfile.OutputCount * 6];
+            toProfile.Convert(samples, device, 6);
+
+            Assert.All(device, value => Assert.InRange(value, 0f, 1f));
+        }
     }
 
     [Fact]

@@ -218,6 +218,77 @@ public sealed class DisplayListType3Tests
                 .Split(' ').Select(static n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture))];
     }
 
+    [Fact]
+    public void A_glyph_built_where_its_description_was_not_running_is_not_replayed_inside_that_description()
+    {
+        // Fuzz finding (rasterize-page, fourth 1.1.0-rc.1 run): fonts F1 to F16 share one description, a square that shows (aa) in
+        // the next font. Running it in place, the inner show is refused (the description is already running), so each top-level
+        // show paints one square. F16 is shown first, then F15 and so on: F(i)'s description used to replay F(i+1)'s sub-list
+        // twice, built at the top where the guard had nothing to refuse, so F1 held 2^16 - 1 squares and the list about 2^17.
+        const int fonts = 16;
+        using PdfDocument document = PdfDocument.Open(SharedDescriptionPage(fonts));
+        var recorder = new RecordingBackend();
+
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        list.Replay(recorder);
+
+        Assert.Equal(fonts, recorder.Fills.Count);
+        Assert.True(list.OperationCount < 10 * fonts, $"{list.OperationCount} operations");
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentType3GlyphRecursion");
+    }
+
+    [Fact]
+    public void A_glyph_built_where_a_stream_it_runs_was_refused_is_built_again_where_that_stream_runs()
+    {
+        // The glyph's description paints a square and the form /Fm, and /Fm shows the glyph. Built inside /Fm, the description
+        // cannot run /Fm (it is running): a square. Shown at the top of the page, running it in place runs /Fm (its rectangle, the
+        // glyph inside it refused): the sub-list built inside /Fm must not stand in for that.
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(
+            "/Fm Do BT /T3 10 Tf 100 100 Td (a) Tj ET"u8.ToArray(),
+            "/Font << /T3 5 0 R >> /XObject << /Fm 7 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 600 600] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 6 0 R >>"
+                + " /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [600] /Resources << /XObject << /Fm 7 0 R >> >> >>",
+            ContentSamples.Stream("600 0 d0 0 0 600 600 re f /Fm Do"),
+            ContentSamples.Stream(
+                "0 0 10 10 re f BT /T3 10 Tf 0 0 Td (a) Tj ET",
+                "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] /Resources << /Font << /T3 5 0 R >> >>")));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        // Inside /Fm: its rectangle, then the glyph's square (/Fm refused). At the top: the glyph's square, then /Fm's rectangle
+        // (the glyph inside it refused).
+        Assert.Equal(
+            ["M 0 0 L 10 0 L 10 10 L 0 10 Z", "M 0 0 L 600 0 L 600 600 L 0 600 Z", "M 0 0 L 600 0 L 600 600 L 0 600 Z", "M 0 0 L 10 0 L 10 10 L 0 10 Z"],
+            recorder.Operations.Where(static line => line.StartsWith("fill", StringComparison.Ordinal))
+                .Select(static line => line["fill nonzero ".Length..line.IndexOf(" |", StringComparison.Ordinal)]));
+    }
+
+    /// <summary>
+    /// A page showing <c>a</c> in Type 3 fonts <c>/F{fonts}</c> down to <c>/F1</c>, which share one d0 description (object 5): a
+    /// 1000-unit square, then <c>(aa)</c> at 10 points in <c>/N</c>, the next font (the last font's <c>/N</c> is itself).
+    /// </summary>
+    private static byte[] SharedDescriptionPage(int fonts)
+    {
+        var content = new StringBuilder("BT ");
+        for (int font = fonts; font >= 1; font--)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"/F{font} 10 Tf (a) Tj ");
+        }
+
+        content.Append("ET");
+        string resources = "/Font << " + string.Concat(Enumerable.Range(1, fonts).Select(static font => $"/F{font} {font + 5} 0 R ")) + ">>";
+        string[] objects =
+        [
+            ContentSamples.Stream("1000 0 d0 0 0 1000 1000 re f BT /N 10 Tf (aa) Tj ET"),
+            .. Enumerable.Range(1, fonts).Select(font =>
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 5 0 R >>"
+                + " /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000]"
+                + $" /Resources << /Font << /N {Math.Min(font + 1, fonts) + 5} 0 R >> >> >>"),
+        ];
+        return ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString()), resources, objects);
+    }
+
     /// <summary>A page with Type 3 font <c>/T3</c> (object 5; FontMatrix 0.001, glyph <c>a</c> a d0 600-unit square, object 6) and more objects from 7.</summary>
     private static byte[] Type3Page(string resources, string content, params string[] objects) =>
         ContentSamples.OnePage(

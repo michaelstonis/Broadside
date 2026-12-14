@@ -1,9 +1,12 @@
+using System.Buffers.Binary;
 using Broadside.Diagnostics;
 using Broadside.Filters;
 using Broadside.Graphics;
 using Broadside.Images;
+using Broadside.Images.Png;
 using Broadside.Objects;
 using Broadside.Tests.Filters.Dct;
+using Broadside.TestSupport;
 
 namespace Broadside.Tests.Graphics;
 
@@ -116,6 +119,22 @@ public sealed class ImageFactoryTests
         byte[] corrupt = (byte[])png.Clone();
         corrupt[20] ^= 0xFF; // inside IHDR: its CRC no longer matches
         Assert.Throws<ArgumentException>(() => document.CreateImageFromPng(corrupt));
+    }
+
+    [Fact]
+    public void A_png_whose_zlib_header_asks_for_a_preset_dictionary_is_refused()
+    {
+        // The PNG side of fuzz run 48985340419's tiff crash: FDICT set in the IDAT zlib header (forbidden by ISO/IEC 15948 §10.1)
+        // makes zlib answer Z_NEED_DICT, which the BCL throws as a ZLibException; it must be the reader's refusal instead.
+        byte[] png = PngSamples.Rgb(4, 4, alpha: false, interlaced: false);
+        int idat = png.AsSpan().IndexOf("IDAT"u8);
+        int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(idat - 4));
+        Assert.Equal(0x78, png[idat + 4]);
+        png[idat + 5] = 0xBB; // after 0x78: FLEVEL 2, FDICT set, FCHECK valid
+        BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(idat + 4 + length), PngReader.Crc(png.AsSpan(idat, 4 + length)));
+        using PdfDocument document = PdfDocument.Create();
+
+        Assert.Throws<ArgumentException>(() => document.CreateImageFromPng(png));
     }
 
     [Fact]

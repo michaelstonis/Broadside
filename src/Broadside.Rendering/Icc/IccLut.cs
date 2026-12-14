@@ -123,19 +123,19 @@ internal sealed class IccLut
 
     /// <summary>Evaluates the table for one colour.</summary>
     /// <param name="input">At least <see cref="InputCount"/> normalized values; out-of-range values are clipped.</param>
-    /// <param name="output">At least <see cref="OutputCount"/> normalized values.</param>
+    /// <param name="output">At least <see cref="OutputCount"/> normalized values, each in [0, 1].</param>
     /// <param name="scratch">At least 2 × <see cref="IccClut.MaxChannels"/> values to work in.</param>
+    /// <remarks>
+    /// The outputs are clipped to [0, 1], the range of every encoding the tables store (§10.10 to §10.13). Interpolation between
+    /// in-range samples can leave it by a rounding error: the tetrahedral sum of edge differences gave -1.49E-08 for samples of 0 in
+    /// the fuzz run of the 1.1.0-rc.1 candidate, a device value no destination accepts.
+    /// </remarks>
     public void Evaluate(ReadOnlySpan<float> input, Span<float> output, Span<float> scratch)
     {
         Element[] elements = _elements;
         if (elements.Length == 0)
         {
-            for (int i = 0; i < OutputCount; i++)
-            {
-                float x = input[i];
-                output[i] = x > 0 ? MathF.Min(x, 1) : 0;
-            }
-
+            Clip(input[..OutputCount], output);
             return;
         }
 
@@ -145,19 +145,31 @@ internal sealed class IccLut
         if (elements.Length == 1)
         {
             elements[0].Apply(input, output);
-            return;
         }
-
-        elements[0].Apply(input, current);
-        for (int i = 1; i < elements.Length - 1; i++)
+        else
         {
-            elements[i].Apply(current, next);
-            Span<float> swap = current;
-            current = next;
-            next = swap;
+            elements[0].Apply(input, current);
+            for (int i = 1; i < elements.Length - 1; i++)
+            {
+                elements[i].Apply(current, next);
+                Span<float> swap = current;
+                current = next;
+                next = swap;
+            }
+
+            elements[^1].Apply(current, output);
         }
 
-        elements[^1].Apply(current, output);
+        Clip(output[..OutputCount], output);
+    }
+
+    private static void Clip(ReadOnlySpan<float> values, Span<float> output)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            float x = values[i];
+            output[i] = x > 0 ? MathF.Min(x, 1) : 0;
+        }
     }
 
     /// <summary>Reads lut16Type (Table 40) or lut8Type (Table 44).</summary>
