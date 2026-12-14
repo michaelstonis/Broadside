@@ -274,6 +274,10 @@ internal sealed class TextEditEditor : ContentEditor
     {
         if (context.Depth == 0 && _markedCount > 0)
         {
+            // The interpreter closes a sequence left open at the end of the stream right after its last operator, before the run
+            // ends: a text-showing operator still pending there is rewritten first, so its matches count as replaced when the
+            // sequence's replacement text is updated.
+            Flush();
             if (_markedCount == _artifactDepth)
             {
                 _artifactDepth = 0;

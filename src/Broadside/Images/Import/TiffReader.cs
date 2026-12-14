@@ -706,9 +706,11 @@ internal static class TiffReader
                     written += read;
                 }
             }
-            catch (InvalidDataException)
+            catch (Exception e) when (e is InvalidDataException or IOException)
             {
-                // Damaged Deflate data keeps what inflated; the caller reports the short strip.
+                // Damaged Deflate data keeps what inflated; the caller reports the short strip. zlib's codes other than Z_DATA_ERROR
+                // (Z_NEED_DICT for a header with FDICT set, RFC 1950 §2.2, which no TIFF writer sets) come as the BCL's internal
+                // ZLibException, an IOException; the source is memory, so no other IOException can arise.
             }
 
             return written;
@@ -750,6 +752,20 @@ internal static class TiffReader
                 var context = new FilterContext();
                 if (!decoder.ReadHeaders(merged, context, silent: true, rows) || decoder.ComponentCount != _components)
                 {
+                    return 0;
+                }
+
+                // TIFF Technical Note 2: a strip's or tile's JPEG frame is that strip's or tile's size. A larger frame is not this
+                // chunk's data, and decoding it would cost its whole declared size (a mutated SOF of 30053 x 29810 took seconds) for
+                // rows that are cut to the chunk anyway; it is left undecoded, a short chunk whose samples are 0.
+                if (decoder.Width > _chunkWidth || decoder.Height > _chunkHeight)
+                {
+                    const string oversized = "A JPEG strip or tile's frame is larger than the strip or tile; it is not decoded.";
+                    if (!_repairs.Contains(oversized))
+                    {
+                        _repairs.Add(oversized);
+                    }
+
                     return 0;
                 }
 

@@ -123,6 +123,12 @@ public static class LayoutDiagnostics
     public static DiagnosticCode LinkAreaEmpty { get; } = new(nameof(LinkAreaEmpty), DiagnosticArea.Layout, DiagnosticSeverity.Information, "ISO 32000-2 §12.5.6.5",
         "A piece of linked text takes no space on the page. No link annotation is added over it.");
 
+    /// <summary>Gets the <c>TableHeaderNotRepeated</c> code: a table's header rows take more than half of a page's content height, so
+    /// they are drawn once, where the table starts, and not again as pagination artifacts on the pages it continues on.</summary>
+    /// <remarks>ISO 32000-2 §14.8.2.2</remarks>
+    public static DiagnosticCode TableHeaderNotRepeated { get; } = new(nameof(TableHeaderNotRepeated), DiagnosticArea.Layout, DiagnosticSeverity.Information, "ISO 32000-2 §14.8.2.2",
+        "A table's header rows take more than half of a page. They are not drawn again on the pages the table continues on.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -146,5 +152,6 @@ public static class LayoutDiagnostics
         FootnoteSplit,
         VerticalBlockRotated,
         LinkAreaEmpty,
+        TableHeaderNotRepeated,
     ];
 }

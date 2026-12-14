@@ -408,8 +408,10 @@ internal static class PngReader
 
             return profile.Length == 0 ? null : profile.ToArray();
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
+            // zlib's codes other than Z_DATA_ERROR (Z_NEED_DICT for a header with FDICT set, RFC 1950 §2.2) come as the BCL's internal
+            // ZLibException, an IOException; the source is memory, so no other IOException can arise.
             return null;
         }
     }
@@ -480,8 +482,10 @@ internal static class PngReader
             Span<byte> probe = stackalloc byte[1];
             extraData = inflater.Read(probe) > 0;
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
+            // The BCL's internal ZLibException (an IOException; the source is memory) is zlib's Z_NEED_DICT (FDICT set, which
+            // ISO/IEC 15948 §10.1 forbids) or another code but Z_DATA_ERROR.
             error = "The image data is not valid zlib data (ISO/IEC 15948 §10).";
             return false;
         }

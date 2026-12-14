@@ -1041,11 +1041,6 @@ internal sealed class Stroker
     private void StrokeOpen(Vec[] points, bool[] smooth, int count, Vec direction, bool hasDirection)
     {
         count = Compact(points, smooth, count);
-        if (_cullRuns)
-        {
-            count = CullRuns(points, smooth, count, closed: false);
-        }
-
         if (count == 0)
         {
             return;
@@ -1057,6 +1052,10 @@ internal sealed class Stroker
             return;
         }
 
+        // A stroke that covers the area is drawn as the area, so it is checked before CullRuns, whose work it would throw away: a
+        // pass over every point of every glyph's flattened outline, about a third of stroking thousands of glyphs with a pen
+        // wider than the bitmap (issue #620). The check reads the polyline as the path made it, which CullRuns leaves covering the
+        // area's pixels as it found them.
         if (_covered || CoversArea(points, smooth, count, closed: false))
         {
             if (!_covered)
@@ -1065,6 +1064,11 @@ internal sealed class Stroker
             }
 
             return;
+        }
+
+        if (_cullRuns)
+        {
+            count = CullRuns(points, smooth, count, closed: false);
         }
 
         Vec first = Unit(points[1].X - points[0].X, points[1].Y - points[0].Y);
@@ -1107,11 +1111,6 @@ internal sealed class Stroker
             count--;
         }
 
-        if (_cullRuns)
-        {
-            count = CullRuns(points, smooth, count, closed: true);
-        }
-
         if (count < 2)
         {
             if (count == 1 && _cap == LineCap.Round)
@@ -1122,6 +1121,7 @@ internal sealed class Stroker
             return;
         }
 
+        // As in StrokeOpen: the covering check sees the polyline before CullRuns.
         if (_covered || CoversArea(points, smooth, count, closed: true))
         {
             if (!_covered)
@@ -1130,6 +1130,11 @@ internal sealed class Stroker
             }
 
             return;
+        }
+
+        if (_cullRuns)
+        {
+            count = CullRuns(points, smooth, count, closed: true);
         }
 
         for (int side = 0; side < 2; side++)

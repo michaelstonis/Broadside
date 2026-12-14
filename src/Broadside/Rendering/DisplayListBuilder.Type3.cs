@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Broadside.Content;
 using Broadside.Fonts;
 using Broadside.Graphics;
@@ -23,9 +25,27 @@ namespace Broadside.Rendering;
 /// is reused whatever the colours and its fills, strokes, stencil masks and glyph runs take the colours of the show. A show the
 /// builder cannot map (a singular glyph space) runs the description in place, uncached, like a form.
 /// </para>
+/// <para>
+/// What a description draws also depends on where it runs: a stream it would run inside (a glyph description, form, pattern cell or
+/// soft mask) that is already running there is refused (the recursion guard), and so is one past the nesting limit. A sub-list keeps
+/// every nested run its recording asked for and the answer, and is reused only where each would get the same answer, so a replay
+/// draws exactly what running the description there would. Without this, a sub-list built at the top of a page could be replayed
+/// inside a run of its own description and nest copies of itself (each a few times longer than the last) that the guard refuses.
+/// </para>
 /// </remarks>
 internal sealed partial class DisplayListBuilder
 {
+    // The nested runs each sub-list's recording asked for (Type3Description.RunStart, RunCount), depths relative to the showing
+    // stream; recursion refusals inside the description itself are left out (they recur wherever it runs).
+    private NestedRunEntry[] _type3Runs = [];
+    private int _type3RunCount;
+
+    // Merges a recording's log entries per stream and answer; reused.
+    private Dictionary<(CosObject Identity, NestedRunResult Result), int>? _type3RunMerge;
+
+    // The running descriptions that record, so log what replays inside them run.
+    private int _type3Recording;
+
     // Descriptions built in this build: (font, code) -> index of the newest entry for it; older entries chain through Next.
     private readonly Dictionary<(PdfType3Font Font, byte Code), int> _type3Index = [];
     private Type3Description[] _type3 = new Type3Description[8];
@@ -89,17 +109,23 @@ internal sealed partial class DisplayListBuilder
                 ref readonly Type3Description description = ref _type3[candidate];
                 if (description.Key == key
                     && (!key.SameSpaceOnly || description.GlyphSpace == glyphSpace)
-                    && SameInheritedState(description.State, state, compareColors: !key.Recolors, compareText: description.ShowsText))
+                    && SameInheritedState(description.State, state, compareColors: !key.Recolors, compareText: description.ShowsText)
+                    && NestsAlike(description, context))
                 {
+                    LogReplayedRuns(description, context);
                     ReplayType3(candidate, glyphSpace, context);
                     return ContentVisit.Skip;
                 }
             }
         }
 
+        _type3Recording++;
         PushType3Frame(new Type3Frame
         {
             Records = true,
+            RunLogStart = context.Interpreter.BeginNestedRunLog(),
+            ShowDepth = context.Depth,
+            FrameFloor = context.Interpreter.RunningStreamCount,
             Font = font,
             Code = code,
             Start = _operationCount,
@@ -143,6 +169,14 @@ internal sealed partial class DisplayListBuilder
         _operationCount = start;
         _current = frame.SavedTransform;
         _compositing = frame.SavedCompositing;
+        _type3Recording--;
+        int runStart = _type3RunCount;
+        if (frame.Ran)
+        {
+            KeepRuns(frame, context.Interpreter);
+        }
+
+        context.Interpreter.EndNestedRunLog();
         if (!frame.Ran)
         {
             return;
@@ -164,6 +198,8 @@ internal sealed partial class DisplayListBuilder
             Next = next,
             OperationStart = _type3OperationCount,
             OperationCount = recorded.Length,
+            RunStart = runStart,
+            RunCount = _type3RunCount - runStart,
             GlyphSpace = frame.GlyphSpace,
             Key = frame.Key,
             ShowsText = frame.ShowsText,
@@ -172,6 +208,82 @@ internal sealed partial class DisplayListBuilder
         _type3OperationCount += recorded.Length;
         _type3Index[(frame.Font!, frame.Code)] = index;
         ReplayType3(index, frame.GlyphSpace, context);
+    }
+
+    /// <summary>
+    /// Keeps the nested runs a recording asked for as its sub-list's (<see cref="NestsAlike"/>): the log's entries since the
+    /// recording began, merged per stream and answer in place (the outer recordings read them there too), then copied with depths
+    /// relative to the showing stream, all but the streams refused as running inside the description itself.
+    /// </summary>
+    private void KeepRuns(in Type3Frame frame, ContentInterpreter interpreter)
+    {
+        List<NestedRunEntry> log = interpreter.NestedRunLog;
+        Span<NestedRunEntry> entries = CollectionsMarshal.AsSpan(log)[frame.RunLogStart..];
+        Dictionary<(CosObject, NestedRunResult), int> merge = _type3RunMerge ??= new(RunKeyComparer.Instance);
+        int kept = 0;
+        foreach (NestedRunEntry entry in entries)
+        {
+            if (merge.TryGetValue((entry.Identity, entry.Result), out int at))
+            {
+                // A stream past the limit stays past it at its shallowest; one that ran or was running, below it at its deepest.
+                NestedRunEntry merged = entries[at];
+                int depth = entry.Result == NestedRunResult.TooDeep ? Math.Min(merged.Depth, entry.Depth) : Math.Max(merged.Depth, entry.Depth);
+                entries[at] = merged with { Depth = depth, Conflict = Math.Min(merged.Conflict, entry.Conflict) };
+            }
+            else
+            {
+                merge[(entry.Identity, entry.Result)] = kept;
+                entries[kept++] = entry;
+            }
+        }
+
+        merge.Clear();
+        entries[kept..].Clear();
+        CollectionsMarshal.SetCount(log, frame.RunLogStart + kept);
+        EnsureCapacity(ref _type3Runs, _type3RunCount + kept);
+        foreach (NestedRunEntry entry in entries[..kept])
+        {
+            if (entry.Result != NestedRunResult.Recursive || entry.Conflict < frame.FrameFloor)
+            {
+                _type3Runs[_type3RunCount++] = entry with { Depth = entry.Depth - frame.ShowDepth, Conflict = int.MaxValue };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether every nested run of a sub-list's recording would get the same answer here (§9.6.4: the description runs here as it
+    /// did there): each stream that ran neither running here nor past the nesting limit, each refused one refused alike.
+    /// </summary>
+    private bool NestsAlike(in Type3Description description, ContentContext context)
+    {
+        ContentInterpreter interpreter = context.Interpreter;
+        foreach (NestedRunEntry entry in _type3Runs.AsSpan(description.RunStart, description.RunCount))
+        {
+            if (interpreter.ClassifyNesting(entry.Identity, context.Depth + entry.Depth, out _) != entry.Result)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Logs, for the descriptions recording around it, the nested runs a replayed sub-list stands for.</summary>
+    private void LogReplayedRuns(in Type3Description description, ContentContext context)
+    {
+        if (_type3Recording == 0)
+        {
+            return;
+        }
+
+        ContentInterpreter interpreter = context.Interpreter;
+        List<NestedRunEntry> log = interpreter.NestedRunLog;
+        foreach (NestedRunEntry entry in _type3Runs.AsSpan(description.RunStart, description.RunCount))
+        {
+            int depth = context.Depth + entry.Depth;
+            NestedRunResult result = interpreter.ClassifyNesting(entry.Identity, depth, out int conflict);
+            log.Add(new NestedRunEntry(entry.Identity, result, depth, conflict));
+        }
     }
 
     /// <summary>Notes a glyph shown inside running Type 3 descriptions: their sub-lists then depend on the inherited text state.</summary>
@@ -461,6 +573,9 @@ internal sealed partial class DisplayListBuilder
         Array.Clear(_type3, 0, _type3Count);
         _type3Count = 0;
         _type3OperationCount = 0;
+        Array.Clear(_type3Runs, 0, _type3RunCount);
+        _type3RunCount = 0;
+        _type3Recording = 0;
         Array.Clear(_type3Frames, 0, _type3FrameCount);
         _type3FrameCount = 0;
         _type3GroupCount = 0;
@@ -480,10 +595,23 @@ internal sealed partial class DisplayListBuilder
         public int Next;
         public int OperationStart;
         public int OperationCount;
+        public int RunStart;
+        public int RunCount;
         public Matrix GlyphSpace;
         public Type3Key Key;
         public bool ShowsText;
         public GraphicsState State;
+    }
+
+    /// <summary>Compares log keys by stream instance, as the recursion guard does.</summary>
+    private sealed class RunKeyComparer : IEqualityComparer<(CosObject Identity, NestedRunResult Result)>
+    {
+        public static readonly RunKeyComparer Instance = new();
+
+        public bool Equals((CosObject Identity, NestedRunResult Result) x, (CosObject Identity, NestedRunResult Result) y) =>
+            ReferenceEquals(x.Identity, y.Identity) && x.Result == y.Result;
+
+        public int GetHashCode((CosObject Identity, NestedRunResult Result) obj) => HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Identity), obj.Result);
     }
 
     /// <summary>A glyph description running: where its operations start and what to restore and keep when it ends.</summary>
@@ -496,6 +624,9 @@ internal sealed partial class DisplayListBuilder
         public PdfType3Font? Font;
         public byte Code;
         public int Start;
+        public int RunLogStart;
+        public int ShowDepth;
+        public int FrameFloor;
         public Matrix SavedTransform;
         public DisplayCompositing SavedCompositing;
         public Matrix GlyphSpace;
