@@ -56,6 +56,7 @@ internal enum ContentIssue
     Type3GlyphMetricsMisplaced,
     Type3GlyphRecursion,
     AppearanceResourcesMissing,
+    ContentLengthLimit,
 }
 
 /// <summary>The code and severity of each <see cref="ContentIssue"/>.</summary>
@@ -106,6 +107,7 @@ internal static class ContentIssues
         ContentIssue.Type3GlyphMetricsMisplaced => Type3Diagnostics.ContentType3GlyphMetricsMisplaced,
         ContentIssue.Type3GlyphRecursion => Type3Diagnostics.ContentType3GlyphRecursion,
         ContentIssue.AppearanceResourcesMissing => AnnotationDiagnostics.AppearanceResourcesMissing,
+        ContentIssue.ContentLengthLimit => ContentDiagnostics.ContentLengthLimitExceeded,
         _ => ContentDiagnostics.ContentInlineImageInvalid,
     };
 

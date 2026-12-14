@@ -109,6 +109,8 @@ internal sealed partial class ContentInterpreter
             case NestedRunResult.TooDeep:
                 Report(ContentIssue.NestingTooDeep, -1, "Patterns, forms and glyphs are nested deeper than the limit; the innermost is not run.");
                 return false;
+            case NestedRunResult.OverLimit:
+                return false;
             default:
                 return true;
         }

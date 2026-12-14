@@ -44,6 +44,9 @@ internal enum NestedRunResult
     Ran,
     Recursive,
     TooDeep,
+
+    /// <summary>The run's content budget (<see cref="ContentInterpreter.ContentBudget"/>) has less left than the stream's content.</summary>
+    OverLimit,
 }
 
 /// <summary>A nested run asked for while a processor logs them (<see cref="ContentInterpreter.BeginNestedRunLog"/>).</summary>
@@ -67,6 +70,8 @@ internal sealed partial class ContentInterpreter
     private readonly List<NestedBuffers> _spareBuffers = [];
     private int _maxNestingDepth = ContentOptions.DefaultMaxNestingDepth;
     private List<NestedRunEntry>? _nestedRunLog;
+    private long _contentBudget = PdfOptions.DefaultMaxDecodedLength;
+    private bool _contentBudgetReported;
     private int _nestedRunLogUsers;
 
     /// <summary>Gets the start state of the innermost running stream whose base matrix is <paramref name="baseMatrix"/>.</summary>
@@ -99,6 +104,11 @@ internal sealed partial class ContentInterpreter
         if (CanNest(run.Identity) is not NestedRunResult.Ran and var refused)
         {
             return refused;
+        }
+
+        if (!TryChargeContent(run.Content.Length))
+        {
+            return NestedRunResult.OverLimit;
         }
 
         _context.CancellationToken.ThrowIfCancellationRequested();
@@ -212,6 +222,43 @@ internal sealed partial class ContentInterpreter
         }
 
         return NestedRunResult.Ran;
+    }
+
+    /// <summary>
+    /// Gets how many more bytes of content the run may interpret: <see cref="PdfOptions.MaxDecodedLength"/> at its start, less its
+    /// own content and that of every nested stream each time it runs (a cached Type 3 glyph's each time it is replayed).
+    /// </summary>
+    internal long ContentBudget => _contentBudget;
+
+    /// <summary>
+    /// Takes <paramref name="length"/> bytes from the run's content budget (<see cref="ContentBudget"/>); when less is left, takes
+    /// nothing, reports <c>ContentLengthLimitExceeded</c> once and returns <see langword="false"/>, and the caller does not run or
+    /// replay the stream.
+    /// </summary>
+    /// <remarks>
+    /// A form, pattern cell, glyph description or soft mask runs again at every use, so a page whose streams are each within
+    /// MaxDecodedLength (ISO 32000-2 §7.4) could interpret them a million times over: a form painted many times by a form painted many
+    /// times multiplies the work and the display list without bound. The content a run interprets in all is held to the one-stream
+    /// limit instead.
+    /// </remarks>
+    internal bool TryChargeContent(long length)
+    {
+        if (length <= _contentBudget)
+        {
+            _contentBudget -= length;
+            return true;
+        }
+
+        if (!_contentBudgetReported)
+        {
+            _contentBudgetReported = true;
+            Report(
+                ContentIssue.ContentLengthLimit,
+                -1,
+                "The content this run interprets, counting every form, pattern cell, Type 3 glyph description and soft mask each time it runs, exceeds the decoded-length limit; the streams past it are not run.");
+        }
+
+        return false;
     }
 
     /// <summary>Gets the number of streams running (the frames a later <see cref="NestedRunEntry.Conflict"/> indexes).</summary>

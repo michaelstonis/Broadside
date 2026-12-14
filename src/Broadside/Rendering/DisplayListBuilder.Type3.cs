@@ -112,6 +112,13 @@ internal sealed partial class DisplayListBuilder
                     && SameInheritedState(description.State, state, compareColors: !key.Recolors, compareText: description.ShowsText)
                     && NestsAlike(description, context))
                 {
+                    // A replay stands for running the description again: it takes what the recording interpreted from the budget,
+                    // and past it the glyph is not drawn, as its description would not run.
+                    if (!context.Interpreter.TryChargeContent(description.ContentLength))
+                    {
+                        return ContentVisit.Skip;
+                    }
+
                     LogReplayedRuns(description, context);
                     ReplayType3(candidate, glyphSpace, context);
                     return ContentVisit.Skip;
@@ -126,6 +133,7 @@ internal sealed partial class DisplayListBuilder
             RunLogStart = context.Interpreter.BeginNestedRunLog(),
             ShowDepth = context.Depth,
             FrameFloor = context.Interpreter.RunningStreamCount,
+            BudgetStart = context.Interpreter.ContentBudget,
             Font = font,
             Code = code,
             Start = _operationCount,
@@ -200,6 +208,7 @@ internal sealed partial class DisplayListBuilder
             OperationCount = recorded.Length,
             RunStart = runStart,
             RunCount = _type3RunCount - runStart,
+            ContentLength = frame.BudgetStart - context.Interpreter.ContentBudget,
             GlyphSpace = frame.GlyphSpace,
             Key = frame.Key,
             ShowsText = frame.ShowsText,
@@ -597,6 +606,9 @@ internal sealed partial class DisplayListBuilder
         public int OperationCount;
         public int RunStart;
         public int RunCount;
+
+        // The content the recording interpreted, its nested streams included: what a replay takes from the run's content budget.
+        public long ContentLength;
         public Matrix GlyphSpace;
         public Type3Key Key;
         public bool ShowsText;
@@ -627,6 +639,7 @@ internal sealed partial class DisplayListBuilder
         public int RunLogStart;
         public int ShowDepth;
         public int FrameFloor;
+        public long BudgetStart;
         public Matrix SavedTransform;
         public DisplayCompositing SavedCompositing;
         public Matrix GlyphSpace;

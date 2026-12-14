@@ -157,6 +157,7 @@ public sealed class DisplayListBuild : IDisposable
         _runOptions = Layered ? DisplayListBuilder.ForIntent(_document, _intent, _options) : _options;
         DisplayListBuilder builder = DisplayListBuilder.Rent();
         _builder = builder;
+        builder.SharedContentBudget = _document.Streams.MaxDecodedLength;
         if ((_layers & DisplayLayers.Content) == 0)
         {
             return;
