@@ -20,8 +20,9 @@ public enum IccProfileModel
     Other,
 
     /// <summary>
-    /// A profile with lookup tables (<c>AToB0</c>, <c>AToB1</c>, <c>AToB2</c>: lut8Type, lut16Type or lutAToBType), which take
-    /// precedence over matrix/TRC tags (ICC.1:2022 §8.10.2, §10.10 to §10.12).
+    /// A profile with lookup tables (<c>AToB0</c>, <c>AToB1</c>, <c>AToB2</c>: lut8Type, lut16Type or lutAToBType) or with
+    /// processing elements (<c>DToB0</c>, <c>DToB1</c>, <c>DToB2</c>: multiProcessElementsType), which take precedence over
+    /// matrix/TRC tags (ICC.1:2022 §8.10.2, §10.10 to §10.12, §10.16).
     /// </summary>
     LookupTable,
 }

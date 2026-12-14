@@ -1,4 +1,5 @@
 using Broadside.Graphics;
+using Broadside.Rendering.Icc;
 using Broadside.TestSupport;
 
 namespace Broadside.Rendering.Tests.Icc;
@@ -114,4 +115,65 @@ public sealed class IccAllocationTests
             }
         }
     }
+
+    [Fact]
+    public void Image_rows_convert_through_processing_elements_without_allocating()
+    {
+        // Issue #522: the DToB tags of the three profiles of tests/Broadside.Fuzz/Seeds/icc-profile (curve sets with formula and
+        // sampled segments, matrices, three- and four-input CLUTs), to RGB and CMYK and under each intent; and sRGB to the RGB and
+        // CMYK profiles through their BToD tags, the ICC-absolute BToD3 included.
+        using PdfDocument document = PdfDocument.Create(new PdfOptions().UseIccColorManagement());
+        byte[] rgbData = Seed("mpe-rgb.icc");
+        byte[] cmykData = Seed("mpe-cmyk.icc");
+        PdfColorSpace rgb = document.GetColorSpace(IccProfiles.Space(rgbData, 3));
+        PdfColorSpace cmyk = document.GetColorSpace(IccProfiles.Space(cmykData, 4));
+        PdfColorSpace gray = document.GetColorSpace(IccProfiles.Space(Seed("mpe-gray.icc"), 1));
+        PdfColorConverter[] converters =
+        [
+            .. Enum.GetValues<RenderingIntent>().Select(intent => document.GetColorConverter(rgb, new ColorConversion { Intent = intent })),
+            document.GetColorConverter(rgb, new ColorConversion { Target = DeviceColorModel.Cmyk }),
+            document.GetColorConverter(cmyk),
+            document.GetColorConverter(cmyk, new ColorConversion { Intent = RenderingIntent.AbsoluteColorimetric }),
+            document.GetColorConverter(gray),
+        ];
+        Assert.True(IccProfile.TryParse(rgbData, out IccProfile? rgbProfile, out _));
+        Assert.True(IccProfile.TryParse(cmykData, out IccProfile? cmykProfile, out _));
+        IccTransform[] transforms =
+        [
+            IccTransform.Create(IccProfile.Srgb, rgbProfile, RenderingIntent.Perceptual, blackPointCompensation: true),
+            IccTransform.Create(IccProfile.Srgb, rgbProfile, RenderingIntent.AbsoluteColorimetric, blackPointCompensation: false),
+            IccTransform.Create(IccProfile.Srgb, cmykProfile, RenderingIntent.RelativeColorimetric, blackPointCompensation: true),
+            IccTransform.Create(cmykProfile, rgbProfile, RenderingIntent.RelativeColorimetric, blackPointCompensation: false),
+        ];
+        Assert.Empty(document.Diagnostics);
+        byte[] row = new byte[4096 * 4];
+        byte[] pixels = new byte[4096 * 4];
+        float[] components = new float[256 * 4];
+        float[] colors = new float[256 * 4];
+        for (int i = 0; i < row.Length; i++)
+        {
+            row[i] = (byte)(i * 7);
+            components[i % components.Length] = (i % 13) / 12f;
+        }
+
+        long allocated = Allocations.Measure(Run);
+
+        Assert.Equal(0, allocated);
+
+        void Run()
+        {
+            foreach (PdfColorConverter converter in converters)
+            {
+                converter.Convert(row, pixels, 4096);
+                converter.Convert(components, colors, 256);
+            }
+
+            foreach (IccTransform transform in transforms)
+            {
+                transform.Convert(components, colors, 256);
+            }
+        }
+    }
+
+    private static byte[] Seed(string file) => File.ReadAllBytes(Path.Combine(Corpus.Directory, "..", "Broadside.Fuzz", "Seeds", "icc-profile", file));
 }

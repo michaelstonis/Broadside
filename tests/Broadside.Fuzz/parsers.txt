@@ -115,6 +115,7 @@ Broadside.Graphics.Shadings.ShadingReader               shading-mesh display-lis
 Broadside.Graphics.Shadings.MeshDecoder                 shading-mesh
 Broadside.Graphics.Shadings.MeshBitReader               shading-mesh
 Broadside.Rendering.Icc.IccProfile                      icc-profile
+Broadside.Rendering.Icc.IccMultiProcess                 icc-profile
 
 # Signatures
 Broadside.Signatures.Validation.CmsSignature            cms signature-validation public-key
