@@ -23,6 +23,9 @@ public sealed class ContentContext
 
     internal ContentContext(ContentInterpreter interpreter) => _interpreter = interpreter;
 
+    /// <summary>Gets the interpreter of the run, for the nesting guard's log (<see cref="ContentInterpreter.BeginNestedRunLog"/>).</summary>
+    internal ContentInterpreter Interpreter => _interpreter;
+
     /// <summary>Gets the current graphics state, by read-only reference into the interpreter's stack: copy it to keep it.</summary>
     /// <remarks>ISO 32000-2 §8.4.1.</remarks>
     public ref readonly GraphicsState State => ref _interpreter.State;
