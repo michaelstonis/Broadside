@@ -189,64 +189,6 @@ public sealed class ResourceLimitTests
         Assert.Contains("JpxLimitExceeded", codes);
     }
 
-    [Fact]
-    public void Forms_painted_many_times_by_forms_painted_many_times_run_no_more_content_than_the_decoded_length_limit()
-    {
-        // ISO 32000-2 §8.10.1: a form runs again at every Do, so streams each within MaxDecodedLength (§7.4) multiply: /B paints /A 100
-        // times and the page paints /B 100 times, 10,000 runs of /A. A rasterize-page fuzz finding of the fifth 1.1.0-rc.1 run ran
-        // two 120 KB forms 648 times, 6.2 million glyphs, and its display list ran out of memory. The content a run interprets in
-        // all is held to the limit: here the page (600 bytes), 10 runs of /B (600 bytes) with 100 of /A (13 bytes) each, then an 11th
-        // /B with 50 of /A, and nothing after.
-        string form = "0 0 m 1 1 l S";
-        string paintA = string.Concat(Enumerable.Repeat("/A Do ", 100));
-        string paintB = string.Concat(Enumerable.Repeat("/B Do ", 100));
-        byte[] file = ContentSamples.OnePage(
-            Encoding.ASCII.GetBytes(paintB),
-            "/XObject << /B 6 0 R >>",
-            ContentSamples.Stream(form, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
-            ContentSamples.Stream(paintA, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /A 5 0 R >> >>"));
-        long limit = paintB.Length + (10 * (paintA.Length + (100 * form.Length))) + paintA.Length + (50 * form.Length);
-        using PdfDocument document = PdfDocument.Open(file, new PdfOptions().WithMaxDecodedLength(limit));
-        var processor = new RecordingProcessor();
-
-        document.Pages[0].ProcessContent(processor);
-
-        Assert.Equal((10 * 100) + 50, processor.Lines.Count(static line => line.StartsWith("Paint Stroke", StringComparison.Ordinal)));
-        Assert.Equal(11 + (10 * 100) + 50, processor.Lines.Count(static line => line == "EndForm"));
-        Assert.Single(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentLengthLimitExceeded");
-
-        // The default limit runs them all.
-        using PdfDocument unlimited = PdfDocument.Open(file);
-        var all = new RecordingProcessor();
-        unlimited.Pages[0].ProcessContent(all);
-        Assert.Equal(10_000, all.Lines.Count(static line => line.StartsWith("Paint Stroke", StringComparison.Ordinal)));
-        Assert.DoesNotContain(unlimited.Diagnostics, static diagnostic => diagnostic.Code == "ContentLengthLimitExceeded");
-    }
-
-    [Fact]
-    public void A_display_list_draws_no_more_content_than_the_decoded_length_limit_however_often_an_annotation_is_listed()
-    {
-        // ISO 32000-2 §12.5: an annotation listed twice in Annots is drawn twice, and each appearance is a run of its own; the page's
-        // content and every appearance drawn on it share one budget, so listing one annotation 1,000 times draws its 13-byte
-        // appearance only as often as the limit allows: here 100 times.
-        string appearance = "0 0 m 1 1 l S";
-        string annotations = string.Join(' ', Enumerable.Repeat("5 0 R", 1000));
-        byte[] file = new TestPdf().Build(
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R /Annots [{annotations}] >>",
-            "<< /Length 0 >>\nstream\n\nendstream",
-            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>",
-            $"<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << >> /Length {appearance.Length} >>\nstream\n{appearance}\nendstream");
-        using PdfDocument document = PdfDocument.Open(file, new PdfOptions().WithMaxDecodedLength(100 * appearance.Length));
-        var recorder = new RecordingBackend();
-
-        document.Pages[0].CreateDisplayList(Broadside.Rendering.DisplayLayers.All).Replay(recorder);
-
-        Assert.Equal(100, recorder.Operations.Count(static line => line.StartsWith("stroke ", StringComparison.Ordinal)));
-        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentLengthLimitExceeded");
-    }
-
     /// <summary>A third-party filter whose output is the decoded data of the stream its <c>Next</c> parameter names.</summary>
     private sealed class ChainFilter : IStreamFilter
     {

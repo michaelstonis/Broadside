@@ -2,4 +2,3 @@
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
-static Broadside.Diagnostics.ContentDiagnostics.ContentLengthLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

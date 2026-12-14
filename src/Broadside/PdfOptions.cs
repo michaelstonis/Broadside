@@ -134,10 +134,6 @@ public sealed class PdfOptions
     /// ISO 32000-2 §7.4. Guards against decompression bombs; a stream's <c>DL</c> entry is only a hint (§7.3.8.2, Table 5). It also
     /// bounds the composited frames of one GIF or WebP animation together (<see cref="PdfDocument.CreateImagesFromGif"/>,
     /// <see cref="PdfDocument.CreateImagesFromWebP"/>), at four bytes a pixel: the animation ends before the frame that would pass it.
-    /// And it bounds the content one display list (a page's content and every appearance drawn on it), or else one run of a page or
-    /// appearance, interprets in all (§8.10.1): the content itself plus every form, tiling pattern cell, Type 3 glyph description and
-    /// soft mask each time it runs, so that forms painted many times by forms painted many times cannot multiply the work and the
-    /// display list without bound; streams past it are not run (<c>ContentLengthLimitExceeded</c>).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxDecodedLength

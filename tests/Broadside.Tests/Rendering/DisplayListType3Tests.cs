@@ -264,25 +264,6 @@ public sealed class DisplayListType3Tests
                 .Select(static line => line["fill nonzero ".Length..line.IndexOf(" |", StringComparison.Ordinal)]));
     }
 
-    [Fact]
-    public void A_replayed_glyph_takes_its_description_from_the_content_budget_as_running_it_would()
-    {
-        // A cached glyph's replay stands for running its description again (§9.6.4), so it counts against the content a run may
-        // interpret (MaxDecodedLength, §7.4) as running it would; otherwise a long description shown a million times would build a
-        // list a million descriptions long from one run. Here the page (its 1,000 shows) leaves room for 100 runs of the
-        // 25-byte description: 100 squares, and the rest of the shows draw nothing.
-        string description = "600 0 d0 0 0 600 600 re f";
-        string content = "BT /T3 10 Tf (" + new string('a', 1000) + ") Tj ET";
-        using PdfDocument document = new PdfEngine(new PdfOptions().WithMaxDecodedLength(content.Length + (100 * description.Length)))
-            .Open(Type3Page(string.Empty, content));
-        var recorder = new RecordingBackend();
-
-        document.Pages[0].CreateDisplayList().Replay(recorder);
-
-        Assert.Equal(100, recorder.Operations.Count(static line => line.StartsWith("fill", StringComparison.Ordinal)));
-        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentLengthLimitExceeded");
-    }
-
     /// <summary>
     /// A page showing <c>a</c> in Type 3 fonts <c>/F{fonts}</c> down to <c>/F1</c>, which share one d0 description (object 5): a
     /// 1000-unit square, then <c>(aa)</c> at 10 points in <c>/N</c>, the next font (the last font's <c>/N</c> is itself).

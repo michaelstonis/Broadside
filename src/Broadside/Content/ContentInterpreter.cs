@@ -124,7 +124,6 @@ internal sealed partial class ContentInterpreter
             interpreter.Begin(document, page: null, processor, options, document.Pages.Count > 0 ? document.Pages[0].Reference : null);
             interpreter._context.Resources = resources;
             interpreter._parts.Add(new ContentPart(0, null));
-            interpreter.ChargeTopLevel(content.Length);
             interpreter.Execute(content);
             interpreter.End();
         }
@@ -159,16 +158,6 @@ internal sealed partial class ContentInterpreter
     /// joined with a line feed between them (Table 31).
     /// </summary>
     private ReadOnlyMemory<byte> ReadContents(PdfPage page, PdfDocument document)
-    {
-        ReadOnlyMemory<byte> content = ReadContentsCore(page, document);
-        ChargeTopLevel(content.Length);
-        return content;
-    }
-
-    /// <summary>Takes the top-level stream's content from the run's budget (<see cref="ContentBudget"/>): what is left is for nested streams.</summary>
-    private void ChargeTopLevel(int length) => _contentBudget -= Math.Min(length, _contentBudget);
-
-    private ReadOnlyMemory<byte> ReadContentsCore(PdfPage page, PdfDocument document)
     {
         if (!page.Dictionary.TryGetValue(KnownNames.Contents, out CosObject? entry))
         {
@@ -240,8 +229,6 @@ internal sealed partial class ContentInterpreter
         _states[0] = GraphicsState.CreateInitial();
         _states[0].OutputIntent = document.GetOutputIntent(page);
         _maxNestingDepth = options.MaxNestingDepth;
-        _contentBudget = Math.Min(document.Streams.MaxDecodedLength, processor.SharedContentBudget ?? long.MaxValue);
-        _contentBudgetReported = false;
         _frames.Clear();
         PushFrame(null, Matrix.Identity);
         _parts.Clear();
@@ -277,11 +264,6 @@ internal sealed partial class ContentInterpreter
     private void End()
     {
         FinishStream();
-        if (_processor.SharedContentBudget is not null)
-        {
-            _processor.SharedContentBudget = _contentBudget;
-        }
-
         _processor.EndRun(_context);
         _progress?.Report(1);
     }

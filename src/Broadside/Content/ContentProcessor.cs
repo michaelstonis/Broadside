@@ -26,13 +26,6 @@ namespace Broadside.Content;
 /// </remarks>
 public abstract class ContentProcessor
 {
-    /// <summary>
-    /// Gets or sets the content budget the processor's top-level runs share, or <see langword="null"/> for each run its own
-    /// (<see cref="PdfOptions.MaxDecodedLength"/>): a run starts from what is left and leaves what it did not use, so a display list
-    /// built from a page and its annotations' appearances (one listed many times draws many times) interprets no more in all.
-    /// </summary>
-    internal long? SharedContentBudget { get; set; }
-
     /// <summary>Gets the events this processor wants; read once at the start of each run. Default: <see cref="ContentEvents.All"/>.</summary>
     public virtual ContentEvents Events => ContentEvents.All;
 

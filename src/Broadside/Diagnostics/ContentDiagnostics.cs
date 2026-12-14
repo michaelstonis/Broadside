@@ -46,11 +46,6 @@ public static class ContentDiagnostics
     public static DiagnosticCode ContentFormCycle { get; } = new(nameof(ContentFormCycle), DiagnosticArea.Content, DiagnosticSeverity.Warning, "ISO 32000-2 §8.8, §8.10",
         "A form XObject, glyph description or soft-mask group would run inside itself; it is not run again, which breaks the cycle.");
 
-    /// <summary>Gets the <c>ContentLengthLimitExceeded</c> code.</summary>
-    /// <remarks>ISO 32000-2 §7.4, §8.10.1</remarks>
-    public static DiagnosticCode ContentLengthLimitExceeded { get; } = new(nameof(ContentLengthLimitExceeded), DiagnosticArea.Content, DiagnosticSeverity.Warning, "ISO 32000-2 §7.4, §8.10.1",
-        "The content a page or appearance runs, counting each form, pattern cell, Type 3 glyph description and soft mask every time it runs, exceeds the decoded-length limit; the streams past it are not run.");
-
     /// <summary>Gets the <c>ContentFormCopied</c> code: a form XObject was copied so that an edit inside it leaves its other uses as they were.</summary>
     /// <remarks>ISO 32000-2 §8.10.1</remarks>
     public static DiagnosticCode ContentFormCopied { get; } = new(nameof(ContentFormCopied), DiagnosticArea.Content, DiagnosticSeverity.Information, "ISO 32000-2 §8.10.1",
@@ -172,7 +167,6 @@ public static class ContentDiagnostics
         ContentPostScriptXObject,
         ContentFormInvalid,
         ContentFormCycle,
-        ContentLengthLimitExceeded,
         ContentFormCopied,
         ContentInlineImageLengthMissing,
         ContentPropertiesMissing,

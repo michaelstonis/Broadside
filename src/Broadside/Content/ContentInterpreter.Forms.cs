@@ -74,14 +74,6 @@ internal sealed partial class ContentInterpreter
             return;
         }
 
-        // Refused before the form's begin event, like a cycle; RunNested takes it from the budget.
-        ReadOnlyMemory<byte> content = _context.GetContent(stream);
-        if (content.Length > _contentBudget)
-        {
-            TryChargeContent(content.Length);
-            return;
-        }
-
         PdfDocument document = _context.Document;
         Matrix matrix = form.Matrix;
         if (dictionary.ContainsKey(MatrixName) && Annotations.AnnotationValues.ReadMatrix(document, dictionary[MatrixName]) is null)
@@ -155,7 +147,7 @@ internal sealed partial class ContentInterpreter
             Kind = transparency ? ContentRunKind.Group : ContentRunKind.Form,
             Identity = stream,
             Reference = form.Reference,
-            Content = content,
+            Content = _context.GetContent(stream),
             Resources = resources,
             ClipBox = box,
             Processor = processor,
@@ -215,13 +207,7 @@ internal sealed partial class ContentInterpreter
 
         // The appearance is the run's first frame: patterns selected in it start from its state, and it cannot draw itself.
         SetFrame(ref CollectionsMarshal.AsSpan(_frames)[0], form.Stream, matrix);
-        // An appearance shares the budget of the display list it is drawn into: past it, it is not run.
-        ReadOnlyMemory<byte> content = _context.GetContent(form.Stream);
-        if (TryChargeContent(content.Length))
-        {
-            Execute(content.Span);
-        }
-
+        Execute(_context.GetContent(form.Stream).Span);
         End();
     }
 
