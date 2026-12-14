@@ -46,6 +46,13 @@ internal enum NestedRunResult
     TooDeep,
 }
 
+/// <summary>A nested run asked for while a processor logs them (<see cref="ContentInterpreter.BeginNestedRunLog"/>).</summary>
+/// <param name="Identity">The stream.</param>
+/// <param name="Result">Whether it ran, or why not.</param>
+/// <param name="Depth">The nesting depth it ran, or would have run, at.</param>
+/// <param name="Conflict">For a stream refused as already running, the index of the running frame it matched; else <see cref="int.MaxValue"/>.</param>
+internal readonly record struct NestedRunEntry(CosObject Identity, NestedRunResult Result, int Depth, int Conflict);
+
 /// <summary>Nested runs: a content stream run from inside another, sharing the state stack and clip arena (§8.7.3.1, §8.10.1).</summary>
 /// <remarks>
 /// ISO 32000-2 §8.7.3.1 (a pattern cell is painted with q, the parent stream's initial state with the pattern matrix, the cell, Q),
@@ -59,6 +66,8 @@ internal sealed partial class ContentInterpreter
     private readonly List<RunFrame> _frames = [];
     private readonly List<NestedBuffers> _spareBuffers = [];
     private int _maxNestingDepth = ContentOptions.DefaultMaxNestingDepth;
+    private List<NestedRunEntry>? _nestedRunLog;
+    private int _nestedRunLogUsers;
 
     /// <summary>Gets the start state of the innermost running stream whose base matrix is <paramref name="baseMatrix"/>.</summary>
     /// <remarks>
@@ -170,20 +179,72 @@ internal sealed partial class ContentInterpreter
     /// </summary>
     internal NestedRunResult CanNest(CosObject identity)
     {
-        if (_context.Depth >= _maxNestingDepth)
+        int depth = _context.Depth + 1;
+        NestedRunResult result = ClassifyNesting(identity, depth, out int conflict);
+        if (_nestedRunLogUsers > 0)
+        {
+            _nestedRunLog!.Add(new NestedRunEntry(identity, result, depth, conflict));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns what <see cref="CanNest"/> would answer for <paramref name="identity"/> run at nesting depth <paramref name="depth"/>
+    /// now, and for a stream already running the index of its frame (<paramref name="conflict"/>, else <see cref="int.MaxValue"/>).
+    /// </summary>
+    internal NestedRunResult ClassifyNesting(CosObject identity, int depth, out int conflict)
+    {
+        conflict = int.MaxValue;
+        if (depth > _maxNestingDepth)
         {
             return NestedRunResult.TooDeep;
         }
 
-        foreach (ref readonly RunFrame frame in CollectionsMarshal.AsSpan(_frames))
+        Span<RunFrame> frames = CollectionsMarshal.AsSpan(_frames);
+        for (int index = 0; index < frames.Length; index++)
         {
-            if (ReferenceEquals(frame.Identity, identity))
+            if (ReferenceEquals(frames[index].Identity, identity))
             {
+                conflict = index;
                 return NestedRunResult.Recursive;
             }
         }
 
         return NestedRunResult.Ran;
+    }
+
+    /// <summary>Gets the number of streams running (the frames a later <see cref="NestedRunEntry.Conflict"/> indexes).</summary>
+    internal int RunningStreamCount => _frames.Count;
+
+    /// <summary>Gets the nested-run log (<see cref="BeginNestedRunLog"/>).</summary>
+    internal List<NestedRunEntry> NestedRunLog => _nestedRunLog ??= [];
+
+    /// <summary>
+    /// Starts logging every nested run asked for (<see cref="CanNest"/>) until the matching <see cref="EndNestedRunLog"/>, for a
+    /// processor that keeps what a nested run drew and reuses it elsewhere (Type 3 sub-lists): it can reuse it only where the same
+    /// streams would run, and the same be refused, as when it was recorded. Returns where the caller's entries start.
+    /// </summary>
+    internal int BeginNestedRunLog()
+    {
+        _nestedRunLogUsers++;
+        return NestedRunLog.Count;
+    }
+
+    /// <summary>Ends a <see cref="BeginNestedRunLog"/>; the last one clears the log, releasing the streams it held.</summary>
+    internal void EndNestedRunLog()
+    {
+        if (_nestedRunLogUsers > 0 && --_nestedRunLogUsers == 0)
+        {
+            _nestedRunLog!.Clear();
+        }
+    }
+
+    /// <summary>Forgets the nested-run log at the end of a run (a processor that stopped early ends no log).</summary>
+    private void ResetNestedRunLog()
+    {
+        _nestedRunLogUsers = 0;
+        _nestedRunLog?.Clear();
     }
 
     /// <summary>Pushes <paramref name="state"/> above the current state, with no depth limit (§8.4.2 implicit save).</summary>
