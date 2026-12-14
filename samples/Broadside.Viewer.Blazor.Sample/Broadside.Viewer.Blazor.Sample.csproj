@@ -41,16 +41,27 @@
   <!--
     The viewer's draft translations ship with the demo (#665): the View panel's language picker reloads the app with ?culture=, and
     the runtime loads that language's satellite assembly (Broadside.Viewer.resources.dll) at startup, only that one. They keep the
-    resource reader that the UseTranslations feature switch would otherwise trim away. The two Chinese ones are dropped: with
-    invariant globalization .NET names their cultures zh-HANS and zh-HANT, and neither the runtime's satellite loader nor the
-    resource lookup finds the zh-hans and zh-hant assemblies under those names (see Panels/ViewPanel.razor).
+    resource reader that the UseTranslations feature switch would otherwise trim away.
+
+    The two Chinese ones are published under the names the runtime asks for (#903). The demo runs with invariant globalization,
+    where .NET names their cultures zh-HANS and zh-HANT, and Blazor downloads a satellite assembly only when its folder is spelled
+    exactly as the culture's name: the zh-hans and zh-hant folders that Broadside.Viewer builds would never be fetched. The viewer
+    then finds the text in the loaded assembly although the assembly itself still says zh-hans. See site/articles/viewers.md.
   -->
-  <Target Name="BroadsideDropChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
+  <Target Name="BroadsideNameChineseViewerTranslations" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <_BroadsideChineseTranslations Include="@(ReferenceSatellitePaths)"
-          Condition="'%(ReferenceSatellitePaths.Filename)%(ReferenceSatellitePaths.Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh'))" />
+          Condition="'%(ReferenceSatellitePaths.Filename)%(ReferenceSatellitePaths.Extension)' == 'Broadside.Viewer.resources.dll' And $([System.String]::Copy('%(ReferenceSatellitePaths.DestinationSubDirectory)').StartsWith('zh-'))" />
       <ReferenceSatellitePaths Remove="@(_BroadsideChineseTranslations)" />
       <ReferenceCopyLocalPaths Remove="@(_BroadsideChineseTranslations)" />
+      <_BroadsideChineseTranslations>
+        <Culture>zh-$([System.String]::Copy('%(DestinationSubDirectory)').Substring(3, 4).ToUpperInvariant())</Culture>
+      </_BroadsideChineseTranslations>
+      <_BroadsideChineseTranslations>
+        <DestinationSubDirectory>%(Culture)/</DestinationSubDirectory>
+      </_BroadsideChineseTranslations>
+      <ReferenceSatellitePaths Include="@(_BroadsideChineseTranslations)" />
+      <ReferenceCopyLocalPaths Include="@(_BroadsideChineseTranslations)" />
     </ItemGroup>
   </Target>
 
