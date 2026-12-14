@@ -82,7 +82,8 @@ internal sealed partial class DisplayListBuilder
     /// first time it is painted, with its explicit, colour key or soft mask and Matte (§8.9.6.3, §8.9.6.4, §11.6.5.2, §7.4.9),
     /// and every later paint in the list shares the result; an inline image (§8.9.7) is decoded where it appears. The image's
     /// Intent entry, when present, replaces the graphics state's rendering intent for it (§8.6.5.8). A stencil mask (§8.9.6.2) is
-    /// painted with the nonstroking colour; in a Pattern colour (§8.7) it is not in the list yet.
+    /// painted with the nonstroking colour; in a Pattern colour (§8.7) the pattern is painted through it
+    /// (<c>DisplayListBuilder.Stencils.cs</c>).
     /// </remarks>
     public override void PaintImage(in ImageEvent image, ContentContext context)
     {
@@ -118,17 +119,18 @@ internal sealed partial class DisplayListBuilder
         AddOperation(new DisplayOperation(DisplayOperationKind.DrawImage, default, index, paint));
     }
 
-    /// <summary>Records a stencil mask filled with the nonstroking colour (§8.9.6.2).</summary>
+    /// <summary>Records a stencil mask filled with the nonstroking colour (§8.9.6.2), or with its pattern (§8.7.3.1, §8.7.4.1).</summary>
     private void PaintStencil(in ImageEvent image, PdfImage model, ContentContext context)
     {
         ref readonly GraphicsState state = ref context.State;
         ref readonly PdfColor fill = ref state.FillColor;
+        CosStream? stream = image.IsInline ? null : image.Stream;
         if (fill.ColorSpace.Family == PdfColorSpaceFamily.Pattern)
         {
+            PaintStencilInPattern(image, stream, model, context);
             return;
         }
 
-        CosStream? stream = image.IsInline ? null : image.Stream;
         int index;
         if (stream is not null && _internedMasks is not null && _internedMasks.TryGetValue(stream, out int known))
         {
@@ -136,22 +138,7 @@ internal sealed partial class DisplayListBuilder
         }
         else
         {
-            DisplayImageMask? mask;
-            if (stream is not null && context.Document.Caches.Images.TryGet((stream, DisplayImageEntry.StencilSlot), out IBudgetedEntry? cached))
-            {
-                mask = ((DisplayImageEntry)cached).Mask;
-            }
-            else
-            {
-                long epoch = context.Document.Epoch;
-                mask = DecodeMask(model, context.CancellationToken);
-                if (mask is not null && (stream is null || !context.Document.Caches.Images.Add((stream, DisplayImageEntry.StencilSlot), new DisplayImageEntry(context.Document.Owner, epoch, null, mask))))
-                {
-                    // Only this build holds it until its list does: a failed build gives its samples back (issue #97).
-                    Append(ref _owned, ref _ownedCount, mask);
-                }
-            }
-
+            DisplayImageMask? mask = DecodeStencil(stream, model, context);
             index = mask is null ? -1 : _imageMaskCount;
             if (mask is not null)
             {
@@ -174,6 +161,31 @@ internal sealed partial class DisplayListBuilder
         SetCompositing(state, context);
         SetTransform(image.Ctm);
         AddOperation(new DisplayOperation(DisplayOperationKind.FillImageMask, default, index, color));
+    }
+
+    /// <summary>
+    /// Returns the decoded samples of a stencil mask: the document's cached ones (issue #103), else a fresh decode, offered to the
+    /// document's image cache; <see langword="null"/> when the mask cannot be decoded.
+    /// </summary>
+    /// <param name="stream">The mask XObject's stream, the cache key; <see langword="null"/> for an inline mask, never cached.</param>
+    /// <param name="model">The mask.</param>
+    /// <param name="context">The run.</param>
+    private DisplayImageMask? DecodeStencil(CosStream? stream, PdfImage model, ContentContext context)
+    {
+        if (stream is not null && context.Document.Caches.Images.TryGet((stream, DisplayImageEntry.StencilSlot), out IBudgetedEntry? cached))
+        {
+            return ((DisplayImageEntry)cached).Mask;
+        }
+
+        long epoch = context.Document.Epoch;
+        DisplayImageMask? mask = DecodeMask(model, context.CancellationToken);
+        if (mask is not null && (stream is null || !context.Document.Caches.Images.Add((stream, DisplayImageEntry.StencilSlot), new DisplayImageEntry(context.Document.Owner, epoch, null, mask))))
+        {
+            // Only this build holds it until its list does: a failed build gives its samples back (issue #97).
+            Append(ref _owned, ref _ownedCount, mask);
+        }
+
+        return mask;
     }
 
     /// <summary>

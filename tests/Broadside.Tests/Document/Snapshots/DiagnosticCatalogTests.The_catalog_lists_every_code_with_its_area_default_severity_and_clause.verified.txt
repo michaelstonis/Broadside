@@ -390,6 +390,7 @@ Type1	FontType1NotdefMissing	Warning	Type 1 Font Format chapters 2, 5 and 10
 Type1	FontType1CharstringTruncated	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1FlexMalformed	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1BlendUnavailable	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
+Type1	FontType1WeightVectorDerived	Warning	ISO 32000-2 §9.6.2.3; Adobe Technical Note #5015 §3.2 and §3.7 to §3.9
 Type1	FontType1NoWidth	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1GlyphTooComplex	Error	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type3	FontType3FontMatrixInvalid	Warning	ISO 32000-2 §9.6.4 Table 110

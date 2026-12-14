@@ -134,6 +134,7 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
         ResetAnnotations();
         ResetType3();
         ResetSoftMasks();
+        ResetStencils();
     }
 
     /// <inheritdoc/>

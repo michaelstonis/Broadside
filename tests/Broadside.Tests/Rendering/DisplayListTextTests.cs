@@ -152,4 +152,30 @@ public sealed class DisplayListTextTests
 
         public override string? GetGlyphName(int glyphId) => inner.GetGlyphName(glyphId);
     }
+
+    [Fact]
+    public void A_multiple_master_instance_whose_program_has_no_WeightVector_is_drawn_at_the_design_coordinates_of_its_BaseFont()
+    {
+        // ISO 32000-2 §9.6.2.3: /TestMM_550_ names the instance at weight 550 of an axis from 200 to 900, halfway between the two
+        // masters (TN 5015 §3.7 to §3.9), so the blended width of the glyph is 100 + 200 × 0.5.
+        Type1Builder builder = new Type1Builder()
+            .Glyph(".notdef", "0 250 hsbw endchar")
+            .Glyph("A", "0 500 hsbw 0 0 rmoveto 100 200 2 14 callothersubr pop hlineto 100 vlineto closepath endchar");
+        builder.FontName = "TestMM";
+        builder.ClearTextExtra = "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n";
+        (byte[] program, int length1, int length2, int length3) = builder.Build();
+        byte[] file = ContentSamples.OnePage(
+            "BT /F1 10 Tf 100 700 Td (A) Tj ET"u8.ToArray(),
+            "/Font << /F1 5 0 R >>",
+            "<< /Type /Font /Subtype /MMType1 /BaseFont /TestMM_550_ /FirstChar 65 /LastChar 65 /Widths [500] /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+            "<< /Type /FontDescriptor /FontName /TestMM_550_ /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile 7 0 R >>",
+            $"<< /Length {program.Length} /Length1 {length1} /Length2 {length2} /Length3 {length3} >>\nstream\n{System.Text.Encoding.Latin1.GetString(program)}\nendstream");
+        using PdfDocument document = PdfDocument.Open(file);
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        Assert.Equal("M 0 0 L 200 0 L 200 100 Z", Assert.Single(recorder.Glyphs).Outline);
+        Assert.Equal(["FontType1WeightVectorDerived"], [.. document.Diagnostics.Select(static diagnostic => diagnostic.Code)]);
+    }
 }

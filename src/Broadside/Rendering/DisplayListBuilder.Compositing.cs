@@ -47,6 +47,16 @@ internal sealed partial class DisplayListBuilder
         ref readonly GraphicsState state = ref context.State;
         SetSoftMask(state, context, overridden: false);
         SetDeviceParameters(state);
+        SetCompositing(PatternCompositing(color, context, stroke));
+    }
+
+    /// <summary>
+    /// Returns the alpha constants and blend mode of a paint in the pattern <paramref name="color"/> selects: the state's, with a
+    /// shading pattern's own ExtGState applied (§11.6.7); a tiling pattern has none.
+    /// </summary>
+    private static DisplayCompositing PatternCompositing(in PdfColor color, ContentContext context, bool stroke)
+    {
+        ref readonly GraphicsState state = ref context.State;
         var compositing = new DisplayCompositing(state.StrokeAlpha, state.FillAlpha, state.BlendMode);
         if (context.GetPattern(color) is PdfShadingPattern { ExtGState: { } dictionary })
         {
@@ -61,7 +71,7 @@ internal sealed partial class DisplayListBuilder
             }
         }
 
-        SetCompositing(compositing);
+        return compositing;
     }
 
     private void SetCompositing(in DisplayCompositing compositing)

@@ -48,6 +48,20 @@ internal sealed class Type1ProgramReader
     /// <summary>Gets the multiple master <c>/WeightVector</c>, or <see langword="null"/>.</summary>
     public double[]? WeightVector { get; private set; }
 
+    /// <summary>
+    /// Gets the multiple master <c>/BlendDesignPositions</c>: for each master design, its place on each axis; or
+    /// <see langword="null"/> when absent or malformed.
+    /// </summary>
+    /// <remarks>TN 5015 §3.5.</remarks>
+    public double[][]? BlendDesignPositions { get; private set; }
+
+    /// <summary>
+    /// Gets the multiple master <c>/BlendDesignMap</c>: for each axis, its points as design and blend coordinates in turn; or
+    /// <see langword="null"/> when absent or malformed.
+    /// </summary>
+    /// <remarks>TN 5015 §3.5.</remarks>
+    public double[][]? BlendDesignMap { get; private set; }
+
     /// <summary>Gets the built-in encoding: 256 glyph names, <c>.notdef</c> where none is given.</summary>
     public string[] Encoding { get; } = CreateNotdefEncoding();
 
@@ -252,6 +266,14 @@ internal sealed class Type1ProgramReader
             {
                 WeightVector = ReadNumbers(ref tokenizer, 1, 16);
             }
+            else if (key.SequenceEqual("BlendDesignPositions"u8) && BlendDesignPositions is null)
+            {
+                BlendDesignPositions = ReadRows(ref tokenizer, 1, Type1DesignVector.MaxAxes, Type1DesignVector.MaxMasters);
+            }
+            else if (key.SequenceEqual("BlendDesignMap"u8) && BlendDesignMap is null)
+            {
+                BlendDesignMap = ReadDesignMap(ref tokenizer);
+            }
             else if (key.SequenceEqual("Encoding"u8) && !encodingRead)
             {
                 encodingRead = true;
@@ -308,6 +330,110 @@ internal sealed class Type1ProgramReader
         }
 
         return count >= minimum && count <= maximum ? values[..count].ToArray() : null;
+    }
+
+    /// <summary>
+    /// Reads an array of arrays of numbers (TN 5015 §3.5: <c>[[0 0] [1 0] [0 1] [1 1]]</c>), consuming it whole either way.
+    /// </summary>
+    /// <returns>The rows, or <see langword="null"/> when the value is not such an array or a row or the row count is out of range.</returns>
+    private static double[][]? ReadRows(ref PostScriptTokenizer tokenizer, int minimumNumbers, int maximumNumbers, int maximumRows)
+    {
+        if (tokenizer.Peek().Kind is not (PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart))
+        {
+            return null;
+        }
+
+        tokenizer.Next();
+        var rows = new List<double[]>();
+        bool valid = true;
+        while (true)
+        {
+            PostScriptToken token = tokenizer.Peek();
+            if (token.Kind == PostScriptTokenKind.EndOfInput)
+            {
+                return null;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayEnd or PostScriptTokenKind.ProcedureEnd)
+            {
+                tokenizer.Next();
+                break;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart)
+            {
+                // ReadNumbers consumes the row through its closing bracket whether it fits or not.
+                if (ReadNumbers(ref tokenizer, minimumNumbers, maximumNumbers) is { } row && rows.Count < maximumRows)
+                {
+                    rows.Add(row);
+                    continue;
+                }
+            }
+            else
+            {
+                tokenizer.Next();
+            }
+
+            valid = false;
+        }
+
+        return valid && rows.Count > 0 ? [.. rows] : null;
+    }
+
+    /// <summary>
+    /// Reads <c>/BlendDesignMap</c> (TN 5015 §3.5): one array per axis of two to twelve <c>[design blend]</c> points, as
+    /// <c>[[[200 0] [500 .5] [900 1]] [[300 0] [700 1]]]</c>, each axis flattened to its numbers in order.
+    /// </summary>
+    /// <returns>The axes, or <see langword="null"/> when the value is not such a map or its design coordinates do not ascend.</returns>
+    private static double[][]? ReadDesignMap(ref PostScriptTokenizer tokenizer)
+    {
+        if (tokenizer.Peek().Kind is not (PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart))
+        {
+            return null;
+        }
+
+        tokenizer.Next();
+        var axes = new List<double[]>();
+        bool valid = true;
+        while (true)
+        {
+            PostScriptToken token = tokenizer.Peek();
+            if (token.Kind == PostScriptTokenKind.EndOfInput)
+            {
+                return null;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayEnd or PostScriptTokenKind.ProcedureEnd)
+            {
+                tokenizer.Next();
+                break;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart)
+            {
+                if (ReadRows(ref tokenizer, 2, 2, Type1DesignVector.MaxMapPoints) is { Length: >= 2 } points && axes.Count < Type1DesignVector.MaxAxes)
+                {
+                    var axis = new double[points.Length * 2];
+                    for (int point = 0; point < points.Length; point++)
+                    {
+                        axis[point * 2] = points[point][0];
+                        axis[(point * 2) + 1] = points[point][1];
+                        valid &= point == 0 || points[point][0] >= points[point - 1][0];
+                    }
+
+                    axes.Add(axis);
+                    continue;
+                }
+            }
+            else
+            {
+                tokenizer.Next();
+            }
+
+            valid = false;
+        }
+
+        return valid && axes.Count > 0 ? [.. axes] : null;
     }
 
     /// <summary>
