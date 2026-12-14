@@ -187,6 +187,17 @@ internal static class FuzzTargets
         /// pooled buffers' growth and the copy out peaks near 3 GiB.
         /// </summary>
         public static PdfOptions SmallLimits() => new PdfOptions().WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20);
+
+        /// <summary>
+        /// The engine <c>save</c> reads a full save back with (fourth 1.1.0-rc.1 run, 48985340419): the small limits, but 256 MiB per
+        /// stream. A full save writes every object anew and packs up to <c>FileWriter.ObjectStreamCapacity</c> (100) of them into each
+        /// object stream it makes, each of which the input read could hold whole at 1 MiB, so one object stream of the output may
+        /// decode past the 1 MiB that bounded each stream of the input (1,051,353 bytes in the finding, which truncated it there and
+        /// lost the catalog). 256 MiB holds 100 such objects with room for the written form's spacing and renumbered references, and
+        /// stays a quarter of the default. An incremental update writes no object stream and keeps the input's streams as they were
+        /// encoded, so it is still read back with <see cref="WholeFileEngine"/>.
+        /// </summary>
+        public static readonly PdfEngine SavedFileEngine = new(SmallLimits().WithMaxDecodedLength(1 << 28));
     }
 
     /// <summary>
@@ -1094,9 +1105,10 @@ internal static class FuzzTargets
             return;
         }
 
-        // Read back with the limits the input was read with (issue #620, third 1.1.0-rc.1 run): a saved file keeps the input's
-        // streams as they were encoded, and the default limits would spend on a hostile one what the small limits never allowed.
-        using PdfDocument saved = Names.WholeFileEngine.Open(output.ToArray());
+        // Read back with the input's image limit (issue #620, third 1.1.0-rc.1 run): a saved file keeps the input's streams as they
+        // were encoded, and the default limits would spend on a hostile one what the small limits never allowed. The object streams
+        // the writer makes gather objects from many of the input's streams, so they get more room (Names.SavedFileEngine).
+        using PdfDocument saved = Names.SavedFileEngine.Open(output.ToArray());
         if (saved.Pages.Count != pages)
         {
             throw new InvalidOperationException($"The saved file has {saved.Pages.Count} pages; the input had {pages}.");

@@ -288,6 +288,31 @@ public sealed class SanitizeTests
     }
 
     /// <summary>
+    /// A damaged file whose <c>EmbeddedFiles</c> tree root is also its page tree root (the <c>sanitize</c> fuzz findings of run
+    /// 48985340419, "The saved file has 1 pages; the input had 0/2/3"): the tree leaves the name dictionary whole, so its root is not
+    /// rebuilt in place, and the page tree keeps its <c>Kids</c> and its pages.
+    /// </summary>
+    [Fact]
+    public void Removing_an_embedded_files_tree_that_is_also_the_page_tree_keeps_the_pages()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 2 0 R >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /Names [(b) 4 0 R (a) 4 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /Type /Filespec /F (a.txt) >>",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        Assert.Single(document.Pages);
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions());
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+        Assert.Single(reopened.Pages);
+        Assert.Null(reopened.Names?.EmbeddedFiles);
+        Assert.Contains("embedded files (EmbeddedFiles name tree): 2", result.Removed);
+    }
+
+    /// <summary>
     /// An open action that is an array is a destination (§7.7.2, Table 29; §12.3.2.2), even when a damaged file names a script
     /// dictionary where its page should be (the <c>sanitize</c> fuzz findings of run 48393781921, a harness fix): the document has no
     /// open action to perform, and the dictionary is never one.
