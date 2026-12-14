@@ -1,9 +1,8 @@
-// The side panels' logic over the core's ViewerSidebar (#636), written against SidebarKit so that every XAML shell shares it: the
-// Avalonia, WPF, WinUI and Uno copies differ only in this header (the element type and the namespace) and in SidebarKit.
+// The side panels' logic over the core's ViewerSidebar (#636), written against SidebarKit so that every shell with an element tree
+// shares it (#851): the shell's project names its element type (the UiElement alias) and supplies SidebarKit.
 using Broadside.Annotations;
-using UiElement = System.Windows.FrameworkElement;
 
-namespace Broadside.Viewer.Wpf;
+namespace Broadside.Viewer;
 
 /// <summary>One panel's logic: binds to a viewer (its own <see cref="ViewerSidebar"/>) or to a sidebar's shared one, and lays it out.</summary>
 internal abstract class SidebarPanelCore

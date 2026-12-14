@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Broadside.Graphics;
 
-namespace Broadside.Viewer.Wpf;
+namespace Broadside.Viewer;
 
 /// <summary>
 /// One row of the reading mode's list: a page that is not read yet (a placeholder), the heading row of a read page, or one of its blocks.

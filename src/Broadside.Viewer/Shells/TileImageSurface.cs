@@ -1,10 +1,10 @@
 using Broadside.Rendering;
 
-namespace Broadside.Viewer.Wpf;
+namespace Broadside.Viewer;
 
 /// <summary>
-/// The view's <see cref="IRenderSurface"/>: each presented tile becomes an immutable image (a frozen WPF bitmap in the view, made by
-/// the factory the controller is given) that every frame draws. Evicted overlay tiles stay drawable for a moment, so an annotation or
+/// The view's <see cref="IRenderSurface"/>: each presented tile becomes an immutable image (a frozen bitmap in the WPF view, a GDI+ one in
+/// the Windows Forms view, made by the factory the controller is given) that every frame draws. Evicted overlay tiles stay drawable for a moment, so an annotation or
 /// form edit (which evicts only the overlay tiles it touches) never blinks: the old overlay shows until its replacement is presented.
 /// </summary>
 /// <remarks>

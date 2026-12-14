@@ -1,6 +1,4 @@
-using System.IO;
-
-namespace Broadside.Viewer.Wpf;
+namespace Broadside.Viewer;
 
 /// <summary>
 /// What the view's data commands need apart from its framework (issue #663): the exchange over the open document's annotation layer,
@@ -27,11 +25,11 @@ internal static class DataFlows
 
     /// <summary>The file name an export suggests: the document's, with the format's extension.</summary>
     public static string SuggestedFileName(string? source, ViewerDataFormat format) =>
-        Path.ChangeExtension(FileFlows.SuggestedFileName(source), format == ViewerDataFormat.Fdf ? ".fdf" : ".xfdf");
+        System.IO.Path.ChangeExtension(FileFlows.SuggestedFileName(source), format == ViewerDataFormat.Fdf ? ".fdf" : ".xfdf");
 
     /// <summary>Picks a file and imports it; <see langword="null"/> when nothing is open, nothing was picked, or the import failed.</summary>
     public static async Task<DataImportResult?> ImportAsync(
-        DocumentDataExchange? exchange, Func<Task<Stream?>> pick, DataImportOptions? options, Action<Exception> error, CancellationToken cancellationToken)
+        DocumentDataExchange? exchange, Func<Task<System.IO.Stream?>> pick, DataImportOptions? options, Action<Exception> error, CancellationToken cancellationToken)
     {
         if (exchange is null)
         {
@@ -40,7 +38,7 @@ internal static class DataFlows
 
         try
         {
-            using Stream? input = await pick().ConfigureAwait(true);
+            using System.IO.Stream? input = await pick().ConfigureAwait(true);
             return input is null ? null : await exchange.ImportAsync(input, options, cancellationToken).ConfigureAwait(true);
         }
 #pragma warning disable CA1031 // the host hears why the data was not imported
@@ -57,7 +55,7 @@ internal static class DataFlows
         DocumentDataExchange? exchange,
         ViewerDataContent content,
         ViewerDataFormat format,
-        Func<Task<Stream?>> pick,
+        Func<Task<System.IO.Stream?>> pick,
         Action<Exception> error,
         CancellationToken cancellationToken)
     {
@@ -68,7 +66,7 @@ internal static class DataFlows
 
         try
         {
-            using Stream? output = await pick().ConfigureAwait(true);
+            using System.IO.Stream? output = await pick().ConfigureAwait(true);
             if (output is null)
             {
                 return false;

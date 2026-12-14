@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Broadside.Viewer.Wpf;
+namespace Broadside.Viewer;
 
 /// <summary>What the automation peers say about the <see cref="AccessibilityBridge"/>'s nodes: their text in reading order and their descriptions.</summary>
 /// <remarks>ISO 32000-2 §14.8 (logical structure order is the reading order of a tagged page), §14.9.3 (alternate descriptions).</remarks>

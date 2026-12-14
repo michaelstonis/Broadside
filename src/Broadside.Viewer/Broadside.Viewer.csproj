@@ -25,4 +25,16 @@
     <Compile Include="../Broadside/Text/GlyphMatching.cs" Link="Text/GlyphMatching.cs" />
   </ItemGroup>
 
+  <ItemGroup Label="The shells' shared source (issue #851)">
+    <!--
+      Shells/ holds the framework-free code the UI shells share: the viewer controller, its host contract and frame, the file, data
+      and reading-mode flows, the side panels' logic. It is not part of this assembly. Each shell compiles the files it uses into its
+      own assembly as internal types (as the rendering backends compile PathCuller.cs), because the public API is frozen and a
+      shipping assembly shows its internals to its tests only. The types are in the Broadside.Viewer namespace, which every shell's
+      namespace is inside, so a shell's code and its tests name them as they named the shell's own copies.
+    -->
+    <Compile Remove="Shells/**/*.cs" />
+    <None Include="Shells/**/*.cs" />
+  </ItemGroup>
+
 </Project>
