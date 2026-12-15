@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Broadside.Caching;
 using Broadside.Fonts;
@@ -232,8 +233,15 @@ internal sealed class ContentResourceCache(PdfDocument document)
             int[] dataVersions = new int[count];
             int[] dictionaryVersions = new int[count];
             var decoded = new ReadOnlyMemory<byte>[count];
+            int[] lengths = new int[count];
             List<string>? problems = null;
+
+            // Table 31: the array's streams are one stream split in parts, so the joined data is held to the one-stream limit
+            // (MaxDecodedLength, §7.4) and truncated there like a stream. Each element alone already is, but one stream named many
+            // times would otherwise join to that limit times the array's length.
+            int limit = (int)Math.Min(document.Streams.MaxDecodedLength, Array.MaxLength);
             int total = 0;
+            bool truncated = false;
             for (int index = 0; index < count; index++)
             {
                 CosObject element = document.Resolve(array[index]);
@@ -243,8 +251,17 @@ internal sealed class ContentResourceCache(PdfDocument document)
                     dataVersions[index] = stream.Version;
                     dictionaryVersions[index] = stream.Dictionary.Version;
                     stamped |= DecodeStamp.ReadsReferences(stream.Dictionary);
+                    if (total == limit)
+                    {
+                        truncated = true;
+                        continue;
+                    }
+
                     decoded[index] = document.Streams.Decode(stream, 0, cancellationToken);
-                    total += decoded[index].Length + 1;
+                    int length = (int)Math.Min(decoded[index].Length + 1L, limit - total);
+                    truncated |= length <= decoded[index].Length;
+                    lengths[index] = length;
+                    total += length;
                 }
                 else
                 {
@@ -252,17 +269,29 @@ internal sealed class ContentResourceCache(PdfDocument document)
                 }
             }
 
+            if (truncated)
+            {
+                (problems ??= []).Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The page's Contents array decodes to more than the limit of {limit} bytes; it is truncated there."));
+            }
+
             byte[] data = new byte[total];
             var parts = new List<ContentPart>(count);
             int position = 0;
             for (int index = 0; index < count; index++)
             {
-                if (elements[index] is CosStream)
+                if (lengths[index] > 0)
                 {
                     parts.Add(new ContentPart(position, array[index] as CosReference));
-                    decoded[index].Span.CopyTo(data.AsSpan(position));
-                    position += decoded[index].Length;
-                    data[position++] = (byte)'\n';
+                    ReadOnlySpan<byte> part = decoded[index].Span;
+                    part = part[..Math.Min(part.Length, lengths[index])];
+                    part.CopyTo(data.AsSpan(position));
+                    position += part.Length;
+                    if (lengths[index] > part.Length)
+                    {
+                        data[position++] = (byte)'\n';
+                    }
                 }
             }
 
