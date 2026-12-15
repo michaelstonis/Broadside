@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Broadside.Content;
 using Broadside.Diagnostics;
 using Broadside.Objects;
 using Broadside.Security;
@@ -19,10 +20,20 @@ namespace Broadside.Fuzz;
 /// through <see cref="PdfStructureElement.Children"/>, resolves every role mapping, attribute and language, and runs every lookup.
 /// Invariants: lenient reading never throws; every walk ends (the harness times out otherwise); <see cref="PdfStructureTreeRoot.Elements"/>
 /// lists each element once; every element's parent chain ends within the depth limit.
+/// <para>
+/// One input is read through ten content runs (three text extractions and two layout trees, before and after the edit), so each run
+/// gets <see cref="NestedContentBudget"/> of nested content instead of the default 64 MiB (<see cref="ContentOptions.MaxNestedContentLength"/>):
+/// an input whose forms paint each other many times would otherwise spend ten times the default limit, more than a fuzzer's
+/// per-input timeout allows. Every extraction of one input runs under the same limit, so the reading-order and layout invariants
+/// compare like with like; form fan-out at the default limit is the business of the content and layout-detection targets.
+/// </para>
 /// </remarks>
 internal static class StructureTree
 {
     private const int MaxObjects = 256;
+
+    /// <summary>The nested content one content run of this target may execute: 1 MiB, far more than a tagged page's forms hold.</summary>
+    private const long NestedContentBudget = 1L << 20;
     private static readonly CosName Layout = new("Layout");
     private static readonly CosName TextAlign = new("TextAlign");
 
@@ -154,10 +165,10 @@ internal static class StructureTree
             CheckReadingOrder(page);
         }
 
-        CheckLayout(document.ExtractLayout());
+        CheckLayout(document.ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(RunOptions())));
         if (document.Pages.Count > 0)
         {
-            CheckLayout(document.Pages[0].ExtractLayout());
+            CheckLayout(document.Pages[0].ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(RunOptions())));
         }
     }
 
@@ -219,10 +230,10 @@ internal static class StructureTree
     /// </summary>
     private static void CheckReadingOrder(PdfPage page)
     {
-        var everything = new Broadside.Text.TextExtractionOptions().WithArtifacts().WithAlternateDescriptions().WithExpansions();
+        var everything = new Broadside.Text.TextExtractionOptions().WithArtifacts().WithAlternateDescriptions().WithExpansions().WithContentOptions(RunOptions());
         Broadside.Text.TextPage ordered = page.ExtractText(everything);
-        Broadside.Text.TextPage content = page.ExtractText(new Broadside.Text.TextExtractionOptions().WithArtifacts().WithReadingOrder(Broadside.Text.TextReadingOrder.Content));
-        Broadside.Text.TextPage real = page.ExtractText();
+        Broadside.Text.TextPage content = page.ExtractText(new Broadside.Text.TextExtractionOptions().WithArtifacts().WithReadingOrder(Broadside.Text.TextReadingOrder.Content).WithContentOptions(RunOptions()));
+        Broadside.Text.TextPage real = page.ExtractText(new Broadside.Text.TextExtractionOptions().WithContentOptions(RunOptions()));
         foreach (Broadside.Text.TextPage text in (Broadside.Text.TextPage[])[ordered, real])
         {
             int expectedStart = 0;
@@ -254,6 +265,9 @@ internal static class StructureTree
         static IEnumerable<(double X, double Y, uint Code)> Keys(Broadside.Text.TextPage text) =>
             text.Glyphs.Select(static glyph => (glyph.Origin.X, glyph.Origin.Y, glyph.CharacterCode)).Order();
     }
+
+    /// <summary>The options of every content run of this target: the defaults, with <see cref="NestedContentBudget"/>.</summary>
+    private static ContentOptions RunOptions() => new ContentOptions().WithMaxNestedContentLength(NestedContentBudget);
 
     /// <summary>Builds a one-page tagged file whose structure tree root and objects 5 onward are the input's lines.</summary>
     private static byte[] Synthesize(ReadOnlySpan<byte> data)
