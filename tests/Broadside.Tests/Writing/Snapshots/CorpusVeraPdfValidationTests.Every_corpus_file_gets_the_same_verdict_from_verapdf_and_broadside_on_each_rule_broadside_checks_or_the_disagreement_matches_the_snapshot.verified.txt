@@ -32,6 +32,7 @@ PDF/A-4 | 6.2.4.3-4 | veraPDF pass, Broadside fail | runlength-stream.pdf | just
 PDF/A-4 | 6.2.9-1 | veraPDF pass, Broadside fail | extgstate-params.pdf | justified: BM [/BroadsideUnknown /Screen] names a blend mode ISO 32000-2 does not define; veraPDF's PDF/A-4 model skips the names of a BM array (its PDF/A-2 model fails them, 6.2.10-1)
 PDF/A-4 | 6.3.3-4 | veraPDF pass, Broadside fail | annotations-appearance.pdf | justified: annotation 12, a Square, has a normal appearance dictionary; veraPDF tests N only when AP holds N alone (its test AP != "N"), and this AP has D too
 PDF/A-4 | 6.7.2.1-4 | veraPDF fail, Broadside pass | encrypted-crypt-filters.pdf | justified: EncryptMetadata false leaves the XMP in plain text (ISO 32000-2 7.6.4.3); veraPDF decrypts it anyway
+PDF/A-4 | 6.9-4 | veraPDF fail, Broadside pass | layout-tagged-attributes.pdf | #823
 PDF/A-4 | veraPDF could not validate | broken-xref-offsets.pdf
 PDF/A-4 | veraPDF could not validate | encrypted-embedded-file-open.pdf
 PDF/A-4 | veraPDF could not validate | encrypted-rc4-length-missing.pdf
