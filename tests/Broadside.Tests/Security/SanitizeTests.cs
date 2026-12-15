@@ -288,6 +288,50 @@ public sealed class SanitizeTests
     }
 
     /// <summary>
+    /// A script action's <c>Next</c> is a kept action whose additional-actions dictionary names the script again as a trigger (the
+    /// <c>sanitize</c> timeout of the fifth 1.1.0-rc.1 fuzz run, 49326226119, which ran out of memory in the save): the script goes,
+    /// and the kept action spliced into that trigger in its place would hold the dictionary that holds it, a direct cycle the save's
+    /// walk never left. The trigger is removed instead.
+    /// </summary>
+    [Fact]
+    public void An_action_is_not_spliced_into_a_trigger_of_its_own_additional_actions()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /Extra 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /S /JavaScript /JS (app.alert\\(1\\);) /Next << /S /Named /N /LastPage /AA << /D 4 0 R >> >> >>",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions().WithActions(PdfSanitizeActions.All));
+
+        var path = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
+        void Walk(CosObject value)
+        {
+            if (value is not (CosDictionary or CosArray))
+            {
+                return;
+            }
+
+            Assert.True(path.Add(value), "A direct object holds itself.");
+            IEnumerable<CosObject> items = value is CosDictionary dictionary ? dictionary.Values : (CosArray)value;
+            foreach (CosObject item in items)
+            {
+                Walk(item);
+            }
+
+            path.Remove(value);
+        }
+
+        Walk(document.Resolve(new CosReference(4, 0))!);
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+        Assert.Single(reopened.Pages);
+        Assert.Contains("JavaScript actions: 1", result.Removed);
+    }
+
+    /// <summary>
     /// A damaged file whose <c>EmbeddedFiles</c> tree root is also its page tree root (the <c>sanitize</c> fuzz findings of run
     /// 48985340419, "The saved file has 1 pages; the input had 0/2/3"): the tree leaves the name dictionary whole, so its root is not
     /// rebuilt in place, and the page tree keeps its <c>Kids</c> and its pages.
