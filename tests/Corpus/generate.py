@@ -4659,7 +4659,7 @@ def gen_layout_tagged_attributes() -> bytes:
         (11, b"<< /Type /Annot /Subtype /Link /Rect [%.3f 692 %.3f 708] /Border [0 0 0] /Contents (Not the description) "
              b"/A << /S /URI /URI (https://example.com/) >> /StructParent 2 >>"
              % (86 + helvetica_width("Read the guide with  or the ", 12), 86 + helvetica_width("Read the guide with  or the site", 12))),
-        (12, b"<< /Type /Filespec /F (lexicon.pls) /UF (lexicon.pls) /EF << /F 13 0 R >> >>"),
+        (12, b"<< /Type /Filespec /F (lexicon.pls) /UF (lexicon.pls) /EF << /F 13 0 R >> /AFRelationship /Supplement >>"),
         (13, stream(b"/Type /EmbeddedFile /Subtype /application#2Fpls+xml", lexicon)),
     ] + sorted(bodies), version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
