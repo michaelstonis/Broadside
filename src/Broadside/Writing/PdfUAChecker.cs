@@ -19,26 +19,40 @@ namespace Broadside.Writing;
 /// <remarks>
 /// <para>
 /// Checked: the structure tree and <c>MarkInfo</c> <c>Suspects</c> (7.1-4, 7.1-11), real content tagged and artifacts not mixed with it
-/// (7.1-1 to 7.1-3, page content and the form XObjects it draws), structure types standard or role-mapped to one and standard types
-/// not remapped (7.1-5, 7.1-7), the title (7.1-9), the catalog language and every <c>Lang</c> well formed (7.2-29, 7.2-33), table and
-/// list nesting (7.2-3 to 7.2-20, 7.2-26, 7.2-27, 7.2-36 to 7.2-40), figures' alternate text (7.3-1), heading nesting and the H/Hn
-/// mix (7.4.2-1, 7.4.4-1 to 7.4.4-3), header cells' scope (7.5-1), notes' IDs (7.9-1, 7.9-2), dynamic XFA (7.15-1), annotations
-/// tagged and described (7.18.1-1, 7.18.1-2, 7.18.2-1, 7.18.4-1, 7.18.5-1, 7.18.5-2), and every font used embedded and mapped to
-/// Unicode (7.21.4.1-1, 7.21.7-1, 7.21.7-2).
+/// (7.1-1 to 7.1-3, page content and the form XObjects it draws), structure types standard or role-mapped to one without a cycle and
+/// standard types not remapped (7.1-5 to 7.1-7), the title (7.1-9), the natural language of the catalog, the outline, structure
+/// elements' and marked content's text, annotations' <c>Contents</c>, fields' <c>TU</c> and the page content, and every <c>Lang</c>
+/// well formed (7.2-2, 7.2-21 to 7.2-25, 7.2-29 to 7.2-34), table and list nesting and regular tables (7.2-3 to 7.2-20, 7.2-26,
+/// 7.2-27, 7.2-36 to 7.2-43), figures' alternate text (7.3-1), heading nesting and the H/Hn mix (7.4.2-1, 7.4.4-1 to 7.4.4-3),
+/// header cells' scope and <c>Headers</c> (7.5-1, 7.5-2), formulas' alternate text (7.7-1), notes' IDs (7.9-1, 7.9-2), optional
+/// content configurations (7.10-1, 7.10-2), embedded files' specifications (7.11-1), dynamic XFA (7.15-1), annotations tagged and
+/// described (7.18.1-1, 7.18.1-2, 7.18.2-1, 7.18.4-1, 7.18.5-1, 7.18.5-2), media clip data (7.18.6.2-1, 7.18.6.2-2), file
+/// attachments (7.18.7-1), printer's marks (7.18.8-1), XObjects (7.20-1, 7.20-2), and the fonts used: composite fonts' character
+/// collections, <c>CIDToGIDMap</c> and CMaps (7.21.3.1-1, 7.21.3.2-1, 7.21.3.3-1 to 7.21.3.3-3), embedding and the subset lists
+/// (7.21.4.1-1, 7.21.4.2-1, 7.21.4.2-2), widths (7.21.5-1), TrueType encodings (7.21.6-2, 7.21.6-3), Unicode (7.21.7-1,
+/// 7.21.7-2) and the .notdef glyph (7.21.8-1).
+/// </para>
+/// <para>
+/// PDF/UA-2 and Well-Tagged PDF only: text strings without Private Use Area code points (8.6-1), structure destinations (8.8-1,
+/// 8.8-2), invisible annotations as artifacts (8.9.2.2-1), a file attachment's <c>AFRelationship</c> (8.9.2.4.10-1), one widget
+/// per <c>Form</c> with a label or <c>Contents</c> (8.10.1-2, 8.10.2.3-1), one target per <c>Link</c> (8.2.5.20-2), <c>math</c>
+/// in <c>Formula</c> (8.2.5.29-1) and embedded files' <c>Desc</c> (8.14.1-1).
 /// </para>
 /// <para>
 /// What the save itself writes is not checked here: identification (5-1 to 5-5), metadata (7.1-8), <c>DisplayDocTitle</c> (7.1-10),
 /// <c>MarkInfo</c> <c>Marked</c> (6.2-1) and <c>Tabs</c> (7.18.3-1); the header version (6.1-1) is checked against the save's planned
-/// features. Not checked (the flow layout never produces them; a document from elsewhere may): table regularity (7.2-15, 7.2-41 to
-/// 7.2-43), outline and form-field languages (7.2-2, 7.2-25), optional content configurations (7.10), embedded file specifications
-/// (7.11-1), encryption permissions (7.16-1), media clips (7.18.6.2), reference XObjects (7.20), font program internals and CMaps
-/// (7.21.3, 7.21.4.1-2, 7.21.4.2, 7.21.5, 7.21.6, 7.21.8).
+/// features. The encryption permissions (7.16-1) are checked on a file as read only: a save writes its own encryption dictionary.
+/// Not checked: Ruby and Warichu nesting and the namespace rules (7.2, 8.2.4-3; the parent-child rules of ISO 32000-2 Annex L and
+/// ISO/TS 32005, issue #528), a composite font's Supplement (7.21.3.1, see <c>CheckCompositeFont</c>), glyphs missing from a font
+/// program and a TrueType program's cmap subtables (Matterhorn 31-011, 31-017, 31-018, 31-025, 31-026), a printer's mark's
+/// appearance stream (Matterhorn 28-018), and the PDF/UA-2 rules on annotation types other than file attachments and on field
+/// types (ISO 14289-2 §8.9.2.4, §8.9.4.2, §8.10.2.4, §8.10.3).
 /// </para>
-/// <para>ISO 14289-1 §7.1, §7.2, §7.3, §7.4, §7.5, §7.6, §7.8, §7.9, §7.15, §7.18 and §7.21.</para>
-/// <para>ISO 14289-2 §8.1, §8.3, §8.4, §8.9, §8.10 and §8.11.</para>
-/// <para>Well-Tagged PDF 1.0 §8.2, §8.3, §8.4, §8.9 and §8.11.</para>
+/// <para>ISO 14289-1 §7.1, §7.2, §7.3, §7.4, §7.5, §7.6, §7.7, §7.8, §7.9, §7.10, §7.11, §7.15, §7.16, §7.18, §7.20 and §7.21.</para>
+/// <para>ISO 14289-2 §8.1, §8.2, §8.3, §8.4, §8.6, §8.7, §8.8, §8.9, §8.10, §8.11 and §8.14.</para>
+/// <para>Well-Tagged PDF 1.0 §8.2, §8.3, §8.4, §8.6, §8.7, §8.8, §8.9, §8.10, §8.11 and §8.14.</para>
 /// </remarks>
-internal sealed class PdfUAChecker : ITaggedContentVisitor
+internal sealed partial class PdfUAChecker : ITaggedContentVisitor
 {
     private static readonly CosName Contents = new("Contents");
     private static readonly CosName F = new("F");
@@ -57,6 +71,8 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private static readonly CosName Differences = new("Differences");
     private static readonly CosName BaseEncoding = new("BaseEncoding");
     private static readonly CosName FlagsKey = new("Flags");
+    private static readonly CosName Mcid = new("MCID");
+    private static readonly CosName Ref = new("Ref");
 
     /// <summary>The kids each grouping element may have (7.2-3, 7.2-10, 7.2-19, 7.2-20, 7.2-27, 7.2-36 to 7.2-38).</summary>
     private static readonly Dictionary<string, (string Rule, string[] Kids)> AllowedKids = new(StringComparer.Ordinal)
@@ -96,28 +112,49 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         ["7.1-3"] = "8.2.2-1",
         ["7.1-4"] = null,
         ["7.1-5"] = "8.2.4-1",
+        ["7.1-6"] = "8.2.4-2",
         ["7.1-7"] = "8.2.4-4",
         ["7.1-8"] = "8.11.1-2",
         ["7.1-9"] = "8.11.1-1",
         ["7.1-10"] = "8.11.2-1",
         ["7.1-11"] = "8.2.1-1",
+        ["7.2-2"] = null,
         ["7.2-11"] = "Table 5. Table-THead-1",
         ["7.2-12"] = "Table 5. Table-TFoot-1",
         ["7.2-13"] = null,
         ["7.2-14"] = null,
+        ["7.2-15"] = "8.2.5.26-1",
         ["7.2-16"] = "8.2.5.27-1",
+        ["7.2-21"] = null,
+        ["7.2-22"] = null,
+        ["7.2-23"] = null,
+        ["7.2-24"] = null,
+        ["7.2-25"] = null,
         ["7.2-29"] = "8.4.4-2",
+        ["7.2-30"] = null,
+        ["7.2-31"] = null,
+        ["7.2-32"] = null,
         ["7.2-33"] = "8.4.4-1",
+        ["7.2-34"] = null,
         ["7.2-39"] = "Table 5. Table-Caption-1",
         ["7.2-40"] = "8.2.5.27-1",
+        ["7.2-41"] = "8.2.5.26-3",
+        ["7.2-42"] = "8.2.5.26-3",
+        ["7.2-43"] = "8.2.5.26-4",
         ["7.3-1"] = "8.2.5.28.2-1",
         ["7.4.2-1"] = null,
         ["7.4.4-1"] = null,
         ["7.4.4-2"] = null,
         ["7.5-1"] = null,
+        ["7.5-2"] = "8.2.5.26-6",
+        ["7.7-1"] = null,
         ["7.9-1"] = null,
         ["7.9-2"] = null,
+        ["7.10-1"] = "8.7-2",
+        ["7.10-2"] = "8.7-1",
+        ["7.11-1"] = null,
         ["7.15-1"] = null,
+        ["7.16-1"] = null,
         ["7.18.1-1"] = "8.9.2.3-1",
         ["7.18.1-2"] = null,
         ["7.18.2-1"] = "8.9.2.4.15-1",
@@ -125,7 +162,24 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         ["7.18.4-1"] = "8.10.1-1",
         ["7.18.5-1"] = "8.2.5.20-1",
         ["7.18.5-2"] = null,
+        ["7.18.6.2-1"] = null,
+        ["7.18.6.2-2"] = null,
+        ["7.18.7-1"] = null,
+        ["7.18.8-1"] = null,
+        ["7.20-1"] = null,
+        ["7.20-2"] = null,
+        ["7.21.3.1-1"] = "8.4.5.3.1-1",
+        ["7.21.3.2-1"] = "8.4.5.3.2-1",
+        ["7.21.3.3-1"] = "8.4.5.4-1",
+        ["7.21.3.3-2"] = "8.4.5.4-2",
+        ["7.21.3.3-3"] = "8.4.5.4-3",
         ["7.21.4.1-1"] = "8.4.5.5.1-1",
+        ["7.21.4.2-1"] = null,
+        ["7.21.4.2-2"] = null,
+        ["7.21.5-1"] = "8.4.5.6-1",
+        ["7.21.6-2"] = "8.4.5.7-2",
+        ["7.21.6-3"] = "8.4.5.7-3",
+        ["7.21.8-1"] = "8.4.5.9-1",
         ["7.21.7-1"] = "8.4.5.8-1",
         ["7.21.7-2"] = "8.4.5.8-2",
     };
@@ -156,6 +210,9 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private PdfStructureTreeRoot? _root;
     private TaggedContentWalker? _walker;
     private TaggedContentWalker? _appearanceWalker;
+    private readonly Dictionary<CosStream, int> _formDraws = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<CosStream> _formsWithMcids = new(ReferenceEqualityComparer.Instance);
+    private CosStream? _currentForm;
     private int _headingLevel;
     private bool _usesH;
     private bool _usesHn;
@@ -206,6 +263,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         }
 
         checker.CheckFileEntries();
+        checker.CheckSecurity();
         List<PdfUAFinding> findings = checker.Walk();
         foreach (PdfPage page in document.Pages)
         {
@@ -219,6 +277,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private List<PdfUAFinding> Walk()
     {
         CheckCatalog();
+        CheckDocumentLevel();
         CheckStructure();
         foreach (PdfPage page in _document.Pages)
         {
@@ -237,6 +296,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         ? MatterhornProtocol.CheckpointOfRule.Keys.ToHashSet(StringComparer.Ordinal)
         : PdfUA2Rules.Values.OfType<string>().Where(rule => !rule.StartsWith("Table 5.", StringComparison.Ordinal))
             .Concat(["5-1", "5-2", "5-5", "6.2-1", "8.10.1-3", "8.2.5.2-1", "8.2.5.2-2", "8.2.5.12-1", "8.2.5.14-1", "8.2.5.25-1"])
+            .Concat(["8.2.5.20-2", "8.2.5.29-1", "8.6-1", "8.8-1", "8.8-2", "8.9.2.2-1", "8.9.2.4.10-1", "8.10.1-2", "8.10.2.3-1", "8.14.1-1"])
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether <paramref name="language"/> is a well-formed language tag, as veraPDF's rule 7.2-29 tests it.</summary>
@@ -301,6 +361,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         // file fails only when its metadata has x-default text and no catalog Lang resolves it (veraPDF rule 7.2-33, Matterhorn
         // 11-006); a save writes dc:title as x-default. ISO 14289-2 §8.4.4 requires the catalog Lang outright (8.4.4-1).
         string? language = _document.Language;
+        _catalogLanguage = !string.IsNullOrEmpty(language);
         if (string.IsNullOrEmpty(language))
         {
             if (_part == 2 || !_validate || HasDefaultLanguageText(_document.Metadata?.Packet))
@@ -311,6 +372,11 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         else if (!IsLanguageTag(language))
         {
             Report("7.2-29", $"the catalog's Lang '{language}' is not a well-formed language tag", checkpoint: "11-006");
+        }
+
+        if (!_catalogLanguage && Resolve(_document.Catalog.GetValueOrDefault(Lang)) is CosString)
+        {
+            Report("7.2-29", "the catalog's Lang is empty: it is not a language tag", checkpoint: "11-006");
         }
 
         if (Resolve(_document.Catalog.GetValueOrDefault(NeedsRendering)) is CosBoolean { Value: true })
@@ -385,7 +451,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
             Report("7.1-5", $"the structure type {element.StructureType?.Value ?? "(none)"} is not role-mapped to a standard type", reference);
         }
 
-        if (element.Language is { } language && !IsLanguageTag(language))
+        if (Resolve(element.Dictionary.GetValueOrDefault(Lang)) is CosString elementLanguage && elementLanguage.DecodeText() is var language && !IsLanguageTag(language))
         {
             Report("7.2-29", $"a structure element's Lang '{language}' is not a well-formed language tag", reference);
         }
@@ -455,6 +521,9 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         {
             Report("7.4.4-1", "a structure element has more than one H kid", reference);
         }
+
+        // After the rules above: a save's diagnostics keep one finding per object, and those are the longer-standing ones.
+        CheckElementEntries(element, type, parentType, reference);
 
         foreach (PdfStructureElement kid in kids)
         {
@@ -542,8 +611,11 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
             Report("7.2-16", "a Table's Caption is neither its first nor its last kid", reference);
         }
 
+        CheckTableRegularity(table, reference);
+
         // 7.5-1: unless every data cell names its header cells (Headers), every header cell needs a Scope.
         List<PdfStructureElement> cells = [.. Descendants(table).Where(cell => cell.StandardType?.Name is "TH" or "TD")];
+        CheckTableHeaders(cells);
         if (cells.Any(cell => cell.StandardType!.Name == "TD" && cell.GetAttributeValue(Table, Headers) is null))
         {
             foreach (PdfStructureElement header in cells.Where(cell => cell.StandardType!.Name == "TH" && cell.GetAttributeValue(Table, Scope) is null))
@@ -579,6 +651,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     private void CheckPage(PdfPage page)
     {
         _walker ??= new TaggedContentWalker(_document, _root, this);
+        _currentForm = null;
         _walker.WalkPage(page);
 
         // An untagged document fails the annotation rules too: none of its annotations is in a structure tree.
@@ -644,8 +717,20 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     {
         string subtype = NameOf(annotation, Subtype) ?? string.Empty;
 
+        long flags = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flagBits ? flagBits.Value : 0;
+        PdfStructureElement? parent = reference is null ? null : _root?.FindElementForObject(reference);
+        string? parentType = parent?.StandardType?.Name;
+        CheckAnnotationEntries(annotation, subtype, parent, reference);
+
+        // ISO 14289-2 §8.9.2.2: an annotation that is Invisible, or NoView without ToggleNoView (ISO 32000-2 Table 167), is an
+        // artifact: not in the structure tree, or in an Artifact structure element.
+        if (_part == 2 && ((flags & 1) != 0 || ((flags & 32) != 0 && (flags & 256) == 0)) && parent is not null && parentType != "Artifact")
+        {
+            Report("8.9.2.2-1", $"a {subtype} annotation with the Invisible flag, or NoView without ToggleNoView, is in the structure tree and not in an Artifact structure element", reference);
+        }
+
         // ISO 14289-1 §7.18.1: the annotation rules do not apply to a hidden annotation or one whose rectangle is outside the crop box.
-        bool hidden = Resolve(annotation.GetValueOrDefault(F)) is CosInteger flags && (flags.Value & 2) != 0;
+        bool hidden = (flags & 2) != 0;
         bool exempt = hidden || (_part == 1 && AnnotationValues.ReadRectangle(_document, annotation.GetValueOrDefault(Rect)) is { } rect && IsOutside(rect, cropBox));
         if (subtype == "TrapNet")
         {
@@ -658,13 +743,23 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
             return;
         }
 
-        if (exempt || subtype == "PrinterMark")
+        if (subtype == "PrinterMark")
+        {
+            // ISO 14289-1 §7.18.8: a PrinterMark annotation is an incidental artifact, so it is not in the structure tree.
+            if (!exempt && parent is not null)
+            {
+                Report("7.18.8-1", "a PrinterMark annotation is in the structure tree", reference);
+            }
+
+            return;
+        }
+
+        if (exempt)
         {
             return;
         }
 
-        PdfStructureElement? parent = reference is null ? null : _root?.FindElementForObject(reference);
-        string? parentType = parent?.StandardType?.Name;
+        CheckAnnotationType(annotation, subtype, parent, reference);
         bool described = Resolve(annotation.GetValueOrDefault(Contents)) is CosString { Bytes.Length: > 0 } || !string.IsNullOrEmpty(parent?.AlternateDescription);
         switch (subtype)
         {
@@ -720,14 +815,77 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         }
     }
 
+    /// <summary>
+    /// The checks of any annotation's entries, hidden or not: the language of its <c>Contents</c> and of its field's <c>TU</c> is
+    /// its structure element's or the catalog's (ISO 14289-1 §7.2, veraPDF rules 7.2-24 and 7.2-25, Matterhorn 11-004 and 11-005),
+    /// its <c>Contents</c> does not use the Private Use Area (ISO 14289-2 §8.6), and its destination and actions (<c>Dest</c>,
+    /// <c>A</c>, <c>AA</c>) are checked as <see cref="CheckDestinationOrAction"/> does.
+    /// </summary>
+    private void CheckAnnotationEntries(CosDictionary annotation, string subtype, PdfStructureElement? parent, CosReference? reference)
+    {
+        if (!_catalogLanguage && string.IsNullOrEmpty(parent?.EffectiveLanguage) && HasText(annotation, Contents))
+        {
+            Report("7.2-24", $"the natural language of a {subtype} annotation's Contents cannot be determined: neither its structure element nor the catalog has a Lang entry", reference);
+        }
+
+        // A field is not in the structure tree, so only the Lang of the element that encloses its widget is taken for its TU, as
+        // veraPDF does; an ancestor's is not.
+        if (!_catalogLanguage && subtype == "Widget" && string.IsNullOrEmpty(parent?.Language) && TaggedPdfChecks.HasToolTip(_document, annotation))
+        {
+            Report("7.2-25", "the natural language of a form field's TU cannot be determined: neither the structure element of its widget nor the catalog has a Lang entry", reference);
+        }
+
+        CheckTextString(annotation, Contents, $"a {subtype} annotation's Contents", reference);
+        CheckTextString(annotation, TU, "a form field's TU", reference);
+        string where = $"a {subtype} annotation";
+        CheckDestinationOrAction(annotation.GetValueOrDefault(Dest), reference, where);
+        CheckDestinationOrAction(annotation.GetValueOrDefault(A), reference, where);
+        if (Dictionary(annotation, AA) is { } additional)
+        {
+            foreach ((CosName _, CosObject action) in additional)
+            {
+                CheckDestinationOrAction(action, reference, where);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The rules of one annotation type that issue #527 adds, for an annotation the rules apply to: a file attachment's file
+    /// specification has <c>F</c> and <c>UF</c> with text in them (ISO 14289-1 §7.18.7, veraPDF rule 7.18.7-1, Matterhorn 28-016)
+    /// and, in PDF/UA-2, an <c>AFRelationship</c> (ISO 14289-2 §8.9.2.4.10, rule 8.9.2.4.10-1); a widget in a <c>Form</c> element
+    /// with no label (<c>Lbl</c>) has a <c>Contents</c> (ISO 14289-2 §8.10.2.3, rule 8.10.2.3-1).
+    /// </summary>
+    private void CheckAnnotationType(CosDictionary annotation, string subtype, PdfStructureElement? parent, CosReference? reference)
+    {
+        switch (subtype)
+        {
+            case "FileAttachment" when Dictionary(annotation, FS) is { } specification:
+                if (_part == 1 && (!HasText(specification, F) || !HasText(specification, UF)))
+                {
+                    Report("7.18.7-1", "a file attachment annotation's file specification has no F or no UF entry, or an empty one", reference);
+                }
+                else if (_part == 2 && !specification.ContainsKey(AFRelationship))
+                {
+                    Report("8.9.2.4.10-1", "a file attachment annotation's file specification has no AFRelationship entry", reference);
+                }
+
+                break;
+            case "Widget" when _part == 2 && parent?.StandardType?.Name == "Form" && !HasText(annotation, Contents)
+                && !parent.Children.OfType<PdfStructureElement>().Any(kid => kid.StandardType?.Name == "Lbl"):
+                Report("8.10.2.3-1", "a widget annotation has no label (an Lbl in its Form structure element) and no Contents entry to describe it", reference);
+                break;
+        }
+    }
+
     /// <summary>Whether an annotation's rectangle lies outside the crop box, touching edges included (ISO 14289-1 §7.18.1, as veraPDF tests it).</summary>
     private static bool IsOutside(PdfRectangle rect, PdfRectangle cropBox) =>
         cropBox.Bottom >= rect.Top || cropBox.Left >= rect.Right || cropBox.Top <= rect.Bottom || cropBox.Right <= rect.Left;
 
     /// <inheritdoc/>
     /// <remarks>Artifacts and tagged content not mixed (7.1-1, 7.1-2).</remarks>
-    void ITaggedContentVisitor.MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
+    void ITaggedContentVisitor.MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged, PdfStructureElement? element)
     {
+        CheckPropertyList(state, properties, artifact, element);
         if (artifact && state.Tagged)
         {
             Report("7.1-1", "content marked as Artifact is inside tagged content", state.Page);
@@ -735,6 +893,82 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
         else if (tagged && state.Artifact)
         {
             Report("7.1-2", "tagged content is inside content marked as Artifact", state.Page);
+        }
+    }
+
+    /// <summary>
+    /// A marked-content property list (ISO 32000-2 §14.6.2): its <c>Lang</c> is well formed (veraPDF rule 7.2-29), the language of
+    /// its <c>ActualText</c>, <c>Alt</c> and <c>E</c> can be determined from it, an enclosing sequence, its structure element or the
+    /// catalog (ISO 14289-1 §7.2, rules 7.2-30 to 7.2-32, Matterhorn 11-002), and those do not use the Private Use Area
+    /// (ISO 14289-2 §8.6). An MCID in a form XObject's content is noted for rule 7.20-2.
+    /// </summary>
+    private void CheckPropertyList(TaggedContentState state, CosDictionary? properties, bool artifact, PdfStructureElement? element)
+    {
+        if (properties is null)
+        {
+            return;
+        }
+
+        if (_currentForm is not null && properties.ContainsKey(Mcid) && _formsWithMcids.Add(_currentForm))
+        {
+            ReportFormDrawnAgain(_currentForm, null);
+        }
+
+        if (Resolve(properties.GetValueOrDefault(Lang)) is CosString text && text.DecodeText() is var language && !IsLanguageTag(language))
+        {
+            Report("7.2-29", $"a property list's Lang '{language}' is not a well-formed language tag", state.Page);
+        }
+
+        if (!_catalogLanguage && !artifact && !state.Artifact && !state.HasLanguage && !HasText(properties, Lang) && string.IsNullOrEmpty(element?.EffectiveLanguage))
+        {
+            if (HasText(properties, ActualTextKey))
+            {
+                Report("7.2-30", "the natural language of a marked-content sequence's ActualText cannot be determined: no Lang applies to it", state.Page);
+            }
+
+            if (HasText(properties, Alt))
+            {
+                Report("7.2-31", "the natural language of a marked-content sequence's Alt cannot be determined: no Lang applies to it", state.Page);
+            }
+
+            if (HasText(properties, E))
+            {
+                Report("7.2-32", "the natural language of a marked-content sequence's E (expansion text) cannot be determined: no Lang applies to it", state.Page);
+            }
+        }
+
+        CheckTextString(properties, ActualTextKey, "a marked-content sequence's ActualText", state.Page);
+        CheckTextString(properties, Alt, "a marked-content sequence's Alt", state.Page);
+        CheckTextString(properties, E, "a marked-content sequence's E", state.Page);
+        CheckTextString(properties, Lang, "a marked-content sequence's Lang", state.Page);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// No reference XObjects (ISO 14289-1 §7.20, veraPDF rule 7.20-1, Matterhorn 30-001; ISO 32000-2 §8.10.4), and a form XObject
+    /// whose content has MCIDs is drawn once (rule 7.20-2, Matterhorn 30-002; ISO 32000-2 §14.7.5.2: its marked content can belong
+    /// to one place of the structure only).
+    /// </remarks>
+    void ITaggedContentVisitor.FormDrawn(CosStream form, CosReference? reference, TaggedContentState state)
+    {
+        _currentForm = form;
+        if (form.Dictionary.ContainsKey(Ref))
+        {
+            Report("7.20-1", "a reference XObject (a form XObject with a Ref entry)", reference ?? state.Page);
+        }
+
+        _formDraws[form] = _formDraws.GetValueOrDefault(form) + 1;
+        if (_formsWithMcids.Contains(form))
+        {
+            ReportFormDrawnAgain(form, reference ?? state.Page);
+        }
+    }
+
+    private void ReportFormDrawnAgain(CosStream form, CosReference? reference)
+    {
+        if (_formDraws.GetValueOrDefault(form) > 1)
+        {
+            Report("7.20-2", "a form XObject whose content has MCIDs is drawn more than once", reference);
         }
     }
 
@@ -754,8 +988,18 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
     /// <inheritdoc/>
     /// <remarks>Every glyph shown mapped to Unicode (7.21.7-1, 7.21.7-2).</remarks>
-    void ITaggedContentVisitor.TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state) =>
+    void ITaggedContentVisitor.TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state)
+    {
+        // ISO 14289-1 §7.2: the language of text is a marked-content sequence's, a structure element's or the catalog's (veraPDF
+        // rule 7.2-34, Matterhorn 11-001).
+        if (!_catalogLanguage && !state.Artifact && !state.HasLanguage)
+        {
+            Report("7.2-34", "the natural language of text in the page content cannot be determined: no Lang applies to it", state.Page);
+        }
+
         CheckUnicode(font, resourceName, text);
+        CheckShownGlyphs(font, resourceName, text);
+    }
 
     private void CheckFontEmbedded(CosObject value)
     {
@@ -776,12 +1020,20 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
             described = descendant;
         }
 
+        if (subtype == "Type0")
+        {
+            CheckCompositeFont(font, ReferenceEquals(described, font) ? null : described, value);
+        }
+
         CosDictionary? descriptor = Dictionary(described, FontDescriptor);
         if (!EmbeddedFontFile.IsEmbedded(_document, descriptor, out string? problem))
         {
             Report("7.21.4.1-1", $"the font {NameOf(font, BaseFont) ?? "(unnamed)"} {problem}", value as CosReference);
+            return;
         }
-        else if (_part == 1 && subtype == "TrueType" && Resolve(descriptor.GetValueOrDefault(FontFiles[1])) is CosStream
+
+        CheckEmbeddedFontDictionaries(font, described, descriptor, subtype, value);
+        if (subtype == "TrueType" && Resolve(descriptor.GetValueOrDefault(FontFiles[1])) is CosStream
             && !(Resolve(descriptor.GetValueOrDefault(FlagsKey)) is CosInteger { Value: var flags } && (flags & 4) != 0))
         {
             // ISO 14289-1 §7.21.6: a non-symbolic TrueType font names MacRomanEncoding or WinAnsiEncoding (Differences, if any, in AGL names).
@@ -987,7 +1239,7 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
     /// <summary>Forwards only the font checks of a walk (<see cref="CheckAppearanceFonts"/>).</summary>
     private sealed class FontVisitor(PdfUAChecker checker) : ITaggedContentVisitor
     {
-        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
+        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged, PdfStructureElement? element)
         {
         }
 
@@ -997,8 +1249,11 @@ internal sealed class PdfUAChecker : ITaggedContentVisitor
 
         public void FontSet(CosObject font) => checker.CheckFontEmbedded(font);
 
-        public void TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state) =>
+        public void TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state)
+        {
             checker.CheckUnicode(font, resourceName, text);
+            checker.CheckShownGlyphs(font, resourceName, text);
+        }
     }
 }
 

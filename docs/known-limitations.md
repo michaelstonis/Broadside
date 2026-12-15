@@ -34,7 +34,7 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 
 ## Conformance output
 
-- **PDF/UA and Well-Tagged PDF.** A PDF/UA-1, PDF/UA-2 or WTPDF save checks what a flow document can get wrong; requirements a read and edited document can break elsewhere (optional content, embedded files, signatures, navigation, actions, XObjects, mathematical expressions) are left to a validator. [#527](https://github.com/michaelstonis/Broadside/issues/527)
+- **PDF/UA and Well-Tagged PDF.** A PDF/UA-1, PDF/UA-2 or WTPDF save and `ValidatePdfUA` check the rules a machine can decide, by veraPDF rule identifier. Left to a validator: glyphs missing from a font program and the cmap subtables of a TrueType program, a composite font's Supplement, a printer's mark's appearance stream, and the PDF/UA-2 rules on annotation and field types and on Private Use Area code points in content. What only a person can judge (reading order, article threads, scripts, page labels) is listed, not checked. [#527](https://github.com/michaelstonis/Broadside/issues/527)
 - **PDF/A.** A PDF/A-2, -3 or -4 save checks the rules listed in the conformance map; image bit depths, JPEG 2000 data, font program internals of fonts from read files, signatures and a few stream and optional content rules are left to veraPDF. [#533](https://github.com/michaelstonis/Broadside/issues/533)
 
 ## Signatures
