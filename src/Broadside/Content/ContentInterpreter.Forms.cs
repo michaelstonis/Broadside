@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Broadside.Graphics;
 using Broadside.Objects;
@@ -259,7 +260,18 @@ internal sealed partial class ContentInterpreter
         {
             Report(ContentIssue.NestingTooDeep, offset, "Form XObjects, Type 3 glyphs, patterns or soft masks nest deeper than the limit; the innermost is not run.");
         }
+        else if (result == NestedRunResult.OverBudget)
+        {
+            ReportOverBudget(offset);
+        }
     }
+
+    /// <summary>Reports that a nested stream did not run because the run spent <see cref="ContentOptions.MaxNestedContentLength"/>.</summary>
+    private void ReportOverBudget(int offset) =>
+        Report(
+            ContentIssue.NestedLengthExceeded,
+            offset,
+            string.Create(CultureInfo.InvariantCulture, $"The run has executed {_maxNestedContentLength} bytes of nested content, its limit; this form, pattern, glyph or soft mask is not run."));
 
     private void EnsureRunning()
     {
