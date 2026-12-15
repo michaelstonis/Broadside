@@ -2688,6 +2688,196 @@ def gen_measure_viewport() -> bytes:
     ])
 
 
+def gen_article_threads() -> bytes:
+    """12.4.3 articles (Tables 162 and 163; issue #531): the catalog's Threads holds one thread (object 6) whose I dictionary
+    gives its title and author, and whose three beads are chained through N and V into a ring: beads 7 and 8 are the two columns
+    of page 1 (its B array, in drawing order), bead 9 the first column of page 2. Each page strokes the rectangles of its beads
+    and labels them in Helvetica."""
+    first = (b"0 0 0 RG 1 w 72 400 218 300 re S 322 400 218 300 re S"
+             b" BT /F1 12 Tf 80 680 Td (Man Bites Dog: column 1) Tj ET"
+             b" BT /F1 12 Tf 330 680 Td (column 2) Tj ET")
+    second = (b"0 0 0 RG 1 w 72 400 218 300 re S"
+              b" BT /F1 12 Tf 80 680 Td (column 3, continued from page 1) Tj ET")
+    return simple_file([
+        (1, catalog(b" /Threads [6 0 R]")),
+        (2, pages([3, 4])),
+        (3, page(contents=5, font=11, extra=b" /B [7 0 R 8 0 R]")),
+        (4, page(contents=10, font=11, extra=b" /B [9 0 R]")),
+        (5, stream(b"", first)),
+        (6, b"<< /Type /Thread /F 7 0 R /I << /Title (Man Bites Dog) /Author (Broadside) >> >>"),
+        (7, b"<< /Type /Bead /T 6 0 R /N 8 0 R /V 9 0 R /P 3 0 R /R [72 400 290 700] >>"),
+        (8, b"<< /Type /Bead /T 6 0 R /N 9 0 R /V 7 0 R /P 3 0 R /R [322 400 540 700] >>"),
+        (9, b"<< /Type /Bead /T 6 0 R /N 7 0 R /V 8 0 R /P 4 0 R /R [72 400 290 700] >>"),
+        (10, stream(b"", second)),
+        (11, HELVETICA),
+    ])
+
+
+def gen_page_thumbnail() -> bytes:
+    """12.3.4 thumbnail images (7.7.3.3 Table 31, Thumb; issue #531): the page's Thumb is an 8 x 10 DeviceRGB image XObject
+    (object 5, ASCIIHexDecode) that shows the page in miniature: white, with the page's red block in rows 2 to 4, columns 1 to 6.
+    The page itself fills a red rectangle near its top and labels it in Helvetica."""
+    content = b"0.8 0.1 0.1 rg 72 500 468 220 re f BT /F1 18 Tf 72 440 Td (A page with a thumbnail) Tj ET"
+    rows = []
+    for y in range(10):
+        for x in range(8):
+            rows.append(bytes([204, 26, 26]) if 2 <= y <= 4 and 1 <= x <= 6 else bytes([255, 255, 255]))
+    samples = b"".join(rows)
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /Thumb 5 0 R")),
+        (4, stream(b"", content)),
+        (5, stream(b"/Type /XObject /Subtype /Image /Width 8 /Height 10 /ColorSpace /DeviceRGB /BitsPerComponent 8"
+                   b" /Filter /ASCIIHexDecode", asciihex_encode(samples))),
+        (6, HELVETICA),
+    ])
+
+
+def gen_measure_geospatial() -> bytes:
+    """12.10 geospatial features (Tables 269 to 272; 12.9.1 Tables 265 and 266; issue #531), PDF 2.0. The page's VP holds one
+    viewport, BBox [72 144 540 648], named Map, whose Measure (object 5) has Subtype GEO: GCS is a geographic coordinate system
+    given by EPSG code 4326, DCS a projected one given by EPSG code 32610 and its WKT, PDU [/KM /SQKM /DEG], and GPTS and LPTS
+    register the four corners of the viewport (latitude and longitude against the unit square); Bounds is the full unit square.
+    The viewport's PtData (object 6) is a point cloud with columns LAT, LON and ALT and two rows. The content strokes the map's
+    frame and labels it in Helvetica."""
+    content = (b"0 0 0 RG 1 w 72 144 468 504 re S"
+               b" BT /F1 14 Tf 84 620 Td (MAP 47.5N to 47.7N, 122.5W to 122.2W) Tj ET")
+    wkt = (b'PROJCS["WGS 84 / UTM zone 10N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],'
+           b'PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],'
+           b'PARAMETER["central_meridian",-123],UNIT["metre",1]]')
+    measure = (b"<< /Type /Measure /Subtype /GEO /Bounds [0 0 0 1 1 1 1 0]"
+               b" /GCS << /Type /GEOGCS /EPSG 4326 >>"
+               b" /DCS << /Type /PROJCS /EPSG 32610 /WKT (" + wkt + b") >>"
+               b" /PDU [/KM /SQKM /DEG]"
+               b" /GPTS [47.5 -122.5 47.7 -122.5 47.7 -122.2 47.5 -122.2]"
+               b" /LPTS [0 0 0 1 1 1 1 0] >>")
+    id0 = file_id("measure-geospatial").hex().encode()
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, font=7,
+                 extra=b" /VP [<< /Type /Viewport /BBox [72 144 540 648] /Name (Map) /Measure 5 0 R /PtData 6 0 R >>]")),
+        (4, stream(b"", content)),
+        (5, measure),
+        (6, b"<< /Type /PtData /Subtype /Cloud /Names [/LAT /LON /ALT] /XPTS [[47.6 -122.33 56] [47.55 -122.3 120]] >>"),
+        (7, HELVETICA),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_page_piece_info() -> bytes:
+    """14.5 page-piece dictionaries (Tables 350 and 351; 7.7.2 Table 29 and 7.7.3.3 Table 31, PieceInfo; issue #531). The
+    catalog's PieceInfo (direct) holds one data dictionary, BRDS_Editor, with its LastModified date and a Private dictionary.
+    The page's PieceInfo (object 5) holds two: BRDS_Editor, whose Private is a dictionary with the page's guides, and
+    BRDS_Notes, which has only its LastModified date. The page has the LastModified entry Table 31 requires with PieceInfo."""
+    return simple_file([
+        (1, catalog(b" /PieceInfo << /BRDS_Editor << /LastModified (D:20240102030405Z)"
+                    b" /Private << /Layers 2 /Note (document data) >> >> >>")),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /PieceInfo 5 0 R /LastModified (D:20240102030405Z)")),
+        (4, stream(b"", text_content(b"Page-piece data"))),
+        (5, b"<< /BRDS_Editor << /LastModified (D:20240102030405Z) /Private << /Guides [72 144] >> >>"
+            b" /BRDS_Notes << /LastModified (D:20231231235959Z) >> >>"),
+        (6, HELVETICA),
+    ])
+
+
+def gen_web_capture() -> bytes:
+    """14.10 Web Capture (Tables 386 to 395; 7.7.2 Table 29, SpiderInfo; 7.7.4 Table 32, URLS and IDS; 7.7.3.3 Table 31, ID
+    and PZ; issue #531). The catalog's SpiderInfo (object 5) has version 1.0 and one command (object 8: the initial URL, two
+    levels, the SameSite and SamePath flags, a request header and a settings dictionary). The URLS and IDS name trees map the
+    two source URLs and the two MD5 digital identifiers to a page set (object 9: the page, a title, a text identifier, and a
+    source whose AU is a URL alias dictionary with one chain of redirections, reached by an HTTP GET submission through the
+    command) and an image set (object 11: the 2 x 2 gray image the page draws, reference count 1, AU a plain URL string). The
+    page and the image carry the identifier of their content set (ID); the page's PZ is 1.25. The identifiers are made up from
+    the file's name, not digests of real sources."""
+    page_id = fixed_bytes("web-capture-page-set", 16).hex().upper().encode()
+    image_id = fixed_bytes("web-capture-image-set", 16).hex().upper().encode()
+    text_id = fixed_bytes("web-capture-text", 16).hex().upper().encode()
+    ids = sorted([(page_id, 9), (image_id, 11)], key=lambda item: bytes.fromhex(item[0].decode()))
+    content = (b"BT /F1 18 Tf 72 700 Td (Captured from the Web) Tj ET"
+               b" q 96 0 0 96 72 560 cm /Im1 Do Q")
+    return simple_file([
+        (1, catalog(b" /SpiderInfo 5 0 R /Names << /URLS 6 0 R /IDS 7 0 R >>")),
+        (2, pages()),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox " + LETTER + b" /Contents 4 0 R"
+            b" /Resources << /Font << /F1 12 0 R >> /XObject << /Im1 10 0 R >> >>"
+            b" /ID <" + page_id + b"> /PZ 1.25 >>"),
+        (4, stream(b"", content)),
+        (5, b"<< /V 1.0 /C [8 0 R] >>"),
+        (6, b"<< /Names [(http://www.example.com/index.html) 9 0 R (http://www.example.com/logo.gif) 11 0 R] >>"),
+        (7, b"<< /Names [<%s> %d 0 R <%s> %d 0 R] >>" % (ids[0][0], ids[0][1], ids[1][0], ids[1][1])),
+        (8, b"<< /URL (http://www.example.com/index.html) /L 2 /F 3 /H (Accept-Language: en\\015\\012)"
+            b" /S << /G << /PageWidth 612 >> /C << /BRDS:H2PDF:1.0:HTML << /Scale 0.8 >> >> >> >>"),
+        (9, b"<< /Type /SpiderContentSet /S /SPS /ID <" + page_id + b"> /O [3 0 R]"
+            b" /SI << /AU << /U (http://www.example.com/index.html)"
+            b" /C [[(http://example.com/) (http://www.example.com/)]] >>"
+            b" /TS (D:20240102030405Z) /E (D:20250102030405Z) /S 1 /C 8 0 R >>"
+            b" /CT (text/html) /TS (D:20240102030405Z) /T (Example home page) /TID <" + text_id + b"> >>"),
+        (10, stream(b"/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8"
+                    b" /Filter /ASCIIHexDecode /ID <" + image_id + b">", asciihex_encode(bytes([0, 170, 170, 0])))),
+        (11, b"<< /Type /SpiderContentSet /S /SIS /ID <" + image_id + b"> /O [10 0 R]"
+             b" /SI << /AU (http://www.example.com/logo.gif) /TS (D:20240102030405Z) >> /CT (image/gif) /R 1 >>"),
+        (12, HELVETICA),
+    ])
+
+
+def gen_document_parts() -> bytes:
+    """14.12 document parts (Tables 408 and 409; 7.7.2 Table 29, DPartRoot; 7.7.3.3 Table 31, DPart; issue #531), PDF 2.0.
+    Three pages in two records: the DPartRoot (object 9, RecordLevel 1, NodeNameList [/Job /Record]) refers to the root node
+    (object 10), whose DParts holds one array of the two leaves: object 11 with pages 1 and 2 (Start and End) and object 12 with
+    page 3 (Start only). Each node has document part metadata (DPM); every page's DPart refers to its leaf. Each page shows its
+    record in Helvetica."""
+    id0 = file_id("document-parts").hex().encode()
+    return simple_file([
+        (1, catalog(b" /DPartRoot 9 0 R")),
+        (2, pages([3, 4, 5])),
+        (3, page(contents=6, font=13, extra=b" /DPart 11 0 R")),
+        (4, page(contents=7, font=13, extra=b" /DPart 11 0 R")),
+        (5, page(contents=8, font=13, extra=b" /DPart 12 0 R")),
+        (6, stream(b"", text_content(b"Record 1, page 1"))),
+        (7, stream(b"", text_content(b"Record 1, page 2"))),
+        (8, stream(b"", text_content(b"Record 2, page 1"))),
+        (9, b"<< /Type /DPartRoot /DPartRootNode 10 0 R /RecordLevel 1 /NodeNameList [/Job /Record] >>"),
+        (10, b"<< /Type /DPart /Parent 9 0 R /DParts [[11 0 R 12 0 R]] /DPM << /JobName (Mailing) >> >>"),
+        (11, b"<< /Type /DPart /Parent 10 0 R /Start 3 0 R /End 4 0 R /DPM << /Recipient (Ada) /Copies 2 >> >>"),
+        (12, b"<< /Type /DPart /Parent 10 0 R /Start 5 0 R /DPM << /Recipient (Grace) /Copies 1 >> >>"),
+        (13, HELVETICA),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_output_intent_profile_ref() -> bytes:
+    """14.11.5 output intents, the PDF 2.0 entries (Table 401: DestOutputProfileRef, MixingHints, SpectralData; Table 402;
+    issue #531). The catalog's one GTS_PDFX output intent names a registered condition and embeds no profile: its
+    DestOutputProfileRef gives the profile's MD5 CheckSum (made up from the file's name), ColorantTable, ICCVersion (4.2),
+    ProfileCS (CMYK), ProfileName and one URL file specification in URLs. MixingHints has Solidities and PrintingOrder for the
+    spot colourant Gold and no DotGain; SpectralData maps the colourant BroadsideOrange to a stream (object 5) holding a
+    minimal CxF/X-4 document with one SpotInkCharacterisation of that name. The page fills a DeviceCMYK square."""
+    checksum = fixed_bytes("output-intent-profile-ref", 16).hex().upper().encode()
+    cxf = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+           b'<cc:CxF xmlns:cc="http://colorexchangeformat.com/CxF3-core" xmlns:sic="http://colorexchangeformat.com/CxF3-SpotInkCharacterisation">\n'
+           b' <cc:Resources><cc:CustomResources>\n'
+           b'  <sic:SpotInkCharacterisation SpotInkName="BroadsideOrange"/>\n'
+           b' </cc:CustomResources></cc:Resources>\n'
+           b'</cc:CxF>\n')
+    intent = (b"<< /Type /OutputIntent /S /GTS_PDFX /OutputCondition (Offset printing on coated paper)"
+              b" /OutputConditionIdentifier (FOGRA39) /RegistryName (http://www.color.org)"
+              b" /DestOutputProfileRef << /CheckSum <" + checksum + b"> /ColorantTable [/Cyan /Magenta /Yellow /Black]"
+              b" /ICCVersion <04200000> /ProfileCS (CMYK) /ProfileName (Coated FOGRA39)"
+              b" /URLs [<< /Type /Filespec /FS /URL /F (http://www.example.com/profiles/coated-fogra39.icc) >>] >>"
+              b" /MixingHints << /Solidities << /Gold 0.8 /Default 0.5 >> /PrintingOrder [/Gold] >>"
+              b" /SpectralData << /BroadsideOrange 5 0 R >> >>")
+    id0 = file_id("output-intent-profile-ref").hex().encode()
+    return simple_file([
+        (1, catalog(b" /OutputIntents [6 0 R]")),
+        (2, pages()),
+        (3, page(contents=4)),
+        (4, stream(b"", b"0 0.5 1 0 k 72 600 120 120 re f")),
+        (5, stream(b"", cxf)),
+        (6, intent),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
 def gen_annotations_link() -> bytes:
     return simple_file([
         (1, catalog()),
@@ -9066,6 +9256,13 @@ FILES = {
     "text-replace.pdf": gen_text_replace,
     "pdfa4e-3d.pdf": gen_pdfa4e_3d,
     "measure-viewport.pdf": gen_measure_viewport,
+    "article-threads.pdf": gen_article_threads,
+    "page-thumbnail.pdf": gen_page_thumbnail,
+    "measure-geospatial.pdf": gen_measure_geospatial,
+    "page-piece-info.pdf": gen_page_piece_info,
+    "web-capture.pdf": gen_web_capture,
+    "document-parts.pdf": gen_document_parts,
+    "output-intent-profile-ref.pdf": gen_output_intent_profile_ref,
 }
 
 

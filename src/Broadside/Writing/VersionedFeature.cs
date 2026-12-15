@@ -211,6 +211,9 @@ internal static class VersionedFeatures
     /// <summary>An output intent (§14.11.5, Table 401).</summary>
     public static VersionedFeature OutputIntent { get; } = new("an output intent (OutputIntents)", "ISO 32000-2 §14.11.5", Pdf14);
 
+    /// <summary>A page's own output intents (§14.11.5; Table 31, <c>OutputIntents</c>): PDF 2.0.</summary>
+    public static VersionedFeature PageOutputIntent { get; } = new("a page's own output intent (OutputIntents)", "ISO 32000-2 §14.11.5; §7.7.3.3, Table 31", Pdf20);
+
     /// <summary>Gets what a PDF/A save writes, an output intent (§14.11.5) and a metadata stream (§14.3.2): PDF 1.4.</summary>
     public static VersionedFeature PdfAOutput { get; } = new("PDF/A output (an output intent and a metadata stream)", "ISO 32000-2 §14.11.5, §14.3.2", Pdf14);
 

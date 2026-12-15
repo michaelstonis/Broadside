@@ -60,7 +60,7 @@ public sealed class PdfDeviceNAttributes
     /// <summary>Gets the <c>MixingHints</c> dictionary, or <see langword="null"/>.</summary>
     /// <remarks>ISO 32000-2 Tables 70 and 72.</remarks>
     public PdfDeviceNMixingHints? MixingHints =>
-        Cache.Resolve(Dictionary.GetValueOrDefault(ColorSpaceNames.MixingHints)) is CosDictionary hints ? new PdfDeviceNMixingHints(_owner, hints) : null;
+        Cache.Resolve(Dictionary.GetValueOrDefault(ColorSpaceNames.MixingHints)) is CosDictionary hints ? new PdfDeviceNMixingHints(Cache, hints) : null;
 
     private ColorSpaceCache Cache => _owner.Cache!;
 

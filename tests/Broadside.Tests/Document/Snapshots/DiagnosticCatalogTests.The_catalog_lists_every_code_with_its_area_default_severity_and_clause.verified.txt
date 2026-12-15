@@ -126,6 +126,12 @@ Document	CatalogVersionNotName	Warning	ISO 32000-2 §7.7.2
 Document	CatalogVersionInvalid	Warning	ISO 32000-2 §7.7.2
 Document	PagesMissing	Error	ISO 32000-2 §7.7.2
 Document	InvoiceMetadataInvalid	Information	ISO 19005-3 §6.6; Factur-X 1.0 and ZUGFeRD 2.x
+Document	ArticleThreadInvalid	Warning	ISO 32000-2 §12.4.3
+Document	ThumbnailInvalid	Warning	ISO 32000-2 §12.3.4
+Document	GeospatialMeasureInvalid	Warning	ISO 32000-2 §12.10
+Document	PagePieceInvalid	Warning	ISO 32000-2 §14.5
+Document	WebCaptureInvalid	Warning	ISO 32000-2 §14.10
+Document	DocumentPartInvalid	Warning	ISO 32000-2 §14.12
 Page	PageTreeNodeTypeInvalid	Warning	ISO 32000-2 §7.7.3
 Page	PageTreeKidsInvalid	Error	ISO 32000-2 §7.7.3
 Page	PageTreeKidInvalid	Error	ISO 32000-2 §7.7.3

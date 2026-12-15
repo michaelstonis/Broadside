@@ -193,6 +193,13 @@ public static class Corpus
         "text-replace.pdf",
         "pdfa4e-3d.pdf",
         "measure-viewport.pdf",
+        "article-threads.pdf",
+        "page-thumbnail.pdf",
+        "measure-geospatial.pdf",
+        "page-piece-info.pdf",
+        "web-capture.pdf",
+        "document-parts.pdf",
+        "output-intent-profile-ref.pdf",
     ];
 
     private static readonly string[] Malformed =
