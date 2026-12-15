@@ -667,7 +667,7 @@ internal static class SignatureValidator
         }
     }
 
-    private static X509Certificate2[] LoadCertificates(IReadOnlyList<byte[]> encoded)
+    internal static X509Certificate2[] LoadCertificates(IReadOnlyList<byte[]> encoded)
     {
         var certificates = new List<X509Certificate2>(encoded.Count);
         foreach (byte[] certificate in encoded)
@@ -686,7 +686,7 @@ internal static class SignatureValidator
     }
 
     /// <summary>The certificate the signer identifier names: by issuer and serial number, or by subject key identifier (RFC 5652 §5.3).</summary>
-    private static X509Certificate2? FindSigner(CmsSignature cms, X509Certificate2[] certificates)
+    internal static X509Certificate2? FindSigner(CmsSignature cms, X509Certificate2[] certificates)
     {
         string? issuerName = null;
         if (cms.SubjectKeyIdentifier.IsEmpty)

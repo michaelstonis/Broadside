@@ -27,7 +27,7 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// PostScript and reference XObjects), 6.2.10-1 (blend modes), 6.2.11.4.1-1 (font programs not embedded), 6.3.1-1, 6.3.2-1,
 /// 6.3.2-2, 6.3.3-1 and 6.3.3-2 (annotation types, flags and appearances), 6.4.1-1 to 6.4.1-3 and 6.4.2-1, 6.4.2-2 (form actions,
 /// NeedAppearances, XFA, NeedsRendering), 6.5.1-1, 6.5.1-2, 6.5.2-1 and 6.5.2-2 (actions), 6.8-5 (embedded files, in the EmbeddedFiles tree or a
-/// file attachment annotation, which PDF/A-2 allows only when they are PDF/A-1 or -2 themselves, which is not verified: each is reported), 6.10-1, 6.10-2 and 6.11-1.
+/// file attachment annotation, which PDF/A-2 allows only when they are PDF/A-1 or -2 themselves: each is opened and validated, issue #533), 6.10-1, 6.10-2 and 6.11-1.
 /// </para>
 /// <para>
 /// Level U (PDF/A-2u, -3u, issue #202) adds 6.2.11.7.2-1 and -2: every character code a text-showing operator shows in the content
@@ -43,16 +43,15 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// identifiers (<see cref="PdfA4Rules"/>), and those PDF/A-4 drops are not reported (PostScript XObjects, a field's actions, a
 /// widget's AA, JavaScript, an embedded file missing from <c>AF</c>). 6.1.2-1 is an incremental update of a file whose header is not
 /// <c>%PDF-2.n</c> (a full save writes 2.0); 6.2.5-3 is <c>HTO</c>; 6.6.3-1 an additional-actions dictionary of the catalog or a
-/// page with a trigger other than E, X, D, U, Fo and Bl; 6.9-3 any embedded file in a PDF/A-4 save (each must be PDF/A-1, -2 or -4,
-/// not verified); 6.9-1, 6.9-2 (<c>F</c> and <c>UF</c>) and 6.9-4 for each embedded file, and in a PDF/A-4f save 6.9-5 (the
+/// page with a trigger other than E, X, D, U, Fo and Bl; 6.9-3 an embedded file of a PDF/A-4 save that is not PDF/A-1, -2 or -4 itself
+/// (opened and validated, issue #533); 6.9-1, 6.9-2 (<c>F</c> and <c>UF</c>) and 6.9-4 for each embedded file, and in a PDF/A-4f save 6.9-5 (the
 /// EmbeddedFiles tree). The document information dictionary (6.1.3-4, 6.1.3-5) and the catalog's version (6.1.12-1) are made
 /// conformant by the save.
 /// </para>
 /// <para>
 /// Not checked (left to the writing APIs, which produce conformant objects, and to veraPDF in CI): the file syntax rules the writer
 /// always meets (6.1.2-2, 6.1.3-1, 6.1.3-3, 6.1.4, 6.1.6, 6.1.7.1-1/-2, 6.1.9), implementation limits (6.1.13), font program internals
-/// (6.2.11.2, 6.2.11.3.1, 6.2.11.3.3, 6.2.11.6-1/-2/-4, 6.2.11.7), ICC profile versions (6.2.4.2), JPEG 2000 data (6.2.8.3) and the
-/// XMP extension schemas of the catalog's existing packet (6.6.2.3; a conversion rewrites it). A device colour space under a
+/// (6.2.11.3.1, 6.2.11.3.3, 6.2.11.7.1), ICC profile versions (6.2.4.2), rendering intents (6.2.6) and the XMP extension schemas of the catalog's existing packet (6.6.2.3; a conversion rewrites it). A device colour space under a
 /// device-independent <c>Default*</c> colour space of the same resource dictionary is not reported (issue #651). <see cref="PdfAConverter"/> converts an existing file (issue #229).
 /// </para>
 /// <para>
@@ -80,9 +79,15 @@ internal readonly record struct PdfAViolation(string Rule, string Message, CosRe
 /// apply to every resource, used or not: fonts (6.2.11), images (6.2.8), forms and PostScript XObjects (6.2.9), graphics states
 /// (6.2.5, 6.2.10), streams (6.1.7), and for PDF/A-1 ICC profile versions; so do the names a form's content uses (6.2.2).
 /// </para>
-/// <para>ISO 19005-2 §6.1.2, §6.1.3, §6.1.7, §6.1.10, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.8, §6.2.9, §6.2.10, §6.2.11, §6.3, §6.4, §6.5, §6.7, §6.8, §6.9, §6.10 and §6.11.</para>
+/// <para>
+/// Issue #533 added, from the public veraPDF validation profiles (not checked against the ISO text): undefined operators (6.2.2-1),
+/// colour space and pattern names (6.2.2-2), Crypt only with Identity (6.1.7.2-1), the filters an inline image may use (6.1.10-1)
+/// and PDF/A-4's inline <c>L</c> (6.1.9-2), and the rules of <c>PdfAChecker.Internals.cs</c>: halftones, image bit depths, JPEG 2000
+/// boxes, font dictionaries, TrueType programs, signatures and embedded files that are PDF/A themselves.
+/// </para>
+/// <para>ISO 19005-2 §6.1.2, §6.1.3, §6.1.7, §6.1.10, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.6, §6.2.8, §6.2.9, §6.2.10, §6.2.11, §6.3, §6.4, §6.5, §6.7, §6.8, §6.9, §6.10 and §6.11.</para>
 /// <para>ISO 19005-3 §6.1.2, §6.2.11, §6.7 and §6.8.</para>
-/// <para>ISO 19005-4 §6.1.2, §6.1.3, §6.1.6, §6.1.9, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.5, §6.2.7, §6.2.8, §6.2.9, §6.2.10, §6.3, §6.4, §6.6, §6.9, §6.10, §6.11, §6.12 and Annex B.</para>
+/// <para>ISO 19005-4 §6.1.2, §6.1.3, §6.1.6, §6.1.9, §6.2.2, §6.2.3, §6.2.4.3, §6.2.4.4, §6.2.4.6, §6.2.5, §6.2.7, §6.2.8, §6.2.9, §6.2.10, §6.3, §6.4, §6.6, §6.9, §6.10, §6.11, §6.12 and Annex B.</para>
 /// </remarks>
 internal sealed partial class PdfAChecker
 {
@@ -124,6 +129,7 @@ internal sealed partial class PdfAChecker
     private static readonly CosName First = new("First");
     private static readonly CosName FS = new("FS");
     private static readonly CosName K = new("K");
+    private static readonly CosName L = new("L");
     private static readonly CosName Font = new("Font");
     private static readonly CosName FontDescriptor = new("FontDescriptor");
     private static readonly CosName G = new("G");
@@ -193,6 +199,25 @@ internal sealed partial class PdfAChecker
         ["6.2.8-1"] = "6.2.7.1-1",
         ["6.2.8-2"] = "6.2.7.1-2",
         ["6.2.8-3"] = "6.2.7.1-3",
+        ["6.2.5-6"] = null,
+        ["6.2.6-1"] = "6.2.4.6-1",
+        ["6.2.8-4"] = "6.2.7.1-4",
+        ["6.2.8-5"] = "6.2.7.1-5",
+        ["6.2.8.3-1"] = "6.2.7.3-1",
+        ["6.2.8.3-2"] = "6.2.7.3-2",
+        ["6.2.8.3-3"] = "6.2.7.3-3",
+        ["6.2.8.3-4"] = "6.2.7.3-4",
+        ["6.2.8.3-5"] = "6.2.7.3-5",
+        ["6.2.11.2-1"] = "6.2.10.2-1",
+        ["6.2.11.2-2"] = "6.2.10.2-2",
+        ["6.2.11.2-3"] = "6.2.10.2-3",
+        ["6.2.11.2-4"] = "6.2.10.2-4",
+        ["6.2.11.2-5"] = "6.2.10.2-5",
+        ["6.2.11.2-6"] = "6.2.10.2-6",
+        ["6.2.11.2-7"] = "6.2.10.2-7",
+        ["6.2.11.6-1"] = "6.2.10.6-1",
+        ["6.2.11.6-2"] = "6.2.10.6-2",
+        ["6.2.11.6-4"] = "6.2.10.6-4",
         ["6.2.9-1"] = "6.2.8.1-1",
         ["6.2.9-2"] = "6.2.8.2-1",
         ["6.2.9-3"] = null,
@@ -222,6 +247,15 @@ internal sealed partial class PdfAChecker
     private static readonly HashSet<string> StreamFilters =
     [
         "ASCIIHexDecode", "ASCII85Decode", "FlateDecode", "RunLengthDecode", "CCITTFaxDecode", "JBIG2Decode", "DCTDecode", "JPXDecode", "Crypt",
+    ];
+
+    /// <summary>
+    /// The filters an inline image may use (veraPDF rule 6.1.10-1, PDF/A-4 6.1.9-1): those of ISO 32000-1 Table 6 but LZWDecode,
+    /// Crypt, JBIG2Decode and JPXDecode, under their names or the abbreviations of inline images.
+    /// </summary>
+    private static readonly HashSet<string> InlineImageFilters =
+    [
+        "ASCIIHexDecode", "ASCII85Decode", "FlateDecode", "RunLengthDecode", "CCITTFaxDecode", "DCTDecode", "AHx", "A85", "Fl", "RL", "CCF", "DCT",
     ];
 
     /// <summary>The blend modes ISO 32000-1 defines (6.2.10-1).</summary>
@@ -280,7 +314,7 @@ internal sealed partial class PdfAChecker
 
     /// <summary>
     /// Runs the checks of a save, or with <paramref name="readMode"/> those of the file as it was read (issue #651, see
-    /// <see cref="Validate"/>). The read mode is installed through a delegate so a save does not reach its code, which trimming then
+    /// <see cref="Validate(PdfDocument, PdfAConformance)"/>). The read mode is installed through a delegate so a save does not reach its code, which trimming then
     /// leaves out of apps that never validate.
     /// </summary>
     private static List<PdfAViolation> Check(PdfDocument document, PdfSaveOptions options, Action<PdfAChecker>? readMode)
@@ -299,6 +333,7 @@ internal sealed partial class PdfAChecker
         checker.CheckOptionalContent();
         checker.CheckEveryObject();
         checker.CheckEmbeddedFiles();
+        checker.CheckSignatures();
         checker.CheckLogicalStructure();
         checker._readRepairs?.Invoke(checker);
         return checker._violations;
@@ -391,6 +426,8 @@ internal sealed partial class PdfAChecker
             readFile(this);
             return;
         }
+
+        _rewritesFile = !options.IncrementalUpdate;
 
         if (options.Encryption is not null || options.PublicKeyEncryption is not null || (_document.Security is not null && !options.RemoveEncryption))
         {
@@ -506,9 +543,10 @@ internal sealed partial class PdfAChecker
 
             if (names.ContainsKey(EmbeddedFiles))
             {
-                if (_conformance.AllowsAssociatedFiles())
+                if (_conformance.Part() != 1)
                 {
-                    // PDF/A-4 too: its check step reports 6.9-3 for each file it collects (CheckEmbeddedFiles).
+                    // PDF/A-2 and PDF/A-4 too: their check step reports 6.8-5 and 6.9-3 for each file it collects that is not PDF/A
+                    // itself (CheckEmbeddedFiles).
                     // The tree as written, not the document's cached view of it: a reference and a direct specification differ here.
                     var pending = new Stack<CosObject?>([names.GetValueOrDefault(EmbeddedFiles)]);
                     var seen = new HashSet<CosObject>(ReferenceEqualityComparer.Instance);
@@ -538,9 +576,7 @@ internal sealed partial class PdfAChecker
                 }
                 else
                 {
-                    Report("6.8-5", _conformance.Part() == 1
-                        ? "the document embeds files (an EmbeddedFiles name tree), which PDF/A-1 forbids"
-                        : "the document embeds files, which PDF/A-2 allows only when each is PDF/A-1 or PDF/A-2 itself (not verified; PDF/A-3 allows any)");
+                    Report("6.8-5", "the document embeds files (an EmbeddedFiles name tree), which PDF/A-1 forbids");
                 }
             }
         }
@@ -630,8 +666,9 @@ internal sealed partial class PdfAChecker
     }
 
     /// <summary>
-    /// The PDF/A-3 embedded file rules (veraPDF 6.8-1, 6.8-3, 6.8-4): each embedded file's stream names a MIME type in
-    /// <c>Subtype</c>, its specification has an <c>AFRelationship</c> and an <c>AF</c> array lists it.
+    /// The embedded file rules: each specification has <c>F</c> and <c>UF</c> (veraPDF 6.8-2); in PDF/A-2 each file is PDF/A-1 or -2
+    /// itself (6.8-5), in PDF/A-4 PDF/A-1, -2 or -4 (6.9-3); in PDF/A-3 and -4 (6.8-1, 6.8-3, 6.8-4) each embedded file's stream names
+    /// a MIME type in <c>Subtype</c>, its specification has an <c>AFRelationship</c> and an <c>AF</c> array lists it.
     /// </summary>
     private void CheckEmbeddedFiles()
     {
@@ -640,14 +677,25 @@ internal sealed partial class PdfAChecker
             string name = _document.Resolve(specification.GetValueOrDefault(FileAndLayerNames.UF) ?? specification.GetValueOrDefault(F)) is CosString file
                 ? file.DecodeText()
                 : "(unnamed)";
-            if (_conformance == PdfAConformance.PdfA4)
+            if (_conformance == PdfAConformance.PdfA4 && !IsPdfA(specification, [1, 2, 4], out string problem))
             {
-                Report("6.9-3", $"the embedded file {name}, which PDF/A-4 allows only when it is PDF/A-1, -2 or -4 itself (not verified; PDF/A-4f allows any)", reference);
+                Report("6.9-3", $"the embedded file {name} {problem}, and PDF/A-4 allows only PDF/A-1, -2 or -4 files (PDF/A-4f allows any)", reference);
             }
 
-            if (_conformance.Part() >= 3 && (Resolve(specification.GetValueOrDefault(F)) is not CosString || Resolve(specification.GetValueOrDefault(FileAndLayerNames.UF)) is not CosString))
+            if (Resolve(specification.GetValueOrDefault(F)) is not CosString || Resolve(specification.GetValueOrDefault(FileAndLayerNames.UF)) is not CosString)
             {
                 Report(_conformance.Part() == 4 ? "6.9-2" : "6.8-2", $"the embedded file {name}'s specification lacks F or UF", reference);
+            }
+
+            if (_conformance.Part() == 2)
+            {
+                if (!IsPdfA(specification, [1, 2], out string notPdfA))
+                {
+                    Report("6.8-5", $"the embedded file {name} {notPdfA}, and PDF/A-2 allows only PDF/A-1 or -2 files (PDF/A-3 allows any)", reference);
+                }
+
+                // The rules below are PDF/A-3's and -4's (associated files).
+                continue;
             }
             if (Dictionary(specification, FileAndLayerNames.EF) is { } streams)
             {
@@ -857,9 +905,10 @@ internal sealed partial class PdfAChecker
         {
             CheckPdfA1Annotation(annotation, subtype, reference);
         }
-        else if (subtype == "FileAttachment" && Dictionary(annotation, FS) is { } file && Dictionary(file, FileAndLayerNames.EF) is not null)
+        else if (subtype == "FileAttachment")
         {
-            Report("6.8-5", "a file attachment annotation embeds a file, which PDF/A-2 allows only when it is PDF/A-1 or PDF/A-2 itself (not verified; PDF/A-3 allows any)", reference);
+            // PDF/A-2: CheckEmbeddedFiles reports 6.8-5 for a file that is not PDF/A-1 or -2 itself.
+            AddEmbeddedFile(Dictionary(annotation, FS), annotation.GetValueOrDefault(FS) as CosReference);
         }
 
         if (!IsAllowedAnnotation(subtype))
@@ -991,11 +1040,41 @@ internal sealed partial class PdfAChecker
             // Abbreviations are inline images' only (ISO 32000-1 §8.9.7): a stream naming one uses a filter Table 6 does not list.
             Report("6.1.7.2-1", $"a stream uses the filter {((CosName)Resolve(other)).Value}, which ISO 32000-1 Table 6 does not list");
         }
+        else if (!IsIdentityCrypt(stream.Dictionary, filters))
+        {
+            Report("6.1.7.2-1", "a stream uses the Crypt filter with a crypt filter other than Identity");
+        }
 
         if (_conformance.Part() == 1)
         {
             CheckPdfA1Filters(stream);
         }
+    }
+
+    /// <summary>
+    /// Whether every <c>Crypt</c> filter of a stream names the <c>Identity</c> crypt filter in its decode parameters (veraPDF rule
+    /// 6.1.7.2-1 allows Crypt only so). The name is required explicitly: ISO 32000-2 §7.4.10, Table 14, defaults it to Identity, but
+    /// the profile tests the decode parameters' value, so a missing one is reported (conservative).
+    /// </summary>
+    private bool IsIdentityCrypt(CosDictionary dictionary, IEnumerable<CosObject> filters)
+    {
+        CosObject parameters = Resolve(dictionary.GetValueOrDefault(FilterNames.DecodeParms));
+        int index = 0;
+        foreach (CosObject item in filters)
+        {
+            if (Resolve(item) is CosName { Value: "Crypt" })
+            {
+                CosObject own = parameters is CosArray array ? (index < array.Count ? Resolve(array[index]) : CosNull.Instance) : parameters;
+                if (own is not CosDictionary decode || NameOf(decode, Name) != "Identity")
+                {
+                    return false;
+                }
+            }
+
+            index++;
+        }
+
+        return true;
     }
 
     private void CheckContent(CosObject? contents, CosDictionary? resources)
@@ -1124,14 +1203,33 @@ internal sealed partial class PdfAChecker
                     CheckDeviceSpace("DeviceGray");
                     break;
                 case ContentOperatorCode.SetFillColorSpace or ContentOperatorCode.SetStrokeColorSpace when operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.Name:
-                    PaintColorSpace(System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes));
+                    string spaceName = System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes);
+                    if (spaceName is not ("DeviceRGB" or "DeviceCMYK" or "DeviceGray" or "Pattern"))
+                    {
+                        // A color space resource is a resource the content names like any other (6.2.2-2).
+                        _ = FindResource(resources, ColorSpace, spaceName);
+                    }
+
+                    PaintColorSpace(spaceName);
                     break;
                 case ContentOperatorCode.SetFillColorExtended or ContentOperatorCode.SetStrokeColorExtended
-                    when Paints && operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.Name:
-                    PaintPattern(Lookup(Pattern, System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes)), ref painted);
+                    when operands.Count > 0 && operands[operands.Count - 1].Kind == ContentOperandKind.Name:
+                    CosObject? pattern = FindResource(resources, Pattern, System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes));
+                    if (Paints)
+                    {
+                        PaintPattern(pattern ?? Lookup(Pattern, System.Text.Encoding.ASCII.GetString(operands[operands.Count - 1].Bytes)), ref painted);
+                    }
+
+                    break;
+                case ContentOperatorCode.SetRenderingIntent when operands.Count > 0:
+                    CheckRenderingIntent(operands[^1].ToCosObject());
+                    break;
+                case ContentOperatorCode.Unknown when _unpainted == 0:
+                    // veraPDF rule 6.2.2-1: in content that is used (not a resource nothing paints), even between BX and EX.
+                    Report("6.2.2-1", $"a content stream uses the operator {System.Text.Encoding.ASCII.GetString(data.Span.Slice(op.KeywordStart, op.KeywordLength))}, which ISO 32000-1 does not define");
                     break;
                 case ContentOperatorCode.BeginInlineImage when operands.Count > 0 && operands[0].ToCosObject() is CosDictionary inline:
-                    CheckInlineImage(inline);
+                    CheckInlineImage(inline, op.DataLength);
                     break;
             }
 
@@ -1157,7 +1255,7 @@ internal sealed partial class PdfAChecker
                         {
                             if (Resolve(procedure) is CosStream glyph)
                             {
-                                ScanContent(glyph, glyphResources);
+                                ScanContent(glyph, Dictionary(glyph.Dictionary, KnownNames.Resources) ?? glyphResources);
                             }
                         }
                     }
@@ -1361,7 +1459,8 @@ internal sealed partial class PdfAChecker
                 continue;
             }
 
-            if (Resolve(configuration.GetValueOrDefault(Name)) is not CosString name || name.DecodeText().Length == 0)
+            // PDF/A-2 and -3 want a Name that is not empty (veraPDF 6.9-1); PDF/A-4 any Name (6.10-1: Name != null).
+            if (Resolve(configuration.GetValueOrDefault(Name)) is not CosString name || (name.DecodeText().Length == 0 && _conformance.Part() != 4))
             {
                 ReportOptionalContent(1, "an optional content configuration has no Name");
             }
@@ -1625,11 +1724,18 @@ internal sealed partial class PdfAChecker
         }
     }
 
-    private void CheckInlineImage(CosDictionary inline)
+    private void CheckInlineImage(CosDictionary inline, int dataLength)
     {
+        CheckRenderingIntent(inline.GetValueOrDefault(Intent));
         CosObject? space = inline.GetValueOrDefault(CS) ?? inline.GetValueOrDefault(ColorSpace);
         if (space is CosName name)
         {
+            if (name.Value is not ("DeviceRGB" or "DeviceCMYK" or "DeviceGray" or "RGB" or "CMYK" or "G"))
+            {
+                // An inline image's color space resource (ISO 32000-2 §8.9.7) is a resource its content names (6.2.2-2).
+                _ = FindResource(_resources, ColorSpace, name.Value);
+            }
+
             PaintColorSpace(name.Value switch
             {
                 "RGB" => "DeviceRGB",
@@ -1653,6 +1759,16 @@ internal sealed partial class PdfAChecker
         if (filters.Any(item => item is CosName { } filterName && filterName.Value is "LZW" or "LZWDecode" or "Crypt"))
         {
             Report("6.1.10-1", "an inline image is LZW- or Crypt-encoded");
+        }
+        else if (filters.FirstOrDefault(item => item is not CosName { } filterName || !InlineImageFilters.Contains(filterName.Value)) is { } other)
+        {
+            Report("6.1.10-1", $"an inline image uses the filter {(other as CosName)?.Value ?? "(not a name)"}, which an inline image may not use");
+        }
+
+        // PDF/A-4 only (veraPDF rule 6.1.9-2): the L entry PDF 2.0 adds (ISO 32000-2 §8.9.7, Table 92) is the data's length.
+        if (_conformance.Part() == 4 && (inline.GetValueOrDefault(L) ?? inline.GetValueOrDefault(KnownNames.Length)) is CosInteger { Value: var declared } && declared != dataLength)
+        {
+            Report("6.1.9-2", string.Create(CultureInfo.InvariantCulture, $"an inline image's L entry is {declared}, but its data is {dataLength} bytes long"), renumber: false);
         }
     }
 
@@ -1803,6 +1919,7 @@ internal sealed partial class PdfAChecker
         }
 
         string? subtype = NameOf(font, Subtype);
+        CheckFontDictionary(font, value, NameOf(font, BaseFont) ?? "(unnamed)");
         if (subtype == "Type3")
         {
             CheckResources(Dictionary(font, KnownNames.Resources));
@@ -1812,7 +1929,10 @@ internal sealed partial class PdfAChecker
                 {
                     if (Resolve(procedure) is CosStream stream)
                     {
-                        ScanContent(stream, Dictionary(font, KnownNames.Resources));
+                        // A glyph description may have resources of its own, which it uses instead of the font's (as veraPDF reads them).
+                        CosDictionary? own = Dictionary(stream.Dictionary, KnownNames.Resources);
+                        CheckResources(own);
+                        ScanContent(stream, own ?? Dictionary(font, KnownNames.Resources));
                     }
                 }
             }
@@ -1824,6 +1944,7 @@ internal sealed partial class PdfAChecker
         if (subtype == "Type0" && Resolve(font.GetValueOrDefault(DescendantFonts)) is CosArray { Count: > 0 } descendants && Resolve(descendants[0]) is CosDictionary descendant)
         {
             described = descendant;
+            CheckFontDictionary(descendant, descendants[0], NameOf(descendant, BaseFont) ?? "(unnamed)");
         }
 
         CosDictionary? descriptor = Dictionary(described, FontDescriptor);
@@ -1860,6 +1981,11 @@ internal sealed partial class PdfAChecker
         {
             Report("6.2.11.6-3", $"the symbolic TrueType font {name} has an Encoding", value as CosReference);
         }
+
+        if (subtype == "TrueType")
+        {
+            CheckTrueTypeFont(font, value, descriptor, name);
+        }
     }
 
     private void CheckImage(CosStream image, bool softMask = false)
@@ -1871,6 +1997,7 @@ internal sealed partial class PdfAChecker
 
         CheckStream(image);
         CosDictionary dictionary = image.Dictionary;
+        CheckRenderingIntent(Resolve(dictionary.GetValueOrDefault(Intent)));
         _transparency |= dictionary.ContainsKey(SMask) || Resolve(dictionary.GetValueOrDefault(SMaskInData)) is CosInteger { Value: > 0 };
         if (_conformance.AllowsAssociatedFiles())
         {
@@ -1881,6 +2008,8 @@ internal sealed partial class PdfAChecker
         {
             CheckPdfA1Image(dictionary);
         }
+
+        CheckImageData(image);
 
         if (dictionary.ContainsKey(Alternate))
         {
@@ -1938,9 +2067,10 @@ internal sealed partial class PdfAChecker
 
             CheckPdfA1Group(dictionary, "a form XObject", reference: null);
         }
-        else if (dictionary.ContainsKey(OPI) || NameOf(dictionary, Subtype2) == "PS")
+        else if (_conformance.Part() == 4 ? dictionary.ContainsKey(OPI) : dictionary.ContainsKey(OPI) || dictionary.ContainsKey(PS) || NameOf(dictionary, Subtype2) == "PS")
         {
-            Report("6.2.9-1", "a form XObject has an OPI entry or Subtype2 PS");
+            // veraPDF rule 6.2.9-1 (OPI, PS, Subtype2 PS); PDF/A-4's 6.2.8.1-1 forbids only OPI.
+            Report("6.2.9-1", _conformance.Part() == 4 ? "a form XObject has an OPI entry" : "a form XObject has an OPI or PS entry or Subtype2 PS");
         }
 
         if (dictionary.ContainsKey(Ref))
@@ -1991,6 +2121,9 @@ internal sealed partial class PdfAChecker
         {
             Report("6.2.5-4", "a halftone whose type is not 1 or 5", reference);
         }
+
+        CheckHalftone(state.GetValueOrDefault(HT), colorant: null, reference);
+        CheckRenderingIntent(Resolve(state.GetValueOrDefault(RI)));
 
         CosObject blend = Resolve(state.GetValueOrDefault(BM));
         IEnumerable<CosObject> modes = blend is CosArray array ? array : blend is CosName ? [blend] : [];

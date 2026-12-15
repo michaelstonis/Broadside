@@ -61,7 +61,7 @@ internal sealed partial class PdfAChecker
     /// </summary>
     /// <remarks>
     /// veraPDF PDF/A-1 profile §6.1.2, §6.1.3, §6.1.4, §6.1.7, §6.1.10, §6.1.11, §6.1.12, §6.1.13, §6.2.2, §6.2.3, §6.2.4, §6.2.5,
-    /// §6.2.6, §6.2.7, §6.2.8, §6.3.2, §6.3.3, §6.3.4, §6.3.5, §6.3.6, §6.3.7, §6.3.8, §6.4, §6.5.2, §6.5.3, §6.6.1, §6.6.2, §6.7.2,
+    /// §6.2.6, §6.2.7, §6.2.8, §6.2.9, §6.3.2, §6.3.3, §6.3.4, §6.3.5, §6.3.6, §6.3.7, §6.3.8, §6.4, §6.5.2, §6.5.3, §6.6.1, §6.6.2, §6.7.2,
     /// §6.7.5, §6.7.9, §6.7.11, §6.8 and §6.9 (the clause numbers of ISO 19005-1, which is not in the repository: issue #828).
     /// </remarks>
     private static readonly Dictionary<string, string?> PdfA1Rules = new(StringComparer.Ordinal)
@@ -82,6 +82,30 @@ internal sealed partial class PdfAChecker
         ["6.2.5-2"] = "6.2.8-2",
         ["6.2.5-3"] = null,
         ["6.2.5-4"] = null,
+
+        // Issue #533's rules are checked for PDF/A-2 to -4 only; PDF/A-1's profile numbers its own (left to veraPDF, NotCheckedPart1).
+        ["6.2.2-1"] = null,
+        ["6.2.5-5"] = null,
+        ["6.2.6-1"] = "6.2.9-1",
+        ["6.2.5-6"] = null,
+        ["6.2.8-4"] = null,
+        ["6.2.8-5"] = null,
+        ["6.2.8.3-1"] = null,
+        ["6.2.8.3-2"] = null,
+        ["6.2.8.3-3"] = null,
+        ["6.2.8.3-4"] = null,
+        ["6.2.8.3-5"] = null,
+        ["6.2.11.2-1"] = null,
+        ["6.2.11.2-2"] = null,
+        ["6.2.11.2-3"] = null,
+        ["6.2.11.2-4"] = null,
+        ["6.2.11.2-5"] = null,
+        ["6.2.11.2-6"] = null,
+        ["6.2.11.2-7"] = null,
+        ["6.2.11.6-1"] = null,
+        ["6.2.11.6-2"] = null,
+        ["6.2.11.6-4"] = null,
+        ["6.8-2"] = null,
         ["6.2.8-1"] = "6.2.4-1",
         ["6.2.8-2"] = "6.2.4-2",
         ["6.2.8-3"] = "6.2.4-3",

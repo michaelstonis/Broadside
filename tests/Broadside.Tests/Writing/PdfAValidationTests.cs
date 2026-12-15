@@ -299,15 +299,15 @@ public sealed class PdfAValidationTests
     }
 
     [Fact]
-    public void Rules_not_checked_list_the_rules_issue_533_tracks()
+    public void Rules_not_checked_list_the_rules_left_to_verapdf()
     {
         using PdfDocument document = PdfDocument.Open(Written(PdfAConformance.PdfA2b));
 
         IReadOnlyList<string> part2 = document.ValidatePdfA().RulesNotChecked;
         IReadOnlyList<string> part4 = document.ValidatePdfA(PdfAConformance.PdfA4).RulesNotChecked;
 
-        Assert.Superset(new HashSet<string>(["6.2.5-5", "6.2.5-6", "6.2.8-4", "6.2.8-5", "6.2.8.3", "6.2.11.2", "6.4.3", "6.8-5"]), part2.ToHashSet());
-        Assert.Superset(new HashSet<string>(["6.1.6", "6.1.9", "6.2.5-5", "6.2.5-6", "6.2.7.1-4", "6.2.7.1-5", "6.2.7.3", "6.2.8", "6.4", "6.10"]), part4.ToHashSet());
+        Assert.Superset(new HashSet<string>(["6.2.4.2", "6.2.11.3.1", "6.6.2.3"]), part2.ToHashSet());
+        Assert.Superset(new HashSet<string>(["6.1.13", "6.2.10.3.1"]), part4.ToHashSet());
     }
 
     [Fact]
