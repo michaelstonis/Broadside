@@ -35,7 +35,8 @@ internal enum SignatureCheck
 
 /// <summary>
 /// The digest and signature algorithms validation recognizes, as tables keyed by object identifier, and the verification of a
-/// signature value over a digest with a certificate's public key: RSA (PKCS #1 v1.5 and PSS), ECDSA and DSA.
+/// signature value with a certificate's public key: RSA (PKCS #1 v1.5 and PSS), ECDSA and DSA over a digest, and EdDSA (Ed25519,
+/// Ed448) over the signed message itself.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,6 +51,12 @@ internal enum SignatureCheck
 /// <see cref="CryptographyBackend.UseManaged"/>). ECDSA and DSA always use the platform; where it lacks them (the browser) the result
 /// is <see cref="SignatureCheck.Unsupported"/>.
 /// </para>
+/// <para>
+/// EdDSA (ISO/TS 32002 §5.1.1 and §5.1.2, Table 4; RFC 8419, RFC 8410) is PureEdDSA: it signs the DER-encoded signed attributes (or a
+/// certificate's TBS bytes) themselves, not a digest of them, so it is verified with <see cref="VerifyMessage"/>, always through
+/// <see cref="ManagedEdDsa"/> since no platform's base class library implements it. <see cref="IsPure"/> tells the two kinds apart.
+/// Its digest in the table is the one Table 4 pairs with the curve (SHA-512 for Ed25519, SHAKE256 for Ed448).
+/// </para>
 /// <para>ISO/TS 32002 §5.1.3.</para>
 /// </remarks>
 internal static class SignatureAlgorithms
@@ -59,6 +66,8 @@ internal static class SignatureAlgorithms
     private const string EcPublicKey = "1.2.840.10045.2.1";
     private const string DsaKey = "1.2.840.10040.4.1";
     private const string Mgf1 = "1.2.840.113549.1.1.8";
+    private const string Ed25519 = "1.3.101.112";
+    private const string Ed448 = "1.3.101.113";
 
     /// <summary>Digest algorithms by identifier, including the RSA signature identifiers some signers write in their place.</summary>
     private static readonly Dictionary<string, HashAlgorithmName> Digests = new(StringComparer.Ordinal)
@@ -70,6 +79,9 @@ internal static class SignatureAlgorithms
         ["2.16.840.1.101.3.4.2.8"] = HashAlgorithmName.SHA3_256,
         ["2.16.840.1.101.3.4.2.9"] = HashAlgorithmName.SHA3_384,
         ["2.16.840.1.101.3.4.2.10"] = HashAlgorithmName.SHA3_512,
+
+        // id-shake256 (RFC 8419 §2.3), its output fixed at 512 bits; ISO/TS 32001 §5.1.4 rules out id-shake256-len and any other.
+        ["2.16.840.1.101.3.4.2.12"] = IncrementalDigest.Shake256,
         ["1.2.840.113549.1.1.5"] = HashAlgorithmName.SHA1,
         ["1.2.840.113549.1.1.11"] = HashAlgorithmName.SHA256,
         ["1.2.840.113549.1.1.12"] = HashAlgorithmName.SHA384,
@@ -99,6 +111,8 @@ internal static class SignatureAlgorithms
         [DsaKey] = (KeyKind.Dsa, null),
         ["1.2.840.10040.4.3"] = (KeyKind.Dsa, HashAlgorithmName.SHA1),
         ["2.16.840.1.101.3.4.3.2"] = (KeyKind.Dsa, HashAlgorithmName.SHA256),
+        [Ed25519] = (KeyKind.Ed25519, HashAlgorithmName.SHA512),
+        [Ed448] = (KeyKind.Ed448, IncrementalDigest.Shake256),
     };
 
     /// <summary>The digest identifiers DigestInfo uses for RSASSA-PKCS1-v1_5 (RFC 8017 §9.2).</summary>
@@ -119,6 +133,8 @@ internal static class SignatureAlgorithms
         RsaPss,
         Ecdsa,
         Dsa,
+        Ed25519,
+        Ed448,
     }
 
     /// <summary>Finds the digest algorithm an identifier names.</summary>
@@ -157,6 +173,44 @@ internal static class SignatureAlgorithms
         return true;
     }
 
+    /// <summary>
+    /// Returns a value indicating whether <paramref name="algorithm"/> signs the message itself (EdDSA) rather than a digest of it, so
+    /// that it is verified with <see cref="VerifyMessage"/>.
+    /// </summary>
+    /// <param name="algorithm">The signature algorithm.</param>
+    /// <returns><see langword="true"/> for id-Ed25519 and id-Ed448.</returns>
+    public static bool IsPure(AlgorithmIdentifier algorithm) =>
+        Signatures.TryGetValue(algorithm.Oid, out (KeyKind Key, HashAlgorithmName? Digest) entry) && entry.Key is KeyKind.Ed25519 or KeyKind.Ed448;
+
+    /// <summary>
+    /// Verifies a PureEdDSA <paramref name="signature"/> over <paramref name="message"/> (RFC 8419 §3.1: the DER-encoded signed
+    /// attributes, or the content when there are none; RFC 8410 §6: a certificate's or CRL's TBS bytes).
+    /// </summary>
+    /// <param name="algorithm">The signature algorithm, id-Ed25519 or id-Ed448.</param>
+    /// <param name="key">The signer's public key, which must be of the same curve (RFC 8410 §3).</param>
+    /// <param name="message">The signed bytes.</param>
+    /// <param name="signature">The signature value, R || S (RFC 8032 §5.1.6, §5.2.6).</param>
+    /// <remarks>ISO/TS 32002 §5.1.2 and §5.1.3, Table 4.</remarks>
+    public static SignatureCheck VerifyMessage(AlgorithmIdentifier algorithm, PublicKey key, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
+    {
+        if (!Signatures.TryGetValue(algorithm.Oid, out (KeyKind Key, HashAlgorithmName? Digest) entry) || entry.Key is not (KeyKind.Ed25519 or KeyKind.Ed448))
+        {
+            return SignatureCheck.Unsupported;
+        }
+
+        // RFC 8410 §3: the key's algorithm is the curve's own identifier, with absent parameters; the key is the raw encoded point.
+        if (key.Oid.Value != algorithm.Oid)
+        {
+            return SignatureCheck.Invalid;
+        }
+
+        ReadOnlySpan<byte> point = key.EncodedKeyValue.RawData;
+        bool valid = entry.Key == KeyKind.Ed25519
+            ? ManagedEdDsa.VerifyEd25519(point, message, signature)
+            : ManagedEdDsa.VerifyEd448(point, message, [], signature);
+        return valid ? SignatureCheck.Valid : SignatureCheck.Invalid;
+    }
+
     /// <summary>Verifies <paramref name="signature"/> over a digest computed with <see cref="TryGetSignatureDigest"/>.</summary>
     /// <param name="algorithm">The signature algorithm.</param>
     /// <param name="digestAlgorithm">The digest algorithm <paramref name="digest"/> was computed with.</param>
@@ -179,7 +233,10 @@ internal static class SignatureAlgorithms
                     ? VerifyRsaPss(parameters, key, digest, signature)
                     : SignatureCheck.Unsupported,
                 KeyKind.Ecdsa => VerifyEcdsa(key, digest, signature),
-                _ => VerifyDsa(key, digest, signature),
+                KeyKind.Dsa => VerifyDsa(key, digest, signature),
+
+                // EdDSA signs the message, not a digest of it: VerifyMessage.
+                _ => SignatureCheck.Unsupported,
             };
         }
         catch (PlatformNotSupportedException)
@@ -356,7 +413,8 @@ internal static class SignatureAlgorithms
             }
 
             parameters = new PssParameters(digest, mask, salt);
-            return IncrementalDigest.IsSupported(digest) && IncrementalDigest.IsSupported(mask);
+            return IncrementalDigest.IsSupported(digest) && IncrementalDigest.IsSupported(mask)
+                && !IncrementalDigest.IsShake256(digest) && !IncrementalDigest.IsShake256(mask);
         }
         catch (AsnContentException)
         {

@@ -152,6 +152,7 @@ internal static class FuzzTargets
         ["cms"] = SignatureValidationTarget.Cms,
         ["ocsp-response"] = SignatureValidationTarget.OcspResponse,
         ["crl"] = SignatureValidationTarget.Crl,
+        ["eddsa-verify"] = EdDsaTarget.Target,
         ["markdown"] = MarkdownTarget.Target,
         ["hyphenation-patterns"] = HyphenationTarget.Patterns,
         ["hyphenation-compiled"] = HyphenationTarget.Compiled,

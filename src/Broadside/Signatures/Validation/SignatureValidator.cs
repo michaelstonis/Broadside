@@ -32,6 +32,7 @@ internal sealed record ValidationParameters(
 /// document timestamps, whose token's message imprint is the byte range digest); RFC 5652 §5.4 and §5.6; RFC 3161 §2.3, §2.4 and
 /// Appendix A; RFC 5035 §3.
 /// <para>ISO/TS 32002 §5.1.4.</para>
+/// <para>ISO/TS 32002 §5.1.2: an EdDSA signer signs the DER-encoded signed attributes themselves, verified as such (RFC 8419 §3.1).</para>
 /// </remarks>
 internal static class SignatureValidator
 {
@@ -321,7 +322,7 @@ internal static class SignatureValidator
             // signer's digest algorithm; a signature algorithm that names its own digest (sha256WithRSAEncryption) is tried first,
             // since signers that write a different one sign with it.
             SignatureCheck verified = Verify(signatureDigest, signer.PublicKey);
-            if (verified == SignatureCheck.Invalid && signatureDigest != digestAlgorithm)
+            if (verified == SignatureCheck.Invalid && signatureDigest != digestAlgorithm && !SignatureAlgorithms.IsPure(cms.SignatureAlgorithm))
             {
                 verified = Verify(digestAlgorithm, signer.PublicKey) == SignatureCheck.Valid ? SignatureCheck.Valid : verified;
             }
@@ -342,6 +343,16 @@ internal static class SignatureValidator
 
         SignatureCheck Verify(HashAlgorithmName digest, PublicKey key)
         {
+            if (SignatureAlgorithms.IsPure(cms.SignatureAlgorithm))
+            {
+                // ISO/TS 32002 §5.1.2 and RFC 8419 §3.1: EdDSA signs the DER-encoded signed attributes themselves or, without them,
+                // the content. A detached signature without signed attributes would sign the byte ranges, which are only digested
+                // here; that form is not verified.
+                return cms.SignedAttributes is { } signedAttributes ? SignatureAlgorithms.VerifyMessage(cms.SignatureAlgorithm, key, signedAttributes, cms.Signature)
+                    : cms.Content is { } signedContent ? SignatureAlgorithms.VerifyMessage(cms.SignatureAlgorithm, key, signedContent, cms.Signature)
+                    : SignatureCheck.Unsupported;
+            }
+
             byte[] signed = cms.SignedAttributes is { } attributes ? IncrementalDigest.HashData(digest, attributes)
                 : digest == digestAlgorithm ? contentDigest
                 : cms.Content is { } content ? IncrementalDigest.HashData(digest, content)
