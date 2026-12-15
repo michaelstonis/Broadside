@@ -92,12 +92,76 @@ public sealed class PdfTextField : PdfTerminalField
     /// the program.
     /// </para>
     /// <para>
-    /// Appearances are generated as <see cref="WriteAppearances"/> describes, before anything changes, so a failure leaves the
-    /// document as it was. When the form also has an XFA resource (Annex K), only the AcroForm value changes and an
-    /// <c>XfaDataNotUpdated</c> information diagnostic is recorded: the XFA datasets keep the old value.
+    /// Appearances are built before anything changes, so a failure leaves the document as it was. A widget that already has a
+    /// normal appearance stream gets it updated, as §12.7.4.3 requires: the widget's new appearance is a copy of the stream in
+    /// which the content from <c>/Tx BMC</c> to the matching <c>EMC</c> is replaced by the new text (appended to the end when the
+    /// stream has no such marked content), so whatever else the stream draws stays; the resources it already has are left intact
+    /// and the font is added to them, under another name when the stream uses the default appearance's name for a different font.
+    /// The text is laid out as <see cref="WriteAppearances"/> describes, in the stream's bounding box. A widget without a normal
+    /// appearance stream gets a new one, and so does one whose stream cannot be updated faithfully: its bounding box is not the
+    /// size of the widget, its matrix does not turn it by the widget's <c>MK</c> rotation, or it shows text outside any <c>Tx</c>
+    /// marked content (the old value would stay visible under the new one). A field with the RichText flag always gets new appearances. Call <see cref="WriteAppearances"/> afterwards to replace
+    /// the appearances with ones drawn from the widget's current <c>MK</c> and border.
+    /// </para>
+    /// <para>
+    /// When the form also has an XFA resource (Annex K), only the AcroForm value changes and an <c>XfaDataNotUpdated</c> information
+    /// diagnostic is recorded: the XFA datasets keep the old value.
     /// </para>
     /// </remarks>
     public void SetValue(string? value) => StoreValue(value, value);
+
+    /// <summary>
+    /// Sets the field's value to rich text: stores the rich text string (<c>RV</c>) and its flat text (<c>V</c>), sets the RichText
+    /// flag, and regenerates the normal appearance of every widget to show the text in the styles it gives.
+    /// </summary>
+    /// <param name="richText">
+    /// The rich text string: an XML document whose root is <c>body</c>, with <c>p</c>, <c>b</c>, <c>i</c> and <c>span</c> elements
+    /// and CSS style attributes, such as <c>&lt;body xmlns="http://www.w3.org/1999/xhtml"&gt;&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;&lt;/body&gt;</c>.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The text is not a well-formed XML document with a <c>body</c> element, or its flat text is longer than <see cref="MaxLength"/>
+    /// characters.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The field is a password field, which stores no value; or a character has no glyph in any font the appearance may use;
+    /// nothing is changed.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §12.7.4.3, Table 228 (<c>RV</c>, PDF 1.5) and §12.7.5.3, Table 231 (the RichText flag); the string is stored as
+    /// given. The syntax is the XFA specification's; what is read of it is what PDF Reference 1.7 §8.6.2 lists: the elements
+    /// above and the style attributes <c>text-align</c>, <c>vertical-align</c>, <c>font-size</c>, <c>font-style</c>,
+    /// <c>font-weight</c>, <c>font-family</c>, <c>font</c>, <c>color</c> and <c>text-decoration</c> (<c>font-stretch</c> is read
+    /// but selects no face). Attributes the string does not give come from the field's default style string
+    /// (<see cref="PdfField.DefaultStyle"/>), then from the default appearance.
+    /// </para>
+    /// <para>
+    /// The flat text stored in <c>V</c> is the string's character data with a carriage return between paragraphs, which processors
+    /// that do not read <c>RV</c> show. Appearances are generated as <see cref="WriteAppearances"/> describes, before anything
+    /// changes. Records PDF 1.5. A mutation.
+    /// </para>
+    /// </remarks>
+    public void SetRichValue(string richText)
+    {
+        ArgumentNullException.ThrowIfNull(richText);
+        if (IsPassword)
+        {
+            throw new InvalidOperationException("A password field stores no value (ISO 32000-2 §12.7.5.3, Table 231), so it cannot hold rich text.");
+        }
+
+        RichTextString rich = RichTextString.Parse(richText, DefaultStyle, out string? error)
+            ?? throw new ArgumentException($"The rich text string is not a well-formed XML document with a body element ({error}).", nameof(richText));
+        string plain = rich.PlainText;
+        CheckLength(plain, nameof(richText));
+        TextFieldAppearance appearances = ShowsRichLayout ? TextFieldAppearance.BuildRich(this, rich, transient: false) : TextFieldAppearance.Build(this, plain);
+        Dictionary[FormNames.V] = new CosString(TextStringEncoder.Encode(plain));
+        Dictionary[FormNames.RV] = new CosString(TextStringEncoder.Encode(richText));
+        Dictionary[FormNames.Ff] = new CosInteger(ReadFlags(Inherited(FormNames.Ff), report: false) | (uint)PdfFieldFlags.RichText);
+        Document.RequireFeature(Writing.VersionedFeatures.FieldFlags15);
+        Document.RequireFeature(Writing.VersionedFeatures.RichTextValue);
+        appearances.Apply();
+        Form.ReportXfaNotUpdated(FullyQualifiedName);
+    }
 
     /// <summary>Gets the string the field's recognized format script shows for its value, or the raw <see cref="Value"/> without one.</summary>
     /// <remarks>
@@ -124,21 +188,13 @@ public sealed class PdfTextField : PdfTerminalField
     /// <summary>Stores <paramref name="value"/> as <see cref="SetValue(string?)"/> does, with appearances that show <paramref name="display"/>.</summary>
     internal void StoreValue(string? value, string? display)
     {
-        if (value is not null && MaxLength is int maxLength && maxLength >= 0)
+        if (value is not null)
         {
-            int length = 0;
-            foreach (System.Text.Rune _ in value.EnumerateRunes())
-            {
-                length++;
-            }
-
-            if (length > maxLength)
-            {
-                throw new ArgumentException($"The text has {length} characters; the field's MaxLen allows {maxLength} (ISO 32000-2 §12.7.5.3, Table 232).", nameof(value));
-            }
+            CheckLength(value, nameof(value));
         }
 
-        TextFieldAppearance appearances = TextFieldAppearance.Build(this, display);
+        // A rich text field's appearance is regenerated whole when its value changes; any other is updated (§12.7.4.3).
+        TextFieldAppearance appearances = IsRichText ? TextFieldAppearance.Build(this, display) : TextFieldAppearance.BuildUpdate(this, display);
         if (value is null || IsPassword)
         {
             Dictionary.Remove(FormNames.V);
@@ -163,7 +219,8 @@ public sealed class PdfTextField : PdfTerminalField
     /// </exception>
     /// <remarks>
     /// <para>
-    /// ISO 32000-2 §12.7.4.3. Each widget gets a new form XObject as its normal appearance (<c>AP</c> <c>N</c>; other appearance
+    /// ISO 32000-2 §12.7.4.3. Whatever appearance a widget has is replaced, not updated (<see cref="SetValue"/> updates): each
+    /// widget gets a new form XObject as its normal appearance (<c>AP</c> <c>N</c>; other appearance
     /// states are dropped), whose bounding box is the widget rectangle's size, whose resources are copied from the default resources
     /// (<c>DR</c>) the font was found in, and whose content is the clause's: the <c>MK</c> background and border (in the border style),
     /// then <c>/Tx BMC q</c>, a clip to the inside of the border, <c>BT</c>, the default appearance (its <c>Tf</c> with the size
@@ -176,8 +233,60 @@ public sealed class PdfTextField : PdfTerminalField
     /// auto-sized font fits the field. Characters the default appearance font cannot encode are shown in a TrueType font found by the
     /// engine's font resolvers (configure <c>UseStandard14Fonts()</c> for Liberation Sans), embedded as a subset Type 0 font
     /// (§9.7, §9.9.2) with a <c>ToUnicode</c> CMap (§9.10.3): one subset per font program, shared by every field of the document
-    /// that needs it and reduced to the glyphs used when the document is saved. Rich text (<see cref="IsRichText"/>) is shown as plain text.
+    /// that needs it and reduced to the glyphs used when the document is saved.
+    /// </para>
+    /// <para>
+    /// A field with the RichText flag (<see cref="IsRichText"/>) whose rich text value (<see cref="PdfField.RichValue"/>) is a
+    /// well-formed rich text string is laid out as rich text instead: paragraphs, bold and italic runs, and the fonts, sizes, colors,
+    /// alignment, baseline shifts and decorations of its style attributes and of the default style string, as
+    /// <see cref="SetRichValue"/> describes. The rich text is not used, and the plain value shown, when it cannot be read (a
+    /// <c>RichTextInvalid</c> diagnostic), when its character data is not the field's value (PDF Reference 1.7 §8.6.2: the value was
+    /// changed by a processor that does not keep <c>RV</c>), and in a password or comb field.
     /// </para>
     /// </remarks>
-    public void WriteAppearances() => TextFieldAppearance.Build(this, Value).Apply();
+    public void WriteAppearances() => BuildAppearances(transient: false).Apply();
+
+    /// <summary>The appearances of the field's current value, rich text when the field has it: built, not yet placed on the widgets.</summary>
+    /// <param name="transient">Whether the appearances are for display only and must not change the document.</param>
+    internal TextFieldAppearance BuildAppearances(bool transient)
+    {
+        string? value = Value;
+        if (IsRichText && ShowsRichLayout && RichValue is { } richValue)
+        {
+            RichTextString? rich = RichTextString.Parse(richValue, DefaultStyle, out string? error);
+            if (rich is null)
+            {
+                Report(FormDiagnostics.RichTextInvalid, $"The field's rich text value (RV) cannot be read ({error}); its plain value is shown.");
+            }
+            else if (rich.Matches(value))
+            {
+                return TextFieldAppearance.BuildRich(this, rich, transient);
+            }
+        }
+
+        return TextFieldAppearance.Build(this, value, transient);
+    }
+
+    /// <summary>Gets a value indicating whether rich text can be laid out in the field: not in a password field, nor in combs.</summary>
+    private bool ShowsRichLayout => !IsPassword && !(HasFlag(PdfFieldFlags.Comb) && !IsMultiline && !IsFileSelect && MaxLength is > 0);
+
+    /// <summary>Refuses text longer than <c>MaxLen</c> characters.</summary>
+    private void CheckLength(string value, string parameterName)
+    {
+        if (MaxLength is not (int maxLength and >= 0))
+        {
+            return;
+        }
+
+        int length = 0;
+        foreach (System.Text.Rune _ in value.EnumerateRunes())
+        {
+            length++;
+        }
+
+        if (length > maxLength)
+        {
+            throw new ArgumentException($"The text has {length} characters; the field's MaxLen allows {maxLength} (ISO 32000-2 §12.7.5.3, Table 232).", parameterName);
+        }
+    }
 }

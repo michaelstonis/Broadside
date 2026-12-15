@@ -1,4 +1,17 @@
 #nullable enable
+Broadside.Forms.PdfTextField.SetRichValue(string! richText) -> void
+Broadside.PdfPage.GetAnnotationsInTabOrder() -> System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfAnnotation!>!
+Broadside.PdfPage.TabOrder.get -> Broadside.PdfTabOrder
+Broadside.PdfPage.TabOrder.set -> void
+Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Annotations = 4 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Column = 2 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Row = 1 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Structure = 3 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Unspecified = 0 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Widgets = 5 -> Broadside.PdfTabOrder
+static Broadside.Diagnostics.FormDiagnostics.RichTextInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.PageDiagnostics.PageTabsInvalid.get -> Broadside.Diagnostics.DiagnosticCode!

@@ -95,7 +95,7 @@ public sealed partial class PdfAcroForm
                 continue;
             }
 
-            TextFieldAppearance.Build(text, FormValueFormatter.Format(format, text.Value, currentYear)).Apply();
+            TextFieldAppearance.BuildUpdate(text, FormValueFormatter.Format(format, text.Value, currentYear)).Apply();
             formatted.Add(field);
         }
 

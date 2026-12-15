@@ -229,6 +229,9 @@ public sealed class TextFieldFillTests
             };
             field.Dictionary[new CosName("BS")] = new CosDictionary { [new CosName("W")] = new CosInteger(2) };
             field.SetValue("x");
+
+            // Setting a value updates the variable text of the appearance the widget has (§12.7.4.3); the new look needs a new one.
+            field.WriteAppearances();
         });
 
         (int exitCode, byte[] image, _) = ExternalTool.RunBinary("pdftoppm", saved, "-r", "72", "-f", "1", "-l", "1");

@@ -28,7 +28,7 @@ internal static class TransientAppearance
         {
             Objects.CosStream? stream = field switch
             {
-                PdfTextField text => TextFieldAppearance.Build(text, text.Value, transient: true).StreamFor(widget),
+                PdfTextField text => text.BuildAppearances(transient: true).StreamFor(widget),
                 PdfChoiceField choice => BuildChoice(choice).StreamFor(widget),
                 PdfToggleButtonField toggle => ToggleButtonAppearance.Build(toggle).StreamFor(widget),
                 PdfPushButtonField push => TextFieldAppearance.BuildCaption(push, widget.AppearanceCharacteristics?.NormalCaption ?? string.Empty, transient: true).StreamFor(widget),
