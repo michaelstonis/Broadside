@@ -1,4 +1,5 @@
 #nullable enable
+static Broadside.Diagnostics.ColorDiagnostics.OverprintSpotLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!

@@ -304,27 +304,28 @@ internal sealed partial class ContentInterpreter
         double[]? rented = null;
         Span<double> values = count <= 32 ? stackalloc double[32] : (rented = ArrayPool<double>.Shared.Rent(count));
         values = values[..count];
-        int index = 0;
-        foreach (ContentOperand element in elements)
+        try
         {
-            if (!element.IsNumber)
+            int index = 0;
+            foreach (ContentOperand element in elements)
             {
-                Report(ContentIssue.OperandType, offset, "A dash array element is not a number; the dash pattern is not changed.");
-                Return(rented);
-                return;
+                if (!element.IsNumber)
+                {
+                    Report(ContentIssue.OperandType, offset, "A dash array element is not a number; the dash pattern is not changed.");
+                    return;
+                }
+
+                values[index++] = element.Number;
             }
 
-            values[index++] = element.Number;
+            ApplyDash(values, phase, offset);
         }
-
-        ApplyDash(values, phase, offset);
-        Return(rented);
-
-        static void Return(double[]? array)
+        finally
         {
-            if (array is not null)
+            // In finally: in strict mode a report throws, and the array would fall to the collector (security review P6).
+            if (rented is not null)
             {
-                ArrayPool<double>.Shared.Return(array);
+                ArrayPool<double>.Shared.Return(rented);
             }
         }
     }

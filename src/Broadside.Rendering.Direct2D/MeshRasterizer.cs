@@ -15,6 +15,27 @@ internal static class MeshRasterizer
     public const long MaxPixels = 1L << 22;
 
     /// <summary>
+    /// The most pixels one side of a texture rasterized in shading space may have: under the largest bitmap side of every platform the
+    /// backend runs on, so that a shading whose extent is far longer one way than the other (a BBox of [0 0 5e8 1e-6]) cannot ask for
+    /// a texture of gigabytes while its area stays under <see cref="MaxPixels"/> (security review R2, issue #617).
+    /// </summary>
+    public const int MaxTextureSide = 1 << 13;
+
+    /// <summary>
+    /// Returns <paramref name="scale"/> (texture pixels per shading-space unit) limited so that a texture of <paramref name="width"/> by
+    /// <paramref name="height"/> units has at most <see cref="MaxPixels"/> pixels and at most <see cref="MaxTextureSide"/> a side;
+    /// <paramref name="pixelWidth"/> and <paramref name="pixelHeight"/> are its size, at least one pixel each.
+    /// </summary>
+    public static double TextureScale(double scale, double width, double height, out int pixelWidth, out int pixelHeight)
+    {
+        scale = Math.Min(scale, Math.Sqrt(MaxPixels / (width * height)));
+        scale = Math.Min(scale, Math.Min(MaxTextureSide / width, MaxTextureSide / height));
+        pixelWidth = Math.Clamp((int)Math.Ceiling(width * scale), 1, MaxTextureSide);
+        pixelHeight = Math.Clamp((int)Math.Ceiling(height * scale), 1, MaxTextureSide);
+        return scale;
+    }
+
+    /// <summary>
     /// Rasterizes <paramref name="mesh"/> mapped by <paramref name="toPixels"/> over the device pixels of <paramref name="bounds"/>,
     /// one image pixel per <paramref name="step"/> × <paramref name="step"/> device pixels.
     /// </summary>
