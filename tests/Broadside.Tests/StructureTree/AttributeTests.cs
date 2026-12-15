@@ -173,7 +173,8 @@ public sealed class AttributeTests
         Assert.Equal(new CosName("Center"), paragraph.GetAttributeValue(Layout, new CosName("TextAlign")));
         Assert.Equal(new CosName("LrTb"), paragraph.GetAttributeValue(Layout, new CosName("WritingMode")));
         Assert.Equal(new CosInteger(0), paragraph.GetAttributeValue(Layout, new CosName("SpaceBefore")));
-        Assert.Null(paragraph.GetAttributeValue(Layout, new CosName("Placement")));
+        Assert.Equal(new CosName("Block"), paragraph.GetAttributeValue(Layout, new CosName("Placement"))); // Table 378: Block for a BLSE
+        Assert.Null(document.StructureTree!.Elements[1].GetAttributeValue(Layout, new CosName("Placement"))); // a grouping element has none
         Assert.Equal(new CosName("off"), paragraph.GetAttributeValue(new CosName("PrintField"), new CosName("Checked")));
         Assert.Equal(new CosName("tv"), paragraph.GetAttributeValue(new CosName("PrintField"), new CosName("Role")));
         Assert.Null(document.StructureTree!.Elements[1].GetAttributeValue(new CosName("PrintField"), new CosName("Role")));

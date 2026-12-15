@@ -1829,6 +1829,56 @@ def gen_text_tagged_replacements() -> bytes:
     ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
 
+def gen_text_tagged_sequences() -> bytes:
+    """14.8.2.3 soft hyphens, 14.8.2.5.3 reverse-order show strings, and 14.9.2 to 14.9.5 on marked-content property lists.
+    A PDF 2.0 tagged page (catalog /Lang (en-US)) in Helvetica with a ToUnicode CMap that maps code 0xAD to U+00AD:
+    Document > [P (MCID 0: "The docu" and a soft hyphen at the end of a line, "ment is long." on the next),
+    P (MCID 1: /ReversedChars BMC ( olleH) Tj ( .dlrow) Tj EMC, the second string to the left of the first, the EXAMPLE of
+    14.8.2.5.3), P (MCID 2: "Said ", /Span <</Lang (fr-FR)>> "bonjour", " to ", /Span <</Alt (a star)>> "*", " and ",
+    /Span <</E (Doctor)>> "Dr.", " Who"), P (MCID 3: /Span with a UTF-16BE ActualText that starts with the language
+    escape ESC es ESC (7.9.2.2.2) and reads "Hola", over "Hi"), P > Span (MCID 4 "*") whose Alt is UTF-16BE, starts
+    with the escape ESC de CH ESC and reads "Stern"]."""
+    def utf16(text: str) -> bytes:
+        return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+
+    second = 120 - helvetica_width(" .dlrow", 12)
+    content = b"\n".join([
+        b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (The docu\\255) Tj 0 -14 Td (ment is long.) Tj ET EMC",
+        b"/P <</MCID 1>> BDC BT /F1 12 Tf 120 660 Td /ReversedChars BMC ( olleH) Tj ET BT /F1 12 Tf %.3f 660 Td ( .dlrow) Tj EMC ET EMC"
+        % second,
+        b"/P <</MCID 2>> BDC BT /F1 12 Tf 72 630 Td (Said ) Tj /Span <</Lang (fr-FR)>> BDC (bonjour) Tj EMC ( to ) Tj "
+        b"/Span <</Alt (a star)>> BDC (*) Tj EMC ( and ) Tj /Span <</E (Doctor)>> BDC (Dr.) Tj EMC ( Who) Tj ET EMC",
+        b"/P <</MCID 3>> BDC BT /F1 12 Tf 72 600 Td /Span <</ActualText %s>> BDC (Hi) Tj EMC ET EMC" % utf16("\x1bes\x1bHola"),
+        b"/Span <</MCID 4>> BDC BT /F1 12 Tf 72 570 Td (*) Tj ET EMC",
+    ])
+    tu = to_unicode(b"1 begincodespacerange\n<00> <FF>\nendcodespacerange\n",
+                    b"1 beginbfchar\n<AD> <00AD>\nendbfchar\n1 beginbfrange\n<20> <7E> <0020>\nendbfrange\n")
+    ns = b"/NS 9 0 R"
+    id0 = file_id("text-tagged-sequences").hex().encode()
+
+    def elem(s: bytes, parent: int, extra: bytes) -> bytes:
+        return b"<< /Type /StructElem /S /%s /P %d 0 R %s %s >>" % (s, parent, ns, extra)
+
+    return simple_file([
+        (1, catalog(b" /MarkInfo << /Marked true >> /StructTreeRoot 10 0 R /Lang (en-US)")),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /StructParents 0")),
+        (4, stream(b"", content)),
+        (6, HELVETICA[:-3] + b" /ToUnicode 7 0 R >>"),
+        (7, tu),
+        (9, b"<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>"),
+        (10, b"<< /Type /StructTreeRoot /K [11 0 R] /Namespaces [9 0 R] "
+             b"/ParentTree << /Nums [0 [12 0 R 13 0 R 14 0 R 15 0 R 17 0 R]] >> /ParentTreeNextKey 1 >>"),
+        (11, elem(b"Document", 10, b"/K [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R]")),
+        (12, elem(b"P", 11, b"/Pg 3 0 R /K 0")),
+        (13, elem(b"P", 11, b"/Pg 3 0 R /K 1")),
+        (14, elem(b"P", 11, b"/Pg 3 0 R /K 2")),
+        (15, elem(b"P", 11, b"/Pg 3 0 R /K 3")),
+        (16, elem(b"P", 11, b"/K [17 0 R]")),
+        (17, elem(b"Span", 16, b"/Pg 3 0 R /Alt %s /K 4" % utf16("\x1bdeCH\x1bStern"))),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
 def gen_text_tagged_spanning() -> bytes:
     """14.7.5.2 marked-content items on two pages, 14.8.2.5 logical content order and 14.9.3/14.9.4 element-level Alt and
     ActualText over content that spans a page break. A PDF 2.0 tagged file of two pages: Document > [P (page 1 MCID 0,
@@ -4450,6 +4500,168 @@ def gen_layout_tagged() -> bytes:
         (38, elem(b"P", 37, pg + b" /K 17")),
         (39, elem(b"Artifact", 12, pg + b" /K 18")),
     ], version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_layout_tagged_attributes() -> bytes:
+    """14.8.3 and 14.8.4.1 block-level and inline-level elements by context, 14.8.4.8.3 the headers of a table cell found
+    from Scope and position, 14.8.5 standard attributes (format owners, Placement, TextDecorationType, ContinuedList and
+    ContinuedFrom), 14.9.3 an annotation's Contents as alternate description, and 14.9.6 pronunciation hints. A PDF 2.0
+    tagged page, Document > Sect > [H1; P holding a Link (MCID and OBJR; the annotation has Contents), a Figure with Alt, a
+    second Link with its own Alt (its annotation has Contents too) and a Span with Placement /Block; a Figure; L /ID (steps)
+    of two items, the second holding a nested L; P; L with ContinuedList true whose item holds a nested L with ContinuedList
+    true; L with ContinuedFrom (steps); a Table of four TR: TH Item /ID (item), TH Q1, TH Q2 / TH Alpha, TD, TD / TH Beta
+    with Scope /Row, TD, TD / TH Total with Headers [(item)], TD, TD; P with TextDecorationType /Underline and TextAlign
+    /Start owned by Layout, /Center owned by CSS-2 and /End owned by a namespace (O /NSO), holding a Span that holds an Em;
+    Div with class /Fmt (ClassMap: Layout TextAlign /End, CSS-2 TextAlign /Justify) and TextDecorationType /LineThrough,
+    holding a P; P with PhoneticAlphabet /x-sampa holding a Span with Phoneme]. The root has PronunciationLexicon."""
+    lines: list[bytes] = []
+    owners: list[dict] = []
+
+    def el(s: bytes, kids: list, extra: bytes = b"", ident: bytes | None = None) -> dict:
+        return {"s": s, "kids": kids, "extra": extra, "id": ident}
+
+    def mc(tag: bytes, text: str, x: float, y: float, size: int = 12) -> tuple:
+        mcid = len(lines)
+        lines.append(b"/%s <</MCID %d>> BDC BT /F1 %d Tf %.3f %d Td (%s) Tj ET EMC" % (tag, mcid, size, x, y, pdf_literal(text)))
+        return ("mc", mcid)
+
+    def image(x: float, y: float) -> tuple:
+        mcid = len(lines)
+        lines.append(b"/Figure <</MCID %d>> BDC q 12 0 0 12 %.3f %d cm /Im1 Do Q EMC" % (mcid, x, y))
+        return ("mc", mcid)
+
+    def run(y: int, parts: list[tuple[bytes | None, str]]) -> list[tuple]:
+        """One line of 12-point text at x = 72: each part is its own sequence, placed after the one before; a part with no
+        tag leaves a gap of that many points."""
+        x, items = 72.0, []
+        for tag, text in parts:
+            if tag is None:
+                x += float(text)
+                continue
+            items.append(mc(tag, text, x, y))
+            x += helvetica_width(text, 12)
+        return items
+
+    def item(y: int, label: str, body: str, more: list | None = None, x: float = 72) -> dict:
+        return el(b"LI", [el(b"Lbl", [mc(b"Lbl", label, x, y)]), el(b"LBody", [mc(b"LBody", body, x + 20, y)] + (more or []))])
+
+    def cell(s: bytes, text: str, column: int, y: int, extra: bytes = b"", ident: bytes | None = None) -> dict:
+        return el(s, [mc(s, text, 72 + 80 * column, y)], extra, ident)
+
+    first = run(696, [(b"P", "Read the "), (b"Link", "guide"), (b"P", " with "), (None, "14"), (b"P", " or the "), (b"Link", "site"),
+                      (b"P", ". "), (b"Span", "Callout")])
+    figure_x = 72 + helvetica_width("Read the guide with ", 12)
+    paragraph = el(b"P", [
+        first[0],
+        el(b"Link", [first[1], ("objr", 5)]),
+        first[2],
+        el(b"Figure", [image(figure_x, 694)], b"/Alt (A small square)"),
+        first[3],
+        el(b"Link", [first[4], ("objr", 11)], b"/Alt (The site)"),
+        first[5],
+        el(b"Span", [first[6]], b"/A << /O /Layout /Placement /Block >>"),
+    ])
+    styled = run(350, [(b"P", "Under"), (b"Span", "lined "), (b"Em", "twice")])
+    spoken = run(310, [(b"P", "Say "), (b"Span", "tomato")])
+    tree = el(b"Document", [el(b"Sect", [
+        el(b"H1", [mc(b"H1", "Plan", 72, 720, 18)]),
+        paragraph,
+        el(b"Figure", [image(72, 670)], b"/Alt (A square)"),
+        el(b"L", [
+            item(650, "1.", "One"),
+            item(634, "2.", "Two", [el(b"L", [item(618, "a.", "Sub", x=92)], b"/A << /O /List /ListNumbering /LowerAlpha >>")]),
+        ], b"/A << /O /List /ListNumbering /Decimal >>", b"steps"),
+        el(b"P", [mc(b"P", "Between", 72, 598)]),
+        el(b"L", [
+            item(578, "3.", "Three", [el(b"L", [item(562, "b.", "Sub two", x=92)],
+                                         b"/A << /O /List /ListNumbering /LowerAlpha /ContinuedList true >>")]),
+        ], b"/A << /O /List /ListNumbering /Decimal /ContinuedList true >>"),
+        el(b"L", [item(542, "3.", "Other three")], b"/A << /O /List /ListNumbering /Decimal /ContinuedFrom (steps) >>"),
+        el(b"Table", [
+            el(b"TR", [cell(b"TH", "Item", 0, 510, ident=b"item"), cell(b"TH", "Q1", 1, 510), cell(b"TH", "Q2", 2, 510)]),
+            el(b"TR", [cell(b"TH", "Alpha", 0, 494), cell(b"TD", "1", 1, 494), cell(b"TD", "2", 2, 494)]),
+            el(b"TR", [cell(b"TH", "Beta", 0, 478, b"/A << /O /Table /Scope /Row >>"), cell(b"TD", "3", 1, 478),
+                       cell(b"TD", "4", 2, 478)]),
+            el(b"TR", [cell(b"TH", "Total", 0, 462, b"/A << /O /Table /Headers [(item)] >>"), cell(b"TD", "4", 1, 462),
+                       cell(b"TD", "6", 2, 462)]),
+        ]),
+        el(b"P", [styled[0], el(b"Span", [styled[1], el(b"Em", [styled[2]])])],
+           b"/A [<< /O /Layout /TextDecorationType /Underline /TextAlign /Start >> << /O /CSS-2 /TextAlign /Center >> "
+           b"<< /O /NSO /NS 9 0 R /TextAlign /End >>]"),
+        el(b"Div", [el(b"P", [mc(b"P", "Not struck", 72, 330)])], b"/C /Fmt /A << /O /Layout /TextDecorationType /LineThrough >>"),
+        el(b"P", [spoken[0], el(b"Span", [spoken[1]], b"/Phoneme (t@\"meItoU)")], b"/PhoneticAlphabet /x-sampa"),
+    ])])
+
+    # Object numbers: elements from 20 on, depth first.
+    order: list[dict] = []
+
+    def number(node: dict) -> None:
+        node["num"] = 20 + len(order)
+        order.append(node)
+        for kid in node["kids"]:
+            if isinstance(kid, dict):
+                number(kid)
+
+    number(tree)
+    owner_of: dict[int, int] = {}
+    annotation_owner: dict[int, int] = {}
+    ids: dict[bytes, int] = {}
+    bodies: list[tuple[int, bytes]] = []
+
+    def emit(node: dict, parent: int) -> None:
+        kids = []
+        for kid in node["kids"]:
+            if isinstance(kid, dict):
+                kids.append(b"%d 0 R" % kid["num"])
+                emit(kid, node["num"])
+            elif kid[0] == "mc":
+                kids.append(b"%d" % kid[1])
+                owner_of[kid[1]] = node["num"]
+            else:
+                kids.append(b"<< /Type /OBJR /Obj %d 0 R >>" % kid[1])
+                annotation_owner[kid[1]] = node["num"]
+        if node["id"] is not None:
+            ids[node["id"]] = node["num"]
+        entries = [b"/Type /StructElem /S /" + node["s"], b"/P %d 0 R" % parent, b"/NS 7 0 R", b"/Pg 3 0 R"]
+        if node["id"] is not None:
+            entries.append(b"/ID (%s)" % node["id"])
+        if node["extra"]:
+            entries.append(node["extra"])
+        entries.append(b"/K [%s]" % b" ".join(kids))
+        bodies.append((node["num"], b"<< " + b" ".join(entries) + b" >>"))
+
+    emit(tree, 10)
+    parent_array = b" ".join(b"%d 0 R" % owner_of[m] for m in range(len(lines)))
+    id_names = b" ".join(b"(%s) %d 0 R" % (name, ids[name]) for name in sorted(ids))
+    lexicon = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+               b'<lexicon version="1.0" xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="x-sampa" xml:lang="en-US">\n'
+               b'<lexeme><grapheme>tomato</grapheme><phoneme>t@"meItoU</phoneme></lexeme>\n</lexicon>\n')
+    id0 = file_id("layout-tagged-attributes").hex().encode()
+    return simple_file([
+        (1, catalog(b" /MarkInfo << /Marked true >> /StructTreeRoot 10 0 R /Lang (en-US)")),
+        (2, pages()),
+        (3, page(contents=4, resources=False,
+                 extra=b" /Resources << /Font << /F1 6 0 R >> /XObject << /Im1 8 0 R >> >> /StructParents 0 /Tabs /S "
+                       b"/Annots [5 0 R 11 0 R]")),
+        (4, stream(b"", b"\n".join(lines))),
+        (5, b"<< /Type /Annot /Subtype /Link /Rect [%.3f 692 %.3f 708] /Border [0 0 0] /Contents (Open the user guide) "
+            b"/A << /S /URI /URI (https://example.com/guide) >> /StructParent 1 >>"
+            % (72 + helvetica_width("Read the ", 12), 72 + helvetica_width("Read the guide", 12))),
+        (6, HELVETICA),
+        (7, b"<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>"),
+        (8, stream(b"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\x80")),
+        (9, b"<< /Type /Namespace /NS (https://example.com/ns/export) >>"),
+        (10, b"<< /Type /StructTreeRoot /K [%d 0 R] /ParentTree << /Nums [0 [%s] 1 %d 0 R 2 %d 0 R] >> /ParentTreeNextKey 3 "
+             b"/IDTree << /Names [%s] >> /Namespaces [7 0 R 9 0 R] "
+             b"/ClassMap << /Fmt [<< /O /Layout /TextAlign /End >> << /O /CSS-2 /TextAlign /Justify >>] >> "
+             b"/PronunciationLexicon [12 0 R] >>"
+             % (tree["num"], parent_array, annotation_owner[5], annotation_owner[11], id_names)),
+        (11, b"<< /Type /Annot /Subtype /Link /Rect [%.3f 692 %.3f 708] /Border [0 0 0] /Contents (Not the description) "
+             b"/A << /S /URI /URI (https://example.com/) >> /StructParent 2 >>"
+             % (86 + helvetica_width("Read the guide with  or the ", 12), 86 + helvetica_width("Read the guide with  or the site", 12))),
+        (12, b"<< /Type /Filespec /F (lexicon.pls) /UF (lexicon.pls) /EF << /F 13 0 R >> >>"),
+        (13, stream(b"/Type /EmbeddedFile /Subtype /application#2Fpls+xml", lexicon)),
+    ] + sorted(bodies), version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
 
 TWO_COLUMN_PARAGRAPHS = [
@@ -8872,6 +9084,7 @@ FILES = {
     "text-cid-identity-v.pdf": gen_text_cid_identity_v,
     "text-lines-rotated.pdf": gen_text_lines_rotated,
     "text-tagged-replacements.pdf": gen_text_tagged_replacements,
+    "text-tagged-sequences.pdf": gen_text_tagged_sequences,
     "text-tagged-spanning.pdf": gen_text_tagged_spanning,
     "text-tagged-spanning-image.pdf": gen_text_tagged_spanning_image,
     "text-cid-embedded-cmap.pdf": gen_text_cid_embedded_cmap,
@@ -8943,6 +9156,7 @@ FILES = {
     "name-tree-broken.pdf": gen_name_tree_broken,
     "tagged-structure.pdf": gen_tagged_structure,
     "layout-tagged.pdf": gen_layout_tagged,
+    "layout-tagged-attributes.pdf": gen_layout_tagged_attributes,
     "layout-two-column-tagged.pdf": gen_layout_two_column_tagged,
     "layout-two-column-untagged.pdf": gen_layout_two_column_untagged,
     "layout-three-column.pdf": gen_layout_three_column,

@@ -3,11 +3,17 @@ using Broadside.Structure;
 namespace Broadside.Layout;
 
 /// <summary>A cell of a table: a header or data cell, with its place in the table's grid, its spans and its header cells.</summary>
-/// <remarks>ISO 32000-2 §14.8.4.8.3 (Table 371, <c>TH</c> and <c>TD</c>) and §14.8.5.7 (Table 384, <c>RowSpan</c>, <c>ColSpan</c>, <c>Headers</c>).</remarks>
+/// <remarks>
+/// ISO 32000-2 §14.8.4.8.3 (Table 371, <c>TH</c> and <c>TD</c>, and the algorithm that finds a cell's headers) and §14.8.5.7
+/// (Table 384, <c>RowSpan</c>, <c>ColSpan</c>, <c>Headers</c>, <c>Scope</c>).
+/// </remarks>
 public sealed class LayoutTableCell : LayoutNode
 {
     private static readonly LayoutTableCell[] NoHeaders = [];
     private List<LayoutTableCell>? _headers;
+    private LayoutTableCell[]? _effectiveHeaders;
+    private LayoutTableCell[]? _rowHeaders;
+    private LayoutTableCell[]? _columnHeaders;
 
     internal LayoutTableCell(PdfStructureElement? element, bool isHeader, int rowSpan, int columnSpan)
         : base(LayoutNodeKind.TableCell, element)
@@ -45,11 +51,74 @@ public sealed class LayoutTableCell : LayoutNode
     /// <summary>Gets the header cells the cell's <c>Headers</c> attribute names by their element IDs, in the order given; empty when it names none.</summary>
     /// <remarks>
     /// ISO 32000-2 Table 384 (<c>Headers</c>) and §14.8.4.8.3. IDs that name no header cell of the tree are skipped. Headers found by
-    /// the implicit algorithm of §14.8.4.8.3 (from <c>Scope</c> and position) are not added.
+    /// the implicit algorithm of §14.8.4.8.3 (from <c>Scope</c> and position) are not added: <see cref="EffectiveHeaders"/> has them.
     /// </remarks>
     public IReadOnlyList<LayoutTableCell> Headers => (IReadOnlyList<LayoutTableCell>?)_headers ?? NoHeaders;
+
+    /// <summary>
+    /// Gets what a header cell is a header of: <c>Row</c>, <c>Column</c> or <c>Both</c>. It is the cell's <c>Scope</c> attribute,
+    /// else the value assumed from its position: <c>Both</c> in the first row and column, else <c>Column</c> in the first row,
+    /// else <c>Row</c> in the first column, else <c>Both</c>. <see langword="null"/> for a data cell.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.8.5.7, Table 384 (<c>Scope</c>); the first row and column are those of the table's grid.</remarks>
+    public string? Scope => !IsHeader ? null : ExplicitScope ?? TableHeaders.AssumedScope(this);
+
+    /// <summary>
+    /// Gets the header cells associated with the cell. When its <c>Headers</c> attribute is set: the cells it names, and those the
+    /// header cells among them name in turn. Otherwise the cells the implicit algorithm finds: the headers of its row, then those of
+    /// its column, each from the most specific to the most general. Empty when the cell has none.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §14.8.4.8.3 (the algorithm after Table 371) and Table 384 (<c>Headers</c>: "the headers associated with any cell
+    /// shall be those in its Headers array plus those in the Headers array of any TH cells in that array, and so on recursively").
+    /// The search starts from the cell's position in the grid and runs to the first cell of its row and of its column; a header
+    /// cell on the way counts when its <see cref="Scope"/> is <c>Both</c> or the direction searched. Found on first use and kept;
+    /// only cells of the tree are listed. Safe to read from several threads.
+    /// </remarks>
+    public IReadOnlyList<LayoutTableCell> EffectiveHeaders
+    {
+        get
+        {
+            if (Volatile.Read(ref _effectiveHeaders) is { } headers)
+            {
+                return headers;
+            }
+
+            headers = HasHeadersAttribute ? NamedHeaders() : TableHeaders.Find(this);
+            return Interlocked.CompareExchange(ref _effectiveHeaders, headers, null) ?? headers;
+        }
+    }
+
+    /// <summary>The cell's <c>Scope</c> attribute when it has a valid one (Table 384).</summary>
+    internal string? ExplicitScope { get; set; }
+
+    /// <summary>Whether the cell has a <c>Headers</c> attribute, even one that names no header cell of the tree.</summary>
+    internal bool HasHeadersAttribute { get; set; }
 
     internal void AddHeader(LayoutTableCell header) => (_headers ??= []).Add(header);
 
     internal void KeepHeaders(Predicate<LayoutTableCell> keep) => _headers?.RemoveAll(header => !keep(header));
+
+    /// <summary>The row headers (or column headers) the implicit algorithm found for the cell, once it has run.</summary>
+    internal LayoutTableCell[]? ImplicitHeaders(bool alongRow) => Volatile.Read(ref alongRow ? ref _rowHeaders : ref _columnHeaders);
+
+    internal void SetImplicitHeaders(bool alongRow, LayoutTableCell[] headers) => Volatile.Write(ref alongRow ? ref _rowHeaders : ref _columnHeaders, headers);
+
+    /// <summary>The cells <c>Headers</c> names, then those the header cells among them name, and so on (Table 384); each once.</summary>
+    private LayoutTableCell[] NamedHeaders()
+    {
+        var all = new List<LayoutTableCell>(Headers);
+        for (int index = 0; index < all.Count; index++)
+        {
+            foreach (LayoutTableCell named in all[index].Headers)
+            {
+                if (!ReferenceEquals(named, this) && !all.Contains(named))
+                {
+                    all.Add(named);
+                }
+            }
+        }
+
+        return [.. all];
+    }
 }

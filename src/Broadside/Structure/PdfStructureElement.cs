@@ -22,6 +22,11 @@ namespace Broadside.Structure;
 /// </remarks>
 public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStructureElement>
 {
+    private static readonly CosName PlacementName = new("Placement");
+    private static readonly CosName TextDecorationTypeName = new("TextDecorationType");
+    private static readonly CosName PlacementBlock = new("Block");
+    private static readonly CosName PlacementInline = new("Inline");
+
     private readonly StructureContext _context;
     private readonly PdfStructureElement? _parent;
     private readonly bool _parentKnown;
@@ -106,6 +111,70 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
             }
 
             return resolution.Standard;
+        }
+    }
+
+    /// <summary>
+    /// Gets the element's category in the basic layout model: the one its standard type has, and for a type that can be block level
+    /// or inline level, inline level when the element is used inside a block-level or inline-level element and block level
+    /// otherwise. <see langword="null"/> when the type resolves to no standard type of the PDF 1.7 or PDF 2.0 namespace.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §14.8.3.2 and §14.8.4.1 (the Category column of Tables 364 to 375; ISO/TS 32005 Tables 2 and 3): "If the
+    /// structure element is used inside a block level element, it is an inline level structure element. In all other cases it is
+    /// a block level structure element." The element it is used inside is its nearest ancestor that is not a <c>NonStruct</c> or
+    /// <c>Private</c> element or of an unresolved type; inside an element that is itself inline level, or of a type that can be
+    /// either, it is inline level too. Parts internal to lists and tables (<c>LBody</c>, <c>TD</c>) are not block-level elements,
+    /// so a list nested in a list item body is block level, and so is a link there.
+    /// </para>
+    /// <para>
+    /// Table 378: the element's own <c>Placement</c> attribute decides for block-level and inline-level types: <c>Inline</c> is
+    /// inline level, any other value block level ("When applied to an ILSE, any value except Inline shall cause the element to be
+    /// treated as a BLSE instead").
+    /// </para>
+    /// </remarks>
+    public PdfStructureCategory? Category
+    {
+        get
+        {
+            if (StandardName(this) is not { } type)
+            {
+                return null;
+            }
+
+            PdfStructureCategory? ofType = StructureCategories.Fixed(type);
+            if (ofType is PdfStructureCategory.Document or PdfStructureCategory.Grouping or PdfStructureCategory.Internal
+                || (ofType is null && !StructureCategories.IsContextual(type)))
+            {
+                return ofType;
+            }
+
+            if ((Find(Attributes, StructureNames.Layout, PlacementName) ?? Find(ClassAttributes, StructureNames.Layout, PlacementName)) is CosName placement)
+            {
+                return placement.Value == "Inline" ? PdfStructureCategory.Inline : PdfStructureCategory.Block;
+            }
+
+            if (ofType is not null)
+            {
+                return ofType;
+            }
+
+            int depth = 0;
+            for (PdfStructureElement? above = Parent; above is not null && depth <= StructureContext.MaxDepth; above = above.Parent, depth++)
+            {
+                if (StandardName(above) is not { } container || StructureCategories.IsTransparent(container))
+                {
+                    continue;
+                }
+
+                // An element of a type that can be either is block level or inline level: what is inside it is inline level.
+                return StructureCategories.Fixed(container) is null or PdfStructureCategory.Block or PdfStructureCategory.Inline
+                    ? PdfStructureCategory.Inline
+                    : PdfStructureCategory.Block;
+            }
+
+            return PdfStructureCategory.Block;
         }
     }
 
@@ -465,30 +534,63 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
     /// </summary>
     /// <param name="owner">The attribute owner, such as <c>Layout</c>, <c>List</c>, <c>PrintField</c> or <c>Table</c>.</param>
     /// <param name="name">The attribute name.</param>
-    /// <returns>The value, or <see langword="null"/> when no source gives one (or the default depends on the element, such as <c>Placement</c>).</returns>
+    /// <returns>
+    /// The value, or <see langword="null"/> when no source gives one or the default depends on what only the content or the table
+    /// tells: <c>Color</c> and <c>BorderColor</c> (the text fill color in effect), and <c>Scope</c> (computed from the cell's
+    /// position; <see cref="Layout.LayoutTableCell.Scope"/> has it).
+    /// </returns>
     /// <remarks>
     /// ISO 32000-2 §14.8.5.3 steps 2-5 and §14.7.6.2: within <c>A</c>, and within the classes, a later object wins; <c>A</c> wins over
-    /// <c>C</c>. Inheritable attributes and defaults follow Tables 378-385 (errata Table 377); <c>TextDecorationType</c> is not
-    /// inherited. Format owners (step 1, <c>CSS-3</c> and the like) are not consulted.
+    /// <c>C</c>. Inheritable attributes and defaults follow Tables 378-385 (errata Table 377). <c>Placement</c> defaults to
+    /// <c>Block</c> for a block-level element and <c>Inline</c> for an inline-level one (Table 378, <see cref="Category"/>).
+    /// <c>TextDecorationType</c> is inherited by an inline-level element only, from the element it is directly nested in
+    /// (Table 380). Format owners (step 1, <c>CSS-3</c> and the like) are consulted by the overloads that name a format.
     /// </remarks>
     public CosObject? GetAttributeValue(CosName owner, CosName name)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(name);
-        for (PdfStructureElement? element = this; element is not null; element = element.Parent)
-        {
-            if ((Find(element.Attributes, owner, name) ?? Find(element.ClassAttributes, owner, name)) is { } value)
-            {
-                return value;
-            }
+        return ResolveAttribute(owner, name, null, null);
+    }
 
-            if (!StandardAttributes.IsInheritable(owner, name))
-            {
-                break;
-            }
-        }
+    /// <summary>
+    /// Returns the value of attribute <paramref name="name"/> in effect for this element when its content is processed for the
+    /// export format <paramref name="format"/>: an attribute object owned by the format wins over one owned by
+    /// <paramref name="owner"/>.
+    /// </summary>
+    /// <param name="owner">The standard attribute owner: <c>Layout</c>, <c>List</c>, <c>PrintField</c>, <c>Table</c> or <c>Artifact</c>.</param>
+    /// <param name="name">The attribute name.</param>
+    /// <param name="format">The format's owner name, such as <c>CSS-2</c> or <c>HTML-5.00</c> (Table 376).</param>
+    /// <returns>The value, or <see langword="null"/> as <see cref="GetAttributeValue(CosName, CosName)"/> gives it.</returns>
+    /// <remarks>
+    /// ISO 32000-2 §14.8.5.3 step 1 and §14.8.5.2: "Such format-specific attributes shall override any corresponding attributes
+    /// owned by Layout, List, PrintField, Table or Artifact." At each element the format's value in <c>A</c> comes first, then the
+    /// standard owner's in <c>A</c>, then the same two in the classes; an inherited value is resolved the same way on the parent.
+    /// </remarks>
+    public CosObject? GetAttributeValue(CosName owner, CosName name, CosName format)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(format);
+        return ResolveAttribute(owner, name, format, null);
+    }
 
-        return StandardAttributes.DefaultValue(owner, name);
+    /// <summary>
+    /// Returns the value of attribute <paramref name="name"/> in effect for this element when its content is processed for the
+    /// export format a namespace stands for: an attribute object owned by that namespace (<c>O</c> <c>NSO</c> with this
+    /// <c>NS</c>) wins over one owned by <paramref name="owner"/>.
+    /// </summary>
+    /// <param name="owner">The standard attribute owner: <c>Layout</c>, <c>List</c>, <c>PrintField</c>, <c>Table</c> or <c>Artifact</c>.</param>
+    /// <param name="name">The attribute name.</param>
+    /// <param name="format">The namespace that owns the format's attributes.</param>
+    /// <returns>The value, or <see langword="null"/> as <see cref="GetAttributeValue(CosName, CosName)"/> gives it.</returns>
+    /// <remarks>ISO 32000-2 §14.8.5.3 step 1 ("or, if the value of the O entry is NSO, the NS entry") and Table 360.</remarks>
+    public CosObject? GetAttributeValue(CosName owner, CosName name, PdfStructureNamespace format)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(format);
+        return ResolveAttribute(owner, name, null, format);
     }
 
     /// <inheritdoc/>
@@ -566,6 +668,76 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
                 : "A structure element holds MCIDs but no Pg names their page (Table 355); the page whose parent-tree entry lists it is used.",
             Reference);
         return fromParentTree;
+    }
+
+    /// <summary>The standard type name of an element in the PDF 1.7 or PDF 2.0 namespace, through the role maps, or <see langword="null"/>.</summary>
+    private static string? StandardName(PdfStructureElement element) =>
+        element.ResolvedStandardType is { IsStandard: true } type && type.Namespace.Kind is PdfStructureNamespaceKind.Pdf17 or PdfStructureNamespaceKind.Pdf20 ? type.Name : null;
+
+    /// <summary>
+    /// §14.8.5.3: the first of the format's value in <c>A</c> (step 1), the standard owner's in <c>A</c> (step 2), the classes'
+    /// (step 3), the parent's resolved value when the attribute is inherited (step 4), and the default (step 5).
+    /// </summary>
+    private CosObject? ResolveAttribute(CosName owner, CosName name, CosName? format, PdfStructureNamespace? formatNamespace)
+    {
+        bool hasFormat = format is not null || formatNamespace is not null;
+        bool decoration = StructureNames.Layout.Equals(owner) && TextDecorationTypeName.Equals(name);
+        int depth = 0;
+        for (PdfStructureElement? element = this; element is not null && depth <= StructureContext.MaxDepth; element = element.Parent, depth++)
+        {
+            IReadOnlyList<PdfAttributeObject> own = element.Attributes;
+            if ((hasFormat ? FindFormat(own, name, format, formatNamespace) : null) is { } formatted)
+            {
+                return formatted;
+            }
+
+            if (Find(own, owner, name) is { } value)
+            {
+                return value;
+            }
+
+            IReadOnlyList<PdfAttributeObject> classes = element.ClassAttributes;
+            if (((hasFormat ? FindFormat(classes, name, format, formatNamespace) : null) ?? Find(classes, owner, name)) is { } classValue)
+            {
+                return classValue;
+            }
+
+            // Table 380: TextDecorationType reaches an inline-level element from the element it is directly nested in, and no further
+            // than the block-level element its line is in.
+            if (!(decoration ? element.Category == PdfStructureCategory.Inline : StandardAttributes.IsInheritable(owner, name)))
+            {
+                break;
+            }
+        }
+
+        if (StructureNames.Layout.Equals(owner) && PlacementName.Equals(name))
+        {
+            // Table 378: "Default value: Block for BLSEs, Inline for ILSEs."
+            return Category switch
+            {
+                PdfStructureCategory.Block => PlacementBlock,
+                PdfStructureCategory.Inline => PlacementInline,
+                _ => null,
+            };
+        }
+
+        return StandardAttributes.DefaultValue(owner, name);
+    }
+
+    /// <summary>The value of <paramref name="name"/> in the last attribute object owned by the format: by its owner name, or by its namespace under <c>NSO</c>.</summary>
+    private static CosObject? FindFormat(IReadOnlyList<PdfAttributeObject> attributes, CosName name, CosName? format, PdfStructureNamespace? formatNamespace)
+    {
+        for (int index = attributes.Count - 1; index >= 0; index--)
+        {
+            PdfAttributeObject candidate = attributes[index];
+            bool owned = format is not null ? format.Equals(candidate.Owner) : formatNamespace!.Equals(candidate.Namespace);
+            if (owned && candidate.GetValue(name) is { } value)
+            {
+                return value;
+            }
+        }
+
+        return null;
     }
 
     private static CosObject? Find(IReadOnlyList<PdfAttributeObject> attributes, CosName owner, CosName name)

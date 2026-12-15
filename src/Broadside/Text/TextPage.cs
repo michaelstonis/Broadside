@@ -59,9 +59,14 @@ public sealed class TextPage
 
     /// <summary>
     /// Gets the page's plain text in the order of <see cref="Glyphs"/>: the words of each line separated by one space, the lines by one line feed
-    /// (U+000A), with no line feed after the last. White space shown by the content becomes those separators.
+    /// (U+000A), with no line feed after the last. White space shown by the content becomes those separators. A line that ends in a
+    /// soft hyphen (U+00AD) after a letter, where the next line starts with a letter, is joined to that line: the soft hyphen and the
+    /// line feed are left out, so the divided word reads as one.
     /// </summary>
-    /// <remarks>ISO 32000-2 §9.10 and §14.8.2.6.2.</remarks>
+    /// <remarks>
+    /// ISO 32000-2 §9.10, §14.8.2.6.2 and §14.8.2.3 (a soft hyphen marks a word divided at the end of a line, and is not part of the
+    /// word). <see cref="Text"/> and the words keep the soft hyphen, which is a glyph of the page.
+    /// </remarks>
     public string PlainText => Assemble().PlainText;
 
     /// <summary>Gets the text of one word: the texts of its glyphs.</summary>
