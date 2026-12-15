@@ -476,7 +476,7 @@ internal sealed partial class FontEmbedder
                     // as a run of the page joins them, so one stream named many times is held to the decoded length limit.
                     try
                     {
-                        embedder.Scan(Document.ContentResources.ReadContent(parts, page.Reference).Span, Dictionary(resources, Font));
+                        embedder.Scan(ContentsJoin.Read(Document, parts, page.Reference).Span, Dictionary(resources, Font));
                     }
                     catch (Exception exception) when (exception is not OutOfMemoryException)
                     {

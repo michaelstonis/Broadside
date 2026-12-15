@@ -179,9 +179,9 @@ internal static class PageFormImporter
                     return [];
                 }
 
-                // The source's own join: one stream named many times is held to the decoded length limit, with a diagnostic. The
+                // Joined as a run of the page joins them: one stream named many times is held to the decoded length limit, with a diagnostic. The
                 // join ends each part with a line feed; the last part's is left to the balancing, which ends the content with one.
-                ReadOnlySpan<byte> joined = source.ContentResources.ReadContent(array, page.Reference).Span;
+                ReadOnlySpan<byte> joined = ContentsJoin.Read(source, array, page.Reference).Span;
                 return Balance(joined is [.. var content, (byte)'\n'] ? content : joined, keepStructure);
             default:
                 return [];

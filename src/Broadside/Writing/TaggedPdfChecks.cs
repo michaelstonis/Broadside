@@ -148,7 +148,7 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
                 ReadOnlyMemory<byte> joined;
                 try
                 {
-                    joined = document.ContentResources.ReadContent(parts, page.Reference);
+                    joined = ContentsJoin.Read(document, parts, page.Reference);
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {

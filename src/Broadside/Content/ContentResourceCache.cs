@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using Broadside.Caching;
 using Broadside.Fonts;
@@ -144,31 +143,6 @@ internal sealed class ContentResourceCache(PdfDocument document)
         return joined;
     }
 
-    /// <summary>
-    /// Returns the content of a page's <c>Contents</c> array as <see cref="GetContent(CosArray, CancellationToken)"/> joins it, for a
-    /// reader that does not run the content interpreter: the same data, held to the same limit, and the same diagnostic, the first of
-    /// the array's problems as <c>ContentStreamInvalid</c> against the array's first stream, or
-    /// <paramref name="page"/> when that stream is a direct object.
-    /// </summary>
-    /// <param name="contents">The page's <c>Contents</c> array.</param>
-    /// <param name="page">The page's reference, when it has one.</param>
-    /// <param name="cancellationToken">Cancels the decoding.</param>
-    public ReadOnlyMemory<byte> ReadContent(CosArray contents, CosReference? page, CancellationToken cancellationToken = default)
-    {
-        JoinedContent joined = GetContent(contents, cancellationToken);
-        if (joined.Problems.Length > 0)
-        {
-            document.DiagnosticSink.ReportOnce(
-                ContentIssues.Code(ContentIssue.StreamInvalid),
-                ContentIssues.Severity(ContentIssue.StreamInvalid),
-                joined.Problems[0],
-                offset: null,
-                (joined.Parts.Length > 0 ? joined.Parts[0].Reference : null) ?? page);
-        }
-
-        return joined.Data;
-    }
-
     /// <summary>A content stream's decoded data, current while the stream's data and dictionary are unchanged.</summary>
     private record DecodedContent(CosStream Stream, int DataVersion, int DictionaryVersion, ReadOnlyMemory<byte> Data) : IBudgetedEntry
     {
@@ -260,16 +234,6 @@ internal sealed class ContentResourceCache(PdfDocument document)
             var elements = new CosObject[count];
             int[] dataVersions = new int[count];
             int[] dictionaryVersions = new int[count];
-            var decoded = new ReadOnlyMemory<byte>[count];
-            int[] lengths = new int[count];
-            List<string>? problems = null;
-
-            // Table 31: the array's streams are one stream split in parts, so the joined data is held to the one-stream limit
-            // (MaxDecodedLength, §7.4) and truncated there like a stream. Each element alone already is, but one stream named many
-            // times would otherwise join to that limit times the array's length.
-            int limit = (int)Math.Min(document.Streams.MaxDecodedLength, Array.MaxLength);
-            int total = 0;
-            bool truncated = false;
             for (int index = 0; index < count; index++)
             {
                 CosObject element = document.Resolve(array[index]);
@@ -279,48 +243,26 @@ internal sealed class ContentResourceCache(PdfDocument document)
                     dataVersions[index] = stream.Version;
                     dictionaryVersions[index] = stream.Dictionary.Version;
                     stamped |= DecodeStamp.ReadsReferences(stream.Dictionary);
-                    if (total == limit)
-                    {
-                        truncated = true;
-                        continue;
-                    }
-
-                    decoded[index] = document.Streams.Decode(stream, 0, cancellationToken);
-                    int length = (int)Math.Min(decoded[index].Length + 1L, limit - total);
-                    truncated |= length <= decoded[index].Length;
-                    lengths[index] = length;
-                    total += length;
-                }
-                else
-                {
-                    (problems ??= []).Add($"Element {index} of the page's Contents array is not a stream; skipped.");
                 }
             }
 
-            if (truncated)
-            {
-                // First: a run reports one problem of the array, and content left out matters more than an element skipped.
-                (problems ??= []).Insert(0, string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The page's Contents array decodes to more than the limit of {limit} bytes; it is truncated there."));
-            }
-
-            byte[] data = new byte[total];
+            // Table 31: the array's streams are one stream split in parts, held to the one-stream limit (ContentsJoin).
+            int[] starts = new int[count];
+            byte[] data = ContentsJoin.Join(document, elements, starts, out string? truncation, cancellationToken);
             var parts = new List<ContentPart>(count);
-            int position = 0;
+
+            // First: a run reports one problem of the array, and content left out matters more than an element skipped.
+            List<string>? problems = truncation is null ? null : [truncation];
+
             for (int index = 0; index < count; index++)
             {
-                if (lengths[index] > 0)
+                if (starts[index] >= 0)
                 {
-                    parts.Add(new ContentPart(position, array[index] as CosReference));
-                    ReadOnlySpan<byte> part = decoded[index].Span;
-                    part = part[..Math.Min(part.Length, lengths[index])];
-                    part.CopyTo(data.AsSpan(position));
-                    position += part.Length;
-                    if (lengths[index] > part.Length)
-                    {
-                        data[position++] = (byte)'\n';
-                    }
+                    parts.Add(new ContentPart(starts[index], array[index] as CosReference));
+                }
+                else if (elements[index] is not CosStream)
+                {
+                    (problems ??= []).Add(ContentsJoin.NotAStream(index));
                 }
             }
 
