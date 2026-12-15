@@ -297,6 +297,23 @@ public sealed class TextExtractionTests
         Assert.Equal(square.Origin.Y, box.Bottom, Precision);
     }
 
+    [Fact]
+    public void Extraction_keeps_at_most_its_glyph_limit_and_reports_the_rest_once()
+    {
+        // A 4,096-glyph form painted 300 times shows 1,228,800 glyphs from a 6 KB file, within the nested content limit; the
+        // layout-detection inputs of the fifth 1.1.0-rc.1 fuzz run showed 2.9 million glyphs this way and ran out of memory.
+        string form = ContentPdf.Stream(
+            $"BT /F1 1 Tf ({new string('x', 4096)}) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 6 0 R >> >>");
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            "/XObject << /F 5 0 R >>", string.Concat(Enumerable.Repeat("/F Do ", 300)), form, ContentPdf.Helvetica));
+
+        TextPage text = document.Pages[0].ExtractText();
+
+        Assert.Equal(1 << 20, text.Glyphs.Count);
+        Assert.Equal(1 << 20, text.Text.Length);
+        Assert.Single(document.Diagnostics, diagnostic => diagnostic.Code == "TextGlyphLimitExceeded");
+    }
+
     private static void AssertPoint(double x, double y, PathPoint actual)
     {
         Assert.Equal(x, actual.X, Precision);
