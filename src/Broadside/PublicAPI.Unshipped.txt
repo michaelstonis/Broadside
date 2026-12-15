@@ -124,3 +124,9 @@ Broadside.Signatures.PdfSignatureOptions.OcspResponses.set -> void
 Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.set -> void
 Broadside.Signatures.PdfSignatureOptions.WithRevocationInformation(System.Collections.Generic.IEnumerable<byte[]!>! ocspResponses, System.Collections.Generic.IEnumerable<byte[]!>! certificateRevocationLists) -> Broadside.Signatures.PdfSignatureOptions!
+static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
+Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long
+Broadside.Content.ContentOptions.MaxNestedContentLength.set -> void
+Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Content.ContentOptions!
+static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

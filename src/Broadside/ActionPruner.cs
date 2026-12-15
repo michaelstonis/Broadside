@@ -57,6 +57,11 @@ internal sealed class ActionPruner
             return false;
         }
 
+        // An action spliced in from a removed one's Next sequence can hold the owner itself as a direct object (a damaged file's
+        // additional-actions dictionary under a kept action's AA, whose trigger names a removed action that the kept one follows: the
+        // fifth 1.1.0-rc.1 run's sanitize timeout). Written under the owner, it would hold itself, which no later walk, the save's
+        // included, could finish. It is left out like the actions SetNext leaves out (§12.6.2: a sequence of actions is a tree).
+        kept.RemoveAll(item => HoldsDirectly(item, owner));
         if (kept.Count == 0)
         {
             owner.Remove(key);
