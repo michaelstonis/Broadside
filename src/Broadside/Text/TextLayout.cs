@@ -374,28 +374,33 @@ internal sealed class TextLayout
         private double _maxAlong;
         private double _minUp;
         private double _maxUp;
+        private double _minX;
+        private double _maxX;
+        private double _minY;
+        private double _maxY;
 
         public Bounds(in TextGlyph frame)
         {
             // An orthonormal frame on the baseline: x along the text space x axis, y perpendicular to it on the side text space y points to.
             Matrix matrix = frame.TextRenderingMatrix;
-            PathPoint x = matrix.TransformVector(1, 0);
-            PathPoint y = matrix.TransformVector(0, 1);
-            double length = Math.Sqrt((x.X * x.X) + (x.Y * x.Y));
-            if (length <= Degenerate)
+            PathPoint x = Direction(matrix.TransformVector(1, 0));
+            PathPoint y = Direction(matrix.TransformVector(0, 1));
+            if (x == default)
             {
-                double yLength = Math.Sqrt((y.X * y.X) + (y.Y * y.Y));
-                x = yLength <= Degenerate ? new PathPoint(1, 0) : new PathPoint(y.Y, -y.X);
-                length = Math.Sqrt((x.X * x.X) + (x.Y * x.Y));
+                x = y == default ? new PathPoint(1, 0) : new PathPoint(y.Y, -y.X);
             }
 
-            _along = new PathPoint(x.X / length, x.Y / length);
+            _along = x;
             _up = (-_along.Y * y.X) + (_along.X * y.Y) < 0 ? new PathPoint(_along.Y, -_along.X) : new PathPoint(-_along.Y, _along.X);
             _origin = frame.Quad.BottomLeft;
             _minAlong = double.PositiveInfinity;
             _maxAlong = double.NegativeInfinity;
             _minUp = double.PositiveInfinity;
             _maxUp = double.NegativeInfinity;
+            _minX = double.PositiveInfinity;
+            _maxX = double.NegativeInfinity;
+            _minY = double.PositiveInfinity;
+            _maxY = double.NegativeInfinity;
         }
 
         public void Add(Quad quad)
@@ -406,7 +411,38 @@ internal sealed class TextLayout
             Add(quad.TopLeft);
         }
 
-        public readonly Quad ToQuad() => new(At(_minAlong, _minUp), At(_maxAlong, _minUp), At(_maxAlong, _maxUp), At(_minAlong, _maxUp));
+        /// <summary>
+        /// The box in the baseline frame; should its corners not be finite (glyph quads that lie more than the largest number apart,
+        /// so a distance between them overflows), the box along the page axes, whose corners are the quads' own coordinates.
+        /// </summary>
+        public readonly Quad ToQuad()
+        {
+            var quad = new Quad(At(_minAlong, _minUp), At(_maxAlong, _minUp), At(_maxAlong, _maxUp), At(_minAlong, _maxUp));
+            return Finite(quad.BottomLeft) && Finite(quad.BottomRight) && Finite(quad.TopRight) && Finite(quad.TopLeft)
+                ? quad
+                : new Quad(new PathPoint(_minX, _minY), new PathPoint(_maxX, _minY), new PathPoint(_maxX, _maxY), new PathPoint(_minX, _maxY));
+        }
+
+        /// <summary>
+        /// The unit vector along <paramref name="vector"/>, or <see langword="default"/> for one too short to have a direction; scaled
+        /// by its largest component first, so a vector whose squared length overflows (a matrix near the largest number) keeps its
+        /// direction.
+        /// </summary>
+        private static PathPoint Direction(PathPoint vector)
+        {
+            double scale = Math.Max(Math.Abs(vector.X), Math.Abs(vector.Y));
+            if (!(scale > Degenerate) || !double.IsFinite(scale))
+            {
+                return default;
+            }
+
+            double x = vector.X / scale;
+            double y = vector.Y / scale;
+            double length = Math.Sqrt((x * x) + (y * y));
+            return new PathPoint(x / length, y / length);
+        }
+
+        private static bool Finite(PathPoint point) => double.IsFinite(point.X) && double.IsFinite(point.Y);
 
         private void Add(PathPoint point)
         {
@@ -418,6 +454,10 @@ internal sealed class TextLayout
             _maxAlong = Math.Max(_maxAlong, along);
             _minUp = Math.Min(_minUp, up);
             _maxUp = Math.Max(_maxUp, up);
+            _minX = Math.Min(_minX, point.X);
+            _maxX = Math.Max(_maxX, point.X);
+            _minY = Math.Min(_minY, point.Y);
+            _maxY = Math.Max(_maxY, point.Y);
         }
 
         private readonly PathPoint At(double along, double up) =>
