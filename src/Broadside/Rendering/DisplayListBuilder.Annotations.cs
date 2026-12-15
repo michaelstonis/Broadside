@@ -36,6 +36,8 @@ internal sealed partial class DisplayListBuilder
         _cached = null;
         try
         {
+            // The page's content and every appearance drawn on it share one nested-content budget (MaxNestedContentLength).
+            builder.SharedNestedContentLength = 0;
             if ((layers & DisplayLayers.Content) != 0)
             {
                 // The content's own top-level clips and transforms must not reach the annotations drawn after it.
