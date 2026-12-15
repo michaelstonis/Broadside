@@ -50,6 +50,9 @@ public sealed class IccColorManagement : IColorManagement
 
     private readonly ConcurrentDictionary<ProfileKey, ProfileEntry> _profiles = new();
 
+    /// <summary>Gets the number of profiles the cache holds, at most <see cref="CacheCapacity"/>.</summary>
+    internal int CachedProfileCount => _profiles.Count;
+
     /// <summary>Initializes a new instance of the <see cref="IccColorManagement"/> class.</summary>
     /// <param name="fallback">The colour management for everything the engine does not convert; <see cref="ManagedColorManagement.Default"/> when <see langword="null"/>.</param>
     public IccColorManagement(IColorManagement? fallback = null)
