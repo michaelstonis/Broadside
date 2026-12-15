@@ -36,9 +36,10 @@ public sealed partial class PdfDocument
     /// <para>
     /// A signature's revocation data is searched in the order §12.8.4.5 gives: what its entry in the security store's <c>VRI</c>
     /// dictionary references (§12.8.4.4), then the rest of the caller's and the store's data, then what the signature embeds. An
-    /// <c>ETSI.CAdES.detached</c> signature without a signing-certificate attribute, and a signature that names a signature policy
-    /// (§12.8.3.4.4) outside <see cref="PdfSignatureValidationOptions.AcceptedSignaturePolicies"/>, are
-    /// <see cref="PdfSignatureStatus.Indeterminate"/>.
+    /// <c>ETSI.CAdES.detached</c> signature without a signing-certificate attribute is
+    /// <see cref="PdfSignatureStatus.Indeterminate"/>. A signature that names a signature policy (§12.8.3.4.4) carries the warning
+    /// <see cref="PdfSignatureProblemKind.SignaturePolicyNotEnforced"/>, which leaves its status as it is: the policy's constraints
+    /// are not enforced.
     /// </para>
     /// <para>
     /// The signer's certificate path is built from the certificates the signature carries, the document security store's

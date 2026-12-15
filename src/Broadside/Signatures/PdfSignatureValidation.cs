@@ -27,8 +27,9 @@ public enum PdfSignatureStatus
 /// <summary>A reason a signature is not <see cref="PdfSignatureStatus.Valid"/>.</summary>
 /// <remarks>
 /// ISO 32000-2 §12.8.1 and §12.8.3; RFC 5652 §5.4 and §5.6; RFC 5280 §6.1. The kinds before <see cref="SubFilterUnsupported"/> make a
-/// signature <see cref="PdfSignatureStatus.Invalid"/>; <see cref="TrustedListExpired"/> is a warning that leaves the status as it is
-/// (<see cref="PdfSignatureProblem.IsWarning"/>); the others make it <see cref="PdfSignatureStatus.Indeterminate"/>.
+/// signature <see cref="PdfSignatureStatus.Invalid"/>; <see cref="TrustedListExpired"/> and <see cref="SignaturePolicyNotEnforced"/> are
+/// warnings that leave the status as it is (<see cref="PdfSignatureProblem.IsWarning"/>); the others make it
+/// <see cref="PdfSignatureStatus.Indeterminate"/>.
 /// </remarks>
 public enum PdfSignatureProblemKind
 {
@@ -162,10 +163,11 @@ public enum PdfSignatureProblemKind
     SigningCertificateAttributeMissing,
 
     /// <summary>
-    /// The signature names a signature policy in a signature-policy-identifier signed attribute (the PAdES-E-EPES profile) that the
-    /// caller has not accepted with <see cref="PdfSignatureValidationOptions.AcceptedSignaturePolicies"/>: its constraints are not
-    /// enforced here (§12.8.3.4.4: validation "shall enforce signature policy constraints").
-    /// <see cref="PdfSignatureValidation.SignaturePolicyOid"/> names the policy.
+    /// A warning, not a reason the signature is not valid: the signature names a signature policy in a signature-policy-identifier
+    /// signed attribute (the PAdES-E-EPES profile), and the policy's constraints are not enforced here (§12.8.3.4.4: validation
+    /// "shall enforce signature policy constraints"). The status says what the cryptographic, path and revocation checks found; a
+    /// caller bound by the policy checks its constraints itself. <see cref="PdfSignatureValidation.SignaturePolicyOid"/> names the
+    /// policy.
     /// </summary>
     SignaturePolicyNotEnforced,
 }
@@ -189,13 +191,15 @@ public sealed class PdfSignatureProblem
     public string Message { get; }
 
     /// <summary>
-    /// Gets a value indicating whether this is a warning (<see cref="PdfSignatureProblemKind.TrustedListExpired"/>) that does not affect
+    /// Gets a value indicating whether this is a warning (<see cref="PdfSignatureProblemKind.TrustedListExpired"/>,
+    /// <see cref="PdfSignatureProblemKind.SignaturePolicyNotEnforced"/>) that does not affect
     /// <see cref="PdfSignatureValidation.Status"/>.
     /// </summary>
     /// <remarks>ISO 32000-2 §12.8.1.</remarks>
     public bool IsWarning => IsWarningKind(Kind);
 
-    internal static bool IsWarningKind(PdfSignatureProblemKind kind) => kind == PdfSignatureProblemKind.TrustedListExpired;
+    internal static bool IsWarningKind(PdfSignatureProblemKind kind) =>
+        kind is PdfSignatureProblemKind.TrustedListExpired or PdfSignatureProblemKind.SignaturePolicyNotEnforced;
 
     /// <inheritdoc/>
     public override string ToString() => $"{Kind}: {Message}";

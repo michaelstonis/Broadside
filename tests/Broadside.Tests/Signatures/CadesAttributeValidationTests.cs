@@ -75,7 +75,7 @@ public sealed class CadesAttributeValidationTests
     }
 
     [Fact]
-    public void A_signature_policy_is_reported_and_not_enforced_unless_the_caller_accepts_it()
+    public void A_signature_policy_is_reported_as_a_warning_that_leaves_the_status()
     {
         using X509Certificate2 root = ValidationCertificates.Authority("CN=Broadside EPES root");
         using X509Certificate2 signer = ValidationCertificates.IssueRsaSigner(root, "CN=Broadside EPES signer");
@@ -89,31 +89,29 @@ public sealed class CadesAttributeValidationTests
             },
             subFilter: CadesDetached);
 
-        PdfSignatureValidation unaccepted = ValidateSingle(signed, Trusting(root));
-        PdfSignatureValidation another = ValidateSingle(signed, Trusting(root).WithAcceptedSignaturePolicies("1.3.6.1.4.1.32473.526.2"));
-        PdfSignatureValidation accepted = ValidateSingle(signed, Trusting(root).WithAcceptedSignaturePolicies(Policy));
+        PdfSignatureValidation trusted = ValidateSingle(signed, Trusting(root));
+        PdfSignatureValidation untrusted = ValidateSingle(signed, new PdfSignatureValidationOptions());
 
-        // §12.8.3.4.4: a validator "shall enforce signature policy constraints"; one that does not know the policy cannot say valid.
-        Assert.Equal(PdfSignatureStatus.Indeterminate, unaccepted.Status);
-        PdfSignatureProblem problem = Assert.Single(unaccepted.Problems);
+        // §12.8.3.4.4: a validator "shall enforce signature policy constraints". They are not, which is said as a warning; the status
+        // is what the other checks make it.
+        Assert.Equal(PdfSignatureStatus.Valid, trusted.Status);
+        PdfSignatureProblem problem = Assert.Single(trusted.Problems);
         Assert.Equal(PdfSignatureProblemKind.SignaturePolicyNotEnforced, problem.Kind);
+        Assert.True(problem.IsWarning);
         Assert.Contains(Policy, problem.Message, StringComparison.Ordinal);
-        Assert.True(unaccepted.HasSignaturePolicy);
-        Assert.Equal(Policy, unaccepted.SignaturePolicyOid);
+        Assert.True(trusted.HasSignaturePolicy);
+        Assert.Equal(Policy, trusted.SignaturePolicyOid);
 
-        Assert.Equal(PdfSignatureStatus.Indeterminate, another.Status);
-        Assert.Equal([PdfSignatureProblemKind.SignaturePolicyNotEnforced], another.Problems.Select(static item => item.Kind));
-
-        Assert.Equal(PdfSignatureStatus.Valid, accepted.Status);
-        Assert.Empty(accepted.Problems);
-        Assert.True(accepted.HasSignaturePolicy);
-        Assert.Equal(Policy, accepted.SignaturePolicyOid);
+        // The warning does not hide a real problem.
+        Assert.Equal(PdfSignatureStatus.Indeterminate, untrusted.Status);
+        Assert.Contains(untrusted.Problems, static item => item.Kind == PdfSignatureProblemKind.SignaturePolicyNotEnforced);
+        Assert.Contains(untrusted.Problems, static item => !item.IsWarning);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void An_implied_or_unreadable_signature_policy_is_never_accepted(bool implied)
+    public void An_implied_or_unreadable_signature_policy_is_reported_the_same_way(bool implied)
     {
         using X509Certificate2 root = ValidationCertificates.Authority("CN=Broadside EPES root");
         using X509Certificate2 signer = ValidationCertificates.IssueRsaSigner(root, "CN=Broadside EPES signer");
@@ -122,9 +120,9 @@ public sealed class CadesAttributeValidationTests
         byte[] value = implied ? [0x05, 0x00] : [0x02, 0x01, 0x07];
         byte[] signed = Signed(signer, [root], cms => cms.SignedAttributes.Add(new AsnEncodedData(SignaturePolicyIdentifierOid, value)));
 
-        PdfSignatureValidation validation = ValidateSingle(signed, Trusting(root).WithAcceptedSignaturePolicies(Policy));
+        PdfSignatureValidation validation = ValidateSingle(signed, Trusting(root));
 
-        Assert.Equal(PdfSignatureStatus.Indeterminate, validation.Status);
+        Assert.Equal(PdfSignatureStatus.Valid, validation.Status);
         Assert.Equal([PdfSignatureProblemKind.SignaturePolicyNotEnforced], validation.Problems.Select(static problem => problem.Kind));
         Assert.True(validation.HasSignaturePolicy);
         Assert.Null(validation.SignaturePolicyOid);

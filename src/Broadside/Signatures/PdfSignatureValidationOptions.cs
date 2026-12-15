@@ -20,7 +20,6 @@ public sealed class PdfSignatureValidationOptions
     private IReadOnlyList<X509Certificate2> _extraCertificates = [];
     private IReadOnlyList<byte[]> _ocspResponses = [];
     private IReadOnlyList<byte[]> _certificateRevocationLists = [];
-    private IReadOnlyList<string> _acceptedSignaturePolicies = [];
 
     /// <summary>
     /// Gets or sets the trust anchors: a signer's certificate chain is trusted when it reaches one of them, whether a root or an
@@ -170,33 +169,6 @@ public sealed class PdfSignatureValidationOptions
     public PdfSignatureValidationOptions WithCertificateRevocationLists(params IEnumerable<byte[]> certificateRevocationLists)
     {
         CertificateRevocationLists = [.. certificateRevocationLists];
-        return this;
-    }
-
-    /// <summary>
-    /// Gets or sets the object identifiers of the signature policies the caller accepts: a signature that names one of them in its
-    /// signature-policy-identifier attribute (the PAdES-E-EPES profile) is validated as any other, on the caller's word that it
-    /// enforces the policy's constraints. A signature that names another policy, or an implied one, is
-    /// <see cref="PdfSignatureStatus.Indeterminate"/> (<see cref="PdfSignatureProblemKind.SignaturePolicyNotEnforced"/>). Empty by
-    /// default.
-    /// </summary>
-    /// <remarks>
-    /// ISO 32000-2 §12.8.3.4.4: "during validation conforming signature handlers ... shall enforce signature policy constraints". A
-    /// policy is a document agreed between signer and verifier; this library does not read or enforce one.
-    /// </remarks>
-    public IReadOnlyList<string> AcceptedSignaturePolicies
-    {
-        get => _acceptedSignaturePolicies;
-        set => _acceptedSignaturePolicies = [.. value ?? throw new ArgumentNullException(nameof(value))];
-    }
-
-    /// <summary>Sets <see cref="AcceptedSignaturePolicies"/>.</summary>
-    /// <param name="acceptedSignaturePolicies">The object identifiers of the accepted policies, in dotted form.</param>
-    /// <returns>These options.</returns>
-    /// <remarks>ISO 32000-2 §12.8.3.4.4.</remarks>
-    public PdfSignatureValidationOptions WithAcceptedSignaturePolicies(params IEnumerable<string> acceptedSignaturePolicies)
-    {
-        AcceptedSignaturePolicies = [.. acceptedSignaturePolicies];
         return this;
     }
 

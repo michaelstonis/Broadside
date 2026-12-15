@@ -243,12 +243,13 @@ internal static class SignatureValidator
             problems.Add(new(PdfSignatureProblemKind.SigningCertificateAttributeMissing, "The ETSI.CAdES.detached signature has no signing-certificate or signing-certificate-v2 signed attribute (ISO 32000-2 §12.8.3.4.3 f)), so nothing binds it to the signer's certificate."));
         }
 
-        if (cms.HasSignaturePolicy && (cms.SignaturePolicyOid is not { } policy || !parameters.Options.AcceptedSignaturePolicies.Contains(policy, StringComparer.Ordinal)))
+        if (cms.HasSignaturePolicy)
         {
-            // §12.8.3.4.4: a validator "shall enforce signature policy constraints"; an unknown policy's cannot be.
+            // §12.8.3.4.4: a validator "shall enforce signature policy constraints". They are not enforced here, which is said as a
+            // warning: the status stays what the other checks make it.
             problems.Add(new(PdfSignatureProblemKind.SignaturePolicyNotEnforced, cms.SignaturePolicyOid is null
                 ? "The signature names a signature policy that is implied or cannot be read; its constraints are not enforced (ISO 32000-2 §12.8.3.4.4)."
-                : $"The signature names the signature policy {cms.SignaturePolicyOid}, which the validation options do not accept; its constraints are not enforced (ISO 32000-2 §12.8.3.4.4)."));
+                : $"The signature names the signature policy {cms.SignaturePolicyOid}; its constraints are not enforced (ISO 32000-2 §12.8.3.4.4)."));
         }
 
         if (cms.TimestampTokens.Count > 0)

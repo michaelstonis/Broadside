@@ -119,9 +119,6 @@ Broadside.Signatures.PdfSignatureProblemKind.SignaturePolicyNotEnforced = 28 -> 
 Broadside.Signatures.PdfSignatureValidation.AttributeCertificates.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 Broadside.Signatures.PdfSignatureValidation.HasSignaturePolicy.get -> bool
 Broadside.Signatures.PdfSignatureValidation.SignaturePolicyOid.get -> string?
-Broadside.Signatures.PdfSignatureValidationOptions.AcceptedSignaturePolicies.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Broadside.Signatures.PdfSignatureValidationOptions.AcceptedSignaturePolicies.set -> void
-Broadside.Signatures.PdfSignatureValidationOptions.WithAcceptedSignaturePolicies(params System.Collections.Generic.IEnumerable<string!>! acceptedSignaturePolicies) -> Broadside.Signatures.PdfSignatureValidationOptions!
 Broadside.Signatures.PdfSignatureOptions.OcspResponses.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 Broadside.Signatures.PdfSignatureOptions.OcspResponses.set -> void
 Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
