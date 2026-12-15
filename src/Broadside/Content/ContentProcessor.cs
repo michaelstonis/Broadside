@@ -26,6 +26,14 @@ namespace Broadside.Content;
 /// </remarks>
 public abstract class ContentProcessor
 {
+    /// <summary>
+    /// Gets or sets the nested content (<see cref="ContentOptions.MaxNestedContentLength"/>) the processor's top-level runs share, or
+    /// <see langword="null"/> for each run its own: a run starts from what the last one executed and leaves what it executed, and an
+    /// appearance run counts as nested content, so a display list built from a page and its annotations' appearances (one listed
+    /// many times is drawn many times) runs no more nested content in all.
+    /// </summary>
+    internal long? SharedNestedContentLength { get; set; }
+
     /// <summary>Gets the events this processor wants; read once at the start of each run. Default: <see cref="ContentEvents.All"/>.</summary>
     public virtual ContentEvents Events => ContentEvents.All;
 

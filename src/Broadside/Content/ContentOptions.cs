@@ -80,7 +80,9 @@ public sealed class ContentOptions
     /// <remarks>
     /// ISO 32000-2 §8.10.1, §8.7.3, §9.6.4, §11.6.5. A form runs again at every <c>Do</c> that paints it, so a form painted many
     /// times, or forms that paint each other many times at each level, would otherwise make a file of a few kilobytes run gigabytes
-    /// of content. The stream that crosses the limit still runs to its end.
+    /// of content. The stream that crosses the limit still runs to its end. A display list counts a cached Type 3 glyph's replay as
+    /// the nested content its description ran, and shares one budget between the page's content and every annotation appearance
+    /// drawn on it (each appearance counting as nested content), so an annotation listed many times cannot multiply it either.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxNestedContentLength
