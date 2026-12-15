@@ -144,6 +144,31 @@ internal sealed class ContentResourceCache(PdfDocument document)
         return joined;
     }
 
+    /// <summary>
+    /// Returns the content of a page's <c>Contents</c> array as <see cref="GetContent(CosArray, CancellationToken)"/> joins it, for a
+    /// reader that does not run the content interpreter: the same data, held to the same limit, and the same diagnostic, the first of
+    /// the array's problems as <c>ContentStreamInvalid</c> against the array's first stream, or
+    /// <paramref name="page"/> when that stream is a direct object.
+    /// </summary>
+    /// <param name="contents">The page's <c>Contents</c> array.</param>
+    /// <param name="page">The page's reference, when it has one.</param>
+    /// <param name="cancellationToken">Cancels the decoding.</param>
+    public ReadOnlyMemory<byte> ReadContent(CosArray contents, CosReference? page, CancellationToken cancellationToken = default)
+    {
+        JoinedContent joined = GetContent(contents, cancellationToken);
+        if (joined.Problems.Length > 0)
+        {
+            document.DiagnosticSink.ReportOnce(
+                ContentIssues.Code(ContentIssue.StreamInvalid),
+                ContentIssues.Severity(ContentIssue.StreamInvalid),
+                joined.Problems[0],
+                offset: null,
+                (joined.Parts.Length > 0 ? joined.Parts[0].Reference : null) ?? page);
+        }
+
+        return joined.Data;
+    }
+
     /// <summary>A content stream's decoded data, current while the stream's data and dictionary are unchanged.</summary>
     private record DecodedContent(CosStream Stream, int DataVersion, int DictionaryVersion, ReadOnlyMemory<byte> Data) : IBudgetedEntry
     {
@@ -214,7 +239,10 @@ internal sealed class ContentResourceCache(PdfDocument document)
         /// <summary>Gets where each stream starts in <see cref="Data"/>, in array order; empty when no element is a stream.</summary>
         public ContentPart[] Parts { get; }
 
-        /// <summary>Gets the messages of the elements that are not streams, which every run reports again (<see cref="ContentIssue.StreamInvalid"/>).</summary>
+        /// <summary>
+        /// Gets the messages of the truncation at the decoded length limit, first, and of the elements that are not streams; every run
+        /// reports the first again (<see cref="ContentIssue.StreamInvalid"/>).
+        /// </summary>
         public string[] Problems { get; }
 
         /// <inheritdoc/>
@@ -271,7 +299,8 @@ internal sealed class ContentResourceCache(PdfDocument document)
 
             if (truncated)
             {
-                (problems ??= []).Add(string.Create(
+                // First: a run reports one problem of the array, and content left out matters more than an element skipped.
+                (problems ??= []).Insert(0, string.Create(
                     CultureInfo.InvariantCulture,
                     $"The page's Contents array decodes to more than the limit of {limit} bytes; it is truncated there."));
             }
