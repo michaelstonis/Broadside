@@ -108,7 +108,7 @@ lines of `allocations.json`.
 | `SvgRenderDiffTests.Page_matches_the_golden_image` | 5 | headless Chromium: "Unable to capture screenshot" | fixed in #872 (retry that error in a new tab) |
 | `ContentEditingHandleTests.The_first_change_to_a_signed_document_...` | 4 | the held change resumed on the thread pool and raced the test's polling | fixed in #870 |
 | WPF `PasswordPromptTests.Save_as_writes_...` | 4 | temporary folder deleted while the file was open | fixed in batch 7 |
-| `DeferredDecodeCancellationTests` | 3 | 10 ms wall-clock bound on every point; 12.2 ms on a macOS runner | fixed in #872 (median bound) |
+| `DeferredDecodeCancellationTests` | 3 | 10 ms wall-clock bound on every point; 12.2 ms on a macOS runner | #872 held the median point to 10 ms and every point to 20 ms, which a loaded runner still missed; the test now reads no clock (it counts MCU rows after a cancellation requested from inside the decode) |
 | WinUI `SampleTests` | 3 | "UIA Timeout" looking up the main window while the sample drew | fixed in #872 |
 | MAUI `CompareViewTests`, `PdfToolbarTests` | 2 | scroll and zoom timing | not reproduced; left |
 | Artifact uploads (Windows test results, macOS renders) | 2 | upload service | left |

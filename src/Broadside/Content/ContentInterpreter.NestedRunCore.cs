@@ -44,6 +44,9 @@ internal enum NestedRunResult
     Ran,
     Recursive,
     TooDeep,
+
+    /// <summary>The run has executed <see cref="ContentOptions.MaxNestedContentLength"/> of nested content already.</summary>
+    OverBudget,
 }
 
 /// <summary>A nested run asked for while a processor logs them (<see cref="ContentInterpreter.BeginNestedRunLog"/>).</summary>
@@ -66,6 +69,14 @@ internal sealed partial class ContentInterpreter
     private readonly List<RunFrame> _frames = [];
     private readonly List<NestedBuffers> _spareBuffers = [];
     private int _maxNestingDepth = ContentOptions.DefaultMaxNestingDepth;
+
+    /// <summary>The cost of one nested run beyond its content, in bytes of <see cref="_nestedContentLength"/>: a form of no content still costs.</summary>
+    private const int NestedRunCost = 256;
+
+    /// <summary>How much nested content the run has executed (<see cref="ContentOptions.MaxNestedContentLength"/>).</summary>
+    private long _nestedContentLength;
+
+    private long _maxNestedContentLength = ContentOptions.DefaultMaxNestedContentLength;
     private List<NestedRunEntry>? _nestedRunLog;
     private int _nestedRunLogUsers;
 
@@ -102,6 +113,7 @@ internal sealed partial class ContentInterpreter
         }
 
         _context.CancellationToken.ThrowIfCancellationRequested();
+        _nestedContentLength += run.Content.Length + NestedRunCost;
         int depth = _context.Depth;
         if (_spareBuffers.Count <= depth)
         {
@@ -181,6 +193,12 @@ internal sealed partial class ContentInterpreter
     {
         int depth = _context.Depth + 1;
         NestedRunResult result = ClassifyNesting(identity, depth, out int conflict);
+        if (result == NestedRunResult.Ran && _nestedContentLength >= _maxNestedContentLength)
+        {
+            // The budget is checked, not spent, here: a form asks before it reports its begin event and again when it runs.
+            result = NestedRunResult.OverBudget;
+        }
+
         if (_nestedRunLogUsers > 0)
         {
             _nestedRunLog!.Add(new NestedRunEntry(identity, result, depth, conflict));
