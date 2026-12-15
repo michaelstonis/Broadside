@@ -143,10 +143,11 @@ internal readonly record struct DisplayGroupEntry(
     Matrix Matrix,
     int Start,
     int End,
-    int SoftMask = -1);
+    int SoftMask = -1,
+    bool AlphaIsShape = false);
 
 /// <summary>The alpha constants and blend mode a display list sets with <see cref="DisplayOperationKind.SetCompositing"/>.</summary>
-internal readonly record struct DisplayCompositing(double StrokeAlpha, double FillAlpha, BlendMode BlendMode)
+internal readonly record struct DisplayCompositing(double StrokeAlpha, double FillAlpha, BlendMode BlendMode, bool AlphaIsShape = false)
 {
     /// <summary>The compositing a replay starts with: both alphas 1, Normal (ISO 32000-2 §8.4.1, Table 52).</summary>
     public static DisplayCompositing Initial => new(1, 1, BlendMode.Normal);

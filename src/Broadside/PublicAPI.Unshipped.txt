@@ -2,3 +2,8 @@
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfPage.UsesTransparency() -> bool
+Broadside.PdfPage.UsesTransparency(Broadside.Content.ContentOptions! options) -> bool
+Broadside.Rendering.DisplayGroup.AlphaIsShape.get -> bool
+Broadside.Rendering.DisplayGroupKind.Text = 3 -> Broadside.Rendering.DisplayGroupKind
+Broadside.Rendering.IRenderingBackend.SetAlphaIsShape(bool alphaIsShape) -> void

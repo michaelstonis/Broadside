@@ -75,6 +75,7 @@ internal sealed partial class DisplayListBuilder
     /// </remarks>
     public override ContentVisit BeginType3Glyph(in GlyphEvent glyph, ContentContext context)
     {
+        CloseTextGroup();
         Type3GlyphKind kind = glyph.Type3Metrics.Kind;
         if (glyph.Font is not PdfType3Font font || kind == Type3GlyphKind.None)
         {

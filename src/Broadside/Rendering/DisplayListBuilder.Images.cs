@@ -86,6 +86,7 @@ internal sealed partial class DisplayListBuilder
     /// </remarks>
     public override void PaintImage(in ImageEvent image, ContentContext context)
     {
+        CloseTextGroup();
         if (image.Image is not { } model)
         {
             return;

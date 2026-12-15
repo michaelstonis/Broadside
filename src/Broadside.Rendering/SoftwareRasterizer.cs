@@ -789,7 +789,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
             _scan.Reset(_width, _height);
             StrokeCulled(path, style);
+            UseShape(stroke: true);
             PaintSolid(FillRule.NonZero, pixel, _strokeCompositor, _strokeInk);
+            UseShape(stroke: false);
         }
 
         /// <summary>
