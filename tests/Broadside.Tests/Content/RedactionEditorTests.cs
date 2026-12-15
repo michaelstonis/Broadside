@@ -207,7 +207,8 @@ public sealed class RedactionEditorTests
         }
     }
 
-    private static List<(uint Code, double X, double Y)> Origins(PdfPage page)
+    /// <summary>The character code and the origin, in default user space, of every glyph the page's content shows, in content order.</summary>
+    internal static List<(uint Code, double X, double Y)> Origins(PdfPage page)
     {
         var collector = new OriginCollector();
         page.ProcessContent(collector);

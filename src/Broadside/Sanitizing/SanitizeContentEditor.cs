@@ -1,4 +1,5 @@
 using Broadside.Content;
+using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Objects;
 
@@ -12,10 +13,12 @@ namespace Broadside.Sanitizing;
 /// <remarks>
 /// <para>
 /// Hidden content (inside a <c>BDC /OC … EMC</c> sequence that is off in the default configuration, §8.11.3.2): a text-showing
-/// operator becomes a <c>TJ</c> that moves as far (<see cref="TextAdvance"/>), so the text position stays (§8.11.3.1 requires it to
-/// be updated); a path-painting operator becomes <c>n</c>, which ends the path without painting and keeps a pending clip; <c>sh</c>,
-/// inline images and <c>Do</c> are removed. A <c>Do</c> of an XObject whose own <c>OC</c> is off is removed wherever it is
-/// (§8.11.3.3). The markers of a hidden sequence go with it, and with <c>flatten</c> every <c>OC</c> sequence's markers go.
+/// operator becomes a <c>TJ</c> that moves as far (<see cref="TextAdvance"/>; at a font size of 0, where a <c>TJ</c> number moves
+/// nothing, between <c>Tf</c> operators that select the font at a size of 1 and set it back), so the text position stays (§8.11.3.1
+/// requires it to be updated); a path-painting operator becomes <c>n</c>, which ends the path without painting and keeps a
+/// pending clip; <c>sh</c>, inline images and <c>Do</c> are removed. A <c>Do</c> of an XObject whose own <c>OC</c> is off is
+/// removed wherever it is (§8.11.3.3). The markers of a hidden sequence go with it, and with <c>flatten</c> every <c>OC</c>
+/// sequence's markers go.
 /// </para>
 /// <para>
 /// Invisible text (§9.3.6, Table 104, mode 3): the whole operator is replaced the same way, since the rendering mode applies to the
@@ -235,7 +238,10 @@ internal sealed class SanitizeContentEditor : ContentEditor
             return;
         }
 
-        TextAdvance.Write(_writer, _textCode, _textStart, _textVertical, context);
+        CosName? unitFont = TextAdvance.NeedsUnitFont(_textCode, _textStart, _textVertical, context)
+            ? UnitFont(context.State.Font ?? _document.FallbackFont, context.Resources)
+            : null;
+        TextAdvance.Write(_writer, _textCode, _textStart, _textVertical, context, unitFont);
         Replace(_textOperator, _writer.Written);
         if (_textHidden)
         {
@@ -247,5 +253,33 @@ internal sealed class SanitizeContentEditor : ContentEditor
         }
 
         _textOperator = -1;
+    }
+
+    /// <summary>
+    /// The name the run's resources give <paramref name="font"/>, so that the move of an operator removed at a font size of 0 can be
+    /// written at a size of 1 (<see cref="TextAdvance.Write"/>). A font the resources do not name (set by <c>gs</c>, inherited by a
+    /// form, or none selected) is added to their <c>Font</c> dictionary under a name no content uses; other content that shares the
+    /// resources shows what it showed. <see langword="null"/> when the run has no resources to name it in.
+    /// </summary>
+    private CosName? UnitFont(PdfFont font, CosDictionary? resources)
+    {
+        if (resources is null)
+        {
+            return null;
+        }
+
+        CosDictionary? fonts = _document.Resolve(resources.GetValueOrDefault(FontNames.Font)) as CosDictionary;
+        if (TextAdvance.FindFontName(_document, fonts, font) is { } name)
+        {
+            return name;
+        }
+
+        if (fonts is null)
+        {
+            fonts = new CosDictionary();
+            resources[FontNames.Font] = fonts;
+        }
+
+        return TextAdvance.AddFontName(fonts, "SanitizeFont", font);
     }
 }
