@@ -1,4 +1,6 @@
 #nullable enable
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.get -> bool
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.set -> void
 Broadside.Forms.PdfTextField.SetRichValue(string! richText) -> void
 Broadside.PdfPage.GetAnnotationsInTabOrder() -> System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfAnnotation!>!
 Broadside.PdfPage.TabOrder.get -> Broadside.PdfTabOrder

@@ -92,16 +92,10 @@ public sealed class PdfTextField : PdfTerminalField
     /// the program.
     /// </para>
     /// <para>
-    /// Appearances are built before anything changes, so a failure leaves the document as it was. A widget that already has a
-    /// normal appearance stream gets it updated, as §12.7.4.3 requires: the widget's new appearance is a copy of the stream in
-    /// which the content from <c>/Tx BMC</c> to the matching <c>EMC</c> is replaced by the new text (appended to the end when the
-    /// stream has no such marked content), so whatever else the stream draws stays; the resources it already has are left intact
-    /// and the font is added to them, under another name when the stream uses the default appearance's name for a different font.
-    /// The text is laid out as <see cref="WriteAppearances"/> describes, in the stream's bounding box. A widget without a normal
-    /// appearance stream gets a new one, and so does one whose stream cannot be updated faithfully: its bounding box is not the
-    /// size of the widget, its matrix does not turn it by the widget's <c>MK</c> rotation, or it shows text outside any <c>Tx</c>
-    /// marked content (the old value would stay visible under the new one). A field with the RichText flag always gets new appearances. Call <see cref="WriteAppearances"/> afterwards to replace
-    /// the appearances with ones drawn from the widget's current <c>MK</c> and border.
+    /// Appearances are built before anything changes, so a failure leaves the document as it was. Each widget gets a new
+    /// appearance, as <see cref="WriteAppearances"/> describes, so a change to its <c>MK</c> or border is drawn too. When the
+    /// form's <see cref="PdfAcroForm.UpdateExistingAppearances"/> is set, the appearance a widget already has is updated instead:
+    /// the content from <c>/Tx BMC</c> to the matching <c>EMC</c> is replaced and the rest of the stream kept (§12.7.4.3).
     /// </para>
     /// <para>
     /// When the form also has an XFA resource (Annex K), only the AcroForm value changes and an <c>XfaDataNotUpdated</c> information
@@ -193,8 +187,8 @@ public sealed class PdfTextField : PdfTerminalField
             CheckLength(value, nameof(value));
         }
 
-        // A rich text field's appearance is regenerated whole when its value changes; any other is updated (§12.7.4.3).
-        TextFieldAppearance appearances = IsRichText ? TextFieldAppearance.Build(this, display) : TextFieldAppearance.BuildUpdate(this, display);
+        // A rich text field's appearance is always regenerated whole when its value changes; another is updated on request (§12.7.4.3).
+        TextFieldAppearance appearances = IsRichText || !Form.UpdateExistingAppearances ? TextFieldAppearance.Build(this, display) : TextFieldAppearance.BuildUpdate(this, display);
         if (value is null || IsPassword)
         {
             Dictionary.Remove(FormNames.V);
@@ -219,7 +213,7 @@ public sealed class PdfTextField : PdfTerminalField
     /// </exception>
     /// <remarks>
     /// <para>
-    /// ISO 32000-2 §12.7.4.3. Whatever appearance a widget has is replaced, not updated (<see cref="SetValue"/> updates): each
+    /// ISO 32000-2 §12.7.4.3. Whatever appearance a widget has is replaced, not updated (<see cref="PdfAcroForm.UpdateExistingAppearances"/>): each
     /// widget gets a new form XObject as its normal appearance (<c>AP</c> <c>N</c>; other appearance
     /// states are dropped), whose bounding box is the widget rectangle's size, whose resources are copied from the default resources
     /// (<c>DR</c>) the font was found in, and whose content is the clause's: the <c>MK</c> background and border (in the border style),

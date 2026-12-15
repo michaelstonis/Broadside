@@ -9,8 +9,9 @@ using Broadside.TestSupport;
 namespace Broadside.Tests.Forms;
 
 /// <summary>
-/// Updating an existing appearance stream to reflect a new field value: the content from <c>/Tx BMC</c> to the matching <c>EMC</c>
-/// is replaced and the rest of the stream kept (ISO 32000-2 §12.7.4.3).
+/// Updating an existing appearance stream to reflect a new field value, when the form asks for it
+/// (<see cref="PdfAcroForm.UpdateExistingAppearances"/>): the content from <c>/Tx BMC</c> to the matching <c>EMC</c> is replaced
+/// and the rest of the stream kept (ISO 32000-2 §12.7.4.3).
 /// </summary>
 public sealed class AppearanceUpdateTests
 {
@@ -27,7 +28,8 @@ public sealed class AppearanceUpdateTests
     public void Setting_a_value_replaces_the_content_from_tx_bmc_to_the_matching_emc_and_keeps_the_rest_of_the_stream()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
 
         // The variable text holds a nested marked-content sequence: the EMC that ends it is the second one.
         CosReference original = GiveAppearance(document, field, Before + "/Tx BMC /Span BMC BT /Helv 12 Tf 2 5 Td (Ada) Tj ET EMC EMC" + After, stream =>
@@ -59,7 +61,8 @@ public sealed class AppearanceUpdateTests
     public void An_appearance_without_tx_marked_content_gets_the_new_text_appended_to_its_end()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
         GiveAppearance(document, field, Before.TrimEnd('\n'));
 
         field.SetValue("Grace");
@@ -75,7 +78,8 @@ public sealed class AppearanceUpdateTests
     public void Resources_the_stream_already_has_are_left_intact_and_the_font_is_added_under_a_name_the_stream_does_not_use()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
         CosReference courier = document.AddObject(new CosDictionary
         {
             [new CosName("Type")] = Font,
@@ -108,7 +112,8 @@ public sealed class AppearanceUpdateTests
     public void A_bounding_box_that_does_not_start_at_the_origin_is_where_the_new_text_is_laid_out()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
         GiveAppearance(document, field, "/Tx BMC EMC", stream =>
             stream.Dictionary[new CosName("BBox")] = new CosArray([new CosInteger(100), new CosInteger(40), new CosInteger(300), new CosInteger(60)]));
 
@@ -132,7 +137,8 @@ public sealed class AppearanceUpdateTests
     public void An_appearance_that_cannot_be_updated_faithfully_is_replaced_by_a_new_one(string content, int width, int height)
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
         GiveAppearance(document, field, "0 1 0 rg 0 0 5 5 re f\n" + content, stream =>
             stream.Dictionary[new CosName("BBox")] = new CosArray([new CosInteger(0), new CosInteger(0), new CosInteger(width), new CosInteger(height)]));
 
@@ -149,7 +155,8 @@ public sealed class AppearanceUpdateTests
     public void Writing_appearances_replaces_the_whole_appearance_where_setting_a_value_updates_it()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        var field = (PdfTextField)document.AcroForm!.FindField("name")!;
+        document.AcroForm!.UpdateExistingAppearances = true;
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
         GiveAppearance(document, field, Before + "/Tx BMC EMC");
 
         field.SetValue("Grace");
@@ -165,7 +172,8 @@ public sealed class AppearanceUpdateTests
     public void A_combo_box_selection_updates_the_existing_appearance_too()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
-        PdfComboBoxField combo = document.AcroForm!.TerminalFields.OfType<PdfComboBoxField>().First();
+        document.AcroForm!.UpdateExistingAppearances = true;
+        PdfComboBoxField combo = document.AcroForm.TerminalFields.OfType<PdfComboBoxField>().First();
         PdfWidgetAnnotation widget = combo.Widgets[0];
         PdfRectangle rect = widget.Rect;
         var stream = new CosStream(
@@ -183,6 +191,22 @@ public sealed class AppearanceUpdateTests
         string content = Encoding.Latin1.GetString(widget.GetAppearance()!.Decode().Span);
         Assert.StartsWith("q 0.9 g 0 0 500 500 re f Q\n/Tx BMC\nq\n", content, StringComparison.Ordinal);
         Assert.Equal(combo.Options[0].DisplayText, TextFieldFillTests.AppearanceText(widget).Text);
+    }
+
+    [Fact]
+    public void Unless_the_form_asks_for_updates_setting_a_value_builds_the_whole_appearance_anew()
+    {
+        using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
+        Assert.False(document.AcroForm!.UpdateExistingAppearances);
+        var field = (PdfTextField)document.AcroForm.FindField("name")!;
+        GiveAppearance(document, field, Before + "/Tx BMC EMC" + After);
+
+        field.SetValue("Grace");
+
+        string content = Encoding.Latin1.GetString(field.Widgets[0].GetAppearance()!.Decode().Span);
+        Assert.StartsWith("/Tx BMC", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 1 0 rg", content, StringComparison.Ordinal);
+        Assert.Equal("Grace", TextFieldFillTests.AppearanceText(field.Widgets[0]).Text);
     }
 
     /// <summary>Gives the field's first widget a normal appearance of its own with <paramref name="content"/>, 200 by 20, with the form's Helvetica as /Helv.</summary>
