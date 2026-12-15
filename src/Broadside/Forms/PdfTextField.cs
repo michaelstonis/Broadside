@@ -238,11 +238,10 @@ public sealed class PdfTextField : PdfTerminalField
     /// changed by a processor that does not keep <c>RV</c>), and in a password or comb field.
     /// </para>
     /// </remarks>
-    public void WriteAppearances() => BuildAppearances(transient: false).Apply();
+    public void WriteAppearances() => BuildAppearances().Apply();
 
     /// <summary>The appearances of the field's current value, rich text when the field has it: built, not yet placed on the widgets.</summary>
-    /// <param name="transient">Whether the appearances are for display only and must not change the document.</param>
-    internal TextFieldAppearance BuildAppearances(bool transient)
+    private TextFieldAppearance BuildAppearances()
     {
         string? value = Value;
         if (IsRichText && ShowsRichLayout && RichValue is { } richValue)
@@ -254,11 +253,11 @@ public sealed class PdfTextField : PdfTerminalField
             }
             else if (rich.Matches(value))
             {
-                return TextFieldAppearance.BuildRich(this, rich, transient);
+                return TextFieldAppearance.BuildRich(this, rich, transient: false);
             }
         }
 
-        return TextFieldAppearance.Build(this, value, transient);
+        return TextFieldAppearance.Build(this, value);
     }
 
     /// <summary>Gets a value indicating whether rich text can be laid out in the field: not in a password field, nor in combs.</summary>

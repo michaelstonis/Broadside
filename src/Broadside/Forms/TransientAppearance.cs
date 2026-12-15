@@ -28,7 +28,9 @@ internal static class TransientAppearance
         {
             Objects.CosStream? stream = field switch
             {
-                PdfTextField text => text.BuildAppearances(transient: true).StreamFor(widget),
+                // A rich text field is shown as its plain value here: laying out rich text would root its parser and layout in
+                // applications that only render (the saved appearance, PdfTextField.WriteAppearances, is rich).
+                PdfTextField text => TextFieldAppearance.Build(text, text.Value, transient: true).StreamFor(widget),
                 PdfChoiceField choice => BuildChoice(choice).StreamFor(widget),
                 PdfToggleButtonField toggle => ToggleButtonAppearance.Build(toggle).StreamFor(widget),
                 PdfPushButtonField push => TextFieldAppearance.BuildCaption(push, widget.AppearanceCharacteristics?.NormalCaption ?? string.Empty, transient: true).StreamFor(widget),

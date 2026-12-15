@@ -214,7 +214,7 @@ public sealed class RichTextFieldTests
     }
 
     [Fact]
-    public void The_display_only_appearance_of_a_rich_text_field_is_rich_too()
+    public void The_display_only_appearance_of_a_rich_text_field_shows_its_plain_value()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Path("acroform-fields.pdf"));
         var field = (PdfTextField)document.AcroForm!.FindField("name")!;
@@ -228,7 +228,7 @@ public sealed class RichTextFieldTests
         Assert.True(widget.ProcessAppearance(transient, extractor));
         TextPage text = extractor.ToTextPage();
         Assert.Equal("Ada", text.Text);
-        Assert.Equal("Helvetica-Oblique", FontOf(text, "Ada"));
+        Assert.Equal("Helvetica", FontOf(text, "Ada"));
         Assert.False(widget.Dictionary.ContainsKey(new CosName("AP")));
     }
 
