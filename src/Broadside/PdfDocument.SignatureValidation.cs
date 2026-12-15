@@ -28,8 +28,17 @@ public sealed partial class PdfDocument
     /// its first byte) and compared with the one the signature carries; a difference, or a signature value that does not verify with the
     /// signer's certificate, makes the signature <see cref="PdfSignatureStatus.Invalid"/>. The byte ranges must leave out exactly the
     /// <c>Contents</c> hexadecimal string (§12.8.3.3.1), so a range that leaves another gap is reported. SubFilters
-    /// <c>adbe.pkcs7.detached</c>, <c>ETSI.CAdES.detached</c>, <c>adbe.pkcs7.sha1</c> and <c>ETSI.RFC3161</c> are validated (Table 260);
-    /// <c>adbe.x509.rsa_sha1</c> is reported as unsupported.
+    /// <c>adbe.pkcs7.detached</c>, <c>ETSI.CAdES.detached</c>, <c>adbe.pkcs7.sha1</c> and <c>ETSI.RFC3161</c> are validated (Table 260),
+    /// and so is <c>adbe.x509.rsa_sha1</c> (§12.8.3.2, deprecated in PDF 2.0): a PKCS #1 signature in a DER octet string, verified
+    /// with the first certificate of the signature dictionary's <c>Cert</c> entry and the digest its DigestInfo names. Such a signature
+    /// carries no time-stamp and no revocation data, so its path is validated at the validation time.
+    /// </para>
+    /// <para>
+    /// A signature's revocation data is searched in the order §12.8.4.5 gives: what its entry in the security store's <c>VRI</c>
+    /// dictionary references (§12.8.4.4), then the rest of the caller's and the store's data, then what the signature embeds. An
+    /// <c>ETSI.CAdES.detached</c> signature without a signing-certificate attribute, and a signature that names a signature policy
+    /// (§12.8.3.4.4) outside <see cref="PdfSignatureValidationOptions.AcceptedSignaturePolicies"/>, are
+    /// <see cref="PdfSignatureStatus.Indeterminate"/>.
     /// </para>
     /// <para>
     /// The signer's certificate path is built from the certificates the signature carries, the document security store's
@@ -95,6 +104,9 @@ public sealed partial class PdfDocument
         DateTimeOffset now = options.ValidationTime ?? DateTimeOffset.UtcNow;
         (List<X509Certificate2> certificates, List<byte[]> ocsps, List<byte[]> crls) = ReadSecurityStore();
         RevocationFetcher? fetcher = options.OnlineRevocationClient is { } client ? new RevocationFetcher(client) : null;
+
+        // §12.8.4.5: the security store's data is searched before the signature's own (which validation appends), and the data a
+        // signature's VRI dictionary references before everything else (below).
         var parameters = new ValidationParameters(
             options,
             now,
@@ -120,6 +132,15 @@ public sealed partial class PdfDocument
         {
             (long end, _, PdfSignatureField field, CosDictionary dictionary) = signed[index];
             ValidationParameters current = proof is { } existed && existed < now && end < proofEnd ? parameters with { Now = existed } : parameters;
+            if (ReadValidationRelatedInformation(dictionary) is { } vri)
+            {
+                current = current with
+                {
+                    ExtraCertificates = [.. vri.Certificates, .. current.ExtraCertificates],
+                    Revocation = current.Revocation.Preferring(vri.Ocsps, vri.Crls),
+                };
+            }
+
             PdfSignatureValidation validation = await SignatureValidator.ValidateAsync(_source, field, dictionary, Resolve, current, asynchronous, cancellationToken).ConfigureAwait(false);
             ordered[index] = validation;
             if (validation.Status == PdfSignatureStatus.Valid && validation.Timestamp is { Status: PdfSignatureStatus.Valid } token
@@ -148,21 +169,49 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// The certificates, OCSP responses and CRLs the signature's VRI dictionary references (§12.8.4.4, Table 262): the entry of the
+    /// security store's <c>VRI</c> dictionary whose key is the base-16 SHA-1 digest of the signature's <c>Contents</c>, zero padding
+    /// included. They are the data another validation used for this signature, and are searched first (§12.8.4.5 a)).
+    /// <see langword="null"/> when the signature has no such entry.
+    /// </summary>
+    private (List<X509Certificate2> Certificates, List<byte[]> Ocsps, List<byte[]> Crls)? ReadValidationRelatedInformation(CosDictionary signature)
+    {
+        if (Resolve(Catalog.TryGetValue(DssName, out CosObject? store) ? store : null) is not CosDictionary dss
+            || Resolve(dss.TryGetValue(VriName, out CosObject? all) ? all : null) is not CosDictionary vri
+            || Resolve(signature.TryGetValue(ContentsName, out CosObject? value) ? value : null) is not CosString contents)
+        {
+            return null;
+        }
+
+        string key = Convert.ToHexString(global::Broadside.Security.Cryptography.IncrementalDigest.HashData(HashAlgorithmName.SHA1, contents.Bytes));
+        foreach (KeyValuePair<CosName, CosObject> entry in vri)
+        {
+            if (string.Equals(entry.Key.Value, key, StringComparison.OrdinalIgnoreCase) && Resolve(entry.Value) is CosDictionary information)
+            {
+                return ReadValidationData(information, VriCertName, VriOcspName, VriCrlName);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The certificates, OCSP responses and CRLs of the document security store (§12.8.4.3, Table 261): streams in the catalog's
     /// <c>DSS</c> dictionary's <c>Certs</c>, <c>OCSPs</c> and <c>CRLs</c> arrays. Entries that are not streams, or certificates that do
-    /// not parse, are left out; the <c>VRI</c> dictionaries are not needed, since every entry of theirs is in these arrays too.
+    /// not parse, are left out.
     /// </summary>
-    private (List<X509Certificate2> Certificates, List<byte[]> Ocsps, List<byte[]> Crls) ReadSecurityStore()
+    private (List<X509Certificate2> Certificates, List<byte[]> Ocsps, List<byte[]> Crls) ReadSecurityStore() =>
+        Resolve(Catalog.TryGetValue(DssName, out CosObject? store) ? store : null) is CosDictionary dss
+            ? ReadValidationData(dss, CertsName, OcspsName, CrlsName)
+            : ([], [], []);
+
+    /// <summary>The certificates, OCSP responses and CRLs in the stream arrays of a security store or of one of its VRI dictionaries.</summary>
+    private (List<X509Certificate2> Certificates, List<byte[]> Ocsps, List<byte[]> Crls) ReadValidationData(CosDictionary dss, CosName certsKey, CosName ocspsKey, CosName crlsKey)
     {
         var certificates = new List<X509Certificate2>();
         var ocsps = new List<byte[]>();
         var crls = new List<byte[]>();
-        if (Resolve(Catalog.TryGetValue(DssName, out CosObject? store) ? store : null) is not CosDictionary dss)
-        {
-            return (certificates, ocsps, crls);
-        }
-
-        foreach (byte[] encoded in Streams(CertsName))
+        foreach (byte[] encoded in Streams(certsKey))
         {
             try
             {
@@ -174,8 +223,8 @@ public sealed partial class PdfDocument
             }
         }
 
-        ocsps.AddRange(Streams(OcspsName));
-        crls.AddRange(Streams(CrlsName));
+        ocsps.AddRange(Streams(ocspsKey));
+        crls.AddRange(Streams(crlsKey));
         return (certificates, ocsps, crls);
 
         IEnumerable<byte[]> Streams(CosName key)

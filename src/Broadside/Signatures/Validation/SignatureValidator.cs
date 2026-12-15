@@ -26,7 +26,8 @@ internal sealed record ValidationParameters(
 /// revocation of each certificate.
 /// </summary>
 /// <remarks>
-/// ISO 32000-2 §12.8.1 (byte range digest; verification), §12.8.3.1 (Table 260), §12.8.3.3.1 (CMS signatures: <c>adbe.pkcs7.detached</c>
+/// ISO 32000-2 §12.8.1 (byte range digest; verification), §12.8.3.1 (Table 260), §12.8.3.2 (PKCS #1 signatures:
+/// <c>adbe.x509.rsa_sha1</c>), §12.8.3.3.1 (CMS signatures: <c>adbe.pkcs7.detached</c>
 /// and the deprecated <c>adbe.pkcs7.sha1</c>), §12.8.3.3.2 (revocation information in the signature), §12.8.3.4 (<c>ETSI.CAdES.detached</c>;
 /// §12.8.3.4.5 to §12.8.3.4.8 for the signing-certificate check, the time in the past and revocation), §12.8.5 (<c>ETSI.RFC3161</c>
 /// document timestamps, whose token's message imprint is the byte range digest); RFC 5652 §5.4 and §5.6; RFC 3161 §2.3, §2.4 and
@@ -43,6 +44,7 @@ internal static class SignatureValidator
     private const string TimeStampingUsage = "1.3.6.1.5.5.7.3.8";
 
     private static readonly CosName SubFilterName = new("SubFilter");
+    private static readonly CosName CertName = new("Cert");
     private static readonly SearchValues<byte> WhiteSpace = SearchValues.Create("\0\t\n\f\r "u8);
 
     /// <summary>Validates the signature dictionary <paramref name="dictionary"/> of <paramref name="field"/>.</summary>
@@ -87,7 +89,7 @@ internal static class SignatureValidator
         CheckGaps(source, range, contents.Bytes, problems);
         if (subFilter == X509RsaSha1)
         {
-            problems.Add(new(PdfSignatureProblemKind.SubFilterUnsupported, "PKCS #1 signatures (adbe.x509.rsa_sha1, deprecated in PDF 2.0) are not validated."));
+            await ValidatePkcs1Async(context, dictionary, contents.Bytes.ToArray(), resolve, parameters, asynchronous, cancellationToken).ConfigureAwait(false);
             return context.Result();
         }
 
@@ -104,9 +106,117 @@ internal static class SignatureValidator
         return context.Result();
     }
 
+    /// <summary>
+    /// Validates a PKCS #1 signature (ISO 32000-2 §12.8.3.2, <c>adbe.x509.rsa_sha1</c>, deprecated in PDF 2.0): <c>Contents</c> is a
+    /// DER octet string holding an RSASSA-PKCS1-v1_5 signature over the byte range, and <c>Cert</c> the signer's certificate chain,
+    /// the signing certificate first (§12.8.1, Table 255). The digest algorithm is the one the signature's DigestInfo names
+    /// (Table 260, footnote a). There is no time-stamp token and no revocation data in such a signature: the path is validated at the
+    /// current time with the document security store's and the options' data.
+    /// </summary>
+    private static async ValueTask ValidatePkcs1Async(
+        Context context,
+        CosDictionary dictionary,
+        byte[] contents,
+        Func<CosObject?, CosObject> resolve,
+        ValidationParameters parameters,
+        bool asynchronous,
+        CancellationToken cancellationToken)
+    {
+        List<PdfSignatureProblem> problems = context.Problems;
+        if (!TryReadPkcs1(contents, out byte[] signature))
+        {
+            // Table 255: "a DER-encoded PKCS #1 binary data object". Another framing is not one this validation can vouch for.
+            problems.Add(new(PdfSignatureProblemKind.SubFilterUnsupported, "The Contents of the adbe.x509.rsa_sha1 signature is not a DER octet string holding a PKCS #1 signature, the only form this validation reads."));
+            return;
+        }
+
+        X509Certificate2[] certificates = LoadCertificates(ReadCertEntry(dictionary, resolve));
+        if (certificates.Length == 0)
+        {
+            problems.Add(new(PdfSignatureProblemKind.SignerCertificateMissing, "The signature dictionary has no Cert entry holding the signer's certificate, which adbe.x509.rsa_sha1 requires (ISO 32000-2 Table 255)."));
+            return;
+        }
+
+        X509Certificate2 signer = certificates[0];
+        context.Signer = signer;
+        SignatureCheck verified = SignatureAlgorithms.VerifyPkcs1Object(
+            signer.PublicKey,
+            signature,
+            algorithm => DigestRange(context.Source, context.ByteRange, algorithm),
+            out HashAlgorithmName? digestAlgorithm,
+            out string? digestOid);
+        context.DigestAlgorithm = digestAlgorithm;
+        switch (verified)
+        {
+            case SignatureCheck.Invalid:
+                problems.Add(new(PdfSignatureProblemKind.SignatureValueInvalid, $"The PKCS #1 signature does not verify over the signed bytes with the key of '{signer.Subject}': the bytes changed after signing, or the signature is not that key's."));
+                break;
+            case SignatureCheck.Unsupported:
+                problems.Add(new(PdfSignatureProblemKind.AlgorithmUnsupported, digestOid is null
+                    ? $"The key of '{signer.Subject}' is not an RSA key; adbe.x509.rsa_sha1 signatures are RSA signatures (ISO 32000-2 Table 260)."
+                    : $"The digest algorithm {digestOid} the PKCS #1 signature names is not supported."));
+                break;
+        }
+
+        X509Certificate2[] pool = [.. certificates, .. parameters.ExtraCertificates];
+        await ValidatePathAsync(context, signer, pool, parameters.Revocation, parameters, asynchronous, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads a PKCS #1 signature object: one primitive DER <c>OCTET STRING</c>, followed only by the zero padding of the
+    /// <c>Contents</c> string.
+    /// </summary>
+    private static bool TryReadPkcs1(byte[] contents, out byte[] signature)
+    {
+        signature = [];
+        try
+        {
+            var reader = new System.Formats.Asn1.AsnReader(contents, System.Formats.Asn1.AsnEncodingRules.DER);
+            if (!reader.PeekTag().HasSameClassAndValue(System.Formats.Asn1.Asn1Tag.PrimitiveOctetString) || reader.PeekTag().IsConstructed)
+            {
+                return false;
+            }
+
+            int length = reader.PeekEncodedValue().Length;
+            signature = reader.ReadOctetString();
+            return signature.Length > 0 && contents.AsSpan(length).IndexOfAnyExcept((byte)0) < 0;
+        }
+        catch (System.Formats.Asn1.AsnContentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The certificates of the signature dictionary's <c>Cert</c> entry: a byte string, or an array of them (Table 255).</summary>
+    private static List<byte[]> ReadCertEntry(CosDictionary dictionary, Func<CosObject?, CosObject> resolve)
+    {
+        var certificates = new List<byte[]>();
+        switch (resolve(dictionary.TryGetValue(CertName, out CosObject? value) ? value : null))
+        {
+            case CosString single:
+                certificates.Add(single.Bytes.ToArray());
+                break;
+            case CosArray array:
+                foreach (CosObject element in array)
+                {
+                    if (resolve(element) is CosString certificate)
+                    {
+                        certificates.Add(certificate.Bytes.ToArray());
+                    }
+                }
+
+                break;
+        }
+
+        return certificates;
+    }
+
     private static async ValueTask ValidateCmsAsync(Context context, CmsSignature cms, ValidationParameters parameters, bool asynchronous, CancellationToken cancellationToken)
     {
         List<PdfSignatureProblem> problems = context.Problems;
+        context.AttributeCertificates = cms.AttributeCertificates;
+        context.HasSignaturePolicy = cms.HasSignaturePolicy;
+        context.SignaturePolicyOid = cms.SignaturePolicyOid;
         SignerCheck check = CheckSigner(cms, algorithm => DigestRange(context.Source, context.ByteRange, algorithm), context.SubFilter, problems);
         context.DigestAlgorithm = check.DigestAlgorithm;
         context.Signer = check.Signer;
@@ -127,6 +237,20 @@ internal static class SignatureValidator
             return;
         }
 
+        if (context.SubFilter == CadesDetached && cms.SigningCertificate is null)
+        {
+            // §12.8.3.4.3 f) and §12.8.3.4.5 a): without the attribute the signer's certificate cannot be compared with it.
+            problems.Add(new(PdfSignatureProblemKind.SigningCertificateAttributeMissing, "The ETSI.CAdES.detached signature has no signing-certificate or signing-certificate-v2 signed attribute (ISO 32000-2 §12.8.3.4.3 f)), so nothing binds it to the signer's certificate."));
+        }
+
+        if (cms.HasSignaturePolicy && (cms.SignaturePolicyOid is not { } policy || !parameters.Options.AcceptedSignaturePolicies.Contains(policy, StringComparer.Ordinal)))
+        {
+            // §12.8.3.4.4: a validator "shall enforce signature policy constraints"; an unknown policy's cannot be.
+            problems.Add(new(PdfSignatureProblemKind.SignaturePolicyNotEnforced, cms.SignaturePolicyOid is null
+                ? "The signature names a signature policy that is implied or cannot be read; its constraints are not enforced (ISO 32000-2 §12.8.3.4.4)."
+                : $"The signature names the signature policy {cms.SignaturePolicyOid}, which the validation options do not accept; its constraints are not enforced (ISO 32000-2 §12.8.3.4.4)."));
+        }
+
         if (cms.TimestampTokens.Count > 0)
         {
             PdfTimestampValidation timestamp = await ValidateTokenAsync(cms.TimestampTokens[0], cms.Signature, parameters, sources, asynchronous, cancellationToken).ConfigureAwait(false);
@@ -142,6 +266,23 @@ internal static class SignatureValidator
             }
         }
 
+        await ValidatePathAsync(context, signer, pool, sources, parameters, asynchronous, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Builds and checks the signer's certificate path at the context's time, finds the trust service that anchors it, and checks the
+    /// revocation of each of its certificates.
+    /// </summary>
+    private static async ValueTask ValidatePathAsync(
+        Context context,
+        X509Certificate2 signer,
+        X509Certificate2[] pool,
+        RevocationSources sources,
+        ValidationParameters parameters,
+        bool asynchronous,
+        CancellationToken cancellationToken)
+    {
+        List<PdfSignatureProblem> problems = context.Problems;
         context.Path = CertificatePath.Build(signer, pool, AnchorsAt(parameters.Options, context.Time, timestamp: false, pool), context.Time, problems, out int anchor);
         if (anchor >= 0
             && parameters.Options.TrustedList is { } list
@@ -765,7 +906,13 @@ internal static class SignatureValidator
 
         public bool Qualified { get; set; }
 
+        public IReadOnlyList<byte[]> AttributeCertificates { get; set; } = [];
+
+        public bool HasSignaturePolicy { get; set; }
+
+        public string? SignaturePolicyOid { get; set; }
+
         public PdfSignatureValidation Result() =>
-            new(field, subFilter, byteRange, CoversWholeFile, DigestAlgorithm, Signer, Signer is null ? [] : Path.Count == 0 ? [Signer] : Path, problems, Time, Timestamp, Revocations, trustService: TrustService, isQualified: Qualified);
+            new(field, subFilter, byteRange, CoversWholeFile, DigestAlgorithm, Signer, Signer is null ? [] : Path.Count == 0 ? [Signer] : Path, problems, Time, Timestamp, Revocations, trustService: TrustService, isQualified: Qualified, attributeCertificates: AttributeCertificates, hasSignaturePolicy: HasSignaturePolicy, signaturePolicyOid: SignaturePolicyOid);
     }
 }

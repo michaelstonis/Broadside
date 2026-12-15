@@ -193,6 +193,58 @@ internal static class SignatureAlgorithms
         }
     }
 
+    /// <summary>
+    /// Verifies a PKCS #1 signature object (ISO 32000-2 §12.8.3.2, <c>adbe.x509.rsa_sha1</c>): an RSASSA-PKCS1-v1_5 signature whose
+    /// <c>DigestInfo</c> "contains an identifier that indicates which algorithm shall be used" (Table 260, footnote a) to digest what
+    /// is signed.
+    /// </summary>
+    /// <param name="key">The signer's public key; only RSA keys sign PKCS #1 objects (Table 260).</param>
+    /// <param name="signature">The signature value.</param>
+    /// <param name="covered">The digest, with a given algorithm, of what the signature covers.</param>
+    /// <param name="digestAlgorithm">The digest algorithm the signature names, when it is one this validation implements.</param>
+    /// <param name="digestOid">The identifier the signature names, when it could be read.</param>
+    /// <returns>
+    /// <see cref="SignatureCheck.Unsupported"/> for a key that is not RSA or a digest that is not implemented;
+    /// <see cref="SignatureCheck.Invalid"/> when the signature is not a PKCS #1 signature of this key over the covered bytes.
+    /// </returns>
+    public static SignatureCheck VerifyPkcs1Object(
+        PublicKey key,
+        ReadOnlySpan<byte> signature,
+        Func<HashAlgorithmName, byte[]> covered,
+        out HashAlgorithmName? digestAlgorithm,
+        out string? digestOid)
+    {
+        digestAlgorithm = null;
+        digestOid = null;
+        if (key.Oid.Value != RsaEncryption || !TryReadRsaKey(key, out byte[] modulus, out byte[] exponent))
+        {
+            return SignatureCheck.Unsupported;
+        }
+
+        if (!ManagedRsa.TryReadPkcs1DigestOid(modulus, exponent, signature, out string oid))
+        {
+            return SignatureCheck.Invalid;
+        }
+
+        digestOid = oid;
+        HashAlgorithmName? named = null;
+        foreach (KeyValuePair<HashAlgorithmName, string> entry in DigestOids)
+        {
+            if (entry.Value == oid)
+            {
+                named = entry.Key;
+            }
+        }
+
+        if (named is not { } digest || !IncrementalDigest.IsSupported(digest))
+        {
+            return SignatureCheck.Unsupported;
+        }
+
+        digestAlgorithm = digest;
+        return Verify(new AlgorithmIdentifier(RsaEncryption, default), digest, key, covered(digest), signature);
+    }
+
     private static SignatureCheck VerifyRsaPkcs1(HashAlgorithmName digestAlgorithm, PublicKey key, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> signature)
     {
         if (!TryReadRsaKey(key, out byte[] modulus, out byte[] exponent) || !DigestOids.TryGetValue(digestAlgorithm, out string? digestOid))

@@ -224,6 +224,40 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Refuses, before anything changes, revocation information a signature cannot carry: any with <c>ETSI.CAdES.detached</c>
+    /// (ISO 32000-2 §12.8.3.3.2 applies to the other sub-filters), and data that is not an OCSP response or a CRL.
+    /// </summary>
+    private static void CheckRevocationInformation(PdfSignatureOptions options)
+    {
+        if (options.OcspResponses.Count == 0 && options.CertificateRevocationLists.Count == 0)
+        {
+            return;
+        }
+
+        if (options.SubFilter == PdfSignatureSubFilter.EtsiCadesDetached)
+        {
+            throw new NotSupportedException(
+                "Revocation information is put in a signature as the adbe-revocationInfoArchival attribute only when its SubFilter is not ETSI.CAdES.detached (ISO 32000-2 §12.8.3.3.2); add it to the document security store with AddValidationData instead.");
+        }
+
+        foreach (byte[] response in options.OcspResponses)
+        {
+            if (response is null || !Signatures.Validation.OcspResponse.TryDecode(response, out _))
+            {
+                throw new ArgumentException("One of the OCSP responses to put in the signature is not a DER-encoded OCSP response (RFC 6960).", nameof(options));
+            }
+        }
+
+        foreach (byte[] list in options.CertificateRevocationLists)
+        {
+            if (list is null || !Signatures.Validation.RevocationList.TryDecode(list, out _))
+            {
+                throw new ArgumentException("One of the CRLs to put in the signature is not a DER-encoded certificate revocation list (RFC 5280).", nameof(options));
+            }
+        }
+    }
+
+    /// <summary>
     /// Places the signature dictionary in its field, writes the incremental update with placeholders, fills in the byte ranges and
     /// hashes them; the document is changed in memory only, and <see cref="PendingSignature.Undo"/> reverts it.
     /// </summary>
@@ -239,7 +273,8 @@ public sealed partial class PdfDocument
         HashAlgorithmName digestAlgorithm = options.DigestAlgorithm ?? CmsSignedData.DefaultDigest(key);
         CmsSignedData.RequireCompatible(key, digestAlgorithm, padding);
         PdfTimestampClient? timestamp = options.TimestampClient;
-        int reserved = CmsSignedData.EstimateLength(key, certificate, chain, timestamp?.TokenSizeEstimate ?? 0);
+        CheckRevocationInformation(options);
+        int reserved = CmsSignedData.EstimateLength(key, certificate, chain, timestamp?.TokenSizeEstimate ?? 0, options.OcspResponses, options.CertificateRevocationLists);
         if (Security is { } security && (security.Integrity != PdfIntegrityStatus.None || security.RequiresIntegrityCode))
         {
             // ISO/TS 32004 §6.5.2: the save keeps the document's MAC, as a pdfMacData unsigned attribute of this signature.
@@ -261,6 +296,12 @@ public sealed partial class PdfDocument
             {
                 features = [.. features, .. TimestampFeatures(VersionedFeatures.SignatureTimestamp, timestamp)];
             }
+
+            if (options.OcspResponses.Count > 0 || options.CertificateRevocationLists.Count > 0)
+            {
+                features = [.. features, VersionedFeatures.SignatureRevocationInformation];
+            }
+
             foreach (VersionedFeature feature in features)
             {
                 RequireSignatureFeature(feature, undo);
@@ -327,7 +368,7 @@ public sealed partial class PdfDocument
             macDigest?.AppendData(bytes.AsSpan(placeholders.ContentsEnd));
             rangeDigest?.AppendData(bytes.AsSpan(0, placeholders.ContentsStart));
             rangeDigest?.AppendData(bytes.AsSpan(placeholders.ContentsEnd));
-            byte[] signedAttributes = CmsSignedData.SignedAttributes(digest.GetHashAndReset(), digestAlgorithm, certificate);
+            byte[] signedAttributes = CmsSignedData.SignedAttributes(digest.GetHashAndReset(), digestAlgorithm, certificate, options.OcspResponses, options.CertificateRevocationLists);
 
             // ISO/TS 32002 §5.1.4: the signed attributes are digested with the message digest's algorithm.
             byte[] toSign = IncrementalDigest.HashData(digestAlgorithm, signedAttributes);

@@ -153,6 +153,21 @@ public enum PdfSignatureProblemKind
     /// ISO 32000-2 §12.8.3.4).
     /// </summary>
     TrustedListExpired,
+
+    /// <summary>
+    /// An <c>ETSI.CAdES.detached</c> signature has no ESS signing-certificate or signing-certificate-v2 signed attribute, so the hash of
+    /// the signer's certificate cannot be compared with it (§12.8.3.4.3 f): the attribute "shall be used as a signed attribute";
+    /// §12.8.3.4.5 a)).
+    /// </summary>
+    SigningCertificateAttributeMissing,
+
+    /// <summary>
+    /// The signature names a signature policy in a signature-policy-identifier signed attribute (the PAdES-E-EPES profile) that the
+    /// caller has not accepted with <see cref="PdfSignatureValidationOptions.AcceptedSignaturePolicies"/>: its constraints are not
+    /// enforced here (§12.8.3.4.4: validation "shall enforce signature policy constraints").
+    /// <see cref="PdfSignatureValidation.SignaturePolicyOid"/> names the policy.
+    /// </summary>
+    SignaturePolicyNotEnforced,
 }
 
 /// <summary>One reason a signature is not valid, with what was found.</summary>
@@ -215,8 +230,14 @@ public sealed class PdfSignatureValidation
         PdfCertificationPermissions? certificationPermissions = null,
         IReadOnlyList<PdfModification>? modifications = null,
         PdfTrustService? trustService = null,
-        bool isQualified = false)
+        bool isQualified = false,
+        IReadOnlyList<byte[]>? attributeCertificates = null,
+        bool hasSignaturePolicy = false,
+        string? signaturePolicyOid = null)
     {
+        AttributeCertificates = attributeCertificates ?? [];
+        HasSignaturePolicy = hasSignaturePolicy;
+        SignaturePolicyOid = signaturePolicyOid;
         TrustService = trustService;
         Field = field;
         FieldName = field.FullyQualifiedName;
@@ -333,6 +354,30 @@ public sealed class PdfSignatureValidation
     public bool IsQualified { get; }
 
     /// <summary>
+    /// Gets the DER encodings of the attribute certificates the CMS object carries with the signer's certificate, as stored; empty when
+    /// there are none. They are read, not validated: what they attest is for the caller to check.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.8.3.3.1 (PDF 1.7): "the specific treatment of attribute certificates and their processing is left to the
+    /// particular signature handlers"; RFC 5652 §10.2.2 and RFC 5755.
+    /// </remarks>
+    public IReadOnlyList<byte[]> AttributeCertificates { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the signature holds a signature-policy-identifier signed attribute: it follows the PAdES-E-EPES
+    /// profile.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.8.3.4.4.</remarks>
+    public bool HasSignaturePolicy { get; }
+
+    /// <summary>
+    /// Gets the object identifier of the signature policy the signature names, or <see langword="null"/> when it names none, the policy
+    /// is implied, or the attribute cannot be read.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.8.3.4.4 and §12.7.5.5, Table 238 (<c>SignaturePolicyOID</c>).</remarks>
+    public string? SignaturePolicyOid { get; }
+
+    /// <summary>
     /// Valid without problems other than warnings, Invalid with one of the kinds before <see cref="PdfSignatureProblemKind.SubFilterUnsupported"/>.
     /// </summary>
     internal static PdfSignatureStatus StatusOf(IReadOnlyList<PdfSignatureProblem> problems) =>
@@ -368,5 +413,5 @@ public sealed class PdfSignatureValidation
         PdfCertificationPermissions? certificationPermissions,
         IReadOnlyList<PdfModification> modifications,
         IReadOnlyList<PdfSignatureProblem> problems) =>
-        new(Field, SubFilter, ByteRange, CoversWholeFile, DigestAlgorithm, SignerCertificate, CertificatePath, [.. Problems, .. problems], ValidationTime, Timestamp, Revocations, signedRevision, certificationPermissions, modifications, TrustService, IsQualified);
+        new(Field, SubFilter, ByteRange, CoversWholeFile, DigestAlgorithm, SignerCertificate, CertificatePath, [.. Problems, .. problems], ValidationTime, Timestamp, Revocations, signedRevision, certificationPermissions, modifications, TrustService, IsQualified, AttributeCertificates, HasSignaturePolicy, SignaturePolicyOid);
 }
