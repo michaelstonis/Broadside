@@ -299,7 +299,6 @@ public sealed class Type1ProgramTests
         Assert.Equal(["FontType1WeightVectorDerived"], Codes(context));
     }
 
-    [Theory]
     [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [0.5] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // an intermediate design
     [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [0]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // two designs on one corner
     [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[900 0] [200 1]]] def\n")] // design coordinates descend
@@ -308,6 +307,8 @@ public sealed class Type1ProgramTests
     [InlineData("TestMM_550_300_", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // more coordinates than axes
     [InlineData("TestMM", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // no coordinates
     [InlineData("550_TestMM", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // none after the underscore
+    // [Theory] comes last, where tools/ConformanceCheck finds it: the brackets in the data above end its attribute scan.
+    [Theory]
     public void A_name_or_design_space_that_gives_no_weights_leaves_the_first_master(string baseFont, string clearText)
     {
         // TN 5015 §3.9: only masters on the corners of the design space have the simple linear weighting; a font with intermediate
