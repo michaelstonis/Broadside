@@ -2,3 +2,37 @@
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfDocument.ValidatePdfX(Broadside.PdfXConformance? conformance = null) -> Broadside.PdfXValidation!
+Broadside.PdfSaveOptions.PdfXConformance.get -> Broadside.PdfXConformance
+Broadside.PdfSaveOptions.PdfXConformance.set -> void
+Broadside.PdfSaveOptions.PdfXOutputIntent.get -> Broadside.PdfXOutputIntent?
+Broadside.PdfSaveOptions.PdfXOutputIntent.set -> void
+Broadside.PdfSaveOptions.WithPdfXConformance(Broadside.PdfXConformance conformance, Broadside.PdfXOutputIntent? outputIntent) -> Broadside.PdfSaveOptions!
+Broadside.PdfXConformance
+Broadside.PdfXConformance.None = 0 -> Broadside.PdfXConformance
+Broadside.PdfXConformance.PdfX1a2003 = 1 -> Broadside.PdfXConformance
+Broadside.PdfXConformance.PdfX4 = 2 -> Broadside.PdfXConformance
+Broadside.PdfXOutputIntent
+Broadside.PdfXOutputIntent.DestinationProfile.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfXOutputIntent.DestinationProfile.init -> void
+Broadside.PdfXOutputIntent.OutputCondition.get -> string?
+Broadside.PdfXOutputIntent.OutputCondition.init -> void
+Broadside.PdfXOutputIntent.OutputConditionIdentifier.get -> string!
+Broadside.PdfXOutputIntent.OutputConditionIdentifier.init -> void
+Broadside.PdfXOutputIntent.PdfXOutputIntent() -> void
+Broadside.PdfXOutputIntent.RegistryName.get -> string!
+Broadside.PdfXOutputIntent.RegistryName.init -> void
+Broadside.PdfXRuleViolation
+Broadside.PdfXRuleViolation.Clause.get -> string!
+Broadside.PdfXRuleViolation.Message.get -> string!
+Broadside.PdfXRuleViolation.Message.init -> void
+Broadside.PdfXRuleViolation.PdfXRuleViolation() -> void
+Broadside.PdfXRuleViolation.PdfXRuleViolation(string! Rule, string! Message) -> void
+Broadside.PdfXRuleViolation.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfXRuleViolation.Reference.init -> void
+Broadside.PdfXRuleViolation.Rule.get -> string!
+Broadside.PdfXRuleViolation.Rule.init -> void
+Broadside.PdfXValidation
+Broadside.PdfXValidation.Conformance.get -> Broadside.PdfXConformance
+static Broadside.Diagnostics.SavingDiagnostics.PdfXNonConformant.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.SavingDiagnostics.PdfXNotIdentified.get -> Broadside.Diagnostics.DiagnosticCode!

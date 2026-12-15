@@ -122,6 +122,8 @@ public static class Corpus
         "icc-rgb-matrix.pdf",
         "icc-lut.pdf",
         "output-intent-cmyk.pdf",
+        "pdfx-cmyk-trimbox.pdf",
+        "pdfx-rgb-transparency.pdf",
         "rendering-intents.pdf",
         "form-xobject-nested.pdf",
         "extgstate-params.pdf",

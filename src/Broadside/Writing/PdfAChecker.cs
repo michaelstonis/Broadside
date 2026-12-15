@@ -289,6 +289,11 @@ internal sealed partial class PdfAChecker
         readMode?.Invoke(checker);
         checker.CheckFile(options);
         checker.CheckOutputIntents();
+        if (readMode is null && options.PdfXConformance != PdfXConformance.None && options.PdfXOutputIntent is { DestinationProfile: { Length: >= 20 } profile })
+        {
+            // Issue #671: a PDF/X save writes its output intent first, and the PDF/A one shares its profile (6.2.3-2).
+            checker._outputSpace = System.Text.Encoding.ASCII.GetString(profile.Span[16..20]);
+        }
         checker.CheckCatalog();
         foreach (PdfPage page in document.Pages)
         {

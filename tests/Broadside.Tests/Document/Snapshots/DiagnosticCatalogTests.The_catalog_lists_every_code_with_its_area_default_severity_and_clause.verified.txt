@@ -152,6 +152,8 @@ Saving	PdfUANonConformant	Warning	ISO 14289-1 (PDF/UA-1); veraPDF validation pro
 Saving	PdfUANotIdentified	Information	ISO 14289-1 (PDF/UA-1); veraPDF validation profiles
 Saving	WellTaggedNonConformant	Warning	Well-Tagged PDF 1.0; veraPDF validation profiles
 Saving	WellTaggedNotDeclared	Information	Well-Tagged PDF 1.0; veraPDF validation profiles
+Saving	PdfXNonConformant	Warning	ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions
+Saving	PdfXNotIdentified	Information	ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions
 Saving	ConformanceOverridden	Information	ISO 19005 (PDF/A); ISO 14289 (PDF/UA)
 Saving	InvoiceNotPdfA3	Warning	ISO 19005-3 §6.8; Factur-X 1.0 and ZUGFeRD 2.x
 Saving	DuplicateObjectsMerged	Information	ISO 32000-2 §7.3.10, §7.5.3

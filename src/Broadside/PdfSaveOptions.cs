@@ -375,6 +375,57 @@ public sealed class PdfSaveOptions
     }
 
     /// <summary>
+    /// Gets or sets the PDF/X conformance level the saved file claims and is checked against, or <see cref="PdfXConformance.None"/>
+    /// (the default) for none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 15930-4 (PDF/X-1a:2003) and ISO 15930-7 (PDF/X-4), which are not in the repository: the rules follow the Ghent Workgroup's
+    /// public descriptions and are not checked against the ISO text (issue #671). The save first checks the document, changing
+    /// nothing: each rule it cannot meet (a page without a trim or art box, encryption, a font not embedded, DeviceRGB or transparency
+    /// in PDF/X-1a, a feature later than the level allows, no output intent, ...) is reported as a <c>PdfXNonConformant</c> warning
+    /// naming the rule. In strict mode the first one throws and nothing is written or changed. In lenient mode the file is saved without
+    /// the PDF/X changes below and without claiming conformance (a <c>PdfXNotIdentified</c> information diagnostic says so). Colour is
+    /// never converted.
+    /// </para>
+    /// <para>
+    /// When every check passes, the save writes the <c>GTS_PDFX</c> output intent of <see cref="PdfXOutputIntent"/> (replacing the
+    /// document's own <c>GTS_PDFX</c> intents; sharing the profile stream of another output intent with the same profile), the
+    /// <c>GTS_PDFXVersion</c> and <c>Trapped</c> entries of the document information dictionary (<c>Trapped</c> kept when it is
+    /// <c>True</c>, else <c>False</c>), the creation date when the document has none and, for PDF/X-4, <c>pdfxid:GTS_PDFXVersion</c> in
+    /// the XMP metadata. PDF/X-1a:2003 writes PDF 1.4 at most and PDF/X-4 PDF 1.6 to 1.7, lowering a new document's 2.0. It combines
+    /// with <see cref="PdfAConformance"/> PDF/A-1, PDF/A-2 and PDF/A-3: both checks run, the output intents share one profile, and the
+    /// version is the lower of the two ceilings.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined level.</exception>
+    public PdfXConformance PdfXConformance
+    {
+        get;
+        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/X conformance level.");
+    }
+
+    /// <summary>
+    /// Gets or sets the printing condition a PDF/X save writes as its <c>GTS_PDFX</c> output intent; <see langword="null"/> (the
+    /// default) to keep the document's own.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.11.5, Table 401; ISO 15930-4 and ISO 15930-7 (not in the repository).</remarks>
+    public PdfXOutputIntent? PdfXOutputIntent { get; set; }
+
+    /// <summary>Sets <see cref="PdfXConformance"/> and <see cref="PdfXOutputIntent"/>.</summary>
+    /// <param name="conformance">The PDF/X conformance level, or <see cref="PdfXConformance.None"/>.</param>
+    /// <param name="outputIntent">The printing condition to write, or <see langword="null"/> to keep the document's <c>GTS_PDFX</c> output intent.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="conformance"/> is not a defined level.</exception>
+    /// <remarks>ISO 15930-4 and ISO 15930-7 (not in the repository); ISO 32000-2 §14.11.5.</remarks>
+    public PdfSaveOptions WithPdfXConformance(PdfXConformance conformance, PdfXOutputIntent? outputIntent)
+    {
+        PdfXConformance = conformance;
+        PdfXOutputIntent = outputIntent;
+        return this;
+    }
+
+    /// <summary>
     /// Gets or sets the PDF/UA conformance the saved file claims and is checked against, or <see cref="PdfUAConformance.None"/> (the
     /// default) for none.
     /// </summary>

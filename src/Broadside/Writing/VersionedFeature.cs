@@ -78,6 +78,8 @@ internal sealed record VersionedFeature(string Name, string Clause, PdfVersion M
 /// <item><term><see cref="EmbeddedFilesTree"/></term><description>1.4 (§7.7.4, Table 32)</description></item>
 /// <item><term><see cref="PdfAOutput"/></term><description>1.4 (§14.11.5, §14.3.2; a PDF/A save, issue #201)</description></item>
 /// <item><term><see cref="PdfUAOutput"/></term><description>1.5 (§14.3.2, §7.7.3.3 Table 31 <c>Tabs</c>; a PDF/UA save, issue #204)</description></item>
+/// <item><term><see cref="PdfXOutput"/></term><description>1.4 (§14.11.5; a PDF/X save, issue #671)</description></item>
+/// <item><term><see cref="PdfX4Output"/></term><description>1.6 (ISO 15930-7, not in the repository; a PDF/X-4 save, issue #671)</description></item>
 /// <item><term><see cref="FileDescription"/></term><description>1.6 (§7.11.3, Table 43, <c>Desc</c>)</description></item>
 /// <item><term><see cref="UnicodeFileName"/></term><description>1.7 (§7.11.3, Table 43, <c>UF</c>)</description></item>
 /// <item><term><see cref="AssociatedFiles"/></term><description>2.0 (§14.13, <c>AF</c> and <c>AFRelationship</c>)</description></item>
@@ -225,6 +227,15 @@ internal static class VersionedFeatures
     /// that of PDF 2.0 (ISO 14289-2 §6.1; WTPDF 1.0 §6.2), written with a PDF 2.0 header (issue #205): PDF 2.0.
     /// </summary>
     public static VersionedFeature PdfUA2Output { get; } = new("PDF/UA-2 or Well-Tagged PDF output (a PDF 2.0 file)", "ISO 32000-2 §7.5.2; ISO 14289-2 §6.1", Pdf20);
+
+    /// <summary>Gets what a PDF/X save writes, a <c>GTS_PDFX</c> output intent (§14.11.5, Table 401): PDF 1.4.</summary>
+    public static VersionedFeature PdfXOutput { get; } = new("PDF/X output (a GTS_PDFX output intent)", "ISO 32000-2 §14.11.5", Pdf14);
+
+    /// <summary>
+    /// Gets what a PDF/X-4 save needs beyond <see cref="PdfXOutput"/>, a file of PDF 1.6 or later (ISO 15930-7, not in the repository,
+    /// issue #671): PDF 1.6.
+    /// </summary>
+    public static VersionedFeature PdfX4Output { get; } = new("PDF/X-4 output (a PDF 1.6 file)", "ISO 32000-2 §7.5.2; ISO 15930-7", Pdf16);
 
     /// <summary>Gets what a PDF/UA save writes, a metadata stream (§14.3.2) and pages' <c>Tabs</c> (§7.7.3.3, Table 31): PDF 1.5.</summary>
     public static VersionedFeature PdfUAOutput { get; } = new("PDF/UA output (a metadata stream and the pages' Tabs order)", "ISO 32000-2 §14.3.2, §7.7.3.3", Pdf15);
