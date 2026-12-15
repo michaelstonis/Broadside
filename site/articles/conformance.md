@@ -33,18 +33,18 @@ These counts are generated from the maps by `tools/ConformanceCheck`, and the do
 | ISO 19005-2:2011 PDF/A-2 output, cited by veraPDF rule identifiers | `iso-19005-2.md` | 11 | 11 | 0 | 0 | 22 |
 | ISO 19005-3:2012 PDF/A-3 output: what it changes from PDF/A-2, cited by veraPDF rule identifiers | `iso-19005-3.md` | 4 | 1 | 0 | 0 | 5 |
 | ISO 19005-4:2020 PDF/A-4 and PDF/A-4f output, based on PDF 2.0, cited by veraPDF rule identifiers | `iso-19005-4.md` | 13 | 10 | 0 | 0 | 23 |
-| ISO 32000-2:2020 PDF 2.0 | `iso-32000-2.md` | 309 | 40 | 17 | 72 | 438 |
+| ISO 32000-2:2020 PDF 2.0 | `iso-32000-2.md` | 312 | 39 | 15 | 72 | 438 |
 | ISO/TS 32001:2022 Extensions to hash algorithms | `iso-ts-32001.md` | 1 | 2 | 2 | 0 | 5 |
 | ISO/TS 32002:2022 Extensions to digital signatures (ECC) | `iso-ts-32002.md` | 2 | 2 | 1 | 0 | 5 |
 | ISO/TS 32003:2023 AES-GCM | `iso-ts-32003.md` | 3 | 0 | 0 | 0 | 3 |
 | ISO/TS 32004:2024 Integrity protection in encrypted documents | `iso-ts-32004.md` | 9 | 0 | 0 | 0 | 9 |
-| ISO/TS 32005:2023 PDF 1.7 and 2.0 structure namespace inclusion | `iso-ts-32005.md` | 0 | 7 | 3 | 0 | 10 |
+| ISO/TS 32005:2023 PDF 1.7 and 2.0 structure namespace inclusion | `iso-ts-32005.md` | 9 | 0 | 0 | 1 | 10 |
 | PDF Declarations | `pdf-declarations.md` | 2 | 0 | 0 | 3 | 5 |
 | Application Note 001 Black Point Compensation | `pdf20-an001.md` | 2 | 0 | 0 | 2 | 4 |
 | Application Note 002 Associated Files | `pdf20-an002.md` | 4 | 0 | 0 | 1 | 5 |
 | Application Note 003 Object Metadata Locations | `pdf20-an003.md` | 3 | 0 | 0 | 0 | 3 |
 | Well-Tagged PDF 1.0 | `wtpdf-1.0.md` | 5 | 3 | 8 | 0 | 16 |
-| **Total** |  | 426 | 95 | 51 | 122 | 694 |
+| **Total** |  | 438 | 87 | 46 | 123 | 694 |
 <!-- conformance-counts:end -->
 
 Every row is resolved for v1. A `done` row names the tests that cover it. An `n/a` row says why: introductory or informative text, a heading split into sub-clauses, viewer or printer behavior, or a feature kept as parse-and-preserve (multimedia, 3D, rich media, XFA and JavaScript are never interpreted, and a round-trip test shows they survive a save unchanged). A `partial` or `not started` row names the open issue that tracks the rest of it (`Tracked by #N`), and the checker fails a row that names none.
