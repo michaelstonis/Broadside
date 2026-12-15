@@ -66,6 +66,60 @@ public sealed class TextReplaceTests
         Assert.Contains("(Name) Tj", RedactionSamples.Content(document, page), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The latent form of the <c>redact</c> fuzz finding of run 48985340419 in text replacement: a match that goes on into an
+    /// operator at a font size of 0 (its glyphs there are zero-sized, each a line of its own in the extracted text, so the query
+    /// crosses lines). A <c>TJ</c> number moves nothing there (§9.4.3, Table 107) though the character spacing advances each glyph
+    /// (§9.4.4), so the number written for a dropped glyph let the glyphs after it move back by its advance. It is now written at a
+    /// size of 1.
+    /// </summary>
+    [Theory]
+    [InlineData("BT /F1 12 Tf 72 700 Td (AB) Tj /F1 0 Tf 20 Tc (CD) Tj /F1 12 Tf 0 Tc (EF) Tj ET", "X")]
+    [InlineData("BT /F1 12 Tf 72 700 Td (AB) Tj /F1 0 Tf 20 Tc (CD) Tj /F1 12 Tf 0 Tc (EF) Tj ET", "")]
+    [InlineData("BT /F1 12 Tf 72 700 Td (AB) Tj /F1 0 Tf 20 Tc 50 Tz [(C) 300 (D)] TJ /F1 12 Tf 0 Tc (EF) Tj ET", "")]
+    [InlineData("BT /F1 12 Tf 72 700 Td (AB) Tj /G0 gs 20 Tc (CD) Tj /F1 12 Tf 0 Tc (EF) Tj ET", "")]
+    public void A_match_glyph_dropped_at_a_font_size_of_0_does_not_move_the_glyphs_after_it(string content, string replacement)
+    {
+        using PdfDocument document = RedactionSamples.Open(content, "/ExtGState << /G0 << /Font [5 0 R 0] >> >>");
+        PdfPage page = document.Pages[0];
+        List<(uint Code, double X, double Y)> before = RedactionEditorTests.Origins(page);
+        Assert.Equal("ABCDEF", string.Concat(before.Select(glyph => (char)glyph.Code)));
+
+        PdfTextEditResult result = page.ReplaceText(Single(page, "B C"), replacement);
+
+        Assert.Equal(1, result.Replaced);
+        Assert.Empty(result.Diagnostics);
+        List<(uint Code, double X, double Y)> after = RedactionEditorTests.Origins(page);
+        Assert.Equal("A" + replacement + "DEF", string.Concat(after.Select(glyph => (char)glyph.Code)));
+        for (int index = 1; index <= 3; index++)
+        {
+            Assert.Equal(before[^index].X, after[^index].X, 3);
+            Assert.Equal(before[^index].Y, after[^index].Y, 3);
+        }
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document));
+        List<(uint Code, double X, double Y)> saved = RedactionEditorTests.Origins(reopened.Pages[0]);
+        for (int index = 1; index <= 3; index++)
+        {
+            Assert.Equal(before[^index].X, saved[^index].X, 3);
+        }
+    }
+
+    [Fact]
+    public void A_match_that_starts_at_a_font_size_of_0_is_declined_and_reported()
+    {
+        // No replacement can be planned at a size of 0, so the text stays and the result says so: deleting is not silent.
+        using PdfDocument document = RedactionSamples.Open("BT /F1 0 Tf 20 Tc 72 700 Td (ABCD) Tj ET");
+        PdfPage page = document.Pages[0];
+        List<(uint Code, double X, double Y)> before = RedactionEditorTests.Origins(page);
+
+        PdfTextEditResult result = page.DeleteText(Single(page, "B"));
+
+        Assert.Equal(0, result.Replaced);
+        Assert.Equal("TextEditNotEncodable", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(before, RedactionEditorTests.Origins(page));
+    }
+
     [Fact]
     public void A_replacement_reads_back_and_the_old_text_is_gone_after_a_save()
     {
