@@ -22,11 +22,6 @@ namespace Broadside.Structure;
 /// </remarks>
 public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStructureElement>
 {
-    private static readonly CosName PlacementName = new("Placement");
-    private static readonly CosName TextDecorationTypeName = new("TextDecorationType");
-    private static readonly CosName PlacementBlock = new("Block");
-    private static readonly CosName PlacementInline = new("Inline");
-
     private readonly StructureContext _context;
     private readonly PdfStructureElement? _parent;
     private readonly bool _parentKnown;
@@ -150,7 +145,7 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
                 return ofType;
             }
 
-            if ((Find(Attributes, StructureNames.Layout, PlacementName) ?? Find(ClassAttributes, StructureNames.Layout, PlacementName)) is CosName placement)
+            if ((Find(Attributes, StructureNames.Layout, StructureNames.Placement) ?? Find(ClassAttributes, StructureNames.Layout, StructureNames.Placement)) is CosName placement)
             {
                 return placement.Value == "Inline" ? PdfStructureCategory.Inline : PdfStructureCategory.Block;
             }
@@ -550,7 +545,22 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(name);
-        return ResolveAttribute(owner, name, null, null);
+        bool decoration = IsTextDecoration(owner, name);
+        int depth = 0;
+        for (PdfStructureElement? element = this; element is not null && depth <= StructureContext.MaxDepth; element = element.Parent, depth++)
+        {
+            if ((Find(element.Attributes, owner, name) ?? Find(element.ClassAttributes, owner, name)) is { } value)
+            {
+                return value;
+            }
+
+            if (!element.PassesDown(owner, name, decoration))
+            {
+                break;
+            }
+        }
+
+        return DefaultAttribute(owner, name);
     }
 
     /// <summary>
@@ -572,7 +582,7 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(format);
-        return ResolveAttribute(owner, name, format, null);
+        return ResolveFormatAttribute(owner, name, format, null);
     }
 
     /// <summary>
@@ -590,7 +600,7 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(format);
-        return ResolveAttribute(owner, name, null, format);
+        return ResolveFormatAttribute(owner, name, null, format);
     }
 
     /// <inheritdoc/>
@@ -675,48 +685,52 @@ public sealed class PdfStructureElement : PdfStructureItem, IEquatable<PdfStruct
         element.ResolvedStandardType is { IsStandard: true } type && type.Namespace.Kind is PdfStructureNamespaceKind.Pdf17 or PdfStructureNamespaceKind.Pdf20 ? type.Name : null;
 
     /// <summary>
-    /// §14.8.5.3: the first of the format's value in <c>A</c> (step 1), the standard owner's in <c>A</c> (step 2), the classes'
-    /// (step 3), the parent's resolved value when the attribute is inherited (step 4), and the default (step 5).
+    /// §14.8.5.3 for an export format: the first of the format's value in <c>A</c> (step 1), the standard owner's in <c>A</c>
+    /// (step 2), the classes' (step 3), the parent's resolved value when the attribute is inherited (step 4), and the default
+    /// (step 5). A walk of its own, so that a program that names no format does not carry the format lookup.
     /// </summary>
-    private CosObject? ResolveAttribute(CosName owner, CosName name, CosName? format, PdfStructureNamespace? formatNamespace)
+    private CosObject? ResolveFormatAttribute(CosName owner, CosName name, CosName? format, PdfStructureNamespace? formatNamespace)
     {
-        bool hasFormat = format is not null || formatNamespace is not null;
-        bool decoration = StructureNames.Layout.Equals(owner) && TextDecorationTypeName.Equals(name);
+        bool decoration = IsTextDecoration(owner, name);
         int depth = 0;
         for (PdfStructureElement? element = this; element is not null && depth <= StructureContext.MaxDepth; element = element.Parent, depth++)
         {
             IReadOnlyList<PdfAttributeObject> own = element.Attributes;
-            if ((hasFormat ? FindFormat(own, name, format, formatNamespace) : null) is { } formatted)
-            {
-                return formatted;
-            }
-
-            if (Find(own, owner, name) is { } value)
+            IReadOnlyList<PdfAttributeObject> classes = element.ClassAttributes;
+            if ((FindFormat(own, name, format, formatNamespace) ?? Find(own, owner, name)
+                ?? FindFormat(classes, name, format, formatNamespace) ?? Find(classes, owner, name)) is { } value)
             {
                 return value;
             }
 
-            IReadOnlyList<PdfAttributeObject> classes = element.ClassAttributes;
-            if (((hasFormat ? FindFormat(classes, name, format, formatNamespace) : null) ?? Find(classes, owner, name)) is { } classValue)
-            {
-                return classValue;
-            }
-
-            // Table 380: TextDecorationType reaches an inline-level element from the element it is directly nested in, and no further
-            // than the block-level element its line is in.
-            if (!(decoration ? element.Category == PdfStructureCategory.Inline : StandardAttributes.IsInheritable(owner, name)))
+            if (!element.PassesDown(owner, name, decoration))
             {
                 break;
             }
         }
 
-        if (StructureNames.Layout.Equals(owner) && PlacementName.Equals(name))
+        return DefaultAttribute(owner, name);
+    }
+
+    private static bool IsTextDecoration(CosName owner, CosName name) =>
+        StructureNames.Layout.Equals(owner) && StructureNames.TextDecorationType.Equals(name);
+
+    /// <summary>
+    /// Step 4: whether what is nested in this element takes the attribute from it. Table 380: <c>TextDecorationType</c> reaches an
+    /// inline-level element from the element it is directly nested in, and no further than the block-level element its line is in.
+    /// </summary>
+    private bool PassesDown(CosName owner, CosName name, bool decoration) =>
+        decoration ? Category == PdfStructureCategory.Inline : StandardAttributes.IsInheritable(owner, name);
+
+    /// <summary>Step 5. Table 378 for <c>Placement</c>: "Default value: Block for BLSEs, Inline for ILSEs."</summary>
+    private CosObject? DefaultAttribute(CosName owner, CosName name)
+    {
+        if (StructureNames.Layout.Equals(owner) && StructureNames.Placement.Equals(name))
         {
-            // Table 378: "Default value: Block for BLSEs, Inline for ILSEs."
             return Category switch
             {
-                PdfStructureCategory.Block => PlacementBlock,
-                PdfStructureCategory.Inline => PlacementInline,
+                PdfStructureCategory.Block => StructureNames.Block,
+                PdfStructureCategory.Inline => StructureNames.Inline,
                 _ => null,
             };
         }

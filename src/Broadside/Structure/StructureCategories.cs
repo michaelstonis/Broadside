@@ -9,25 +9,62 @@ namespace Broadside.Structure;
 /// </remarks>
 internal static class StructureCategories
 {
+    /// <summary>The kind digit of the types that are block level or inline level depending on where they are used.</summary>
+    private const byte ContextualKind = (byte)'5';
+
+    /// <summary>
+    /// The named types, each as its kind digit, its name and a space: the digit is the value of its
+    /// <see cref="PdfStructureCategory"/>, or <see cref="ContextualKind"/>. Bytes in the program image rather than a switch over
+    /// the names, which costs several times the code in every program that resolves an attribute.
+    /// </summary>
+    private static ReadOnlySpan<byte> Kinds =>
+        "0Document 0DocumentFragment "u8
+        + "1Part 1Sect 1Div 1Aside 1NonStruct 1Title 1Art 1BlockQuote 1TOC 1TOCI 1Index 1Private "u8
+        + "2P 2H 2Table 2Caption "u8
+        + "3Sub 3Lbl 3Span 3Em 3Strong 3Ruby 3RB 3RT 3RP 3Warichu 3WT 3WP 3Quote 3Note 3Reference 3BibEntry 3Code "u8
+        + "4LI 4LBody 4TR 4TH 4TD 4THead 4TBody 4TFoot "u8
+        + "5FENote 5Link 5Annot 5Form 5L 5Figure 5Formula 5Artifact "u8;
+
     /// <summary>
     /// The category of standard type <paramref name="type"/> when its type alone decides it; <see langword="null"/> when the type
     /// can be block level or inline level, or is not a standard type of the PDF 1.7 or PDF 2.0 namespace.
     /// </summary>
-    public static PdfStructureCategory? Fixed(string type) => type switch
+    public static PdfStructureCategory? Fixed(string type)
     {
-        "Document" or "DocumentFragment" => PdfStructureCategory.Document,
-        "Part" or "Sect" or "Div" or "Aside" or "NonStruct" or "Title" or "Art" or "BlockQuote" or "TOC" or "TOCI" or "Index" or "Private"
-            => PdfStructureCategory.Grouping,
-        "P" or "H" or "Table" or "Caption" => PdfStructureCategory.Block,
-        "Sub" or "Lbl" or "Span" or "Em" or "Strong" or "Ruby" or "RB" or "RT" or "RP" or "Warichu" or "WT" or "WP"
-            or "Quote" or "Note" or "Reference" or "BibEntry" or "Code" => PdfStructureCategory.Inline,
-        "LI" or "LBody" or "TR" or "TH" or "TD" or "THead" or "TBody" or "TFoot" => PdfStructureCategory.Internal,
-        _ when StandardStructureTypes.IsHn(type) => PdfStructureCategory.Block,
-        _ => null,
-    };
+        int kind = Kind(type) - '0';
+        return kind is >= 0 and < ContextualKind - '0' ? (PdfStructureCategory)kind
+            : kind < 0 && StandardStructureTypes.IsHn(type) ? PdfStructureCategory.Block
+            : null;
+    }
 
     /// <summary>Whether standard type <paramref name="type"/> is block level or inline level depending on where it is used (§14.8.4.1).</summary>
-    public static bool IsContextual(string type) => type is "FENote" or "Link" or "Annot" or "Form" or "L" or "Figure" or "Formula" or "Artifact";
+    public static bool IsContextual(string type) => Kind(type) == ContextualKind;
+
+    /// <summary>The kind digit <see cref="Kinds"/> gives <paramref name="type"/>, or 0 when the table does not name it.</summary>
+    private static int Kind(string type)
+    {
+        ReadOnlySpan<byte> kinds = Kinds;
+        int at = 0;
+        while (at < kinds.Length)
+        {
+            byte kind = kinds[at++];
+            int matched = 0;
+            while (matched < type.Length && kinds[at + matched] != (byte)' ' && kinds[at + matched] == type[matched])
+            {
+                matched++;
+            }
+
+            at += matched;
+            if (matched == type.Length && kinds[at] == (byte)' ')
+            {
+                return kind;
+            }
+
+            at += kinds[at..].IndexOf((byte)' ') + 1;
+        }
+
+        return 0;
+    }
 
     /// <summary>Whether an element of standard type <paramref name="type"/> has no structural meaning, so what is inside it is used where it is (Table 365).</summary>
     public static bool IsTransparent(string type) => type is "NonStruct" or "Private";

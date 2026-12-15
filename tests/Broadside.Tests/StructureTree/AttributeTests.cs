@@ -181,6 +181,61 @@ public sealed class AttributeTests
         Assert.Empty(document.Diagnostics);
     }
 
+    [Fact]
+    public void Every_standard_type_has_the_category_of_its_table()
+    {
+        // The types only the PDF 1.7 namespace has are in the default namespace; every other one is in the PDF 2.0 namespace.
+        (string Type, bool Pdf17, PdfStructureCategory? Category)[] types =
+        [
+            ("Document", false, PdfStructureCategory.Document), ("DocumentFragment", false, PdfStructureCategory.Document),
+            ("Part", false, PdfStructureCategory.Grouping), ("Sect", false, PdfStructureCategory.Grouping),
+            ("Div", false, PdfStructureCategory.Grouping), ("Aside", false, PdfStructureCategory.Grouping),
+            ("NonStruct", false, PdfStructureCategory.Grouping), ("Title", false, PdfStructureCategory.Grouping),
+            ("Art", true, PdfStructureCategory.Grouping), ("BlockQuote", true, PdfStructureCategory.Grouping),
+            ("TOC", true, PdfStructureCategory.Grouping), ("TOCI", true, PdfStructureCategory.Grouping),
+            ("Index", true, PdfStructureCategory.Grouping), ("Private", true, PdfStructureCategory.Grouping),
+            ("P", false, PdfStructureCategory.Block), ("H", false, PdfStructureCategory.Block),
+            ("H1", false, PdfStructureCategory.Block), ("H6", true, PdfStructureCategory.Block),
+            ("H12", false, PdfStructureCategory.Block), ("Table", false, PdfStructureCategory.Block),
+            ("Caption", false, PdfStructureCategory.Block),
+            ("Sub", false, PdfStructureCategory.Inline), ("Lbl", false, PdfStructureCategory.Inline),
+            ("Span", false, PdfStructureCategory.Inline), ("Em", false, PdfStructureCategory.Inline),
+            ("Strong", false, PdfStructureCategory.Inline), ("Ruby", false, PdfStructureCategory.Inline),
+            ("RB", false, PdfStructureCategory.Inline), ("RT", false, PdfStructureCategory.Inline),
+            ("RP", false, PdfStructureCategory.Inline), ("Warichu", false, PdfStructureCategory.Inline),
+            ("WT", false, PdfStructureCategory.Inline), ("WP", false, PdfStructureCategory.Inline),
+            ("Quote", true, PdfStructureCategory.Inline), ("Note", true, PdfStructureCategory.Inline),
+            ("Reference", true, PdfStructureCategory.Inline), ("BibEntry", true, PdfStructureCategory.Inline),
+            ("Code", true, PdfStructureCategory.Inline),
+            ("LI", false, PdfStructureCategory.Internal), ("LBody", false, PdfStructureCategory.Internal),
+            ("TR", false, PdfStructureCategory.Internal), ("TH", false, PdfStructureCategory.Internal),
+            ("TD", false, PdfStructureCategory.Internal), ("THead", false, PdfStructureCategory.Internal),
+            ("TBody", false, PdfStructureCategory.Internal), ("TFoot", false, PdfStructureCategory.Internal),
+
+            // Block level or inline level by where it is used: directly in the document, block level.
+            ("FENote", false, PdfStructureCategory.Block), ("Link", false, PdfStructureCategory.Block),
+            ("Annot", false, PdfStructureCategory.Block), ("Form", false, PdfStructureCategory.Block),
+            ("L", false, PdfStructureCategory.Block), ("Figure", false, PdfStructureCategory.Block),
+            ("Formula", false, PdfStructureCategory.Block), ("Artifact", false, PdfStructureCategory.Block),
+
+            // Not a standard type of the namespace it is in.
+            ("H0", false, null), ("H7", true, null), ("Em", true, null), ("Code", false, null), ("Documents", false, null),
+            ("Par", false, null), ("LB", false, null),
+        ];
+        string kids = string.Join(' ', Enumerable.Range(7, types.Length).Select(static number => $"{number} 0 R"));
+        using PdfDocument document = PdfDocument.Open(TaggedPdf.Build(
+            "/K [5 0 R] /Namespaces [6 0 R]",
+            [
+                $"<< /S /Document /P 4 0 R /NS 6 0 R /K [{kids}] >>",
+                "<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>",
+                .. types.Select(static type => $"<< /S /{type.Type} /P 5 0 R{(type.Pdf17 ? string.Empty : " /NS 6 0 R")} >>"),
+            ]));
+        PdfStructureElement root = Assert.Single(document.StructureTree!.Children);
+
+        Assert.Equal(PdfStructureCategory.Document, root.Category);
+        Assert.Equal(types.Select(static type => (type.Type, type.Category)), root.Children.OfType<PdfStructureElement>().Select(static element => (element.StructureType!.Value, element.Category)));
+    }
+
     private static PdfDocument Open(string attributeObject) => PdfDocument.Open(TaggedPdf.Build("/K [5 0 R]", $"<< /S /P /P 4 0 R /A {attributeObject} >>"));
 
     private static T Single<T>(PdfDocument document)
