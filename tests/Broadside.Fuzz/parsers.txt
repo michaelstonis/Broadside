@@ -35,6 +35,7 @@ Broadside.XmpXmlReader                                  xmp-xml xmp xfdf-import 
 Broadside.Forms.FormData.FdfReader                      fdf-import
 Broadside.Forms.FormData.XfdfReader                     xfdf-import
 Broadside.Forms.PdfXfaData                              xfa-datasets
+Broadside.Forms.SeedValueReader                         signature-validation
 Broadside.Text.HocrReader                               hocr
 Broadside.Text.AltoReader                               alto
 Broadside.Forms.PdfDefaultAppearance                    default-appearance form-fill
