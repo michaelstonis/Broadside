@@ -11,9 +11,15 @@ public sealed class LayoutTableCell : LayoutNode
 {
     private static readonly LayoutTableCell[] NoHeaders = [];
     private List<LayoutTableCell>? _headers;
-    private LayoutTableCell[]? _effectiveHeaders;
-    private LayoutTableCell[]? _rowHeaders;
-    private LayoutTableCell[]? _columnHeaders;
+
+    /// <summary>
+    /// The headers found for the cell, made when the first is asked for: most cells are never asked, and a tree of tables holds
+    /// thousands of cells, so a cell carries one reference for them rather than one each.
+    /// </summary>
+    private FoundHeaders? _found;
+
+    /// <summary>The cell's <c>Scope</c> attribute: 0 for none, else 1 <c>Row</c>, 2 <c>Column</c>, 3 <c>Both</c>.</summary>
+    private byte _scope;
 
     internal LayoutTableCell(PdfStructureElement? element, bool isHeader, int rowSpan, int columnSpan)
         : base(LayoutNodeKind.TableCell, element)
@@ -79,18 +85,35 @@ public sealed class LayoutTableCell : LayoutNode
     {
         get
         {
-            if (Volatile.Read(ref _effectiveHeaders) is { } headers)
+            FoundHeaders found = Found;
+            if (Volatile.Read(ref found.Effective) is { } headers)
             {
                 return headers;
             }
 
             headers = HasHeadersAttribute ? NamedHeaders() : TableHeaders.Find(this);
-            return Interlocked.CompareExchange(ref _effectiveHeaders, headers, null) ?? headers;
+            return Interlocked.CompareExchange(ref found.Effective, headers, null) ?? headers;
         }
     }
 
     /// <summary>The cell's <c>Scope</c> attribute when it has a valid one (Table 384).</summary>
-    internal string? ExplicitScope { get; set; }
+    internal string? ExplicitScope
+    {
+        get => _scope switch
+        {
+            1 => "Row",
+            2 => "Column",
+            3 => "Both",
+            _ => null,
+        };
+        set => _scope = value switch
+        {
+            "Row" => 1,
+            "Column" => 2,
+            "Both" => 3,
+            _ => 0,
+        };
+    }
 
     /// <summary>Whether the cell has a <c>Headers</c> attribute, even one that names no header cell of the tree.</summary>
     internal bool HasHeadersAttribute { get; set; }
@@ -100,9 +123,28 @@ public sealed class LayoutTableCell : LayoutNode
     internal void KeepHeaders(Predicate<LayoutTableCell> keep) => _headers?.RemoveAll(header => !keep(header));
 
     /// <summary>The row headers (or column headers) the implicit algorithm found for the cell, once it has run.</summary>
-    internal LayoutTableCell[]? ImplicitHeaders(bool alongRow) => Volatile.Read(ref alongRow ? ref _rowHeaders : ref _columnHeaders);
+    internal LayoutTableCell[]? ImplicitHeaders(bool alongRow) =>
+        Volatile.Read(ref _found) is { } found ? Volatile.Read(ref alongRow ? ref found.Row : ref found.Column) : null;
 
-    internal void SetImplicitHeaders(bool alongRow, LayoutTableCell[] headers) => Volatile.Write(ref alongRow ? ref _rowHeaders : ref _columnHeaders, headers);
+    internal void SetImplicitHeaders(bool alongRow, LayoutTableCell[] headers)
+    {
+        FoundHeaders found = Found;
+        Volatile.Write(ref alongRow ? ref found.Row : ref found.Column, headers);
+    }
+
+    private FoundHeaders Found
+    {
+        get
+        {
+            if (Volatile.Read(ref _found) is { } found)
+            {
+                return found;
+            }
+
+            found = new FoundHeaders();
+            return Interlocked.CompareExchange(ref _found, found, null) ?? found;
+        }
+    }
 
     /// <summary>The cells <c>Headers</c> names, then those the header cells among them name, and so on (Table 384); each once.</summary>
     private LayoutTableCell[] NamedHeaders()
@@ -120,5 +162,13 @@ public sealed class LayoutTableCell : LayoutNode
         }
 
         return [.. all];
+    }
+
+    /// <summary>What has been found for a cell: its <see cref="EffectiveHeaders"/>, and the implicit algorithm's row and column headers.</summary>
+    private sealed class FoundHeaders
+    {
+        public LayoutTableCell[]? Effective;
+        public LayoutTableCell[]? Row;
+        public LayoutTableCell[]? Column;
     }
 }
