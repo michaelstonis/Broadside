@@ -232,6 +232,27 @@ internal sealed partial class ContentInterpreter
         return NestedRunResult.Ran;
     }
 
+    /// <summary>Gets how much nested content the run has executed (<see cref="ContentOptions.MaxNestedContentLength"/>).</summary>
+    internal long NestedContentLength => _nestedContentLength;
+
+    /// <summary>
+    /// Charges <paramref name="length"/> bytes of nested content that a processor stands in for without running it (a cached Type 3
+    /// glyph replayed, which costs what its recording ran): as <see cref="CanNest"/> and <see cref="RunNested"/> do for a stream, refuses
+    /// it once the run has executed <see cref="ContentOptions.MaxNestedContentLength"/>, reporting <c>ContentNestedLengthExceeded</c>.
+    /// </summary>
+    /// <returns>Whether the processor may stand in for it.</returns>
+    internal bool TryChargeNestedContent(long length)
+    {
+        if (_nestedContentLength >= _maxNestedContentLength)
+        {
+            ReportOverBudget(-1);
+            return false;
+        }
+
+        _nestedContentLength += length;
+        return true;
+    }
+
     /// <summary>Gets the number of streams running (the frames a later <see cref="NestedRunEntry.Conflict"/> indexes).</summary>
     internal int RunningStreamCount => _frames.Count;
 

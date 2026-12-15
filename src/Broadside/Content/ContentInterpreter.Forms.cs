@@ -208,7 +208,15 @@ internal sealed partial class ContentInterpreter
 
         // The appearance is the run's first frame: patterns selected in it start from its state, and it cannot draw itself.
         SetFrame(ref CollectionsMarshal.AsSpan(_frames)[0], form.Stream, matrix);
-        Execute(_context.GetContent(form.Stream).Span);
+        ReadOnlyMemory<byte> content = _context.GetContent(form.Stream);
+
+        // Drawn into a list it shares the budget of (a page's display list), the appearance is nested content of the list: an
+        // annotation listed many times in Annots is drawn, and its appearance run, as many times.
+        if (processor.SharedNestedContentLength is null || TryChargeNestedContent(content.Length + NestedRunCost))
+        {
+            Execute(content.Span);
+        }
+
         End();
     }
 
