@@ -23,3 +23,9 @@ Broadside.PdfTaggedPdfRuleViolation.Standard.init -> void
 Broadside.PdfTaggedPdfValidation
 Broadside.PdfTaggedPdfValidation.Conformance.get -> Broadside.PdfTaggedPdfConformance
 Broadside.PdfTaggedPdfValidation.UsesOnlyPdf17Namespace.get -> bool
+static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
+Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long
+Broadside.Content.ContentOptions.MaxNestedContentLength.set -> void
+Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Content.ContentOptions!
+static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
