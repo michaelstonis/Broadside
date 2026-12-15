@@ -351,7 +351,7 @@ public sealed class ReadingOrderTests
         // gives each run 1 MiB of nested content; every way of reading the page has to stop at that limit, and at the same glyph.
         byte[] file = File.ReadAllBytes(Path.Combine(Corpus.Directory, "..", "Broadside.Fuzz", "Seeds", "structure-tree", "tagged-page-with-form-fan-out.pdf"));
         using PdfDocument document = PdfDocument.Open(file);
-        const long Limit = 1L << 20;
+        const long limit = 1L << 20;
 
         TextPage ordered = document.Pages[0].ExtractText(new TextExtractionOptions().WithArtifacts().WithContentOptions(Limited()));
         TextPage content = document.Pages[0].ExtractText(new TextExtractionOptions().WithArtifacts().WithReadingOrder(TextReadingOrder.Content).WithContentOptions(Limited()));
@@ -359,13 +359,13 @@ public sealed class ReadingOrderTests
         Broadside.Layout.LayoutTree pageLayout = document.Pages[0].ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(Limited()));
 
         // Every nested run counts its length plus 256 bytes, so fewer than 4,096 forms run, each showing at most one glyph.
-        Assert.InRange(content.Glyphs.Count, 1000, (int)(Limit / 256));
+        Assert.InRange(content.Glyphs.Count, 1000, (int)(limit / 256));
         Assert.Equal(content.Glyphs.Count, ordered.Glyphs.Count);
         Assert.InRange(Assert.Single(layout.Pages).Text.Glyphs.Count, 1000, content.Glyphs.Count);
         Assert.Equal(layout.Pages[0].Text.Glyphs.Count, Assert.Single(pageLayout.Pages).Text.Glyphs.Count);
         Assert.Contains("ContentNestedLengthExceeded", Content.ContentPdf.Codes(document.Diagnostics));
 
-        static Broadside.Content.ContentOptions Limited() => new Broadside.Content.ContentOptions().WithMaxNestedContentLength(Limit);
+        static Broadside.Content.ContentOptions Limited() => new Broadside.Content.ContentOptions().WithMaxNestedContentLength(limit);
     }
 
     /// <summary>Runs <paramref name="action"/> on a thread of its own, so it starts with none of this thread's reused extraction state.</summary>
