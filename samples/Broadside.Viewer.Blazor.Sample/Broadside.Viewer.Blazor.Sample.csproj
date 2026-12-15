@@ -98,6 +98,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Broadside.Viewer.Blazor/Broadside.Viewer.Blazor.csproj" />
     <ProjectReference Include="../../src/Broadside.Layout/Broadside.Layout.csproj" />
+    <ProjectReference Include="../../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
     <ProjectReference Include="../../src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
   </ItemGroup>
 
