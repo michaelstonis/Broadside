@@ -29,7 +29,6 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 ## Text extraction and tagged PDF
 
 - **Tagged PDF reading.** Words divided by a soft hyphen are not joined; annotations are not placed in the logical reading order and `ReversedChars` is not applied; implicit table headers and continued lists are not linked; `Lang`, `Alt` and `E` on marked content (rather than on structure elements) are not applied; pronunciation hints are not read. [#529](https://github.com/michaelstonis/Broadside/issues/529)
-- **Structure validation.** The nesting rules of the standard structure elements (Annex L) and the structure namespace rules of ISO/TS 32005 are not checked. [#528](https://github.com/michaelstonis/Broadside/issues/528)
 
 ## Conformance output
 

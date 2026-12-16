@@ -130,6 +130,16 @@ Passing is necessary for PDF/UA, not sufficient. `IsConformant` means no rule th
 
 A full check still needs a person, or a validator such as veraPDF for the rules not covered.
 
+## Validating the structure tree
+
+`ValidateTaggedPdf` checks the structure tree of any document against the tagged PDF rules of ISO 32000-2, whether or not the file claims PDF/UA. It changes nothing. It reports:
+
+- an element nested where the standard does not allow it, such as a paragraph directly in a list or a second `THead` in a table. The rule names the pair, as in `ISO 32000-2 Annex L L-P`, and `Reference` is the element.
+- a structure type that is neither standard nor role mapped to a standard type, a namespace the structure tree root does not list, `H` mixed with numbered headings, and attributes on element types they do not apply to.
+- a document that is not marked as tagged, or has no structure tree.
+
+Each violation carries its `Standard` and `Clause`. A file that declares ISO/TS 32005 (`PdfDeclaration.StructureNamespaceInclusion`) is also held to that document's rules for mixing the PDF 1.7 and PDF 2.0 structure namespaces; pass `PdfTaggedPdfConformance.NamespaceInclusion` to apply them to any file. `RulesNotChecked` lists what is left to a full validator.
+
 ## Writing PDF/A
 
 A PDF/A save adds what the profile needs (an output intent and XMP metadata with the PDF/A identification) and checks the rest, such as embedded fonts, and identifies the file only when it conforms:

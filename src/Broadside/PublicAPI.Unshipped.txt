@@ -7,6 +7,27 @@ Broadside.PdfPage.UsesTransparency(Broadside.Content.ContentOptions! options) ->
 Broadside.Rendering.DisplayGroup.AlphaIsShape.get -> bool
 Broadside.Rendering.DisplayGroupKind.Text = 3 -> Broadside.Rendering.DisplayGroupKind
 Broadside.Rendering.IRenderingBackend.SetAlphaIsShape(bool alphaIsShape) -> void
+const Broadside.PdfDeclaration.StructureNamespaceInclusion = "https://pdfa.org/declarations#iso32005" -> string!
+Broadside.PdfDocument.ValidateTaggedPdf(Broadside.PdfTaggedPdfConformance? conformance = null) -> Broadside.PdfTaggedPdfValidation!
+Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfConformance.NamespaceInclusion = 1 -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfConformance.TaggedPdf = 0 -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfRuleViolation
+Broadside.PdfTaggedPdfRuleViolation.Clause.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Clause.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Message.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Message.init -> void
+Broadside.PdfTaggedPdfRuleViolation.PdfTaggedPdfRuleViolation() -> void
+Broadside.PdfTaggedPdfRuleViolation.PdfTaggedPdfRuleViolation(string! Rule, string! Message) -> void
+Broadside.PdfTaggedPdfRuleViolation.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfTaggedPdfRuleViolation.Reference.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Rule.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Rule.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Standard.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Standard.init -> void
+Broadside.PdfTaggedPdfValidation
+Broadside.PdfTaggedPdfValidation.Conformance.get -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfValidation.UsesOnlyPdf17Namespace.get -> bool
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long

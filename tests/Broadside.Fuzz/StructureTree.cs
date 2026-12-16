@@ -165,6 +165,10 @@ internal static class StructureTree
             CheckReadingOrder(page);
         }
 
+        // Tagged-PDF validation (issue #528) walks the same tree against the containment table: it ends and reports, never throws.
+        _ = document.ValidateTaggedPdf(PdfTaggedPdfConformance.TaggedPdf).Violations.Count;
+        _ = document.ValidateTaggedPdf(PdfTaggedPdfConformance.NamespaceInclusion).Violations.Count;
+
         CheckLayout(document.ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(RunOptions())));
         if (document.Pages.Count > 0)
         {
