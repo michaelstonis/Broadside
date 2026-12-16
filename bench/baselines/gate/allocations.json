@@ -244,6 +244,8 @@
     "Broadside.Benchmarks.IccLutConversionBenchmarks.ConvertCmykBytes(Space: \"CS0\")": 0,
     "Broadside.Benchmarks.IccLutConversionBenchmarks.ConvertCmykBytes(Space: \"CS1\")": 0,
     "Broadside.Benchmarks.IccLutConversionBenchmarks.ConvertCmykBytes(Space: \"OutputIntent\")": 0,
+    "Broadside.Benchmarks.IccMultiProcessConversionBenchmarks.ConvertBytes(Profile: \"mpe-cmyk.icc\")": 0,
+    "Broadside.Benchmarks.IccMultiProcessConversionBenchmarks.ConvertBytes(Profile: \"mpe-rgb.icc\")": 0,
     "Broadside.Benchmarks.ImageImportBenchmarks.Read(Input: \"bmp\")": 160,
     "Broadside.Benchmarks.ImageImportBenchmarks.Read(Input: \"gif\")": 1000,
     "Broadside.Benchmarks.ImageImportBenchmarks.Read(Input: \"tiff-deflate\")": 9144,

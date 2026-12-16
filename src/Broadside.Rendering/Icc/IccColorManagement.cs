@@ -194,7 +194,7 @@ public sealed class IccColorManagement : IColorManagement
         _ => PdfColorSpaceFamily.DeviceRgb,
     };
 
-    /// <summary>The output intent's profile as a CMYK destination for the intent, when it is one with BToA tags.</summary>
+    /// <summary>The output intent's profile as a CMYK destination for the intent, when it is one with BToD or BToA tags.</summary>
     private IccProfile? OutputProfile(PdfIccBasedColorSpace output, RenderingIntent intent)
     {
         if (output.ProfileHeader!.DataColorSpace != "CMYK")
@@ -203,7 +203,7 @@ public sealed class IccColorManagement : IColorManagement
         }
 
         ProfileEntry entry = Find(output.GetProfileData().Span);
-        return entry.Profile is { } profile && profile.SelectBToA(intent) is not null ? profile : null;
+        return entry.Profile is { } profile && profile.HasDeviceTable(intent) ? profile : null;
     }
 
     private ProfileEntry Find(ReadOnlySpan<byte> data)

@@ -8,16 +8,18 @@ namespace Broadside.Rendering.Icc;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The source's tags for the intent take a colour to the PCS (ICC.1:2022 §8.10.2: an AToB tag, else matrix/TRC); the PCS colour, as
-/// media-relative D50 PCSXYZ, is adjusted; the destination's tags for the intent take it to device values (a BToA tag, else the
-/// inverse of the matrix/TRC model, Annex F.3 Equations F.7 to F.10, with the curves inverted by Annex F.1).
+/// The source's tags for the intent take a color to the PCS (ICC.1:2022 §8.10.2: a DToB tag, else an AToB tag, else matrix/TRC);
+/// the PCS color, as media-relative D50 PCSXYZ, is adjusted; the destination's tags for the intent take it to device values (a
+/// BToD tag, else a BToA tag, else the inverse of the matrix/TRC model, Annex F.3 Equations F.7 to F.10, with the curves inverted
+/// by Annex F.1).
 /// </para>
 /// <para>
 /// The adjustment: for the ICC-absolute colorimetric intent, the source's PCS white scaled to its actual medium white and the
 /// destination's back (§6.3.2.2, Equations 1 and 4), with the actual white of each profile (<see cref="IccProfile.ActualWhitePoint"/>),
-/// so a display destination shows a source medium against its own white; with black point compensation (ISO 32000-2 §8.6.5.9,
-/// ISO 18619, see <see cref="IccBlackPoint"/>), each tristimulus value scaled and offset so the source black point lands on the
-/// destination's while the PCS white stays; otherwise nothing.
+/// so a display destination shows a source medium against its own white; a <c>DToB3</c> or <c>BToD3</c> tag, whose PCS is
+/// ICC-absolute already (§6.2.3), takes the place of that profile's media white scaling; with black point compensation
+/// (ISO 32000-2 §8.6.5.9, ISO 18619, see <see cref="IccBlackPoint"/>), each tristimulus value scaled and offset so the source
+/// black point lands on the destination's while the PCS white stays; otherwise nothing.
 /// </para>
 /// <para>ICC.1:2022 Annex F.2.</para>
 /// <para>ISO 32000-2 §8.6.5.5 and §8.6.5.8.</para>
@@ -36,19 +38,26 @@ internal abstract class IccTransform
 
     /// <summary>Builds the transform from a profile that has tags to convert by to a profile with a BToA tag or matrix/TRC tags.</summary>
     /// <param name="source">The source profile (any <see cref="IccProfileModel"/> but <see cref="IccProfileModel.Other"/>).</param>
-    /// <param name="destination">The destination profile: RGB matrix/TRC, or any profile with a BToA tag for the intent.</param>
+    /// <param name="destination">The destination profile: RGB matrix/TRC, or any profile with a BToD or BToA tag for the intent.</param>
     /// <param name="intent">The rendering intent.</param>
     /// <param name="blackPointCompensation">Whether black point compensation applies (never under the absolute intent).</param>
     /// <returns>The transform.</returns>
     public static IccTransform Create(IccProfile source, IccProfile destination, RenderingIntent intent, bool blackPointCompensation)
     {
         PcsAdjustment adjustment = PcsAdjustment.Create(source, destination, intent, blackPointCompensation);
-        if (destination.SelectBToA(intent) is { } output)
+        IccMultiProcess? device = destination.SelectBToD(intent);
+        IccLut? output = device is null ? destination.SelectBToA(intent) : null;
+        if (device is not null || output is not null)
         {
-            return new IccToLutTransform(source, destination, output, intent, adjustment);
+            return new IccToLutTransform(source, destination, output, device, intent, adjustment);
         }
 
         IccMatrixOutput matrixOutput = destination.MatrixOutput;
+        if (source.SelectDToB(intent) is { } elements)
+        {
+            return new IccMultiProcessTransform(source, elements, matrixOutput, adjustment);
+        }
+
         return source.SelectAToB(intent) is { } lut
             ? new IccLutTransform(source, lut, matrixOutput, adjustment)
             : IccMatrixTransform.Create(source, matrixOutput, adjustment);
@@ -107,7 +116,22 @@ internal readonly struct PcsAdjustment
         {
             CieXyz from = source.ActualWhitePoint;
             CieXyz to = destination.ActualWhitePoint;
-            return new PcsAdjustment([from.X / to.X, from.Y / to.Y, from.Z / to.Z], [0, 0, 0]);
+            double[] absolute = [from.X / to.X, from.Y / to.Y, from.Z / to.Z];
+
+            // A DToB3 tag gives ICC-absolute values, the media-relative ones times the media white over the PCS white (Equation 4),
+            // and a BToD3 tag takes them (§6.2.3): that factor is undone on the source side and applied on the destination side, so
+            // without a chad tag (actual white = media white) the profile's media white point drops out, as §6.2.3 requires.
+            if (source.SelectDToB(intent) is not null && source.HasAbsoluteDToB)
+            {
+                Scale(absolute, CieXyz.D50, source.MediaWhitePoint);
+            }
+
+            if (destination.SelectBToD(intent) is not null && destination.HasAbsoluteBToD)
+            {
+                Scale(absolute, destination.MediaWhitePoint, CieXyz.D50);
+            }
+
+            return new PcsAdjustment(absolute, [0, 0, 0]);
         }
 
         if (!blackPointCompensation)
@@ -141,6 +165,20 @@ internal readonly struct PcsAdjustment
         }
 
         return new PcsAdjustment(scale, offset);
+    }
+
+    /// <summary>Multiplies each scale by one white over another, where both are positive.</summary>
+    private static void Scale(double[] scale, CieXyz numerator, CieXyz denominator)
+    {
+        ReadOnlySpan<double> over = [numerator.X, numerator.Y, numerator.Z];
+        ReadOnlySpan<double> under = [denominator.X, denominator.Y, denominator.Z];
+        for (int i = 0; i < 3; i++)
+        {
+            if (over[i] > 0 && under[i] > 0)
+            {
+                scale[i] *= over[i] / under[i];
+            }
+        }
     }
 
     /// <summary>The scale of a tristimulus value (0 X, 1 Y, 2 Z).</summary>
@@ -329,26 +367,95 @@ internal sealed class IccLutTransform : IccTransform
     }
 }
 
-/// <summary>Any source to a destination's BToA tag: the source to PCSXYZ, the adjustment, the PCS encoded for the destination, its table.</summary>
-/// <remarks>ICC.1:2022 §10.10, §10.11 and §10.13 (the BToA table), §6.3.4.2 (its PCS encoding).</remarks>
+/// <summary>
+/// A source with a DToB tag to a matrix/TRC destination: the tag's elements, the PCS as XYZ, one matrix and offset, and the inverted
+/// curves.
+/// </summary>
+/// <remarks>
+/// ICC.1:2022 §10.16 (the elements, see <see cref="IccMultiProcess"/>), §6.3.4.2 (the float32Number PCS encoding: the PCS values
+/// themselves) and CIE L*a*b* to XYZ relative to the D50 PCS white.
+/// </remarks>
+internal sealed class IccMultiProcessTransform : IccTransform
+{
+    private readonly IccMultiProcess _elements;
+    private readonly bool _lab;
+    private readonly float[] _matrix;
+    private readonly float[] _offset;
+    private readonly float[][] _output;
+
+    public IccMultiProcessTransform(IccProfile profile, IccMultiProcess elements, IccMatrixOutput output, in PcsAdjustment adjustment)
+    {
+        _elements = elements;
+        _lab = profile.Header.ConnectionSpace == "Lab ";
+        (_matrix, _offset) = PcsToLinear(output, adjustment);
+        _output = output.InverseCurves;
+    }
+
+    /// <inheritdoc/>
+    public override int InputCount => _elements.InputCount;
+
+    /// <inheritdoc/>
+    public override int OutputCount => 3;
+
+    /// <inheritdoc/>
+    public override void Convert(ReadOnlySpan<float> source, Span<float> destination, int count)
+    {
+        Span<float> scratch = stackalloc float[2 * IccClut.MaxChannels];
+        Span<float> pcs = stackalloc float[3];
+        float[] m = _matrix;
+        float[] o = _offset;
+        float[] red = _output[0];
+        float[] green = _output[1];
+        float[] blue = _output[2];
+        int inputs = _elements.InputCount;
+        for (int i = 0; i < count; i++)
+        {
+            _elements.ToConnection(source.Slice(i * inputs, inputs), pcs, _lab, scratch);
+            float x = pcs[0];
+            float y = pcs[1];
+            float z = pcs[2];
+            if (_lab)
+            {
+                IccPcs.LabToXyz(x, y, z, out x, out y, out z);
+            }
+
+            Span<float> rgb = destination.Slice(3 * i, 3);
+            rgb[0] = IccTables.Lookup(red, (m[0] * x) + (m[1] * y) + (m[2] * z) + o[0]);
+            rgb[1] = IccTables.Lookup(green, (m[3] * x) + (m[4] * y) + (m[5] * z) + o[1]);
+            rgb[2] = IccTables.Lookup(blue, (m[6] * x) + (m[7] * y) + (m[8] * z) + o[2]);
+        }
+    }
+}
+
+/// <summary>
+/// Any source to a destination's BToD or BToA tag: the source to PCSXYZ, the adjustment, then the destination's elements on the PCS
+/// values, or its table on the PCS encoded for it.
+/// </summary>
+/// <remarks>
+/// ICC.1:2022 §10.16 (the BToD elements), §10.10, §10.11 and §10.13 (the BToA table), §6.3.4.2 (the PCS encodings of each).
+/// </remarks>
 internal sealed class IccToLutTransform : IccTransform
 {
     private readonly IccProfile _source;
-    private readonly RenderingIntent _sourceIntent;
+    private readonly RenderingIntent _intent;
     private readonly bool _sourceLab;
-    private readonly IccLut _output;
+    private readonly IccLut? _output;
+    private readonly IccMultiProcess? _elements;
     private readonly bool _destinationLab;
     private readonly float[] _scale;
     private readonly float[] _offset;
 
-    public IccToLutTransform(IccProfile source, IccProfile destination, IccLut output, RenderingIntent intent, in PcsAdjustment adjustment)
+    public IccToLutTransform(IccProfile source, IccProfile destination, IccLut? output, IccMultiProcess? elements, RenderingIntent intent, in PcsAdjustment adjustment)
     {
         _source = source;
 
-        // The absolute intent's white scaling is the adjustment's, so the source converts media-relative.
-        _sourceIntent = intent == RenderingIntent.AbsoluteColorimetric ? RenderingIntent.RelativeColorimetric : intent;
+        // The source converts by its tags alone (media-relative, or ICC-absolute from a DToB3 tag): the absolute intent's white
+        // scaling is the adjustment's.
+        _intent = intent;
         _sourceLab = source.Header.ConnectionSpace == "Lab ";
         _output = output;
+        _elements = elements;
+        OutputCount = elements?.OutputCount ?? output!.OutputCount;
         _destinationLab = destination.Header.ConnectionSpace == "Lab ";
         _scale = [(float)adjustment.Scale(0), (float)adjustment.Scale(1), (float)adjustment.Scale(2)];
         _offset = [(float)adjustment.Offset(0), (float)adjustment.Offset(1), (float)adjustment.Offset(2)];
@@ -358,7 +465,7 @@ internal sealed class IccToLutTransform : IccTransform
     public override int InputCount => Math.Max(_source.Header.ComponentCount, 1);
 
     /// <inheritdoc/>
-    public override int OutputCount => _output.OutputCount;
+    public override int OutputCount { get; }
 
     /// <inheritdoc/>
     public override void Convert(ReadOnlySpan<float> source, Span<float> destination, int count)
@@ -370,7 +477,7 @@ internal sealed class IccToLutTransform : IccTransform
         int outputs = OutputCount;
         for (int i = 0; i < count; i++)
         {
-            _source.TryConvertToConnectionSpace(source.Slice(i * inputs, inputs), pcs, _sourceIntent);
+            _source.TryConvertByTags(source.Slice(i * inputs, inputs), pcs, _intent);
             if (_sourceLab)
             {
                 IccPcs.LabToXyz(pcs[0], pcs[1], pcs[2], out pcs[0], out pcs[1], out pcs[2]);
@@ -386,8 +493,16 @@ internal sealed class IccToLutTransform : IccTransform
                 IccPcs.XyzToLab(pcs[0], pcs[1], pcs[2], out pcs[0], out pcs[1], out pcs[2]);
             }
 
-            IccPcs.Encode(_output.Kind, _destinationLab, pcs, normalized);
-            _output.Evaluate(normalized, destination.Slice(i * outputs, outputs), scratch);
+            Span<float> device = destination.Slice(i * outputs, outputs);
+            if (_elements is not null)
+            {
+                _elements.ToDevice(pcs, device, scratch);
+            }
+            else
+            {
+                IccPcs.Encode(_output!.Kind, _destinationLab, pcs, normalized);
+                _output.Evaluate(normalized, device, scratch);
+            }
         }
     }
 }
