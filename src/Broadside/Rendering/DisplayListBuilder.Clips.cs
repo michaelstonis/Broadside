@@ -15,6 +15,7 @@ internal sealed partial class DisplayListBuilder
     /// </remarks>
     public override void IntersectClip(in ClipEvent clip, ContentContext context)
     {
+        CloseTextGroup();
         if (clip.Kind == ClipKind.Text)
         {
             IntersectTextClip(clip, context.Document.Caches);

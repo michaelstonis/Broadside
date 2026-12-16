@@ -61,7 +61,9 @@ public sealed partial class SoftwareRasterizer
 
             _scan.Reset(_width, _height);
             StrokeCulled(path, style);
+            UseShape(stroke: true);
             PaintTiling(pattern, FillRule.NonZero, _strokeCompositor, _deviceParameters.StrokeOverprint);
+            UseShape(stroke: false);
         }
 
         /// <summary>Paints the shape in the scan converter with the pattern's tiles.</summary>

@@ -160,7 +160,9 @@ public sealed partial class SoftwareRasterizer
                         _toDevice = ctm;
                         _scan.Reset(_width, _height);
                         _stroker.Stroke(ToUserSpace(outline, glyphToUser), run.StrokeStyle, ctm);
+                        UseShape(stroke: true);
                         PaintSolid(FillRule.NonZero, stroke, _strokeCompositor, _strokeInk);
+                        UseShape(stroke: false);
                     }
                 }
             }

@@ -63,6 +63,12 @@ internal sealed partial class DisplayListBuilder
             && state.StrokeColor.ColorSpace.Family != PdfColorSpaceFamily.Pattern;
         ColorConversion conversion = ColorConversion.FromState(state, DeviceColorModel.Rgb);
 
+        // §9.3.8: with text knockout on, the glyphs of a text object are the elements of one non-isolated knockout group.
+        if (fills || strokes)
+        {
+            OpenTextGroup(state, context.DefaultColorSpaces, fills, strokes);
+        }
+
         // §11.7.4.4: a glyph both filled and stroked is one object, as if in a non-isolated knockout group.
         int group = fills && strokes ? OpenFillAndStrokeGroup(state, context.DefaultColorSpaces, default) : -1;
         int firstGlyph = _glyphCount;
@@ -83,6 +89,7 @@ internal sealed partial class DisplayListBuilder
             int outline = _substitute is not null && glyphId == 0 ? InternPath(default) : InternOutline(program, glyphId, context.Document.Caches);
             AppendGlyph(new DisplayGlyph(glyphId, glyph.TextMatrix, scale, outline));
             CloseGlyphGroup(group, firstGlyph, state);
+            NoteTextGroupGlyph(firstGlyph, state, strokes);
             return;
         }
 
@@ -97,16 +104,24 @@ internal sealed partial class DisplayListBuilder
         }
 
         CloseGlyphGroup(group, firstGlyph, state);
+        NoteTextGroupGlyph(firstGlyph, state, strokes);
     }
 
     /// <summary>Closes the implicit group of a filled and stroked glyph, bounded by the glyphs' outlines and the stroke's reach.</summary>
     private void CloseGlyphGroup(int group, int firstGlyph, in GraphicsState state)
     {
-        if (group < 0)
+        if (group >= 0)
         {
-            return;
+            CloseFillAndStrokeGroup(group, GlyphBounds(firstGlyph, state));
         }
+    }
 
+    /// <summary>
+    /// The bounds, in user space, of the glyphs of the run recorded last from <paramref name="firstGlyph"/> on: their outlines widened
+    /// by the stroke's reach when they are stroked; the default rectangle when they have no finite outline.
+    /// </summary>
+    private PdfRectangle GlyphBounds(int firstGlyph, in GraphicsState state, bool strokes = true)
+    {
         DisplayGlyphRun run = _glyphRuns[_glyphRunCount - 1];
         double left = double.PositiveInfinity;
         double bottom = double.PositiveInfinity;
@@ -128,11 +143,10 @@ internal sealed partial class DisplayListBuilder
             }
         }
 
-        double reach = StrokeReach(state);
-        PdfRectangle bounds = double.IsFinite(left + right + bottom + top)
+        double reach = strokes ? StrokeReach(state) : 0;
+        return double.IsFinite(left + right + bottom + top)
             ? new PdfRectangle(left - reach, bottom - reach, right + reach, top + reach)
             : default;
-        CloseFillAndStrokeGroup(group, bounds);
     }
 
     /// <summary>Appends a glyph to the open run.</summary>

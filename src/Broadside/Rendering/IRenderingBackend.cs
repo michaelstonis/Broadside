@@ -214,6 +214,32 @@ public interface IRenderingBackend
     /// </remarks>
     void SetCompositing(double strokeAlpha, double fillAlpha, BlendMode blendMode);
 
+    /// <summary>
+    /// Sets whether the alpha constants of <see cref="SetCompositing"/> are shape or opacity: the alpha is shape flag (<c>AIS</c>).
+    /// The default does nothing.
+    /// </summary>
+    /// <param name="alphaIsShape">
+    /// <see langword="true"/> when the alpha constants are the constant shape f<sub>k</sub>, <see langword="false"/> when they are
+    /// the constant opacity q<sub>k</sub>. Always false when both alphas are 1.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §11.6.4.4, §11.3.7.2 and §11.4.6. A paint's alpha is the same product either way (α = f × q), so the flag changes
+    /// nothing a backend composites onto a page or into an ordinary group. It matters where shape and opacity are used apart: in a
+    /// knockout group a paint replaces what earlier elements left in proportion to its shape, so a constant that is shape lets the
+    /// earlier elements show through in the proportion 1 − f<sub>k</sub>, where a constant that is opacity replaces them entirely
+    /// under the paint's shape. A backend that does not keep shape and opacity apart need not implement this member.
+    /// </para>
+    /// <para>
+    /// A replay starts with the flag off; the call arrives after every <see cref="SetCompositing"/>, and <see cref="SaveState"/>
+    /// and <see cref="RestoreState"/> save and restore the flag with the alpha constants. A group's own alpha carries its flag in
+    /// <see cref="DisplayGroup.AlphaIsShape"/>.
+    /// </para>
+    /// </remarks>
+    void SetAlphaIsShape(bool alphaIsShape)
+    {
+    }
+
     /// <summary>Sets the soft mask the paints that follow composite through, or removes it (<see cref="DisplaySoftMask.IsNone"/>).</summary>
     /// <param name="mask">The mask: its group's list in mask space, how values derive from it, its backdrop and transfer function.</param>
     /// <remarks>

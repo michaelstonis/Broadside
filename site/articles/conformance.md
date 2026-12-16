@@ -33,7 +33,7 @@ These counts are generated from the maps by `tools/ConformanceCheck`, and the do
 | ISO 19005-2:2011 PDF/A-2 output, cited by veraPDF rule identifiers | `iso-19005-2.md` | 11 | 11 | 0 | 0 | 22 |
 | ISO 19005-3:2012 PDF/A-3 output: what it changes from PDF/A-2, cited by veraPDF rule identifiers | `iso-19005-3.md` | 4 | 1 | 0 | 0 | 5 |
 | ISO 19005-4:2020 PDF/A-4 and PDF/A-4f output, based on PDF 2.0, cited by veraPDF rule identifiers | `iso-19005-4.md` | 13 | 10 | 0 | 0 | 23 |
-| ISO 32000-2:2020 PDF 2.0 | `iso-32000-2.md` | 309 | 40 | 17 | 72 | 438 |
+| ISO 32000-2:2020 PDF 2.0 | `iso-32000-2.md` | 312 | 38 | 16 | 72 | 438 |
 | ISO/TS 32001:2022 Extensions to hash algorithms | `iso-ts-32001.md` | 1 | 2 | 2 | 0 | 5 |
 | ISO/TS 32002:2022 Extensions to digital signatures (ECC) | `iso-ts-32002.md` | 2 | 2 | 1 | 0 | 5 |
 | ISO/TS 32003:2023 AES-GCM | `iso-ts-32003.md` | 3 | 0 | 0 | 0 | 3 |
