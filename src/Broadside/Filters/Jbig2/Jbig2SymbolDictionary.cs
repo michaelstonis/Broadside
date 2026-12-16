@@ -297,13 +297,17 @@ internal sealed class Jbig2SymbolDictionary
         return decoded;
     }
 
-    /// <summary>Table 16: one generic region, continuing the segment's GB contexts.</summary>
+    /// <summary>
+    /// Table 16: one generic region, continuing the segment's GB contexts. When the region stops because the data ran out long before
+    /// (<see cref="Jbig2GenericRegion.MaxPixelsPastEnd"/>), the coder is marked <see cref="Jbig2Coder.Invalid"/>, so the symbol is
+    /// not kept and decoding stops.
+    /// </summary>
     private static Jbig2Image DecodeDirect(ref Jbig2Coder coder, SymbolContext context, int width, int height)
     {
         var symbol = new Jbig2Image(width, height);
-        if (width > 0 && height > 0)
+        if (width > 0 && height > 0 && !Jbig2GenericRegion.Decode(ref coder.Mq, coder.Statistics.Generic, context.Generic, symbol.View, default))
         {
-            Jbig2GenericRegion.Decode(ref coder.Mq, coder.Statistics.Generic, context.Generic, symbol.View, default);
+            coder.Invalid = true;
         }
 
         return symbol;
