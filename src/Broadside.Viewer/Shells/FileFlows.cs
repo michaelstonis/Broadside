@@ -1,6 +1,6 @@
 using Broadside.Security;
 
-namespace Broadside.Viewer.WinForms;
+namespace Broadside.Viewer;
 
 /// <summary>
 /// What the view's file flows need apart from its framework (issue #664): the password prompt's message, the options a
@@ -11,7 +11,7 @@ internal sealed class FileFlows
     private DocumentSession? _announced;
 
     /// <summary>The prompt's message: why the password is asked for, and for which document.</summary>
-    public static string PasswordMessage(string? documentName, PdfPasswordFailure failure, int attempt, IViewerStrings? strings, System.Globalization.CultureInfo? culture)
+    public static string PasswordMessage(string? documentName, PdfPasswordFailure failure, int attempt, IViewerStrings? strings = null, System.Globalization.CultureInfo? culture = null)
     {
         culture ??= System.Globalization.CultureInfo.CurrentUICulture;
         string named = documentName is { Length: > 0 } name

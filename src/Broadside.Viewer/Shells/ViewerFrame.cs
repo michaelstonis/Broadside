@@ -1,10 +1,11 @@
 using Broadside.Graphics;
 
-namespace Broadside.Viewer.WinForms;
+namespace Broadside.Viewer;
 
 /// <summary>
 /// One composed frame: what the view shows, in device pixels, built by the <see cref="ViewerController"/> on the UI thread and drawn by
-/// the view's <c>OnPaint</c>. It holds no Windows Forms type, so the controller and its tests stay free of the framework.
+/// the view's paint (WPF's <c>OnRender</c>, Windows Forms' <c>OnPaint</c>). It holds no framework type, so the controller and its
+/// tests stay free of the framework.
 /// </summary>
 internal sealed class ViewerFrame
 {
