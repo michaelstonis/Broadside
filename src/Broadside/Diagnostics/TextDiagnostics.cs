@@ -56,6 +56,11 @@ public static class TextDiagnostics
     public static DiagnosticCode CidToUnicodeResourceInvalid { get; } = new(nameof(CidToUnicodeResourceInvalid), DiagnosticArea.Text, DiagnosticSeverity.Information, "ISO 32000-2 §9.10.2",
         "A CID to Unicode table supplied by the font resolver deviates from the CMap file format. What could be read is used.");
 
+    /// <summary>Gets the <c>TextGlyphLimitExceeded</c> code.</summary>
+    /// <remarks>ISO 32000-2 §14.8.2.4</remarks>
+    public static DiagnosticCode TextGlyphLimitExceeded { get; } = new(nameof(TextGlyphLimitExceeded), DiagnosticArea.Text, DiagnosticSeverity.Warning, "ISO 32000-2 §14.8.2.4",
+        "Text extraction reached its limit of 1,048,576 glyphs, which a form XObject painted many times can reach from a small file. The further glyphs are not extracted.");
+
     /// <summary>Gets the <c>OcrBoundsInvalid</c> code.</summary>
     /// <remarks>hOCR 1.2, the <c>bbox</c> property; ALTO, the <c>HPOS</c>, <c>VPOS</c>, <c>WIDTH</c> and <c>HEIGHT</c> of a <c>String</c>.</remarks>
     public static DiagnosticCode OcrBoundsInvalid { get; } = new(nameof(OcrBoundsInvalid), DiagnosticArea.Text, DiagnosticSeverity.Warning, "hOCR 1.2 bbox; ALTO String",
@@ -84,6 +89,7 @@ public static class TextDiagnostics
         TextUcs2CmapMissing,
         TextUnicodeUnmapped,
         CidToUnicodeResourceInvalid,
+        TextGlyphLimitExceeded,
         OcrBoundsInvalid,
         OcrPageSizeInvalid,
         OcrConfidenceInvalid,

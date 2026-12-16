@@ -180,6 +180,39 @@ public sealed class TextExtractionTests
     }
 
     [Fact]
+    public void A_word_whose_glyph_corners_lie_more_than_the_largest_number_apart_keeps_a_finite_quad_that_holds_them()
+    {
+        // Fuzz finding (1.1.0-rc.1 run 49326226119, text-extraction): a skewed text matrix near 1.8E+308 gave a glyph whose quad
+        // corners were each finite but more than the largest number apart. The word and line bounds squared the matrix's x axis to
+        // infinity (so its direction became zero) and measured corner to corner (Infinity), and Infinity times zero made the word
+        // quad NaN. Now the direction is scaled before squaring, and a box whose corners still overflow falls back to the box along
+        // the page axes, which is finite because the glyph corners are.
+        string a = "9" + new string('0', 307);
+        string c = "17" + new string('0', 307);
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            ContentPdf.HelveticaResources,
+            $"BT /F1 1 Tf {a} 0 {c} 1 0 0 Tm (a) Tj ET BT /F1 12 Tf 72 700 Td (d) Tj ET",
+            ContentPdf.Helvetica));
+
+        TextPage text = document.Pages[0].ExtractText();
+
+        Assert.Equal("a\nd", text.PlainText);
+        Quad glyph = text.Glyphs[0].Quad;
+        PathPoint[] corners = [glyph.BottomLeft, glyph.BottomRight, glyph.TopRight, glyph.TopLeft];
+        Assert.All(corners, point => Assert.True(double.IsFinite(point.X) && double.IsFinite(point.Y), $"glyph quad {glyph}"));
+        Assert.True(corners.Max(point => point.X) - corners.Min(point => point.X) > double.MaxValue, $"glyph quad {glyph}");
+        foreach (Quad quad in new[] { text.Words[0].Quad, text.Lines[0].Quad })
+        {
+            Assert.Equal(new PathPoint(corners.Min(point => point.X), corners.Min(point => point.Y)), quad.BottomLeft);
+            Assert.Equal(new PathPoint(corners.Max(point => point.X), corners.Max(point => point.Y)), quad.TopRight);
+        }
+
+        // The ordinary word after it keeps its box on the baseline: d's advance and Helvetica's ascent and descent.
+        AssertPoint(72, 700 - (0.207 * 12), text.Words[1].Quad.BottomLeft);
+        AssertPoint(72 + (0.556 * 12), 700 + (0.718 * 12), text.Words[1].Quad.TopRight);
+    }
+
+    [Fact]
     public void Glyphs_of_a_form_xobject_shown_inside_an_artifact_are_artifacts_and_lie_where_the_form_matrix_puts_them()
     {
         string form = ContentPdf.Stream("BT /F1 10 Tf (f) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Matrix [2 0 0 2 10 20] /Resources << /Font << /F1 5 0 R >> >>");
@@ -262,6 +295,23 @@ public sealed class TextExtractionTests
         Assert.Equal(square.FontSize, box.Width, Precision);
         Assert.Equal(0.75 * square.FontSize, box.Height, Precision);
         Assert.Equal(square.Origin.Y, box.Bottom, Precision);
+    }
+
+    [Fact]
+    public void Extraction_keeps_at_most_its_glyph_limit_and_reports_the_rest_once()
+    {
+        // A 4,096-glyph form painted 300 times shows 1,228,800 glyphs from a 6 KB file, within the nested content limit; the
+        // layout-detection inputs of the fifth 1.1.0-rc.1 fuzz run showed 2.9 million glyphs this way and ran out of memory.
+        string form = ContentPdf.Stream(
+            $"BT /F1 1 Tf ({new string('x', 4096)}) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 6 0 R >> >>");
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            "/XObject << /F 5 0 R >>", string.Concat(Enumerable.Repeat("/F Do ", 300)), form, ContentPdf.Helvetica));
+
+        TextPage text = document.Pages[0].ExtractText();
+
+        Assert.Equal(1 << 20, text.Glyphs.Count);
+        Assert.Equal(1 << 20, text.Text.Length);
+        Assert.Single(document.Diagnostics, diagnostic => diagnostic.Code == "TextGlyphLimitExceeded");
     }
 
     private static void AssertPoint(double x, double y, PathPoint actual)
