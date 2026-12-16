@@ -13,6 +13,9 @@ articles:
   - {path: accessibility-and-conformance.md, title: "Accessibility and conformance"}
   - {path: viewers.md, title: "Viewers"}
   - {path: migration.md, title: "Migration"}
+  - {path: migrating-from-pdfsharp.md, title: "Migrating from PDFsharp"}
+  - {path: migrating-from-itext.md, title: "Migrating from iText"}
+  - {path: migrating-from-pdfpig.md, title: "Migrating from PdfPig"}
   - {path: architecture.md, title: "Architecture"}
   - {path: roadmap.md, title: "Roadmap"}
   - {path: performance.md, title: "Performance"}

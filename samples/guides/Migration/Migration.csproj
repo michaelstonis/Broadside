@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The migration guides (site/articles/migrating-from-pdfsharp.md, migrating-from-itext.md and migrating-from-pdfpig.md): the
+    Broadside side of each task those guides map, one region per task. It writes most of its input files; two come from the
+    corpus.
+  -->
+  <PropertyGroup>
+    <AssemblyName>Broadside.Samples.Migration</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Broadside/Broadside.csproj" />
+    <ProjectReference Include="../../../src/Broadside.Layout/Broadside.Layout.csproj" />
+    <ProjectReference Include="../../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
+    <ProjectReference Include="../../../src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(CorpusDirectory)text-standard14.pdf" Link="text-standard14.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(CorpusDirectory)startxref-wrong.pdf" Link="damaged.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Broadside.BuilderSamples/assets/logo.png" Link="logo.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -188,7 +188,7 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 
 **1.x, stable:** the public API follows Semantic Versioning with no breaking changes within 1.x, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.1.0 is the first stable release ([versioning and support](https://michaelstonis.github.io/Broadside/articles/versioning/)).
 
-**Next:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
+**Next:** text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
 
 ## Documentation
 
