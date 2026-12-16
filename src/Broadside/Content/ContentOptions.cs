@@ -16,9 +16,13 @@ public sealed class ContentOptions
     /// <summary>The default of <see cref="MaxNestingDepth"/>: 50.</summary>
     public const int DefaultMaxNestingDepth = 50;
 
+    /// <summary>The default of <see cref="MaxNestedContentLength"/>: 64 MiB.</summary>
+    public const long DefaultMaxNestedContentLength = 64L << 20;
+
     private int _maxOperands = DefaultMaxOperands;
     private int _maxSaveDepth = DefaultMaxSaveDepth;
     private int _maxNestingDepth = DefaultMaxNestingDepth;
+    private long _maxNestedContentLength = DefaultMaxNestedContentLength;
 
     /// <summary>
     /// Gets or sets the most operands held for one operator, the elements of array and dictionary operands included. When more are
@@ -65,6 +69,29 @@ public sealed class ContentOptions
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _maxNestingDepth = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how much nested content one run may execute: form XObjects, tiling pattern cells, Type 3 glyph descriptions, soft
+    /// masks and appearances, each run counting its decoded length plus 256 bytes. Once the run has executed this much, a further
+    /// nested stream is not run, with one <c>ContentNestedLengthExceeded</c> diagnostic. Default 64 MiB.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §8.10.1, §8.7.3, §9.6.4, §11.6.5. A form runs again at every <c>Do</c> that paints it, so a form painted many
+    /// times, or forms that paint each other many times at each level, would otherwise make a file of a few kilobytes run gigabytes
+    /// of content. The stream that crosses the limit still runs to its end. A display list counts a cached Type 3 glyph's replay as
+    /// the nested content its description ran, and shares one budget between the page's content and every annotation appearance
+    /// drawn on it (each appearance counting as nested content), so an annotation listed many times cannot multiply it either.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public long MaxNestedContentLength
+    {
+        get => _maxNestedContentLength;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _maxNestedContentLength = value;
         }
     }
 
@@ -192,6 +219,17 @@ public sealed class ContentOptions
     public ContentOptions WithMaxNestingDepth(int maxNestingDepth)
     {
         MaxNestingDepth = maxNestingDepth;
+        return this;
+    }
+
+    /// <summary>Sets <see cref="MaxNestedContentLength"/>.</summary>
+    /// <param name="maxNestedContentLength">The limit in bytes, positive.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxNestedContentLength"/> is not positive.</exception>
+    /// <remarks>ISO 32000-2 §8.10.1.</remarks>
+    public ContentOptions WithMaxNestedContentLength(long maxNestedContentLength)
+    {
+        MaxNestedContentLength = maxNestedContentLength;
         return this;
     }
 

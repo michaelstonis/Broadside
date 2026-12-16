@@ -92,6 +92,12 @@ public sealed partial class SoftwareRasterizer : IDisposable
         set => _backend.Stroker.CullsRuns = value;
     }
 
+    /// <summary>
+    /// Gets the number of outline edges this rasterizer's own paints have given its scan converter since it was made
+    /// (<see cref="ScanlineRasterizer.EdgesAdded"/>): the work of filling and stroking, for tests that bound it without a clock.
+    /// </summary>
+    internal long EdgesScanned => _backend.EdgesScanned;
+
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 
@@ -646,6 +652,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         /// <summary>Gets the stroker of this backend's paths.</summary>
         public Stroker Stroker => _stroker;
+
+        /// <summary>Gets the number of edges the scan converter of this backend was given.</summary>
+        public long EdgesScanned => _scan.EdgesAdded;
 
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {
