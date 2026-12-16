@@ -226,23 +226,21 @@ internal sealed class RedactionEditor : ContentEditor
         bool unit = false;
         if (hit)
         {
+            // A TJ number moves by n/1000 of the font size (Table 107), so at a size of 0 it cannot move at all, while the spacing
+            // still advances each glyph (§9.4.4). The removed glyph's advance is then moved at a size of 1, between Tf operators
+            // that select the font at 1 and set it back.
             double size = context.State.FontSize;
-            double scaling = context.State.HorizontalScaling;
-            double advance = glyph.IsVertical ? glyph.AdvanceY : glyph.AdvanceX;
-            double scale = glyph.IsVertical ? size : size * scaling;
-            adjustment = scale == 0 ? double.NaN : -advance * 1000 / scale;
-            if (!double.IsFinite(adjustment))
+            adjustment = TextAdvance.Adjustment(glyph.IsVertical ? glyph.AdvanceY : glyph.AdvanceX, size, context.State.HorizontalScaling, glyph.IsVertical, out unit);
+            if (unit)
             {
-                // A TJ number moves by n/1000 of the font size (Table 107), so at a size of 0 it cannot move at all, while the
-                // spacing still advances each glyph (§9.4.4). The removed glyph's advance is moved at a size of 1, between Tf
-                // operators that select the font at 1 and set it back.
-                adjustment = 0;
-                double unitScale = glyph.IsVertical ? 1 : scaling;
-                if (advance != 0 && unitScale != 0 && glyph.Font is { } unitFont)
+                if (glyph.Font is { } unitFont)
                 {
                     UnitFont(unitFont, size);
-                    adjustment = -advance * 1000 / unitScale;
-                    unit = true;
+                }
+                else
+                {
+                    unit = false;
+                    adjustment = 0;
                 }
             }
 
@@ -273,32 +271,19 @@ internal sealed class RedactionEditor : ContentEditor
 
         PdfDocument document = _session.Document;
         CosDictionary? fonts = document.Resolve(_resources is not null && _resources.TryGetValue(FontNames.Font, out CosObject? value) ? value : null) as CosDictionary;
-        if (fonts is not null)
+        _unitSize = size;
+        _unitFont = TextAdvance.FindFontName(document, fonts, font);
+        if (_unitFont is not null)
         {
-            foreach (KeyValuePair<CosName, CosObject> pair in fonts)
-            {
-                if (ReferenceEquals(document.Resolve(pair.Value), font.Dictionary))
-                {
-                    _unitFont = pair.Key;
-                    _unitSize = size;
-                    return;
-                }
-            }
+            return;
         }
 
         CosDictionary resources = Shallow(_resources);
         CosDictionary copy = Shallow(fonts);
-        CosName name;
-        for (int suffix = 0; copy.ContainsKey(name = new CosName("RedactionFont" + suffix)); suffix++)
-        {
-        }
-
-        copy[name] = font.Reference is { } reference ? reference : font.Dictionary;
+        _unitFont = TextAdvance.AddFontName(copy, "RedactionFont", font);
         resources[FontNames.Font] = copy;
         _owner[KnownNames.Resources] = resources;
         _resources = resources;
-        _unitFont = name;
-        _unitSize = size;
     }
 
     public override void PaintPath(in PathEvent path, ContentContext context)
@@ -798,8 +783,7 @@ internal sealed class RedactionEditor : ContentEditor
     private void ReplaceWithAdvance(int index, ContentContext context)
     {
         ref readonly GraphicsState state = ref context.State;
-        double scale = _textVertical ? state.FontSize : state.FontSize * state.HorizontalScaling;
-        if (state.Font is { } font && !double.IsFinite(1000 / scale) && (_textVertical || state.HorizontalScaling != 0))
+        if (state.Font is { } font && TextAdvance.NeedsUnitFont(_textCode, _textStart, _textVertical, context))
         {
             UnitFont(font, state.FontSize);
         }
