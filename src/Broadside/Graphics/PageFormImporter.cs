@@ -158,52 +158,48 @@ internal static class PageFormImporter
     /// </summary>
     private static byte[] ReadContent(PdfDocument source, PdfPage page, bool keepStructure)
     {
-        List<CosStream> streams = [];
         switch (source.Resolve(page.Dictionary.GetValueOrDefault(KnownNames.Contents)))
         {
             case CosStream stream:
-                streams.Add(stream);
-                break;
+                RequireDecodable(source, stream);
+                return Balance(source.DecodeStream(stream).Span, keepStructure);
             case CosArray array:
+                bool any = false;
                 foreach (CosObject item in array)
                 {
                     if (source.Resolve(item) is CosStream part)
                     {
-                        streams.Add(part);
+                        RequireDecodable(source, part);
+                        any = true;
                     }
                 }
 
-                break;
-        }
+                if (!any)
+                {
+                    return [];
+                }
 
-        if (streams.Count == 0)
+                // Joined as a run of the page joins them: one stream named many times is held to the decoded length limit, with a diagnostic. The
+                // join ends each part with a line feed; the last part's is left to the balancing, which ends the content with one.
+                ReadOnlySpan<byte> joined = ContentsJoin.Read(source, array, page.Reference).Span;
+                return Balance(joined is [.. var content, (byte)'\n'] ? content : joined, keepStructure);
+            default:
+                return [];
+        }
+    }
+
+    private static void RequireDecodable(PdfDocument source, CosStream stream)
+    {
+        if (source.Streams.CryptFilter.IsLocked(stream.Dictionary))
         {
-            return [];
+            throw new NotSupportedException(
+                "A content stream is encrypted with a crypt filter the source document was opened without the key to; the page cannot be made into a form.");
         }
 
-        var joined = new ArrayBufferWriter<byte>();
-        foreach (CosStream stream in streams)
+        if (!source.Streams.CanDecode(stream.Dictionary))
         {
-            if (source.Streams.CryptFilter.IsLocked(stream.Dictionary))
-            {
-                throw new NotSupportedException(
-                    "A content stream is encrypted with a crypt filter the source document was opened without the key to; the page cannot be made into a form.");
-            }
-
-            if (!source.Streams.CanDecode(stream.Dictionary))
-            {
-                throw new NotSupportedException("A content stream of the page uses a filter this engine does not decode; the page cannot be made into a form.");
-            }
-
-            if (joined.WrittenCount > 0)
-            {
-                joined.Write("\n"u8);
-            }
-
-            joined.Write(source.DecodeStream(stream).Span);
+            throw new NotSupportedException("A content stream of the page uses a filter this engine does not decode; the page cannot be made into a form.");
         }
-
-        return Balance(joined.WrittenSpan, keepStructure);
     }
 
     private static byte[] Balance(ReadOnlySpan<byte> content, bool keepStructure)

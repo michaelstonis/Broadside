@@ -264,6 +264,24 @@ public sealed class DisplayListType3Tests
                 .Select(static line => line["fill nonzero ".Length..line.IndexOf(" |", StringComparison.Ordinal)]));
     }
 
+    [Fact]
+    public void A_replayed_glyph_charges_the_nested_content_its_description_ran()
+    {
+        // A cached glyph's replay stands for running its description again (§9.6.4), so it counts against the nested content a run
+        // may execute (ContentOptions.MaxNestedContentLength) as running it would: its length plus 256 bytes. Otherwise a long
+        // description shown a million times would build a list a million descriptions long from one run. Here 1,000 shows with room
+        // for 100 runs of the 25-byte description: 100 squares, and the rest of the shows draw nothing.
+        string description = "600 0 d0 0 0 600 600 re f";
+        using PdfDocument document = PdfDocument.Open(Type3Page(string.Empty, "BT /T3 10 Tf (" + new string('a', 1000) + ") Tj ET"));
+        var options = new Broadside.Content.ContentOptions().WithMaxNestedContentLength(100 * (description.Length + 256));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList(options).Replay(recorder);
+
+        Assert.Equal(100, recorder.Operations.Count(static line => line.StartsWith("fill", StringComparison.Ordinal)));
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+    }
+
     /// <summary>
     /// A page showing <c>a</c> in Type 3 fonts <c>/F{fonts}</c> down to <c>/F1</c>, which share one d0 description (object 5): a
     /// 1000-unit square, then <c>(aa)</c> at 10 points in <c>/N</c>, the next font (the last font's <c>/N</c> is itself).

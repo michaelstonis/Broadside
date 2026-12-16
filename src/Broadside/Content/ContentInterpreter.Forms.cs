@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Broadside.Graphics;
 using Broadside.Objects;
@@ -207,7 +208,15 @@ internal sealed partial class ContentInterpreter
 
         // The appearance is the run's first frame: patterns selected in it start from its state, and it cannot draw itself.
         SetFrame(ref CollectionsMarshal.AsSpan(_frames)[0], form.Stream, matrix);
-        Execute(_context.GetContent(form.Stream).Span);
+        ReadOnlyMemory<byte> content = _context.GetContent(form.Stream);
+
+        // Drawn into a list it shares the budget of (a page's display list), the appearance is nested content of the list: an
+        // annotation listed many times in Annots is drawn, and its appearance run, as many times.
+        if (processor.SharedNestedContentLength is null || TryChargeNestedContent(content.Length + NestedRunCost))
+        {
+            Execute(content.Span);
+        }
+
         End();
     }
 
@@ -259,7 +268,18 @@ internal sealed partial class ContentInterpreter
         {
             Report(ContentIssue.NestingTooDeep, offset, "Form XObjects, Type 3 glyphs, patterns or soft masks nest deeper than the limit; the innermost is not run.");
         }
+        else if (result == NestedRunResult.OverBudget)
+        {
+            ReportOverBudget(offset);
+        }
     }
+
+    /// <summary>Reports that a nested stream did not run because the run spent <see cref="ContentOptions.MaxNestedContentLength"/>.</summary>
+    private void ReportOverBudget(int offset) =>
+        Report(
+            ContentIssue.NestedLengthExceeded,
+            offset,
+            string.Create(CultureInfo.InvariantCulture, $"The run has executed {_maxNestedContentLength} bytes of nested content, its limit; this form, pattern, glyph or soft mask is not run."));
 
     private void EnsureRunning()
     {
