@@ -397,16 +397,34 @@ internal sealed class DocumentSanitizer
         }
     }
 
+    /// <summary>Whether a dictionary is an action (§12.6.2, Table 196): it names an action type or is typed <c>Action</c>.</summary>
+    private bool IsAction(CosDictionary dictionary) => dictionary.ContainsKey(S) || NameOf(dictionary, TypeKey) == "Action";
+
     /// <summary>
-    /// Whether an <c>A</c> or <c>PA</c> entry is an action (§12.6.2): it names an action type or is typed <c>Action</c>, or its owner is
+    /// Whether an <c>A</c> or <c>PA</c> entry is an action (§12.6.2): it names an action type or is typed <c>Action</c> (or is an array
+    /// holding one), or its owner is
     /// an annotation (other than a movie annotation, whose <c>A</c> is an activation dictionary, §13.4) or an outline item. A
     /// structure element's attributes and a measure's area format, also named <c>A</c>, are neither.
     /// </summary>
     private bool IsActionEntry(CosDictionary owner, CosObject value)
     {
-        if (Resolve(value) is CosDictionary action && (action.ContainsKey(S) || NameOf(action, TypeKey) == "Action"))
+        switch (Resolve(value))
         {
-            return true;
+            case CosDictionary action when IsAction(action):
+                return true;
+            case CosArray array:
+                // A damaged file's array of actions in an A entry (a page's mangled AA in a sanitize fuzz finding of the sixth 1.1.0-rc.1
+                // run): a lenient viewer may perform the actions in it, so it is pruned as a sequence. A structure element's attribute
+                // objects (§14.7.6) and a measure's number formats (§12.9, Table 268), the arrays A also names, hold no S or Action type.
+                foreach (CosObject item in array)
+                {
+                    if (Resolve(item) is CosDictionary listed && IsAction(listed))
+                    {
+                        return true;
+                    }
+                }
+
+                break;
         }
 
         bool annotation = (NameOf(owner, TypeKey) == "Annot" || (owner.ContainsKey(Subtype) && owner.ContainsKey(Rect))) && NameOf(owner, Subtype) != "Movie";

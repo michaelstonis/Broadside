@@ -192,6 +192,31 @@ public sealed class SanitizeTests
     }
 
     /// <summary>
+    /// A page whose damaged <c>A</c> entry is an array holding a script among numbers (the <c>sanitize</c> fuzz finding of the sixth
+    /// 1.1.0-rc.1 run, a mutation of <c>actions-preserved.pdf</c> whose page <c>AA</c> lost a letter and its closing bracket): an array
+    /// with an action in it is pruned as a sequence, while an array of structure attributes (§14.7.6), which holds none, is kept.
+    /// </summary>
+    [Fact]
+    public void A_script_in_an_array_under_a_page_a_entry_is_removed_and_attribute_arrays_are_kept()
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /A [0 0 10 4 0 R] /Q << /A [<< /O /Layout /Placement /Block >>] >> >>",
+            "<< /S /JavaScript /JS (app.alert\\(1\\);) >>",
+        ];
+        using PdfDocument document = PdfDocument.Open(Pdf(objects));
+        PdfSanitization result = document.Sanitize(new PdfSanitizeOptions().WithActions(PdfSanitizeActions.All));
+        using PdfDocument reopened = PdfDocument.Open(Save(document, result.CreateSaveOptions()));
+
+        Assert.Contains(result.Removed, line => line.StartsWith("JavaScript actions: ", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReachableDictionaries(reopened), dictionary => reopened.Resolve(dictionary.GetValueOrDefault(S)) is CosName { Value: "JavaScript" });
+        CosDictionary attributes = (CosDictionary)reopened.Resolve(reopened.Pages[0].Dictionary[new CosName("Q")]);
+        Assert.Single((CosArray)reopened.Resolve(attributes[A]));
+    }
+
+    /// <summary>
     /// A link's action array names one array object twice, and that array holds a kept action after a value that is no action (the
     /// out-of-memory <c>sanitize</c> fuzz finding of run 48393781921): the action is kept twice, and splicing must not make it its own
     /// <c>Next</c>, a direct dictionary that holds itself, which no later walk or save could finish.
