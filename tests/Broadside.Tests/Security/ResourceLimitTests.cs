@@ -174,6 +174,36 @@ public sealed class ResourceLimitTests
     }
 
     [Fact]
+    public void A_contents_array_naming_one_stream_many_times_joins_to_no_more_than_the_decoded_length_limit()
+    {
+        // ISO 32000-2 Table 31: a Contents array is one stream split in parts, so its joined data is held to MaxDecodedLength like
+        // one stream (§7.4). Each part alone is within the limit, but naming the same stream 1,000 times joined it 1,000 times over:
+        // a flatten fuzz finding of the fifth 1.1.0-rc.1 run joined a 38 MB stream into 387 MB and ran out of memory.
+        string parts = string.Join(' ', Enumerable.Repeat("4 0 R", 1000));
+        byte[] file = new TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents [{parts}] /Annots [5 0 R] >>",
+            "<< /Length 3 >>\nstream\nq Q\nendstream",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length 3 >>\nstream\nq Q\nendstream");
+        using PdfDocument document = PdfDocument.Open(file, new PdfOptions().WithMaxDecodedLength(400));
+        var processor = new RecordingProcessor();
+
+        document.Pages[0].ProcessContent(processor);
+
+        // Each part is "q Q" and a line feed: 100 of them fill the 400 bytes.
+        Assert.Equal(100, processor.Lines.Count(static line => line == "Op q"));
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentStreamInvalid" && diagnostic.Message.Contains("limit of 400 bytes", StringComparison.Ordinal));
+
+        // Flattening rewrites the page from the same joined content: 400 bytes and the appearance's drawing, not 4,000.
+        document.Flatten(new PdfFlattenOptions().WithAnnotations(true));
+        var rewritten = Assert.IsType<CosStream>(document.Resolve(document.Pages[0].Dictionary[new CosName("Contents")]));
+        Assert.Empty(document.Pages[0].Annotations);
+        Assert.InRange(document.DecodeStream(rewritten).Length, 400, 1000);
+    }
+
+    [Fact]
     public void A_JPEG_2000_codestream_with_more_tiles_than_the_limit_is_not_decoded()
     {
         // ITU-T T.800 A.5.1: SIZ gives the image and tile sizes; a 300 x 300 image of 1 x 1 tiles declares 90,000 tiles.
@@ -187,6 +217,69 @@ public sealed class ResourceLimitTests
 
         Assert.Empty(decoded);
         Assert.Contains("JpxLimitExceeded", codes);
+    }
+
+    [Fact]
+    public void Forms_painted_many_times_by_forms_painted_many_times_run_no_more_than_the_nested_content_limit()
+    {
+        // ISO 32000-2 §8.10.1: a form runs again at every Do, so small forms multiply: /B paints /A 100 times and the page paints /B
+        // 100 times, 10,000 runs of /A. A rasterize-page fuzz finding of the fifth 1.1.0-rc.1 run ran two 120 KB forms 648 times,
+        // 6.2 million glyphs, and its display list ran out of memory. Each run costs its length plus 256 bytes, and a stream runs
+        // while the run has executed less than the limit: here 10 runs of /B (600 bytes) with 100 of /A (13 bytes) each, then an
+        // 11th /B with 50 of /A, and nothing after.
+        const int runCost = 256;
+        string form = "0 0 m 1 1 l S";
+        string paintA = string.Concat(Enumerable.Repeat("/A Do ", 100));
+        string paintB = string.Concat(Enumerable.Repeat("/B Do ", 100));
+        byte[] file = ContentSamples.OnePage(
+            Encoding.ASCII.GetBytes(paintB),
+            "/XObject << /B 6 0 R >>",
+            ContentSamples.Stream(form, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+            ContentSamples.Stream(paintA, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /A 5 0 R >> >>"));
+        long a = form.Length + runCost;
+        long b = paintA.Length + runCost;
+        long limit = (10 * (b + (100 * a))) + b + (50 * a);
+        using PdfDocument document = PdfDocument.Open(file);
+        var processor = new RecordingProcessor();
+
+        document.Pages[0].ProcessContent(processor, new ContentOptions().WithMaxNestedContentLength(limit));
+
+        Assert.Equal((10 * 100) + 50, processor.Lines.Count(static line => line.StartsWith("Paint Stroke", StringComparison.Ordinal)));
+        Assert.Equal(11 + (10 * 100) + 50, processor.Lines.Count(static line => line == "EndForm"));
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+
+        // The default limit runs them all.
+        using PdfDocument unlimited = PdfDocument.Open(file);
+        var all = new RecordingProcessor();
+        unlimited.Pages[0].ProcessContent(all);
+        Assert.Equal(10_000, all.Lines.Count(static line => line.StartsWith("Paint Stroke", StringComparison.Ordinal)));
+        Assert.DoesNotContain(unlimited.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+    }
+
+    [Fact]
+    public void A_display_list_runs_no_more_than_the_nested_content_limit_however_often_an_annotation_is_listed()
+    {
+        // ISO 32000-2 §12.5: an annotation listed twice in Annots is drawn twice, and each appearance is a run of its own. The page's
+        // content and every appearance drawn on it share one nested-content budget, an appearance counting as nested content (its
+        // length plus 256 bytes), so listing one annotation 1,000 times draws its 13-byte appearance only as often as the limit
+        // allows: here 100 times.
+        string appearance = "0 0 m 1 1 l S";
+        string annotations = string.Join(' ', Enumerable.Repeat("5 0 R", 1000));
+        byte[] file = new TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R /Annots [{annotations}] >>",
+            "<< /Length 0 >>\nstream\n\nendstream",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << >> /Length {appearance.Length} >>\nstream\n{appearance}\nendstream");
+        using PdfDocument document = PdfDocument.Open(file);
+        var options = new ContentOptions().WithMaxNestedContentLength(100 * (appearance.Length + 256));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList(Broadside.Rendering.DisplayLayers.All, Broadside.Rendering.DisplayIntent.View, options).Replay(recorder);
+
+        Assert.Equal(100, recorder.Operations.Count(static line => line.StartsWith("stroke ", StringComparison.Ordinal)));
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
     }
 
     /// <summary>A third-party filter whose output is the decoded data of the stream its <c>Next</c> parameter names.</summary>

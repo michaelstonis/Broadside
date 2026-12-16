@@ -12,7 +12,11 @@ namespace Broadside.Fuzz;
 /// <remarks>ISO 32000-2 §12.6, §7.7.4, §12.7.3, §7.11.4, §14.13, §14.3, §8.11 and §9.3.6.</remarks>
 internal static class SanitizeTarget
 {
-    private static readonly PdfEngine Engine = new(new PdfOptions().UseSystemFontResolver(null));
+    // The small limits of the other whole-file targets (fifth 1.1.0-rc.1 run, 49326226119): at the default 1 GiB per stream, a
+    // content stream or Type 3 glyph that is a DCT image (its frame header claims 12545 x 16177 samples for 3.9 KB of data) legally
+    // decodes to about 200 MB, which the pooled buffer's growth, the joined content, the copy rewritten and the one stored hold
+    // several times over, past the heap a fuzzing worker has left beside its corpus. The library stays within MaxDecodedLength.
+    private static readonly PdfEngine Engine = new(new PdfOptions().UseSystemFontResolver(null).WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20));
 
     private static readonly CosName[] Forbidden = [new("AF"), new("EmbeddedFiles"), new("XFA"), new("Metadata")];
 

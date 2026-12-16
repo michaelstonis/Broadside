@@ -156,9 +156,44 @@ public sealed class Jbig2RepairTests
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(region, 1_000_000);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(region.AsSpan(4), 1_000_000);
 
-        using DecodedImage image = Jbig2Testing.DecodeImage([.. Info(), .. Segment(1, 39, 1, region)], 40, 16, out string[] codes);
+        // Only the region's 16 rows on the page are decoded; 1,000,000 x 16 pixels is still more than this limit allows.
+        using DecodedImage? image = Jbig2Testing.TryDecodeImage([.. Info(), .. Segment(1, 39, 1, region)], 40, 16, out string[] codes, maxPixels: 1 << 16);
 
         Assert.Equal(["Jbig2LimitExceeded"], codes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_immediate_region_taller_than_the_page_decodes_only_the_rows_on_the_page(bool mmr)
+    {
+        // Fuzz run 49326226119 (color-convert): a 54 x 2,687,020 generic region on a 64 x 56 page took about a second to decode, and
+        // the page was decoded twice per conversion. Rows below the page cannot change it (T.88 §6.2.5 decodes rows in order), so
+        // decoding stops at the page's last row and the image limits apply to the rows decoded.
+        byte[] region = GenericRegion(Bitmap, 0, 0, 0, mmr);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(region.AsSpan(4), 1_000_000);
+
+        DecodedImage? image = Jbig2Testing.TryDecodeImage([.. Info(), .. Segment(1, 39, 1, region)], 40, 16, out string[] codes, maxPixels: 1 << 16);
+
+        using (image)
+        {
+            Assert.NotNull(image);
+            Assert.Equal(PackPdf(Bitmap, 40), image.Samples.ToArray());
+            Assert.Empty(codes);
+        }
+    }
+
+    [Fact]
+    public void An_immediate_region_below_or_beside_the_page_is_not_decoded()
+    {
+        // Its data is not read: a region that cannot reach the page leaves it white, with no diagnostic for its missing data.
+        byte[] below = GenericRegion(Bitmap, 0, 16, 0, mmr: true)[..18];
+        byte[] beside = GenericRegion(Bitmap, 40, 0, 0, mmr: true)[..18];
+
+        using DecodedImage image = Jbig2Testing.DecodeImage([.. Info(), .. Segment(1, 39, 1, below), .. Segment(2, 39, 1, beside)], 40, 16, out string[] codes);
+
+        Assert.All(image.Samples.ToArray(), value => Assert.Equal(0xFF, value));
+        Assert.Empty(codes);
     }
 
     [Fact]
