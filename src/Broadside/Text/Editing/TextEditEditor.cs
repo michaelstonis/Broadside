@@ -15,12 +15,14 @@ namespace Broadside.Text.Editing;
 /// <para>
 /// ISO 32000-2 §9.4.3 (Table 107): a number in a <c>TJ</c> array moves the next glyph by −n/1000 of the font size, scaled horizontally,
 /// so a dropped glyph becomes a number equal to its advance and the replacement is followed by a number equal to its own advance
-/// backwards, and later glyphs keep their places (<see cref="PdfTextFit.KeepPosition"/>). <see cref="PdfTextFit.Compress"/> shows a
-/// wider replacement with <c>Tz</c> (§9.3.4) lowered, at least to half the scaling; <see cref="PdfTextFit.ShiftLine"/> leaves the
-/// numbers out, so later glyphs of the operator move, and carries the difference to the later operators of the text object that start
-/// on the same line after a text positioning operator (§9.4.2), along y for vertical writing. A replacement character the original font
-/// cannot show is shown in a fallback font: <c>/Fn size Tf</c>, the run, then the original <c>Tf</c> again, in the same text object, so
-/// the rendering mode (clipping modes 4 to 7 included) and the other text state apply to it unchanged (§9.3).
+/// backwards, and later glyphs keep their places (<see cref="PdfTextFit.KeepPosition"/>); in an operator at a font size of 0, where
+/// no number moves, a dropped glyph's advance (its spacing, §9.4.4) is written at a size of 1 and the size set back. <see
+/// cref="PdfTextFit.Compress"/> shows a wider replacement with <c>Tz</c> (§9.3.4) lowered, at least to half the scaling; <see
+/// cref="PdfTextFit.ShiftLine"/> leaves the numbers out, so later glyphs of the operator move, and carries the difference to the
+/// later operators of the text object that start on the same line after a text positioning operator (§9.4.2), along y for
+/// vertical writing. A replacement character the original font cannot show is shown in a fallback font: <c>/Fn size Tf</c>, the
+/// run, then the original <c>Tf</c> again, in the same text object, so the rendering mode (clipping modes 4 to 7 included) and
+/// the other text state apply to it unchanged (§9.3).
 /// </para>
 /// <para>
 /// §14.6.2 and §14.9.4: the <c>ActualText</c>, <c>Alt</c> and <c>E</c> of a marked-content sequence holding a replaced match are
@@ -77,6 +79,10 @@ internal sealed class TextEditEditor : ContentEditor
     private bool _stringOpen;
     private double _number;
     private bool _hasNumber;
+
+    // The move of dropped glyphs waiting to be written at a font size of 1, the operator's size being 0 (TextAdvance.Adjustment).
+    private double _unitNumber;
+    private bool _hasUnitNumber;
 
     public TextEditEditor(TextEditSession session) => _session = session;
 
@@ -173,6 +179,7 @@ internal sealed class TextEditEditor : ContentEditor
         int match = -1;
         bool anchor = false;
         double adjustment = 0;
+        bool unit = false;
         if (glyph.Font is { } font && _session.HasTargets && _artifactDepth == 0 && !glyph.IsHidden)
         {
             // An artifact, or a glyph optional content hides, is not in the extracted text: another glyph of the same code at the same
@@ -188,11 +195,8 @@ internal sealed class TextEditEditor : ContentEditor
                 TextEditMatch entry = _session.Match(match);
                 anchor = !entry.Anchored;
                 entry.Anchored = true;
-                double size = state.FontSize;
-                double scaling = state.HorizontalScaling;
-                adjustment = glyph.IsVertical
-                    ? (size == 0 ? 0 : -glyph.AdvanceY * 1000 / size)
-                    : (size * scaling == 0 ? 0 : -glyph.AdvanceX * 1000 / (size * scaling));
+                adjustment = TextAdvance.Adjustment(
+                    glyph.IsVertical ? glyph.AdvanceY : glyph.AdvanceX, state.FontSize, state.HorizontalScaling, glyph.IsVertical, out unit);
                 _textHit = true;
                 MarkTouched(match);
             }
@@ -203,7 +207,7 @@ internal sealed class TextEditEditor : ContentEditor
             Array.Resize(ref _glyphs, _glyphs.Length * 2);
         }
 
-        _glyphs[_glyphCount++] = new GlyphRecord(glyph.SourceIndex, glyph.CodeLength, match, anchor, adjustment, glyph.Adjustment);
+        _glyphs[_glyphCount++] = new GlyphRecord(glyph.SourceIndex, glyph.CodeLength, match, anchor, adjustment, glyph.Adjustment, unit);
     }
 
     public override ContentVisit BeginForm(in FormEvent form, ContentContext context)
@@ -478,8 +482,8 @@ internal sealed class TextEditEditor : ContentEditor
 
         ContentOperands operands = _arena.Operands;
         _writer.Clear();
-        _arrayOpen = _stringOpen = _hasNumber = false;
-        _number = 0;
+        _arrayOpen = _stringOpen = _hasNumber = _hasUnitNumber = false;
+        _number = _unitNumber = 0;
         switch (_textCode)
         {
             case ContentOperatorCode.NextLineShowText:
@@ -599,6 +603,11 @@ internal sealed class TextEditEditor : ContentEditor
                 if (shift)
                 {
                     cursor.Delta += glyph.Adjustment;
+                }
+                else if (glyph.Unit)
+                {
+                    _unitNumber += glyph.Adjustment;
+                    _hasUnitNumber = true;
                 }
                 else
                 {
@@ -792,6 +801,11 @@ internal sealed class TextEditEditor : ContentEditor
 
     private void Code(ReadOnlySpan<byte> code)
     {
+        if (_hasUnitNumber)
+        {
+            EndArray();
+        }
+
         BeginArray();
         FlushNumber();
         if (!_stringOpen)
@@ -817,15 +831,27 @@ internal sealed class TextEditEditor : ContentEditor
 
     private void EndArray()
     {
-        if (!_arrayOpen)
+        if (_arrayOpen)
         {
-            return;
+            CloseString();
+            FlushNumber();
+            _writer.EndArray().Operator("TJ");
+            _arrayOpen = false;
         }
 
-        CloseString();
-        FlushNumber();
-        _writer.EndArray().Operator("TJ");
-        _arrayOpen = false;
+        if (_hasUnitNumber)
+        {
+            // A TJ number moves by n/1000 of the font size (Table 107), so at the operator's size of 0 it cannot stand for the
+            // advance the spacing gave a dropped glyph (§9.4.4): the move is written at a size of 1, and the size set back.
+            CosName name = OriginalName();
+            _writer.Name(name).Number(1).Operator("Tf");
+            _writer.BeginArray();
+            _writer.Number(_unitNumber);
+            _writer.EndArray().Operator("TJ");
+            _writer.Name(name).Number(_state.Size).Operator("Tf");
+            _unitNumber = 0;
+            _hasUnitNumber = false;
+        }
     }
 
     private void CloseString()
@@ -860,7 +886,8 @@ internal sealed class TextEditEditor : ContentEditor
     /// <param name="Anchor">Whether it is the first glyph of its match the content shows.</param>
     /// <param name="Adjustment">For a match's glyph, the <c>TJ</c> number that moves as far as its advance.</param>
     /// <param name="Before">The <c>TJ</c> number right before it.</param>
-    private readonly record struct GlyphRecord(int SourceIndex, int CodeLength, int Match, bool Anchor, double Adjustment, double Before);
+    /// <param name="Unit">Whether <paramref name="Adjustment"/> is at a font size of 1, the operator's size being 0.</param>
+    private readonly record struct GlyphRecord(int SourceIndex, int CodeLength, int Match, bool Anchor, double Adjustment, double Before, bool Unit);
 
     private record struct MarkedEntry(int Operator, CosDictionary? Replacement, CosName? Tag)
     {

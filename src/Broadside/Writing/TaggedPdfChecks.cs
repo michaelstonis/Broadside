@@ -143,14 +143,19 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
                 Walk(stream, page.Resources, state);
                 break;
             case CosArray parts:
-                foreach (CosObject part in parts)
+                // Joined as a run of the page joins them, so one stream named many times is held to the decoded length limit, and
+                // the font one part sets shows the text of the next.
+                ReadOnlyMemory<byte> joined;
+                try
                 {
-                    if (document.Resolve(part) is CosStream stream)
-                    {
-                        Walk(stream, page.Resources, state);
-                    }
+                    joined = ContentsJoin.Read(document, parts, page.Reference);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    break;
                 }
 
+                Walk(joined, page.Resources, state);
                 break;
         }
     }
@@ -183,6 +188,11 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
             return;
         }
 
+        Walk(data, resources, state);
+    }
+
+    private void Walk(ReadOnlyMemory<byte> data, CosDictionary? resources, TaggedContentState state)
+    {
         var forms = new List<(CosStream Form, TaggedContentState State)>();
         _arena.Clear();
         _arena.Overflowed = false;

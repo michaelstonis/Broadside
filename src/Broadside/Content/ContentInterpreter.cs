@@ -229,6 +229,8 @@ internal sealed partial class ContentInterpreter
         _states[0] = GraphicsState.CreateInitial();
         _states[0].OutputIntent = document.GetOutputIntent(page);
         _maxNestingDepth = options.MaxNestingDepth;
+        _maxNestedContentLength = options.MaxNestedContentLength;
+        _nestedContentLength = processor.SharedNestedContentLength ?? 0;
         _frames.Clear();
         PushFrame(null, Matrix.Identity);
         _parts.Clear();
@@ -264,6 +266,11 @@ internal sealed partial class ContentInterpreter
     private void End()
     {
         FinishStream();
+        if (_processor.SharedNestedContentLength is not null)
+        {
+            _processor.SharedNestedContentLength = _nestedContentLength;
+        }
+
         _processor.EndRun(_context);
         _progress?.Report(1);
     }
