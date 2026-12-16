@@ -11,6 +11,8 @@ namespace Broadside.Layout;
 /// </remarks>
 public sealed partial class LayoutTable : LayoutNode
 {
+    private TableHeaders.Index? _headerIndex;
+
     internal LayoutTable(PdfStructureElement? element)
         : base(LayoutNodeKind.Table, element)
     {
@@ -38,4 +40,19 @@ public sealed partial class LayoutTable : LayoutNode
     /// <summary>Gets the part of the same table on the next page, when one continues this table there; <see langword="null"/> otherwise.</summary>
     /// <remarks>ISO 32000-2 §14.8.4.8.3 (Table 371); see <see cref="PreviousPart"/>.</remarks>
     public LayoutTable? NextPart { get; internal set; }
+
+    /// <summary>Which cell covers each grid position, for finding a cell's headers (§14.8.4.8.3); made on first use from the finished tree.</summary>
+    internal TableHeaders.Index HeaderIndex
+    {
+        get
+        {
+            if (Volatile.Read(ref _headerIndex) is { } index)
+            {
+                return index;
+            }
+
+            index = new TableHeaders.Index(this);
+            return Interlocked.CompareExchange(ref _headerIndex, index, null) ?? index;
+        }
+    }
 }

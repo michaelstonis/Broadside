@@ -28,7 +28,7 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 
 ## Text extraction and tagged PDF
 
-- **Tagged PDF reading.** Words divided by a soft hyphen are not joined; annotations are not placed in the logical reading order and `ReversedChars` is not applied; implicit table headers and continued lists are not linked; `Lang`, `Alt` and `E` on marked content (rather than on structure elements) are not applied; pronunciation hints are not read. [#529](https://github.com/michaelstonis/Broadside/issues/529)
+- **Tagged PDF reading.** The default of the `Color` and `BorderColor` layout attributes (the text fill color in effect at the start of an element's content) is not computed: `GetAttributeValue` returns null for it. [#529](https://github.com/michaelstonis/Broadside/issues/529)
 
 ## Conformance output
 

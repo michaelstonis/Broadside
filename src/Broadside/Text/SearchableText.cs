@@ -78,9 +78,19 @@ public sealed class SearchableText
         {
             TextLine textLine = lines[line];
             anchor = -1;
+
+            // §14.8.2.3: a line that starts where the one before ends continues a word that one divided with a soft hyphen; the
+            // plain text left the soft hyphen out and so does this text, so the word is found whole.
+            bool joined = line > 0 && text.Length > 0 && textLine.PlainTextStart == lines[line - 1].PlainTextStart + lines[line - 1].PlainTextLength;
+            if (joined)
+            {
+                text.Length--;
+                glyphOf.RemoveAt(glyphOf.Count - 1);
+            }
+
             for (int w = textLine.WordStart; w < textLine.WordStart + textLine.WordCount; w++)
             {
-                if (text.Length > 0)
+                if (text.Length > 0 && !(joined && w == textLine.WordStart))
                 {
                     glyphOf.Add(-1);
                     text.Append(' ');

@@ -28,6 +28,12 @@ namespace Broadside.Text;
 /// the page adds nothing, as no position stands for its replacement.
 /// </para>
 /// <para>
+/// §14.9.2.3: a glyph's language is that of a marked-content sequence with <c>Lang</c> nested in its content item, else its
+/// element's (its own, an ancestor's or the document's), else that of a sequence enclosing the content item: the structure
+/// element's language takes precedence over the non-structured content it is nested in. An element's replacement is in the
+/// element's language unless it starts with a language escape (§7.9.2.2.2).
+/// </para>
+/// <para>
 /// An element whose content spans pages gives its replacement once, so a document read page by page holds it once: on the page
 /// where it shows its first glyph in logical order (§14.8.2.5.1), which is a later page than its first content item's when that
 /// item shows no glyph (an image, an empty sequence; issue #298). On the other pages its glyphs stay, in order, owned by the
@@ -70,6 +76,7 @@ internal static class StructureOrder
 
         ReadOnlySpan<TextGlyph> glyphs = extractor.Glyphs;
         ReadOnlySpan<int> glyphItems = extractor.GlyphItems;
+        ReadOnlySpan<bool> languageNested = extractor.GlyphLanguageNested;
         var elements = new ElementCache(document, options);
         var structural = new List<(int Order, int Glyph)>(glyphs.Length);
         var outside = new List<int>();
@@ -105,9 +112,11 @@ internal static class StructureOrder
             ElementInfo info = elements.Get(element);
             TextGlyphFlags flags = info.IsArtifact ? glyph.Flags | TextGlyphFlags.Artifact : glyph.Flags;
             int start = text.Length;
+            string? language;
             if (info.Replacer is { } replacer)
             {
                 flags = (flags & ~Replacements) | info.ReplacementFlag;
+                language = info.ReplacementLanguage ?? info.Language;
                 if (!ReferenceEquals(replacer, replacing) && FirstShownOn(document, walk, replacer, page, order, options))
                 {
                     text.Append(info.Replacement);
@@ -115,6 +124,8 @@ internal static class StructureOrder
             }
             else
             {
+                // §14.9.2.3: a Lang nested in the content item overrides the element's; one that encloses the item gives way to it.
+                language = languageNested[index] ? glyph.Language ?? info.Language : info.Language ?? glyph.Language;
                 text.Append(source.Slice(glyph.TextStart, glyph.TextLength));
             }
 
@@ -126,7 +137,7 @@ internal static class StructureOrder
                 TextLength = text.Length - start,
                 Flags = flags,
                 StructureElement = element,
-                Language = info.Language,
+                Language = language,
             };
         }
 
@@ -192,7 +203,7 @@ internal static class StructureOrder
     private static bool IsArtifactType(PdfStructureElement element) => element.StandardType is { Name: "Artifact", IsStandard: true };
 
     /// <summary>What an element contributes to the glyphs it encloses, inherited down the hierarchy.</summary>
-    private sealed record ElementInfo(bool IsArtifact, PdfStructureElement? Replacer, string? Replacement, TextGlyphFlags ReplacementFlag, string? Language);
+    private sealed record ElementInfo(bool IsArtifact, PdfStructureElement? Replacer, string? Replacement, TextGlyphFlags ReplacementFlag, string? Language, string? ReplacementLanguage = null);
 
     /// <summary>The <see cref="ElementInfo"/> of each element met on the page, computed once from its parent's.</summary>
     private sealed class ElementCache(PdfDocument document, TextExtractionOptions options)
@@ -249,22 +260,32 @@ internal static class StructureOrder
                 return parent with { IsArtifact = artifact, Language = language };
             }
 
-            if (element.ActualText is { } actual)
+            if (Read(element, StructureNames.ActualText, out string? escaped) is { } actual)
             {
-                return new ElementInfo(artifact, element, actual, TextGlyphFlags.ActualText, language);
+                return new ElementInfo(artifact, element, actual, TextGlyphFlags.ActualText, language, escaped);
             }
 
-            if (options.ApplyAlternateDescriptions && element.AlternateDescription is { Length: > 0 } alternate)
+            if (options.ApplyAlternateDescriptions && Read(element, StructureNames.Alt, out escaped) is { Length: > 0 } alternate)
             {
-                return new ElementInfo(artifact, element, alternate, TextGlyphFlags.AlternateDescription, language);
+                return new ElementInfo(artifact, element, alternate, TextGlyphFlags.AlternateDescription, language, escaped);
             }
 
-            if (options.ApplyExpansions && element.Expansion is { Length: > 0 } expansion)
+            if (options.ApplyExpansions && Read(element, StructureNames.E, out escaped) is { Length: > 0 } expansion)
             {
-                return new ElementInfo(artifact, element, expansion, TextGlyphFlags.Expansion, language);
+                return new ElementInfo(artifact, element, expansion, TextGlyphFlags.Expansion, language, escaped);
             }
 
             return new ElementInfo(artifact, null, null, TextGlyphFlags.None, language);
+        }
+
+        /// <summary>
+        /// A text string entry of an element, as its property reads it, with the language a language escape at its start gives the
+        /// text (§7.9.2.2.2), which overrides the element's (§14.9.2.1).
+        /// </summary>
+        private string? Read(PdfStructureElement element, CosName key, out string? language)
+        {
+            language = null;
+            return ViewReading.Get(document, element.Dictionary, key) is CosString text ? TextStringDecoder.Decode(text.Bytes, out language) : null;
         }
     }
 }

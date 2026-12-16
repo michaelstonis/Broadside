@@ -28,6 +28,20 @@ Broadside.PdfTaggedPdfRuleViolation.Standard.init -> void
 Broadside.PdfTaggedPdfValidation
 Broadside.PdfTaggedPdfValidation.Conformance.get -> Broadside.PdfTaggedPdfConformance
 Broadside.PdfTaggedPdfValidation.UsesOnlyPdf17Namespace.get -> bool
+Broadside.Layout.LayoutList.ContinuedFrom.get -> Broadside.Layout.LayoutList?
+Broadside.Layout.LayoutNode.Category.get -> Broadside.Structure.PdfStructureCategory
+Broadside.Layout.LayoutTableCell.EffectiveHeaders.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutTableCell!>!
+Broadside.Layout.LayoutTableCell.Scope.get -> string?
+Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Block = 2 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Document = 0 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Grouping = 1 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Inline = 3 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Internal = 4 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureElement.Category.get -> Broadside.Structure.PdfStructureCategory?
+Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Objects.CosName! format) -> Broadside.Objects.CosObject?
+Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Structure.PdfStructureNamespace! format) -> Broadside.Objects.CosObject?
+Broadside.Text.TextGlyphFlags.Reversed = 64 -> Broadside.Text.TextGlyphFlags
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long
