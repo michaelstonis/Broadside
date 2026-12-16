@@ -98,6 +98,13 @@ public sealed partial class SoftwareRasterizer : IDisposable
     /// </summary>
     internal long EdgesScanned => _backend.EdgesScanned;
 
+    /// <summary>
+    /// Gets the number of cells and pieces this rasterizer's own paints have kept in its scan converter for the sweep since it was
+    /// made (<see cref="ScanlineRasterizer.PiecesKept"/>): what the edges that reached the bitmap cost to sort and walk, for tests
+    /// that bound it without a clock.
+    /// </summary>
+    internal long PiecesScanned => _backend.PiecesScanned;
+
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
 
@@ -657,6 +664,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         /// <summary>Gets the number of edges the scan converter of this backend was given.</summary>
         public long EdgesScanned => _scan.EdgesAdded;
+
+        /// <summary>Gets the number of cells and pieces the scan converter of this backend kept for its sweeps.</summary>
+        public long PiecesScanned => _scan.PiecesKept;
 
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {
