@@ -25,6 +25,10 @@ internal sealed class ClipArena
     private readonly List<PathVerb[]> _outgrownVerbs = [];
     private readonly List<PathPoint[]> _outgrownPoints = [];
 
+    /// <summary>Gets how many text clip glyphs the run's nodes hold (<see cref="ContentInterpreter.MaxTextClipGlyphs"/>).</summary>
+    /// <remarks>ISO 32000-2 §9.3.6.</remarks>
+    public int GlyphCount => _glyphCount;
+
     /// <summary>Forgets every node, at the end of a top-level run, and gives oversized buffers back to the pool.</summary>
     public void Reset()
     {
@@ -33,6 +37,13 @@ internal sealed class ClipArena
         _pointCount = 0;
         _glyphs.AsSpan(0, _glyphCount).Clear();
         _glyphCount = 0;
+        if (_glyphs.Length > 1 << 16)
+        {
+            // A cached interpreter keeps the arena: a run that clipped to tens of thousands of glyphs does not hold their buffer (up
+            // to ContentInterpreter.MaxTextClipGlyphs, 29 MB) for the next run.
+            _glyphs = [];
+        }
+
         ReturnOutgrown(_outgrownNodes);
         ReturnOutgrown(_outgrownVerbs);
         ReturnOutgrown(_outgrownPoints);
