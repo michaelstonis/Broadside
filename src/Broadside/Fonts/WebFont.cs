@@ -16,7 +16,7 @@ namespace Broadside.Fonts;
 /// file made from a well-formed font decodes to that font byte for byte. The extended metadata and private data blocks are skipped.
 /// </para>
 /// <para>
-/// Decoding is lenient (ADR 0005): a deviation from the recommendations is repaired where it can be, recorded through the context, and
+/// Decoding is lenient: a deviation from the recommendations is repaired where it can be, recorded through the context, and
 /// the rest of the font kept; strict mode throws instead. Hostile input is bounded: the decoded size by
 /// <see cref="FontProgramContext.MaxDecodedWebFontLength"/>, checked before anything is allocated; table and glyph counts by the
 /// 16-bit fields that hold them and by the data actually present; the points of one glyph by <see cref="FontProgramContext.MaxGlyphPoints"/>.
