@@ -95,7 +95,9 @@ internal static class RasterizePageTarget
             return null;
         }
 
-        var options = new RenderOptions { Scale = scale, OverprintPreview = true };
+        // The preview's build runs at most the nested content of the lists above: at the 64 MiB default a 130 KB file of text clips and
+        // inline images in forms painted many times took two seconds and a gigabyte per preview (sixth 1.1.0-rc.1 run).
+        var options = new RenderOptions { Scale = scale, OverprintPreview = true, MaxNestedContentLength = Options.MaxNestedContentLength };
         PixelSize size = options.GetPixelSize(page);
         return size.Width <= Size && size.Height <= Size ? options : null;
     }

@@ -75,6 +75,24 @@ internal static class Jbig2GenericRegion
     public const int ContextCount = 65536;
 
     /// <summary>
+    /// The pixels the regions of one decoder may decode once it has met the end of its data (<see cref="MqDecoder.MarkerBytes"/> above
+    /// 0): 2^22 (4,194,304), counted in <see cref="MqDecoder.WorkPastEnd"/>, so the regions of a symbol dictionary or the bitplanes
+    /// of a halftone share it. Past it the region stops and the rest of its pixels stay 0.
+    /// </summary>
+    /// <remarks>
+    /// Past the end the decoder feeds 1-bits (T.88 E.3.4), from which it decodes pixels as readily as from data: a skewed context
+    /// decodes up to 32,768 pixels per bit. Files whose trailing bytes were stripped rely on it for their last rows (the
+    /// <c>bitmap-trailing-7fff-stripped</c> files of pdf.js and PDFium, at most 160,000 pixels), but a few hundred bytes declaring a
+    /// symbol or a pattern dictionary at the image limit decoded up to 2^28 pixels of nothing, over a second each and about ten
+    /// times that under the fuzzer (sixth 1.1.0-rc.1 run, color-convert). Counting marker bytes cannot tell the two apart: one
+    /// marker byte can stand for 262,144 pixels.
+    /// </remarks>
+    public const long MaxPixelsPastEnd = 1L << 22;
+
+    /// <summary>The pixels of a row decoded between two checks of <see cref="MaxPixelsPastEnd"/>, so a single wide row stops too.</summary>
+    private const int CheckInterval = 4096;
+
+    /// <summary>
     /// Decodes <paramref name="bitmap"/> (§6.2.5.7) with template-based arithmetic coding, continuing <paramref name="decoder"/> and
     /// <paramref name="contexts"/> (which the caller resets when a segment begins, §7.4.6.4 step 2 and E.3.7).
     /// </summary>
@@ -83,7 +101,11 @@ internal static class Jbig2GenericRegion
     /// <param name="parameters">GBTEMPLATE, TPGDON, USESKIP and the AT locations.</param>
     /// <param name="bitmap">The destination GBREG, all 0 on entry, its size GBW x GBH.</param>
     /// <param name="skip">The SKIP bitmap, of the same size, when <see cref="Jbig2GenericParameters.UseSkip"/>.</param>
-    public static void Decode(ref MqDecoder decoder, Span<byte> contexts, in Jbig2GenericParameters parameters, Jbig2Bitmap bitmap, Jbig2Bitmap skip)
+    /// <returns>
+    /// <see langword="false"/> when decoding stopped because the decoder had decoded <see cref="MaxPixelsPastEnd"/> pixels past the end
+    /// of its data; the pixels not decoded stay 0 and the caller reports <c>Jbig2RegionDataTruncated</c>.
+    /// </returns>
+    public static bool Decode(ref MqDecoder decoder, Span<byte> contexts, in Jbig2GenericParameters parameters, Jbig2Bitmap bitmap, Jbig2Bitmap skip)
     {
         int width = bitmap.Width;
         int height = bitmap.Height;
@@ -124,8 +146,14 @@ internal static class Jbig2GenericRegion
 
         bool useSkip = parameters.UseSkip && !skip.IsEmpty;
         int ltp = 0;
+        long checkedAt = 0;
         for (int y = 0; y < height; y++)
         {
+            if (!WithinBudget(ref decoder, ref checkedAt, (long)y * width))
+            {
+                return false;
+            }
+
             Span<byte> row = data.Slice(y * stride, stride);
             if (parameters.TypicalPrediction)
             {
@@ -163,6 +191,11 @@ internal static class Jbig2GenericRegion
             ReadOnlySpan<byte> skipRow = useSkip ? skip.Row(y) : default;
             for (int x = 0; x < width; x++)
             {
+                if ((x & (CheckInterval - 1)) == 0 && !WithinBudget(ref decoder, ref checkedAt, ((long)y * width) + x))
+                {
+                    return false;
+                }
+
                 int pixel;
                 if (useSkip && ((skipRow[x >> 3] >> (~x & 7)) & 1) != 0)
                 {
@@ -188,6 +221,8 @@ internal static class Jbig2GenericRegion
                 context = ((context & mask) << 1) | (Bit(row2, x + dx2, width) << bit2) | (Bit(row1, x + dx1, width) << bit1) | pixel;
             }
         }
+
+        return true;
     }
 
     /// <summary>Decodes <paramref name="bitmap"/> from MMR data (§6.2.6): T.6 two-dimensional coding, black = 1, whole bytes consumed.</summary>
@@ -196,6 +231,26 @@ internal static class Jbig2GenericRegion
     /// <returns>How decoding ended, the rows written and the bytes consumed.</returns>
     public static MmrResult DecodeMmr(ReadOnlySpan<byte> data, Jbig2Bitmap bitmap) =>
         bitmap.IsEmpty ? new MmrResult(MmrStatus.Ok, 0, 0) : MmrDecoder.Decode(data, bitmap.Width, bitmap.Height, bitmap.Data, bitmap.Stride);
+
+    /// <summary>
+    /// Charges the pixels from <paramref name="checkedAt"/> to <paramref name="position"/> (row-major) to the decoder's
+    /// <see cref="MqDecoder.WorkPastEnd"/> once it has met the end of its data; <see langword="false"/> past <see cref="MaxPixelsPastEnd"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool WithinBudget(ref MqDecoder decoder, ref long checkedAt, long position)
+    {
+        if (decoder.MarkerBytes > 0)
+        {
+            decoder.WorkPastEnd += position - checkedAt;
+            if (decoder.WorkPastEnd > MaxPixelsPastEnd)
+            {
+                return false;
+            }
+        }
+
+        checkedAt = position;
+        return true;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Bit(ReadOnlySpan<byte> row, int x, int width) =>
