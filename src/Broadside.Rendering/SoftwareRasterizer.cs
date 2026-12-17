@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Broadside.Content;
 using Broadside.Diagnostics;
@@ -997,13 +998,12 @@ public sealed partial class SoftwareRasterizer : IDisposable
         /// is left empty: a fill, stroke or glyph paints nothing and a clip path clips everything. The first time, records
         /// <see cref="CoverageBudgetExceededCode"/> on the document.
         /// </summary>
-        private bool CoverageSpent()
-        {
-            if (!_work.CellsSpent)
-            {
-                return false;
-            }
+        private bool CoverageSpent() => _work.CellsSpent && ReportCoverageSpent();
 
+        /// <summary>The cold half of <see cref="CoverageSpent"/>: records the diagnostic the first time, and returns true.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ReportCoverageSpent()
+        {
             if (_work.ClaimCellsReport())
             {
                 _document?.ReportDiagnostic(CoverageBudgetExceeded);
@@ -1014,6 +1014,16 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         /// <summary>Records <see cref="FlatteningBudgetExceededCode"/> on the document once the render's flattened points pass their budget (issue #992).</summary>
         private void NoteFlattening()
+        {
+            if (_work.PointsSpent)
+            {
+                ReportFlattening();
+            }
+        }
+
+        /// <summary>The cold half of <see cref="NoteFlattening"/>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ReportFlattening()
         {
             if (_work.ClaimPointsReport())
             {
@@ -1031,6 +1041,19 @@ public sealed partial class SoftwareRasterizer : IDisposable
                 return;
             }
 
+            AddSubpaths(path, degenerateDots);
+            NoteFlattening();
+        }
+
+        /// <summary>
+        /// The body of <see cref="AddPath"/>, compiled on its own so the budget checks around it (issue #992) do not change the code
+        /// of its loop: with them inlined, soft mask replay ran up to twice as slow on Intel Xeon in PR #993's bench gate.
+        /// </summary>
+        /// <param name="path">The path, mapped to the device by the current transform.</param>
+        /// <param name="degenerateDots">Whether a degenerate subpath paints the pixel under it.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void AddSubpaths(PathView path, bool degenerateDots)
+        {
             ReadOnlySpan<PathVerb> verbs = path.Verbs;
             ReadOnlySpan<PathPoint> points = path.Points;
             var subpath = default(Subpath);
@@ -1064,7 +1087,6 @@ public sealed partial class SoftwareRasterizer : IDisposable
             }
 
             Finish(ref subpath, degenerateDots);
-            NoteFlattening();
         }
 
         /// <summary>Ends a subpath: closes it if open, and gives a degenerate one the pixel under its point (§8.5.3.3.1).</summary>
