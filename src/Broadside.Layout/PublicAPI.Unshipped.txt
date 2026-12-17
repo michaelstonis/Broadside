@@ -1,3 +1,84 @@
 #nullable enable
 Broadside.Layout.Flow.ContainerBuilder.Heading(int level, System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.ParagraphElement
 Broadside.Layout.Flow.GroupElement.Indent(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderLineStyle.Dashed = 1 -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderLineStyle.Dotted = 2 -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderLineStyle.DoubleLine = 3 -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderLineStyle.Solid = 0 -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BorderSide.BorderSide() -> void
+Broadside.Layout.Flow.BorderSide.BorderSide(double width, Broadside.Graphics.PdfColor? color, Broadside.Layout.Flow.BorderLineStyle style) -> void
+Broadside.Layout.Flow.BorderSide.Color.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.BorderSide.Style.get -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.BorderSide.Width.get -> double
+static Broadside.Layout.Flow.BorderSide.None.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BoxDecoration
+Broadside.Layout.Flow.BoxDecoration.Background.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.BoxDecoration.Background.init -> void
+Broadside.Layout.Flow.BoxDecoration.Bottom.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BoxDecoration.Bottom.init -> void
+Broadside.Layout.Flow.BoxDecoration.CornerRadius.get -> double
+Broadside.Layout.Flow.BoxDecoration.CornerRadius.init -> void
+Broadside.Layout.Flow.BoxDecoration.Left.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BoxDecoration.Left.init -> void
+Broadside.Layout.Flow.BoxDecoration.Padding.get -> Broadside.Layout.Flow.CellPadding
+Broadside.Layout.Flow.BoxDecoration.Padding.init -> void
+Broadside.Layout.Flow.BoxDecoration.Right.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BoxDecoration.Right.init -> void
+Broadside.Layout.Flow.BoxDecoration.Top.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.BoxDecoration.Top.init -> void
+Broadside.Layout.Flow.BoxDecoration.WithBorder(Broadside.Layout.Flow.BorderSide side) -> Broadside.Layout.Flow.BoxDecoration!
+static Broadside.Layout.Flow.BoxDecoration.None.get -> Broadside.Layout.Flow.BoxDecoration!
+Broadside.Layout.Flow.GroupElement.Decoration(Broadside.Layout.Flow.BoxDecoration! decoration) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.GroupElement.MaxHeight(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.GroupElement.MaxWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.GroupElement.MinHeight(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.GroupElement.MinWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.GroupElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
+Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.Baseline = 0 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.Bottom = 5 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.Middle = 1 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.TextBottom = 3 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.TextTop = 2 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineAlignment.Top = 4 -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineBox
+Broadside.Layout.Flow.InlineBox.Alignment.get -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineBox.Alignment.init -> void
+Broadside.Layout.Flow.InlineBox.Content.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.Flow.InlineElement!>!
+Broadside.Layout.Flow.InlineBox.Decoration.get -> Broadside.Layout.Flow.BoxDecoration?
+Broadside.Layout.Flow.InlineBox.Decoration.init -> void
+Broadside.Layout.Flow.InlineBox.InlineBox(System.Collections.Generic.IEnumerable<Broadside.Layout.Flow.InlineElement!>! content, Broadside.Layout.Flow.ParagraphStyle! style) -> void
+Broadside.Layout.Flow.InlineBox.MaxWidth.get -> double
+Broadside.Layout.Flow.InlineBox.MaxWidth.init -> void
+Broadside.Layout.Flow.InlineBox.MinWidth.get -> double
+Broadside.Layout.Flow.InlineBox.MinWidth.init -> void
+Broadside.Layout.Flow.InlineBox.Rise.get -> double
+Broadside.Layout.Flow.InlineBox.Rise.init -> void
+Broadside.Layout.Flow.InlineBox.Style.get -> Broadside.Layout.Flow.ParagraphStyle!
+Broadside.Layout.Flow.InlineBox.Width.get -> double?
+Broadside.Layout.Flow.InlineBox.Width.init -> void
+Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.Align(Broadside.Layout.Flow.InlineAlignment alignment) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.Decoration(Broadside.Layout.Flow.BoxDecoration! decoration) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.InlineBoxElement() -> void
+Broadside.Layout.Flow.InlineBoxElement.MaxWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.MinWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.Style(Broadside.Layout.Flow.Style! style) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineBoxElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.InlineImage.Alignment.get -> Broadside.Layout.Flow.InlineAlignment
+Broadside.Layout.Flow.InlineImage.Alignment.init -> void
+Broadside.Layout.Flow.InlineImage.Rise.get -> double
+Broadside.Layout.Flow.InlineImage.Rise.init -> void
+Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.InlineImageElement.Align(Broadside.Layout.Flow.InlineAlignment alignment) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.InlineImageElement.Height(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.InlineImageElement.InlineImageElement() -> void
+Broadside.Layout.Flow.InlineImageElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.InlineImageElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.SpanElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.SpanElement
+Broadside.Layout.Flow.TextBuilder.Box(System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.InlineBoxElement
+Broadside.Layout.Flow.TextBuilder.DecorativeImage(Broadside.Layout.Flow.ImageSource! source) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.TextBuilder.Image(Broadside.Layout.Flow.ImageSource! source, string! alternateText) -> Broadside.Layout.Flow.InlineImageElement

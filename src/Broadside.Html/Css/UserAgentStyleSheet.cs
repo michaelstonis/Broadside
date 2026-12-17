@@ -42,6 +42,8 @@ internal static class UserAgentStyleSheet
         i, em, cite, var, dfn, address { font-style: italic; }
         pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; }
         pre, listing, xmp, plaintext { white-space: pre; }
+        sub { vertical-align: sub; font-size: smaller; }
+        sup { vertical-align: super; font-size: smaller; }
         small { font-size: smaller; }
         big { font-size: larger; }
         u, ins { text-decoration: underline; }

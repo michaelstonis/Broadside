@@ -22,12 +22,14 @@ internal sealed class StyleResolver
         "border-right-style", "border-bottom-style", "border-left-style", "border-top-color", "border-right-color", "border-bottom-color",
         "border-left-color", "width", "height", "background-color", "color", "font-family", "font-size", "font-style", "font-weight",
         "line-height", "text-align", "text-indent", "text-decoration-line", "text-transform", "white-space", "list-style-type",
-        "page-break-before", "page-break-after", "page-break-inside", "break-before", "break-after", "break-inside", "content");
+        "page-break-before", "page-break-after", "page-break-inside", "break-before", "break-after", "break-inside", "content", "min-width",
+        "max-width", "min-height", "max-height", "box-sizing", "vertical-align", "border-top-left-radius", "border-top-right-radius",
+        "border-bottom-right-radius", "border-bottom-left-radius");
 
     /// <summary>The shorthands the resolver expands.</summary>
     public static readonly FrozenSet<string> Shorthands = FrozenSet.Create(StringComparer.Ordinal,
         "margin", "padding", "border", "border-top", "border-right", "border-bottom", "border-left", "border-width", "border-style",
-        "border-color", "font", "list-style", "text-decoration", "background");
+        "border-color", "font", "list-style", "text-decoration", "background", "border-radius");
 
     /// <summary>Properties that are valid but change nothing on paper here, and are not reported.</summary>
     private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
@@ -443,6 +445,29 @@ internal sealed class StyleResolver
             case "height":
                 style.Height = source.Height;
                 break;
+            case "min-width":
+                style.MinWidth = source.MinWidth;
+                break;
+            case "max-width":
+                style.MaxWidth = source.MaxWidth;
+                break;
+            case "min-height":
+                style.MinHeight = source.MinHeight;
+                break;
+            case "max-height":
+                style.MaxHeight = source.MaxHeight;
+                break;
+            case "box-sizing":
+                style.BorderBox = source.BorderBox;
+                break;
+            case "vertical-align":
+                style.VerticalAlign = source.VerticalAlign;
+                style.VerticalAlignLength = source.VerticalAlignLength;
+                style.VerticalAlignPercent = source.VerticalAlignPercent;
+                break;
+            case "border-top-left-radius" or "border-top-right-radius" or "border-bottom-right-radius" or "border-bottom-left-radius":
+                style.BorderRadius[CornerOf(property)] = source.BorderRadius[CornerOf(property)];
+                break;
             case "text-decoration-line":
                 style.Underline = source.Underline;
                 style.LineThrough = source.LineThrough;
@@ -472,6 +497,14 @@ internal sealed class StyleResolver
                 break;
         }
     }
+
+    private static int CornerOf(string property) => property switch
+    {
+        "border-top-left-radius" => 0,
+        "border-top-right-radius" => 1,
+        "border-bottom-right-radius" => 2,
+        _ => 3,
+    };
 
     private static int SideOf(string property) =>
         property.Contains("-top", StringComparison.Ordinal) ? 0 : property.Contains("-right", StringComparison.Ordinal) ? 1 : property.Contains("-bottom", StringComparison.Ordinal) ? 2 : 3;
@@ -634,6 +667,77 @@ internal sealed class StyleResolver
                 }
 
                 return;
+            case "min-width" or "max-width":
+                {
+                    CssSize limit = CssSize.None;
+                    if (value.Count == 1 && first.Token.Kind == CssTokenKind.Percentage && !first.IsFunction && first.Token.Number >= 0)
+                    {
+                        limit = new CssSize(double.NaN, first.Token.Number);
+                    }
+                    else if (value.Count == 1 && CssValues.TryLength(first, noPercent, out double length) && length >= 0)
+                    {
+                        limit = new CssSize(length, double.NaN);
+                    }
+                    else if (!(ident is "none" or "auto"))
+                    {
+                        return;
+                    }
+
+                    if (property == "min-width")
+                    {
+                        style.MinWidth = limit;
+                    }
+                    else
+                    {
+                        style.MaxWidth = limit;
+                    }
+
+                    return;
+                }
+
+            case "min-height" or "max-height":
+                {
+                    // A percentage height refers to the containing block's height, which is auto here: it computes to 0 and none (CSS 2.1 §10.7).
+                    double length = double.NaN;
+                    if (value.Count == 1 && CssValues.TryLength(first, noPercent, out double points) && points >= 0)
+                    {
+                        length = points;
+                    }
+                    else if (!(ident is "none" or "auto") && !(value.Count == 1 && first.Token.Kind == CssTokenKind.Percentage))
+                    {
+                        return;
+                    }
+
+                    if (property == "min-height")
+                    {
+                        style.MinHeight = length;
+                    }
+                    else
+                    {
+                        style.MaxHeight = length;
+                    }
+
+                    return;
+                }
+
+            case "box-sizing":
+                if (ident is "border-box" or "content-box")
+                {
+                    style.BorderBox = ident == "border-box";
+                }
+
+                return;
+            case "vertical-align":
+                ApplyVerticalAlign(ident, value, first, style, noPercent);
+                return;
+            case "border-top-left-radius" or "border-top-right-radius" or "border-bottom-right-radius" or "border-bottom-left-radius":
+                // The horizontal radius; an elliptical corner's vertical radius is not kept.
+                if (value.Count >= 1 && CssValues.TryLength(first, lengths, out double radius) && radius >= 0)
+                {
+                    style.BorderRadius[CornerOf(property)] = radius;
+                }
+
+                return;
             case "page-break-before" or "break-before":
                 style.BreakBefore = Break(ident);
                 return;
@@ -738,6 +842,40 @@ internal sealed class StyleResolver
                 style.Display = CssDisplay.Block;
                 style.DisplayFallback = ident;
                 break;
+        }
+    }
+
+    private static void ApplyVerticalAlign(string? ident, IReadOnlyList<CssComponent> value, CssComponent first, ComputedStyle style, CssLengthContext noPercent)
+    {
+        CssVerticalAlign? keyword = ident switch
+        {
+            "baseline" => CssVerticalAlign.Baseline,
+            "sub" => CssVerticalAlign.Sub,
+            "super" => CssVerticalAlign.Super,
+            "text-top" => CssVerticalAlign.TextTop,
+            "text-bottom" => CssVerticalAlign.TextBottom,
+            "middle" => CssVerticalAlign.Middle,
+            "top" => CssVerticalAlign.Top,
+            "bottom" => CssVerticalAlign.Bottom,
+            _ => null,
+        };
+        if (keyword is { } align)
+        {
+            style.VerticalAlign = align;
+            style.VerticalAlignLength = 0;
+            style.VerticalAlignPercent = double.NaN;
+        }
+        else if (value.Count == 1 && first.Token.Kind == CssTokenKind.Percentage && !first.IsFunction)
+        {
+            style.VerticalAlign = CssVerticalAlign.Length;
+            style.VerticalAlignLength = 0;
+            style.VerticalAlignPercent = first.Token.Number;
+        }
+        else if (value.Count == 1 && CssValues.TryLength(first, noPercent, out double length))
+        {
+            style.VerticalAlign = CssVerticalAlign.Length;
+            style.VerticalAlignLength = length;
+            style.VerticalAlignPercent = double.NaN;
         }
     }
 
@@ -884,6 +1022,37 @@ internal sealed class StyleResolver
                         specified[$"border-{side}-color"] = global != Keyword.None ? words : [color ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "currentColor"))];
                     }
 
+                    return;
+                }
+
+            case "border-radius":
+                {
+                    // The horizontal radii (before any '/'), one to four of them, in the order of the corners.
+                    List<CssComponent> radii = [.. words.TakeWhile(static w => !w.Token.IsDelim('/'))];
+                    if (global != Keyword.None || radii.Count is 0 or > 4)
+                    {
+                        if (global != Keyword.None)
+                        {
+                            foreach (string corner in (string[])["top-left", "top-right", "bottom-right", "bottom-left"])
+                            {
+                                specified[$"border-{corner}-radius"] = words;
+                            }
+                        }
+
+                        return;
+                    }
+
+                    CssComponent[] corners = radii.Count switch
+                    {
+                        1 => [radii[0], radii[0], radii[0], radii[0]],
+                        2 => [radii[0], radii[1], radii[0], radii[1]],
+                        3 => [radii[0], radii[1], radii[2], radii[1]],
+                        _ => [radii[0], radii[1], radii[2], radii[3]],
+                    };
+                    specified["border-top-left-radius"] = [corners[0]];
+                    specified["border-top-right-radius"] = [corners[1]];
+                    specified["border-bottom-right-radius"] = [corners[2]];
+                    specified["border-bottom-left-radius"] = [corners[3]];
                     return;
                 }
 

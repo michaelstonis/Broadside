@@ -203,6 +203,37 @@ internal sealed class SpanNode
 
     /// <summary>The note of a footnote span (whose text is empty: the marker is its number), or null.</summary>
     public ContainerNode? Note { get; init; }
+
+    /// <summary>The image or box in the line this span stands for (whose text is empty), or null.</summary>
+    public InlineObjectNode? Object { get; init; }
+
+    /// <summary>How far the span's baseline is raised, in points; 0 for none.</summary>
+    public double Rise { get; set; }
+}
+
+/// <summary>An image in a line (<see cref="Source"/> set) or a box of spans in a line (<see cref="Spans"/> set).</summary>
+internal sealed class InlineObjectNode
+{
+    public ImageSource? Source { get; init; }
+
+    public string? AlternateText { get; init; }
+
+    /// <summary>The box's spans and their style, or null for an image.</summary>
+    public ParagraphNode? Spans { get; init; }
+
+    public Length? Width { get; set; }
+
+    public Length? Height { get; set; }
+
+    public Length? MinWidth { get; set; }
+
+    public Length? MaxWidth { get; set; }
+
+    public BoxDecoration? Decoration { get; set; }
+
+    public InlineAlignment Alignment { get; set; }
+
+    public Length Rise { get; set; }
 }
 
 /// <summary>A list and its items.</summary>
@@ -276,6 +307,24 @@ internal sealed class GroupNode : BlockNode
 
     /// <summary>How far the group's content is indented from the right, or null for none.</summary>
     public Length? RightIndent { get; set; }
+
+    /// <summary>The decoration drawn around the group, or null for none.</summary>
+    public BoxDecoration? Decoration { get; set; }
+
+    /// <summary>The width of the border box, or null for the area's.</summary>
+    public Length? Width { get; set; }
+
+    /// <summary>The least width of the border box, or null.</summary>
+    public Length? MinWidth { get; set; }
+
+    /// <summary>The greatest width of the border box, or null.</summary>
+    public Length? MaxWidth { get; set; }
+
+    /// <summary>The least height of the border box, or null.</summary>
+    public Length? MinHeight { get; set; }
+
+    /// <summary>The greatest height of the border box, or null.</summary>
+    public Length? MaxHeight { get; set; }
 }
 
 /// <summary>A table: columns, header rows, body rows and its options.</summary>

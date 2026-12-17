@@ -229,6 +229,9 @@ public sealed class Paragraph : FlowBlock
                         $"A page reference of paragraph {index} is in the font {(reference.Style ?? Style.TextStyle).Font.Name}, which cannot encode the digits of a page number.");
                 case Leader leader when !leader.Style.Font.CanEncode(leader.Text):
                     throw new ArgumentException($"A leader of paragraph {index} has text the font {leader.Style.Font.Name} cannot encode.");
+                case InlineBox box:
+                    box.Inner.Validate(index);
+                    break;
             }
 
             if (_styles[piece] is not { } style || _pieces[piece] is PageReference or Footnote)
@@ -266,6 +269,11 @@ public sealed class Paragraph : FlowBlock
     /// </summary>
     internal override void ValidateVertical(int index)
     {
+        if (_pieces.Any(static piece => piece is InlineBox))
+        {
+            throw new ArgumentException($"Paragraph {index} is in a vertical section and holds an inline box; inline boxes are not supported in vertical writing. Put it in a horizontal section.");
+        }
+
         if (_pieces.Any(static piece => piece is Footnote))
         {
             throw new ArgumentException($"Paragraph {index} is in a vertical section and cites a footnote; footnotes are not supported in vertical writing. Put it in a horizontal section.");
@@ -457,7 +465,7 @@ public sealed class Paragraph : FlowBlock
             }
 
             Segment(services, start, end, width, hyphen, runs, levels);
-            (double above, double below) = LineBox(runs);
+            (double above, double below) = LineBox(context, runs, strutLeading + strutAscent, strutAdvance - (strutLeading + strutAscent));
             double lineAdvance = strutAdvance;
             double baseline = context.CursorY - strutLeading - strutAscent;
             if (above > strutLeading + strutAscent || below > strutAdvance - (strutLeading + strutAscent))
@@ -503,7 +511,8 @@ public sealed class Paragraph : FlowBlock
             }
             else if (context.Drawing)
             {
-                DrawLine(context, CollectionsMarshal.AsSpan(runs), context.Left + indent, available, baseline, isLast, hyphen ? end : -1, logical, replacements);
+                double lineAbove = context.CursorY - baseline;
+                DrawLine(context, CollectionsMarshal.AsSpan(runs), context.Left + indent, available, baseline, (lineAbove, lineAdvance - lineAbove), isLast, hyphen ? end : -1, logical, replacements);
             }
 
             if (notes is not null)
@@ -511,6 +520,7 @@ public sealed class Paragraph : FlowBlock
                 context.CiteFootnotes(notes, context.Left + indent);
             }
 
+            context.LastBaseline = baseline;
             context.Advance(lineAdvance);
             hyphenated = hyphen ? hyphenated + 1 : 0;
             continuationEnd = automatic ? WordAround(end).End : -1;
@@ -612,11 +622,16 @@ public sealed class Paragraph : FlowBlock
         }
     }
 
-    /// <summary>How far the runs reach above and below the baseline: each text run's glyph box centred in its own line height, images standing on it.</summary>
-    private (double Above, double Below) LineBox(List<LineRun> runs)
+    /// <summary>
+    /// How far the runs reach above and below the baseline, starting from the paragraph's strut (<paramref name="strutAbove"/>,
+    /// <paramref name="strutBelow"/>): each text run's glyph box centred in its own line height, images and boxes where their alignment
+    /// puts them, those aligned with the line's top or bottom last, against the line the rest made (CSS 2.1 §10.8).
+    /// </summary>
+    private (double Above, double Below) LineBox(FlowContext context, List<LineRun> runs, double strutAbove, double strutBelow)
     {
-        double above = 0;
-        double below = 0;
+        double above = strutAbove;
+        double below = strutBelow;
+        bool lineAligned = false;
         foreach (LineRun run in runs)
         {
             if (_styles[run.Piece] is { } style)
@@ -641,20 +656,86 @@ public sealed class Paragraph : FlowBlock
                 above = Math.Max(above, leading + leader.Ascent);
                 below = Math.Max(below, leading - leader.Descent);
             }
+            else if (AlignmentOf(_pieces[run.Piece]) is InlineAlignment.Top or InlineAlignment.Bottom)
+            {
+                lineAligned = true;
+            }
             else
             {
-                above = Math.Max(above, ((InlineImage)_pieces[run.Piece]).Height);
+                (double height, double bottom) = PlaceObject(context, _pieces[run.Piece], 0, 0);
+                above = Math.Max(above, bottom + height);
+                below = Math.Max(below, -bottom);
+            }
+        }
+
+        if (lineAligned)
+        {
+            foreach (LineRun run in runs)
+            {
+                if (_styles[run.Piece] is null && AlignmentOf(_pieces[run.Piece]) is InlineAlignment.Top or InlineAlignment.Bottom)
+                {
+                    (double height, double bottom) = PlaceObject(context, _pieces[run.Piece], above, below);
+                    above = Math.Max(above, bottom + height);
+                    below = Math.Max(below, -bottom);
+                }
             }
         }
 
         return (above, below);
     }
 
+    /// <summary>The alignment of an image or a box on its line; <see cref="InlineAlignment.Baseline"/> for anything else.</summary>
+    private static InlineAlignment AlignmentOf(InlineElement element) => element switch
+    {
+        InlineImage image => image.Alignment,
+        InlineBox box => box.Alignment,
+        _ => InlineAlignment.Baseline,
+    };
+
+    /// <summary>
+    /// The height of an image or a box and where its bottom edge sits relative to the baseline, on a line reaching
+    /// <paramref name="lineAbove"/> above and <paramref name="lineBelow"/> below it (CSS 2.1 §10.8, <c>vertical-align</c>): the middle
+    /// half of an x-height above the baseline, taken as 0.25 em of the paragraph's text where the font gives none.
+    /// </summary>
+    private (double Height, double Bottom) PlaceObject(FlowContext context, InlineElement element, double lineAbove, double lineBelow)
+    {
+        double height;
+        double depth;
+        double rise;
+        switch (element)
+        {
+            case InlineImage image:
+                (height, depth, rise) = (image.Height, 0, image.Rise);
+                break;
+            case InlineBox box:
+                {
+                    (double boxHeight, double baseline) = box.Measure(context, box.WidthWith(context.Services.Shaper));
+                    (height, depth, rise) = (boxHeight, boxHeight - baseline, box.Rise);
+                    break;
+                }
+
+            default:
+                return (0, 0);
+        }
+
+        TextStyle text = Style.TextStyle;
+        double bottom = AlignmentOf(element) switch
+        {
+            InlineAlignment.Middle => (0.25 * text.FontSize) - (height / 2),
+            InlineAlignment.TextTop => text.Ascent - height,
+            InlineAlignment.TextBottom => text.Descent,
+            InlineAlignment.Top => lineAbove - height,
+            InlineAlignment.Bottom => -lineBelow,
+            _ => -depth,
+        };
+        return (height, bottom + rise);
+    }
+
     /// <summary>
     /// Draws one line; <paramref name="hyphenAt"/> is the line end when it breaks at a soft hyphen or hyphenation point, otherwise -1,
     /// and <paramref name="replacements"/> the parts of words broken at hyphenation points, shown with their replacement text.
     /// </summary>
-    private void DrawLine(FlowContext context, ReadOnlySpan<LineRun> runs, double left, double available, double baseline, bool isLast, int hyphenAt, string? logical, Replacement[]? replacements)
+    private void DrawLine(FlowContext context, ReadOnlySpan<LineRun> runs, double left, double available, double baseline, (double Above, double Below) line, bool isLast, int hyphenAt, string? logical, Replacement[]? replacements)
     {
         ParagraphStyle style = Style;
         double width = 0;
@@ -729,10 +810,21 @@ public sealed class Paragraph : FlowBlock
                     continue;
                 }
 
-                var image = (InlineImage)element;
-                context.BeginPart(new FlowPart(element.StructureType, element, element.Language));
-                canvas.DrawImage(image.Image, x, baseline, image.Width, image.Height);
-                context.EndPart();
+                (double objectHeight, double objectBottom) = PlaceObject(context, element, line.Above, line.Below);
+                if (element is InlineBox box)
+                {
+                    box.Draw(context, x, baseline + objectBottom + objectHeight, run.Width, objectHeight);
+                    color = null;
+                    spacingSet = false;
+                }
+                else
+                {
+                    var image = (InlineImage)element;
+                    context.BeginPart(new FlowPart(element.StructureType, element, element.Language));
+                    canvas.DrawImage(image.Image, x, baseline + objectBottom, image.Width, image.Height);
+                    context.EndPart();
+                }
+
                 x += run.Width;
                 positioned = false;
                 font = null;
@@ -1538,7 +1630,12 @@ public sealed class Paragraph : FlowBlock
     {
         if (_styles[piece] is not { } style)
         {
-            return _pieces[piece] is InlineImage image ? image.Width : 0;
+            return _pieces[piece] switch
+            {
+                InlineImage image => image.Width,
+                InlineBox box => box.WidthWith(shaper),
+                _ => 0,
+            };
         }
 
         if (shaper is VerticalTextShaper && _pieces[piece] is TextRun { Upright: true })

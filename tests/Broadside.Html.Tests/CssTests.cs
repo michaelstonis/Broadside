@@ -273,6 +273,36 @@ public sealed class CssTests
     }
 
     [Fact]
+    public void Size_limits_box_sizing_radii_and_vertical_align_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=a>x</div><div id=b>y</div><sup id=c>2</sup><span id=d>z</span>",
+            "#a { min-width: 50%; max-width: 3in; min-height: 20pt; max-height: 50%; box-sizing: border-box; border-radius: 4pt 8pt }"
+            + " #b { max-width: none; min-height: auto; border-radius: 2pt; border-top-right-radius: 6pt; vertical-align: -3pt }"
+            + " #d { vertical-align: 50%; max-width: -1pt }");
+
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal(50, a.MinWidth.Percent);
+        Assert.Equal(216, a.MaxWidth.Points, 6);
+        Assert.Equal(100, a.MinWidth.Resolve(200));
+        Assert.Equal(20, a.MinHeight);
+        Assert.True(double.IsNaN(a.MaxHeight), "a percentage height of an auto-height containing block is none");
+        Assert.True(a.BorderBox);
+        Assert.Equal([4.0, 8, 4, 8], a.BorderRadius);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.False(b.MaxWidth.IsSet);
+        Assert.True(double.IsNaN(b.MinHeight));
+        Assert.Equal([2.0, 6, 2, 2], b.BorderRadius);
+        Assert.Equal(CssVerticalAlign.Length, b.VerticalAlign);
+        Assert.Equal(-3, b.VerticalAlignLength);
+        Assert.Equal(CssVerticalAlign.Super, StyleOf(resolver, ById(document, "c")).VerticalAlign);
+        ComputedStyle d = StyleOf(resolver, ById(document, "d"));
+        Assert.Equal(50, d.VerticalAlignPercent);
+        Assert.False(d.MaxWidth.IsSet, "a negative max-width is invalid and ignored");
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
     public void Unsupported_properties_are_reported_and_known_print_properties_are_not()
     {
         (_, _, List<string> unsupported) = Setup("<p>x</p>", "p { float: left; transform: none; orphans: 2; -webkit-print-color-adjust: exact; color: red }");

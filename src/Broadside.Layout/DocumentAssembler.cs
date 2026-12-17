@@ -247,6 +247,12 @@ internal sealed partial class DocumentAssembler
                         StructureType = group.Role ?? "Div",
                         Indent = group.Indent?.ToPoints() ?? 0,
                         RightIndent = group.RightIndent?.ToPoints() ?? 0,
+                        Decoration = group.Decoration,
+                        Width = group.Width?.ToPoints() ?? double.NaN,
+                        MinWidth = group.MinWidth?.ToPoints() ?? 0,
+                        MaxWidth = group.MaxWidth?.ToPoints() ?? double.PositiveInfinity,
+                        MinHeight = group.MinHeight?.ToPoints() ?? 0,
+                        MaxHeight = group.MaxHeight?.ToPoints() ?? double.PositiveInfinity,
                     });
                     break;
                 case SpacerNode spacer:
@@ -343,6 +349,17 @@ internal sealed partial class DocumentAssembler
             Style spanFull = span.Link is null && span.Destination is null ? Merge(full, span.Local) : Merge(Merge(full, _link), span.Local);
             string? spanLanguage = string.Equals(spanFull.Language, full.Language, StringComparison.OrdinalIgnoreCase) ? null : spanFull.Language;
             TextStyle? spanStyle = SameText(spanFull, full) && !NeedsStyle(full) ? null : TextStyleOf(spanFull, Visible(spanFull.Color));
+            if (span.Rise != 0)
+            {
+                spanStyle = (spanStyle ?? style.TextStyle).WithRise(span.Rise);
+            }
+
+            if (span.Object is { } inline)
+            {
+                content.Add(inline.Spans is { } boxSpans ? InlineBoxOf(inline, boxSpans, spanFull, scope, full.Language) : InlineImageOf(inline, spanLanguage));
+                continue;
+            }
+
             if (span.LineBreak)
             {
                 content.Add(new TextRun(span.Text));
@@ -377,6 +394,46 @@ internal sealed partial class DocumentAssembler
         }
 
         return new Paragraph(content, style) { StructureType = structureType, Language = language, Id = id };
+    }
+
+    /// <summary>An image in a line, as large as its pixels in points unless sized (the other side following its aspect ratio).</summary>
+    private InlineImage InlineImageOf(InlineObjectNode node, string? language)
+    {
+        PdfImage image = Embed(node.Source!);
+        double aspect = image.Height / (double)image.Width;
+        (double width, double height) = (node.Width, node.Height) switch
+        {
+            ({ } w, { } h) => (w.ToPoints(), h.ToPoints()),
+            ({ } w, null) => (w.ToPoints(), w.ToPoints() * aspect),
+            (null, { } h) => (h.ToPoints() / aspect, h.ToPoints()),
+            _ => ((double)image.Width, (double)image.Height),
+        };
+
+        CheckAlternateText(node.AlternateText);
+        return new InlineImage(image, width, height)
+        {
+            AlternateText = node.AlternateText,
+            StructureType = node.AlternateText is null ? "Artifact" : "Figure",
+            Language = node.AlternateText is null ? null : language,
+            Alignment = node.Alignment,
+            Rise = node.Rise.ToPoints(),
+        };
+    }
+
+    /// <summary>A box of spans in a line: its spans in the span's resolved style with the box's own on top.</summary>
+    private InlineBox InlineBoxOf(InlineObjectNode node, ParagraphNode spans, Style spanFull, Style? scope, string? language)
+    {
+        Paragraph inner = Paragraph(null, spans.Spans, Merge(spanFull, spans.Local), "Span", language, null, scope);
+        return new InlineBox(inner.Content, inner.Style)
+        {
+            Decoration = node.Decoration,
+            Width = node.Width?.ToPoints(),
+            MinWidth = node.MinWidth?.ToPoints() ?? 0,
+            MaxWidth = node.MaxWidth?.ToPoints() ?? double.PositiveInfinity,
+            Alignment = node.Alignment,
+            Rise = node.Rise.ToPoints(),
+            Language = inner.Language,
+        };
     }
 
     /// <summary>

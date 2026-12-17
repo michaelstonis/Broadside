@@ -13,7 +13,7 @@ internal enum CssDisplay : byte
     /// <summary>A block box with a list marker.</summary>
     ListItem,
 
-    /// <summary>An inline-level block container, laid out inline in this milestone.</summary>
+    /// <summary>An inline-level block container: a box in the line.</summary>
     InlineBlock,
 
     /// <summary>No box at all.</summary>
@@ -115,6 +115,52 @@ internal enum CssBreak : byte
     Avoid,
 }
 
+/// <summary>The keyword of <c>vertical-align</c>; a length or percentage computes to <see cref="Length"/> with its rise.</summary>
+/// <remarks>CSS 2.1 §10.8.</remarks>
+internal enum CssVerticalAlign : byte
+{
+    /// <summary>The baseline.</summary>
+    Baseline,
+
+    /// <summary>Lowered for subscripts.</summary>
+    Sub,
+
+    /// <summary>Raised for superscripts.</summary>
+    Super,
+
+    /// <summary>The top of the parent's font.</summary>
+    TextTop,
+
+    /// <summary>The bottom of the parent's font.</summary>
+    TextBottom,
+
+    /// <summary>Half the x-height above the baseline.</summary>
+    Middle,
+
+    /// <summary>The top of the line box.</summary>
+    Top,
+
+    /// <summary>The bottom of the line box.</summary>
+    Bottom,
+
+    /// <summary>Raised by a length (<see cref="ComputedStyle.VerticalAlignLength"/>).</summary>
+    Length,
+}
+
+/// <summary>A width that is a length in points or a percentage of the containing block, or neither (NaN in both: auto or none).</summary>
+/// <remarks>CSS 2.1 §10.2 and §10.4.</remarks>
+internal readonly record struct CssSize(double Points, double Percent)
+{
+    /// <summary>Neither a length nor a percentage.</summary>
+    public static CssSize None { get; } = new(double.NaN, double.NaN);
+
+    /// <summary>Gets whether the size is set.</summary>
+    public bool IsSet => !double.IsNaN(Points) || !double.IsNaN(Percent);
+
+    /// <summary>The size in points against a containing block <paramref name="basis"/> wide, or NaN when unset.</summary>
+    public double Resolve(double basis) => !double.IsNaN(Points) ? Points : !double.IsNaN(Percent) ? Percent * basis / 100 : double.NaN;
+}
+
 /// <summary>
 /// The computed style of an element: the values of the supported properties after the cascade, inheritance and value computation,
 /// lengths in points.
@@ -203,6 +249,33 @@ internal sealed class ComputedStyle
 
     /// <summary>Gets or sets the height in points, or NaN for auto.</summary>
     public double Height { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets the least width; unset for 0.</summary>
+    public CssSize MinWidth { get; set; } = CssSize.None;
+
+    /// <summary>Gets or sets the greatest width; unset for none.</summary>
+    public CssSize MaxWidth { get; set; } = CssSize.None;
+
+    /// <summary>Gets or sets the least height in points, or NaN for 0 (a percentage of an auto-height containing block computes to 0).</summary>
+    public double MinHeight { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets the greatest height in points, or NaN for none.</summary>
+    public double MaxHeight { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets a value indicating whether <c>width</c> and <c>height</c> size the border box (<c>box-sizing: border-box</c>).</summary>
+    public bool BorderBox { get; set; }
+
+    /// <summary>Gets the corner radii in points: top-left, top-right, bottom-right, bottom-left.</summary>
+    public double[] BorderRadius { get; } = new double[4];
+
+    /// <summary>Gets or sets the vertical alignment in the line.</summary>
+    public CssVerticalAlign VerticalAlign { get; set; }
+
+    /// <summary>Gets or sets how far a <see cref="CssVerticalAlign.Length"/> alignment raises the box, in points.</summary>
+    public double VerticalAlignLength { get; set; }
+
+    /// <summary>Gets or sets a <see cref="CssVerticalAlign.Length"/> alignment given as a percentage of the line height, or NaN.</summary>
+    public double VerticalAlignPercent { get; set; } = double.NaN;
 
     /// <summary>Gets or sets the break before the box.</summary>
     public CssBreak BreakBefore { get; set; }
