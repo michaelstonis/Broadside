@@ -223,7 +223,7 @@ public static class FileStructureDiagnostics
 
     /// <summary>Gets the <c>LinearizationStructureInvalid</c> code.</summary>
     /// <remarks>ISO 32000-2 Annex F.3</remarks>
-    public static DiagnosticCode LinearizationStructureInvalid { get; } = new(nameof(LinearizationStructureInvalid), DiagnosticArea.FileStructure, DiagnosticSeverity.Warning, "ISO 32000-2 Annex F.3",
+    public static DiagnosticCode LinearizationStructureInvalid { get; } = new(nameof(LinearizationStructureInvalid), DiagnosticArea.FileStructure, DiagnosticSeverity.Information, "ISO 32000-2 Annex F.3",
         "The parts of a linearized file are not numbered or ordered as Annex F requires, or its hint tables disagree with its cross-reference sections. The file is read through its cross-reference sections as usual.");
 
     /// <summary>Gets the <c>LinearizationHintsOutdated</c> code.</summary>

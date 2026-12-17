@@ -92,9 +92,11 @@ internal static class HintTableReader
             source.Length);
         var warnings = new List<string>();
         PdfLinearizationHints? hints = Parse(data, positions, layout, out string? error, warnings);
+        // A dropped optional table changes nothing read (the objects are found through the cross-reference sections), and
+        // producers often leave one stale, so it is information, not a warning.
         foreach (string warning in warnings)
         {
-            diagnostics.Report(FileStructureDiagnostics.LinearizationHintsInvalid, DiagnosticSeverity.Warning, warning);
+            diagnostics.Report(FileStructureDiagnostics.LinearizationHintsInvalid, DiagnosticSeverity.Information, warning);
         }
 
         return error is null ? hints : Invalid(diagnostics, error);

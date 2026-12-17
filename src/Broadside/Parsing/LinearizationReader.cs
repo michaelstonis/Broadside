@@ -75,10 +75,10 @@ internal static class LinearizationReader
             () => !loader.CrossReference.IsDeferred,
             linearization =>
             {
-                IReadOnlyList<string> problems = LinearizationChecker.CheckStructure(loader.CrossReference, headerOffset, linearization, linearization.ReadHints());
+                IReadOnlyList<string> problems = LinearizationChecker.CheckStructure(loader.CrossReference, source.Length, headerOffset, linearization, linearization.ReadHints());
                 foreach (string problem in problems)
                 {
-                    diagnostics.Report(FileStructureDiagnostics.LinearizationStructureInvalid, DiagnosticSeverity.Warning, problem, objectReference: reference);
+                    diagnostics.Report(FileStructureDiagnostics.LinearizationStructureInvalid, DiagnosticSeverity.Information, problem, objectReference: reference);
                 }
 
                 return problems;

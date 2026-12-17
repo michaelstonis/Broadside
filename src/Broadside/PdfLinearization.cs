@@ -96,8 +96,9 @@ public sealed class PdfLinearization
     /// <summary>
     /// Gets what does not hold in the file's linearized structure: the numbering and order of its parts against its first-page and
     /// main cross-reference sections, and where its hint tables place the first page, the other pages and the shared object groups.
-    /// Empty when everything holds. Each problem is also a <c>LinearizationStructureInvalid</c> warning. The check reads no object:
-    /// only the cross-reference sections and the hints, and the main section is read for it if it was not yet.
+    /// Empty when everything holds. Each problem is also a <c>LinearizationStructureInvalid</c> information diagnostic, since nothing
+    /// read depends on it. The check reads no object: only the cross-reference sections and the hints, and the main section is read
+    /// for it if it was not yet.
     /// </summary>
     /// <remarks>
     /// ISO 32000-2 F.3 (F.3.1 numbering, F.3.4 first-page section, F.3.6 hint stream number, F.3.7 and F.3.8 page order, F.3.9 shared

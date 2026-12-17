@@ -26,19 +26,34 @@ internal static class LinearizationChecker
     /// <summary>How far past a classic main section's <c>xref</c> keyword <c>T</c> may point: the keyword and the subsection header line.</summary>
     private const long TableHeaderSlack = 64;
 
-    /// <summary>Checks the parts of the original revision.</summary>
+    /// <summary>
+    /// Checks the parts of a linearized file that has not been updated. An updated file (more than one revision, or a length other
+    /// than <c>L</c>) is read as an ordinary file (G.7), and is not checked: <see cref="FindOutdated"/> checks its hints instead.
+    /// </summary>
     /// <param name="crossReference">The cross-reference information, read completely.</param>
+    /// <param name="fileLength">The length of the file.</param>
     /// <param name="headerOffset">The absolute offset of the header.</param>
     /// <param name="linearization">The linearization information.</param>
     /// <param name="hints">The hint tables, or <see langword="null"/> when they cannot be read (their own diagnostic says why).</param>
     /// <returns>What does not hold, or an empty list.</returns>
-    public static IReadOnlyList<string> CheckStructure(CrossReference crossReference, long headerOffset, PdfLinearization linearization, PdfLinearizationHints? hints)
+    public static IReadOnlyList<string> CheckStructure(CrossReference crossReference, long fileLength, long headerOffset, PdfLinearization linearization, PdfLinearizationHints? hints)
     {
         var problems = new List<string>();
+        if (crossReference.Revisions.Count != 1 || linearization.FileLength != fileLength)
+        {
+            return problems;
+        }
+
         XrefRevision original = crossReference.Revisions[0];
-        if (!original.IsLinearizedPair || original.Sections.Count != 2)
+        if (!original.IsLinearizedPair)
         {
             problems.Add("The original revision is not one first-page cross-reference section followed by one main section (F.3.1, F.3.4).");
+            return problems;
+        }
+
+        // A hybrid-reference file adds a cross-reference stream to a section (§7.5.8.4); its parts are not checked.
+        if (original.Sections.Count != 2)
+        {
             return problems;
         }
 
@@ -85,9 +100,12 @@ internal static class LinearizationChecker
         {
             problems.Add("The first page's page object, O, is not an uncompressed object of the first-page cross-reference section (F.3.1, F.3.7).");
         }
-        else if (hints is { Pages.Count: > 0 } && hints.Pages[0].Offset != headerOffset + firstEntry.Offset)
+        else if (hints is { Pages.Count: > 0 }
+            && (headerOffset + firstEntry.Offset < hints.Pages[0].Offset || headerOffset + firstEntry.Offset >= hints.Pages[0].Offset + hints.Pages[0].Length))
         {
-            problems.Add("The page offset hint table does not place the first page where its page object, O, is (Table F.3, item 2).");
+            // Table F.3 item 2 names the page object's location, but Acrobat gives the first object of the first page's group,
+            // which may precede it; only that the page object is inside the hinted first page is checked.
+            problems.Add("The page offset hint table's first page does not hold the first page's page object, O (Table F.3, item 2).");
         }
 
         if (hints is { Pages.Count: > 0 })
