@@ -12,6 +12,7 @@ namespace Broadside.Parsing;
 /// objects and the byte range they occupy, and each object of the run is found in that range by its <c>N 0 obj</c> header.
 /// </summary>
 /// <remarks>
+/// <para>Clauses: ISO 32000-2 Annex F.4.2; ISO 32000-2 Annex F.4.3; ISO 32000-2 Annex F.4.4; ISO 32000-2 Annex F.4.5; ISO 32000-2 Annex G.3.</para>
 /// <para>
 /// ISO 32000-2 F.3.1 (objects of the second group are numbered from 1, all with generation 0), F.3.8 (a page's objects are grouped
 /// together, its page object first), F.4.2 (Table F.4 items 1 and 2: each page's object count and length, accumulated from the

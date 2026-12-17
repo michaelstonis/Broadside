@@ -7,6 +7,7 @@ namespace Broadside.Parsing;
 
 /// <summary>Reads the hint tables of a linearized file (F.4.2 to F.4.7).</summary>
 /// <remarks>
+/// <para>Clauses: ISO 32000-2 Annex F.4.1; ISO 32000-2 Annex F.4.2; ISO 32000-2 Annex F.4.3; ISO 32000-2 Annex F.4.4; ISO 32000-2 Annex F.4.5; ISO 32000-2 Annex F.4.6; ISO 32000-2 Annex F.4.7.</para>
 /// <para>
 /// ISO 32000-2 F.3.6 and F.4.1 to F.4.7. The primary hint stream is the object at <c>H[0]</c>; an overflow stream at <c>H[2]</c> is
 /// appended to it. The page offset table starts at 0, the shared object table at the primary stream's <c>S</c> entry, and each

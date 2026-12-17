@@ -1469,8 +1469,13 @@ internal static class FuzzTargets
 
         // The optional tables (F.4.4 to F.4.7), each at a position taken from the data after the shared object table's, so the
         // seeds stay valid: decoding them never throws and never drops the required tables.
-        long At(int index) => (shared + (index * 11) + (hints.Length > index ? hints[index] : 0)) % hints.Length;
-        var positions = new HintTablePositions(shared, At(1), At(2), At(3), At(4), At(5), At(6), At(7), At(8), At(9), At(10));
+        Span<long> at = stackalloc long[11];
+        for (int index = 1; index < at.Length; index++)
+        {
+            at[index] = (shared + (index * 11) + (hints.Length > index ? hints[index] : 0)) % Math.Max(1, hints.Length);
+        }
+
+        var positions = new HintTablePositions(shared, at[1], at[2], at[3], at[4], at[5], at[6], at[7], at[8], at[9], at[10]);
         var warnings = new List<string>();
         PdfLinearizationHints? all = HintTableReader.Parse(hints, positions, layout, out string? allError, warnings);
         if ((all is null) != (decoded is null) || allError != error)

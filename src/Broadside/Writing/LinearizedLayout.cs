@@ -7,6 +7,7 @@ namespace Broadside.Writing;
 /// tables (F.4) say about them.
 /// </summary>
 /// <remarks>
+/// <para>Clauses: ISO 32000-2 Annex F.3; ISO 32000-2 Annex F.4.4; ISO 32000-2 Annex F.4.5.</para>
 /// <para>
 /// ISO 32000-2 F.3.1 to F.3.10. Which part an object goes in follows qpdf 12.4 (validated against Acrobat; <c>qpdf
 /// --check-linearization</c> recomputes the partition from the written file, so the two must agree). Each page, then each trailer
