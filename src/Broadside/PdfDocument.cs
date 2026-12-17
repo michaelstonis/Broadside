@@ -1509,21 +1509,22 @@ public sealed partial class PdfDocument : IDisposable
         ReportBeforeSave();
         CheckDuplicateMerge(options);
         bool archival = CheckArchivalSave(options);
-        bool print = CheckPrintSave(options);
+        PrintConformanceSave? printSave = options.PrintSave;
+        bool print = printSave?.Check(this, options) ?? false;
         AccessibleSave accessible = CheckAccessibleSave(options);
         VersionedSave planned = CheckVersionedSave(options, archival, accessible, print);
         ReportDeprecatedEncryption(options);
         archival = archival && CheckArchivalVersion(options, planned);
-        print = print && CheckPrintVersion(options, planned);
+        print = print && printSave!.CheckVersion(this, options, planned.Features);
         accessible = CheckAccessibleVersion(planned, accessible);
         if (options.PdfAConformance != PdfAConformance.None && !archival)
         {
             ReportNotIdentified(options);
         }
 
-        if (options.PdfXConformance != PdfXConformance.None && !print)
+        if (printSave is not null && !print)
         {
-            ReportPrintNotIdentified(options);
+            printSave.ReportNotIdentified(this, options);
         }
 
         ReportAccessibilityNotWritten(options, accessible);
@@ -1578,7 +1579,7 @@ public sealed partial class PdfDocument : IDisposable
         // Issue #671: the PDF/X output intent goes in before the PDF/A one, which then shares its profile.
         if (print)
         {
-            AddPdfXOutputIntent(options);
+            options.PrintSave!.AddOutputIntent(this, options);
             changed = true;
         }
 
@@ -1600,7 +1601,7 @@ public sealed partial class PdfDocument : IDisposable
         // Issue #671: the PDF/X identification, once the PDF/A and PDF/UA packets are written.
         if (print)
         {
-            changed |= IdentifyPrint(options, archival, written);
+            changed |= options.PrintSave!.Identify(this, options, archival, written);
         }
 
         return ApplyVersionedSave(options, planned, changed, ceiling);

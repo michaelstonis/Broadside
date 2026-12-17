@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Broadside.Writing;
 
 namespace Broadside;
 
@@ -402,8 +403,18 @@ public sealed class PdfSaveOptions
     public PdfXConformance PdfXConformance
     {
         get;
-        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/X conformance level.");
+        set
+        {
+            field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/X conformance level.");
+            PrintSave = value == PdfXConformance.None ? null : PdfDocument.PdfXSaveSteps;
+        }
     }
+
+    /// <summary>
+    /// The PDF/X save steps when <see cref="PdfXConformance"/> asks for a level, else <see langword="null"/>. Only this setter reaches
+    /// them, so a trimmed app that never sets a PDF/X level leaves the PDF/X checker and writer out.
+    /// </summary>
+    internal PrintConformanceSave? PrintSave { get; private set; }
 
     /// <summary>
     /// Gets or sets the printing condition a PDF/X save writes as its <c>GTS_PDFX</c> output intent; <see langword="null"/> (the

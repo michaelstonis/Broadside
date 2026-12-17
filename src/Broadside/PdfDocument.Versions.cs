@@ -54,7 +54,7 @@ public sealed partial class PdfDocument
 
         if (print)
         {
-            AddPrintFeatures(features, options.PdfXConformance);
+            options.PrintSave!.AddFeatures(features, options.PdfXConformance);
         }
 
         AddAccessibleFeatures(features, accessible.Any, accessible.Pdf20);
@@ -208,7 +208,7 @@ public sealed partial class PdfDocument
 
             if (print)
             {
-                AddPrintFeatures(features, options.PdfXConformance);
+                options.PrintSave!.AddFeatures(features, options.PdfXConformance);
             }
 
             AddAccessibleFeatures(features, accessible, pdf20);

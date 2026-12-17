@@ -18,6 +18,9 @@ public sealed partial class PdfDocument
     private static readonly CosName PdfXVersionKey = new("GTS_PDFXVersion");
     private static readonly CosName OutputConditionKey = new("OutputCondition");
 
+    /// <summary>The PDF/X save steps; only <see cref="PdfSaveOptions.PdfXConformance"/>'s setter reaches them, so a trimmed app without PDF/X leaves them out.</summary>
+    internal static PrintConformanceSave PdfXSaveSteps => PdfXSave.Instance;
+
     /// <summary>
     /// Validates the document against a PDF/X level without changing it: the level the file claims (<c>GTS_PDFXVersion</c> in its XMP
     /// metadata or document information dictionary), or <paramref name="conformance"/> when given.
@@ -89,11 +92,11 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <returns>Whether the save still writes the conformance.</returns>
     /// <exception cref="DiagnosticException">In strict mode, when a feature needs a version later than the level allows.</exception>
-    private bool CheckPrintVersion(PdfSaveOptions options, VersionedSave planned)
+    private bool CheckPrintVersion(PdfSaveOptions options, IReadOnlyList<VersionedFeature> features)
     {
         PdfVersion ceiling = options.PdfXConformance.Ceiling();
         bool conformant = true;
-        foreach (VersionedFeature feature in planned.Features.Where(feature => feature.MinimumVersion > ceiling).Distinct())
+        foreach (VersionedFeature feature in features.Where(feature => feature.MinimumVersion > ceiling).Distinct())
         {
             ReportPrintNonConformance(options, new PdfAViolation("version-1", string.Create(CultureInfo.InvariantCulture, $"{feature} needs PDF {feature.MinimumVersion}; {options.PdfXConformance.Describe()} allows PDF {ceiling} at most"), null));
             conformant = false;
@@ -272,5 +275,24 @@ public sealed partial class PdfDocument
             XmpProperty.Simple(PdfASchemaNamespace, "prefix", "pdfxid"),
             XmpProperty.Array(PdfASchemaNamespace, "property", XmpPropertyKind.OrderedArray, [version])));
         _ = writer.SetProperty(XmpProperty.Array(PdfAExtensionNamespace, "schemas", XmpPropertyKind.UnorderedArray, items));
+    }
+
+    private sealed class PdfXSave : PrintConformanceSave
+    {
+        public static readonly PdfXSave Instance = new();
+
+        public override bool Check(PdfDocument document, PdfSaveOptions options) => document.CheckPrintSave(options);
+
+        public override bool CheckVersion(PdfDocument document, PdfSaveOptions options, IReadOnlyList<VersionedFeature> features) =>
+            document.CheckPrintVersion(options, features);
+
+        public override void AddFeatures(List<VersionedFeature> features, PdfXConformance conformance) => AddPrintFeatures(features, conformance);
+
+        public override void ReportNotIdentified(PdfDocument document, PdfSaveOptions options) => document.ReportPrintNotIdentified(options);
+
+        public override void AddOutputIntent(PdfDocument document, PdfSaveOptions options) => document.AddPdfXOutputIntent(options);
+
+        public override bool Identify(PdfDocument document, PdfSaveOptions options, bool archival, PdfVersion layout) =>
+            document.IdentifyPrint(options, archival, layout);
     }
 }
