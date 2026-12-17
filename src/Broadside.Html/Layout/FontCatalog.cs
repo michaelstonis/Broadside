@@ -1,0 +1,169 @@
+using Broadside.Diagnostics;
+using Broadside.Html.Css;
+using Broadside.Layout.Flow;
+
+namespace Broadside.Html.Layout;
+
+/// <summary>
+/// Picks the font of a <c>font-family</c> list: the first family that is an <c>@font-face</c> loaded through the resolver, one of
+/// the standard families (by generic name or by a common metric-compatible name), or Times when none is. Families are never looked
+/// up on the system, so the output does not depend on the machine.
+/// </summary>
+/// <remarks>
+/// CSS 2.1 §15.3 (font family, generic families) and CSS Fonts Level 3 §4 (<c>@font-face</c>: <c>font-family</c>, <c>src</c> with
+/// TrueType and OpenType programs, <c>font-weight</c> and <c>font-style</c> selecting the face).
+/// </remarks>
+internal sealed class FontCatalog
+{
+    private static readonly Dictionary<string, Standard14Family> Standard = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["serif"] = Standard14Family.Times,
+        ["times"] = Standard14Family.Times,
+        ["times new roman"] = Standard14Family.Times,
+        ["liberation serif"] = Standard14Family.Times,
+        ["sans-serif"] = Standard14Family.Helvetica,
+        ["system-ui"] = Standard14Family.Helvetica,
+        ["helvetica"] = Standard14Family.Helvetica,
+        ["arial"] = Standard14Family.Helvetica,
+        ["liberation sans"] = Standard14Family.Helvetica,
+        ["monospace"] = Standard14Family.Courier,
+        ["courier"] = Standard14Family.Courier,
+        ["courier new"] = Standard14Family.Courier,
+        ["liberation mono"] = Standard14Family.Courier,
+    };
+
+    private readonly Dictionary<Standard14Family, FontFamily> _standard = [];
+    private readonly Dictionary<string, FontFamily> _faces = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, FontFamily> _resolved = new(StringComparer.Ordinal);
+
+    /// <summary>Loads the <c>@font-face</c> rules of <paramref name="conversion"/>'s sheets.</summary>
+    public FontCatalog(HtmlConversion conversion)
+    {
+        var slots = new Dictionary<string, ReadOnlyMemory<byte>[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (IReadOnlyList<CssDeclaration> face in conversion.Sheets.SelectMany(static s => s.FontFaces))
+        {
+            string? family = null;
+            IReadOnlyList<CssComponent>? src = null;
+            bool bold = false, italic = false;
+            foreach (CssDeclaration descriptor in face)
+            {
+                List<CssComponent> value = CssParser.Trim([.. descriptor.Value]);
+                switch (descriptor.Property)
+                {
+                    case "font-family" when value.Count > 0:
+                        family = value[0].Token.Kind == CssTokenKind.String ? value[0].Token.Value
+                            : string.Join(' ', value.Where(static c => c.Token.Kind == CssTokenKind.Ident).Select(static c => c.Token.Value));
+                        break;
+                    case "src":
+                        src = value;
+                        break;
+                    case "font-weight" when value.Count > 0:
+                        bold = value[0].Token.IsIdent("bold") || (value[0].Token.Kind == CssTokenKind.Number && value[0].Token.Number >= 600);
+                        break;
+                    case "font-style" when value.Count > 0:
+                        italic = value[0].Token.IsIdent("italic") || value[0].Token.IsIdent("oblique");
+                        break;
+                }
+            }
+
+            if (family is not { Length: > 0 } || src is null || Load(src, conversion) is not { } program)
+            {
+                continue;
+            }
+
+            if (!slots.TryGetValue(family, out ReadOnlyMemory<byte>[]? faces))
+            {
+                slots[family] = faces = new ReadOnlyMemory<byte>[4];
+            }
+
+            faces[(bold ? 1 : 0) + (italic ? 2 : 0)] = program;
+        }
+
+        foreach ((string family, ReadOnlyMemory<byte>[] faces) in slots)
+        {
+            ReadOnlyMemory<byte> regular = faces.FirstOrDefault(static f => !f.IsEmpty);
+            _faces[family] = FontFamily.FromPrograms(faces[0].IsEmpty ? regular : faces[0], faces[1], faces[2], faces[3]);
+        }
+    }
+
+    /// <summary>Returns the family for <paramref name="families"/>.</summary>
+    public FontFamily Resolve(string[] families)
+    {
+        string key = string.Join('\u0001', families);
+        if (_resolved.TryGetValue(key, out FontFamily? cached))
+        {
+            return cached;
+        }
+
+        FontFamily? result = null;
+        foreach (string name in families)
+        {
+            if (_faces.TryGetValue(name, out FontFamily? face))
+            {
+                result = face;
+                break;
+            }
+
+            if (Standard.TryGetValue(name, out Standard14Family standard))
+            {
+                result = StandardFamily(standard);
+                break;
+            }
+        }
+
+        result ??= StandardFamily(Standard14Family.Times);
+        _resolved[key] = result;
+        return result;
+    }
+
+    private FontFamily StandardFamily(Standard14Family family)
+    {
+        if (!_standard.TryGetValue(family, out FontFamily? result))
+        {
+            _standard[family] = result = FontFamily.Standard(family);
+        }
+
+        return result;
+    }
+
+    /// <summary>Loads the first <c>url()</c> of a <c>src</c> list that holds a TrueType or OpenType program.</summary>
+    private static ReadOnlyMemory<byte>? Load(IReadOnlyList<CssComponent> src, HtmlConversion conversion)
+    {
+        foreach (List<CssComponent> source in CssParser.SplitOnCommas(src))
+        {
+            string? url = null;
+            foreach (CssComponent component in source)
+            {
+                if (component.Token.Kind == CssTokenKind.Url && !component.IsFunction)
+                {
+                    url = component.Token.Value;
+                }
+                else if (component.IsFunctionNamed("url") && component.Children!.FirstOrDefault(static c => c.Token.Kind == CssTokenKind.String) is { } argument)
+                {
+                    url = argument.Token.Value;
+                }
+                else if (component.IsFunctionNamed("local"))
+                {
+                    conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "local() fonts (system fonts are not used)");
+                }
+            }
+
+            if (url is null || conversion.Resources.Load(url) is not { } bytes)
+            {
+                continue;
+            }
+
+            if (IsFontProgram(bytes.Span))
+            {
+                return bytes;
+            }
+
+            conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "fonts other than TrueType and OpenType (WOFF, WOFF2)");
+        }
+
+        return null;
+    }
+
+    private static bool IsFontProgram(ReadOnlySpan<byte> bytes) =>
+        bytes.StartsWith((ReadOnlySpan<byte>)[0, 1, 0, 0]) || bytes.StartsWith("OTTO"u8) || bytes.StartsWith("true"u8);
+}
