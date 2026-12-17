@@ -1754,8 +1754,8 @@ public sealed partial class PdfDocument : IDisposable
             };
             // Publication only: the scan is pure, and a scan of a remote file that misses (issue #207) must not be cached as failed.
             var scan = new Lazy<FileScan>(() => FileScan.Run(source), LazyThreadSafetyMode.PublicationOnly);
-            CrossReference? crossReference = (source.IsLocal || diagnostics.IsStrict ? null : ReadFirstPageFirst(source, header, streams, diagnostics, scan))
-                ?? CrossReferenceReader.Read(source, header, streams, diagnostics, scan);
+            CrossReference? firstPageFirst = source.IsLocal || diagnostics.IsStrict ? null : ReadFirstPageFirst(source, header, streams, diagnostics, scan);
+            CrossReference? crossReference = firstPageFirst ?? CrossReferenceReader.Read(source, header, streams, diagnostics, scan);
             bool reconstructed = crossReference is null;
             crossReference ??= Reconstruct(source, header, scan.Value, streams, diagnostics, reportMissingTrailer: true);
             loader = new ObjectLoader(source, header, crossReference, diagnostics, new ObjectLoaderHooks(), streams) { Scan = scan, Logger = configuration.Logger };
@@ -1816,6 +1816,7 @@ public sealed partial class PdfDocument : IDisposable
                 Configuration = configuration,
                 Caches = new DocumentCaches(configuration.CacheBudgets),
                 MaxMeshVertices = configuration.MaxMeshVertices,
+                StartedFromFirstPageSection = firstPageFirst is not null,
             };
             if (loader.CrossReference.IsDeferred && linearization is not null)
             {
