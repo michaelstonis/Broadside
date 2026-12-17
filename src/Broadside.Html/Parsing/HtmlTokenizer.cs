@@ -101,29 +101,29 @@ internal sealed class HtmlTokenizer
             switch (_model)
             {
                 case ContentModel.PlainText:
-                {
-                    int start = _position;
-                    _position = _end;
-                    return new HtmlToken(HtmlTokenKind.Text, start, _end - start, false, false, 0, true);
-                }
+                    {
+                        int start = _position;
+                        _position = _end;
+                        return new HtmlToken(HtmlTokenKind.Text, start, _end - start, false, false, 0, true);
+                    }
 
                 case ContentModel.RcData:
                 case ContentModel.RawText:
                 case ContentModel.ScriptData:
-                {
-                    int start = _position;
-                    int close = FindRawEnd(start);
-                    bool rc = _model == ContentModel.RcData;
-                    _model = ContentModel.Data;
-                    _position = close;
-                    if (close > start)
                     {
-                        bool references = rc && _source.AsSpan(start, close - start).Contains('&');
-                        return new HtmlToken(HtmlTokenKind.Text, start, close - start, false, references, 0, !rc);
-                    }
+                        int start = _position;
+                        int close = FindRawEnd(start);
+                        bool rc = _model == ContentModel.RcData;
+                        _model = ContentModel.Data;
+                        _position = close;
+                        if (close > start)
+                        {
+                            bool references = rc && _source.AsSpan(start, close - start).Contains('&');
+                            return new HtmlToken(HtmlTokenKind.Text, start, close - start, false, references, 0, !rc);
+                        }
 
-                    continue;
-                }
+                        continue;
+                    }
             }
 
             if (_source[_position] != '<')

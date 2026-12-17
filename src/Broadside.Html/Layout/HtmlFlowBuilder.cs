@@ -1046,7 +1046,7 @@ internal sealed class HtmlFlowBuilder
     /// <summary>The column count of the row grid, with cells spanning rows occupying the rows below (HTML Standard §4.9.12).</summary>
     private int CountColumns(List<HtmlElement> rows)
     {
-        const int MaxColumns = 200;
+        const int maxColumns = 200;
         var occupied = new List<int>();
         int columns = 0;
         for (int r = 0; r < rows.Count; r++)
@@ -1059,9 +1059,9 @@ internal sealed class HtmlFlowBuilder
                     column++;
                 }
 
-                int colspan = Span(cell, "colspan", MaxColumns);
+                int colspan = Span(cell, "colspan", maxColumns);
                 int rowspan = Span(cell, "rowspan", rows.Count - r);
-                for (int c = column; c < column + colspan && c < MaxColumns; c++)
+                for (int c = column; c < column + colspan && c < maxColumns; c++)
                 {
                     while (occupied.Count <= c)
                     {
@@ -1081,12 +1081,12 @@ internal sealed class HtmlFlowBuilder
             }
         }
 
-        if (columns > MaxColumns)
+        if (columns > maxColumns)
         {
-            Report.Add(LayoutDiagnostics.HtmlInputLimitExceeded, $"table columns (limit {MaxColumns})");
+            Report.Add(LayoutDiagnostics.HtmlInputLimitExceeded, $"table columns (limit {maxColumns})");
         }
 
-        return Math.Min(columns, MaxColumns);
+        return Math.Min(columns, maxColumns);
     }
 
     private ColumnWidth[] ColumnWidths(List<HtmlElement> columns, HtmlElement firstRow, int count)

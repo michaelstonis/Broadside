@@ -88,11 +88,11 @@ internal static class CssParser
             switch (token.Kind)
             {
                 case CssTokenKind.Function:
-                {
-                    List<CssComponent> arguments = ReadNested(tokens, ref index, CssTokenKind.CloseParen, depth);
-                    result.Add(CssComponent.Function(token.Value, arguments));
-                    break;
-                }
+                    {
+                        List<CssComponent> arguments = ReadNested(tokens, ref index, CssTokenKind.CloseParen, depth);
+                        result.Add(CssComponent.Function(token.Value, arguments));
+                        break;
+                    }
 
                 case CssTokenKind.OpenParen:
                     result.Add(CssComponent.SimpleBlock('(', ReadNested(tokens, ref index, CssTokenKind.CloseParen, depth)));

@@ -442,30 +442,30 @@ internal sealed class CssSelector
                         pseudo = new Pseudo(kind, a, b);
                         return true;
                     case "not":
-                    {
-                        List<CssComponent> inner = CssParser.Trim([.. arguments]);
-                        int at = 0;
-                        if (!TryParse(inner, ref at, out Compound? negated, out unsupported) || at != inner.Count || !negated!.IsSimple)
                         {
-                            unsupported ??= ":not() of more than a simple selector";
-                            return false;
-                        }
+                            List<CssComponent> inner = CssParser.Trim([.. arguments]);
+                            int at = 0;
+                            if (!TryParse(inner, ref at, out Compound? negated, out unsupported) || at != inner.Count || !negated!.IsSimple)
+                            {
+                                unsupported ??= ":not() of more than a simple selector";
+                                return false;
+                            }
 
-                        pseudo = new Pseudo(PseudoKind.Not, Negated: negated);
-                        return true;
-                    }
+                            pseudo = new Pseudo(PseudoKind.Not, Negated: negated);
+                            return true;
+                        }
 
                     case "lang":
-                    {
-                        List<CssComponent> inner = CssParser.Trim([.. arguments]);
-                        if (inner.Count != 1 || inner[0].Token.Kind != CssTokenKind.Ident)
                         {
-                            return false;
-                        }
+                            List<CssComponent> inner = CssParser.Trim([.. arguments]);
+                            if (inner.Count != 1 || inner[0].Token.Kind != CssTokenKind.Ident)
+                            {
+                                return false;
+                            }
 
-                        pseudo = new Pseudo(PseudoKind.Lang, Argument: inner[0].Token.Value);
-                        return true;
-                    }
+                            pseudo = new Pseudo(PseudoKind.Lang, Argument: inner[0].Token.Value);
+                            return true;
+                        }
 
                     default:
                         unsupported = ":" + function + "()";

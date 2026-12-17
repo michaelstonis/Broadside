@@ -101,12 +101,12 @@ internal sealed class PagedMedia
 
         if (_boxes.Count > 0)
         {
-            if (Build(_boxes, "top", flow) is { } header)
+            if (Build(_boxes, "top", flow, _report) is { } header)
             {
                 _ = section.Header(header);
             }
 
-            if (Build(_boxes, "bottom", flow) is { } footer)
+            if (Build(_boxes, "bottom", flow, _report) is { } footer)
             {
                 _ = section.Footer(footer);
             }
@@ -121,26 +121,63 @@ internal sealed class PagedMedia
                 merged[name] = merged.TryGetValue(name, out IReadOnlyList<CssDeclaration>? inherited) ? [.. inherited, .. declarations] : declarations;
             }
 
-            if (Build(merged, "top", flow) is { } header)
+            if (Build(merged, "top", flow, _report) is { } header)
             {
                 _ = section.FirstPageHeader(header);
             }
 
-            if (Build(merged, "bottom", flow) is { } footer)
+            if (Build(merged, "bottom", flow, _report) is { } footer)
             {
                 _ = section.FirstPageFooter(footer);
             }
         }
     }
 
-    private static Action<HeaderFooterBuilder>? Build(Dictionary<string, IReadOnlyList<CssDeclaration>> boxes, string edge, HtmlFlowBuilder flow)
+    /// <summary>
+    /// The header or footer of the boxes along <paramref name="edge"/>, or null for none. A text its font cannot show (the builder
+    /// rejects it) is tried again with every character outside ASCII as a question mark, then left out, with a diagnostic.
+    /// </summary>
+    private static Action<HeaderFooterBuilder>? Build(Dictionary<string, IReadOnlyList<CssDeclaration>> boxes, string edge, HtmlFlowBuilder flow, ConversionReport report)
+    {
+        Action<HeaderFooterBuilder>? action = Build(boxes, edge, flow, asciiOnly: false);
+        if (action is null || Lays(action))
+        {
+            return action;
+        }
+
+        action = Build(boxes, edge, flow, asciiOnly: true);
+        if (action is not null && Lays(action))
+        {
+            report.Add(LayoutDiagnostics.HtmlLayoutFallback, "@" + edge + " margin box text its font cannot show (shown as ?)");
+            return action;
+        }
+
+        report.Add(LayoutDiagnostics.HtmlLayoutFallback, "@" + edge + " margin box text its font cannot show (left out)");
+        return null;
+    }
+
+    /// <summary>Whether the builder accepts <paramref name="header"/>: lays it out once over a page of its own.</summary>
+    private static bool Lays(Action<HeaderFooterBuilder> header)
+    {
+        try
+        {
+            using PdfDocument trial = PdfDocument.Create(builder => builder.Section(section => section.Header(header).Content(static c => c.Paragraph("."))));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static Action<HeaderFooterBuilder>? Build(Dictionary<string, IReadOnlyList<CssDeclaration>> boxes, string edge, HtmlFlowBuilder flow, bool asciiOnly)
     {
         var parts = new List<(string Position, PageText Text, Style Style)>();
         foreach (string position in (string[])["left", "center", "right"])
         {
             if (boxes.TryGetValue(edge + "-" + position, out IReadOnlyList<CssDeclaration>? declarations)
                 && flow.MarginBoxStyle(declarations) is { Content: { } content } style
-                && ToPageText(content) is { } text)
+                && ToPageText(content, asciiOnly) is { } text)
             {
                 parts.Add((position, text, flow.SpanStyle(style)));
             }
@@ -167,7 +204,7 @@ internal sealed class PagedMedia
     }
 
     /// <summary>Turns a <c>content</c> value into page text: strings, <c>counter(page)</c> and <c>counter(pages)</c>; null for none.</summary>
-    internal static PageText? ToPageText(IReadOnlyList<CssComponent> content)
+    internal static PageText? ToPageText(IReadOnlyList<CssComponent> content, bool asciiOnly = false)
     {
         var text = new PageText(0, 0);
         bool any = false;
@@ -175,7 +212,7 @@ internal sealed class PagedMedia
         {
             if (component.Token.Kind == CssTokenKind.String && !component.IsFunction && component.Block == '\0')
             {
-                text.AppendLiteral(component.Token.Value);
+                text.AppendLiteral(asciiOnly ? Ascii(component.Token.Value) : component.Token.Value);
                 any = true;
             }
             else if (component.IsFunctionNamed("counter") && CssParser.Trim([.. component.Children!]) is [{ } argument] && argument.Token.Kind == CssTokenKind.Ident)
@@ -194,6 +231,14 @@ internal sealed class PagedMedia
         }
 
         return any ? text : null;
+
+        static string Ascii(string value) => string.Create(value.Length, value, static (span, source) =>
+        {
+            for (int i = 0; i < span.Length; i++)
+            {
+                span[i] = source[i] is >= ' ' and <= '~' ? source[i] : '?';
+            }
+        });
     }
 
     private static void ApplyPageDeclarations(IReadOnlyList<CssDeclaration> declarations, ref double width, ref double height, double[] margins)

@@ -57,7 +57,7 @@ Resources load only through `HtmlOptions.ResourceResolver`, a function from an a
 
 ## Consequences
 
-- HTML support is a product of its own: the subset table (`docs/conformance/css-print-subset.md`) is published so support is as visible as PDF conformance, and every unsupported property is a support question answered by a diagnostic.
+- HTML support is a product of its own: the subset table (`docs/conformance/css-2.1.md`) is published so support is as visible as PDF conformance, and every unsupported property is a support question answered by a diagnostic.
 - Output is tagged and deterministic, saves as PDF/UA-2 and PDF/A when the content allows, and runs wherever Broadside runs, including the browser.
 - The CSS parser of the SVG importer stays internal to the core and is not shared: it parses no at-rules, and making it public would freeze an API shaped for SVG. The two may merge later behind an internal seam.
 

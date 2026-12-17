@@ -30,9 +30,9 @@ public sealed class HtmlConversionTests
     [Fact]
     public void Title_language_and_meta_become_document_metadata_and_configure_wins()
     {
-        const string Html = "<html lang=fr><head><title> A   title </title><meta name=author content=Ann><meta name=description content=About><meta name=keywords content='a, b'></head><p>x";
-        using PdfDocument document = HtmlConverter.Create(Html);
-        using PdfDocument overridden = HtmlConverter.Create(Html, configure: doc => doc.WithTitle("Mine"));
+        const string html = "<html lang=fr><head><title> A   title </title><meta name=author content=Ann><meta name=description content=About><meta name=keywords content='a, b'></head><p>x";
+        using PdfDocument document = HtmlConverter.Create(html);
+        using PdfDocument overridden = HtmlConverter.Create(html, configure: doc => doc.WithTitle("Mine"));
 
         Assert.Equal("A title", document.Properties.Title);
         Assert.Equal("fr", document.Language);
@@ -108,6 +108,17 @@ public sealed class HtmlConversionTests
 
         Assert.Contains("Logo", TextOf(document), StringComparison.Ordinal);
         Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("damaged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Margin_box_text_its_font_cannot_show_becomes_question_marks_and_is_reported()
+    {
+        // Found by the html fuzz target: the builder rejects a footer with a character its font has no glyph for.
+        using PdfDocument document = Convert("<style>@page { @bottom-center { content: \"Seite \uFFFD \" counter(page) } }</style><p>Body</p>");
+
+        string text = document.Pages[0].ExtractText(new Broadside.Text.TextExtractionOptions().WithArtifacts()).PlainText;
+        Assert.Contains("Seite ? 1", text, StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlLayoutFallback && d.Message.Contains("margin box", StringComparison.Ordinal));
     }
 
     [Fact]

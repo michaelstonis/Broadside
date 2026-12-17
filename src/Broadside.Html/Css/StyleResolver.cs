@@ -400,21 +400,53 @@ internal sealed class StyleResolver
         int side = SideOf(property);
         switch (property)
         {
-            case "display": style.Display = source.Display; break;
-            case "font-family": style.FontFamilies = source.FontFamilies; break;
-            case "font-style": style.Italic = source.Italic; break;
-            case "font-weight": style.FontWeight = source.FontWeight; break;
-            case "color": style.Color = source.Color; break;
-            case "line-height": style.LineHeight = source.LineHeight; break;
-            case "text-align": style.TextAlign = source.TextAlign; break;
-            case "text-indent": style.TextIndent = source.TextIndent; break;
-            case "text-transform": style.TextTransform = source.TextTransform; break;
-            case "white-space": style.WhiteSpace = source.WhiteSpace; break;
-            case "list-style-type": style.ListStyleType = source.ListStyleType; break;
-            case "background-color": style.Background = source.Background; break;
-            case "width": style.Width = source.Width; style.WidthPercent = source.WidthPercent; break;
-            case "height": style.Height = source.Height; break;
-            case "text-decoration-line": style.Underline = source.Underline; style.LineThrough = source.LineThrough; break;
+            case "display":
+                style.Display = source.Display;
+                break;
+            case "font-family":
+                style.FontFamilies = source.FontFamilies;
+                break;
+            case "font-style":
+                style.Italic = source.Italic;
+                break;
+            case "font-weight":
+                style.FontWeight = source.FontWeight;
+                break;
+            case "color":
+                style.Color = source.Color;
+                break;
+            case "line-height":
+                style.LineHeight = source.LineHeight;
+                break;
+            case "text-align":
+                style.TextAlign = source.TextAlign;
+                break;
+            case "text-indent":
+                style.TextIndent = source.TextIndent;
+                break;
+            case "text-transform":
+                style.TextTransform = source.TextTransform;
+                break;
+            case "white-space":
+                style.WhiteSpace = source.WhiteSpace;
+                break;
+            case "list-style-type":
+                style.ListStyleType = source.ListStyleType;
+                break;
+            case "background-color":
+                style.Background = source.Background;
+                break;
+            case "width":
+                style.Width = source.Width;
+                style.WidthPercent = source.WidthPercent;
+                break;
+            case "height":
+                style.Height = source.Height;
+                break;
+            case "text-decoration-line":
+                style.Underline = source.Underline;
+                style.LineThrough = source.LineThrough;
+                break;
             default:
                 if (property.StartsWith("margin-", StringComparison.Ordinal))
                 {
@@ -826,34 +858,34 @@ internal sealed class StyleResolver
                 SetBox("border-{0}-" + shorthand[7..], words, specified);
                 return;
             case "border" or "border-top" or "border-right" or "border-bottom" or "border-left":
-            {
-                string[] sides = shorthand == "border" ? Sides : [shorthand[7..]];
-                CssComponent? width = null, style = null, color = null;
-                foreach (CssComponent word in words)
                 {
-                    if (word.Token.Kind == CssTokenKind.Ident && !word.IsFunction && word.Token.Value.ToLowerInvariant() is "none" or "hidden" or "dotted" or "dashed" or "solid" or "double" or "groove" or "ridge" or "inset" or "outset")
+                    string[] sides = shorthand == "border" ? Sides : [shorthand[7..]];
+                    CssComponent? width = null, style = null, color = null;
+                    foreach (CssComponent word in words)
                     {
-                        style = word;
+                        if (word.Token.Kind == CssTokenKind.Ident && !word.IsFunction && word.Token.Value.ToLowerInvariant() is "none" or "hidden" or "dotted" or "dashed" or "solid" or "double" or "groove" or "ridge" or "inset" or "outset")
+                        {
+                            style = word;
+                        }
+                        else if (BorderWidth(word, new CssLengthContext(12, 12, double.NaN)) is not null)
+                        {
+                            width = word;
+                        }
+                        else
+                        {
+                            color = word;
+                        }
                     }
-                    else if (BorderWidth(word, new CssLengthContext(12, 12, double.NaN)) is not null)
-                    {
-                        width = word;
-                    }
-                    else
-                    {
-                        color = word;
-                    }
-                }
 
-                foreach (string side in sides)
-                {
-                    specified[$"border-{side}-width"] = global != Keyword.None ? words : [width ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "medium"))];
-                    specified[$"border-{side}-style"] = global != Keyword.None ? words : [style ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "none"))];
-                    specified[$"border-{side}-color"] = global != Keyword.None ? words : [color ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "currentColor"))];
-                }
+                    foreach (string side in sides)
+                    {
+                        specified[$"border-{side}-width"] = global != Keyword.None ? words : [width ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "medium"))];
+                        specified[$"border-{side}-style"] = global != Keyword.None ? words : [style ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "none"))];
+                        specified[$"border-{side}-color"] = global != Keyword.None ? words : [color ?? CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "currentColor"))];
+                    }
 
-                return;
-            }
+                    return;
+                }
 
             case "text-decoration":
                 specified["text-decoration-line"] = [.. words.Where(static w => w.Token.Kind == CssTokenKind.Ident && w.Token.Value.ToLowerInvariant() is "underline" or "line-through" or "overline" or "none" or "blink" or "inherit" or "initial" or "unset")];
