@@ -1362,39 +1362,7 @@ def gen_text_truetype_composite() -> bytes:
     OpenType 'glyf' table (word and byte offsets, scale with SCALED/UNSCALED/neither offset flag, x-and-y scale, 2x2,
     point matching, nesting, USE_MY_METRICS, instructions). hmtx has fewer advances than glyphs; the (3,1) format 4
     cmap has a glyphIdArray segment (with a 0 entry that stays 0) and negative deltas. Glyph 15 has lsb != xMin."""
-    I = ttf_rect(100, 0, 300, 700)
-    glyphs = [
-        TtfGlyph(),                                                                          # 0 .notdef
-        I,                                                                                   # 1 'I'
-        TtfGlyph([[(250, 0, False), (500, 250, False), (250, 500, False), (0, 250, False)]]),  # 2 'o': all off-curve
-        TtfGlyph([[(0, 0, False), (200, 0, True), (200, 200, True), (0, 200, True)]]),        # 3 'c': starts off-curve
-        TtfGlyph(components=[(ARG_WORDS | ARGS_XY, 1, 400, 300, b"")]),                      # 4 word offset
-        TtfGlyph(components=[(ARGS_XY, 1, 10, 20, b"")]),                                    # 5 byte offset
-        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE | SCALED_OFFSET, 1, 100, 40, f2dot14(0.5))]),    # 6
-        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE | UNSCALED_OFFSET, 1, 100, 40, f2dot14(0.5))]),  # 7
-        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE, 1, 100, 40, f2dot14(0.5))]),                    # 8
-        TtfGlyph(components=[(ARG_WORDS | ARGS_XY | HAVE_X_AND_Y_SCALE, 1, 400, 0,
-                              f2dot14(-1) + f2dot14(1))]),                                   # 9 mirror
-        TtfGlyph(components=[(ARG_WORDS | ARGS_XY | HAVE_TWO_BY_TWO, 1, 700, 0,
-                              f2dot14(0) + f2dot14(1) + f2dot14(-1) + f2dot14(0))]),         # 10 rotation by 90
-        TtfGlyph(components=[(ARGS_XY, 1, 0, 0, b""), (0, 1, 2, 0, b"")]),                   # 11 point matching
-        TtfGlyph(components=[(ARGS_XY, 5, 0, 100, b"")]),                                    # 12 nested
-        TtfGlyph(components=[(ARGS_XY | USE_MY_METRICS, 3, 50, 0, b"")]),                    # 13 USE_MY_METRICS
-        TtfGlyph(components=[(ARGS_XY, 2, 0, 0, b"")], instructions=b"\x00\x01\x02"),        # 14 instructions
-        ttf_rect(100, 0, 300, 700),                                                          # 15 lsb 150, xMin 100
-    ]
-    advances = [500, 400, 500, 300, 700, 400, 400, 400, 400, 400, 700, 600]
-    metrics = []
-    for gid in range(len(glyphs)):
-        lsb = _glyph_bbox(glyphs, gid)[0] + (50 if gid == 15 else 0)
-        metrics.append((advances[min(gid, len(advances) - 1)], lsb))
-    cmap = cmap_table([(3, 1, cmap_format4([
-        (0x30, 0x3C, 1, [g - 1 for g in range(4, 15)] + [0, 14]),  # '0'..':' -> 4..14, ';' -> 0, '<' -> 15
-        (0x49, 0x49, 1 - 0x49, None),
-        (0x63, 0x63, 3 - 0x63, None),
-        (0x6F, 0x6F, 2 - 0x6F, None),
-    ]))])
-    font = ttf_font(glyphs, metrics, len(advances), cmap, post_table(0x00030000), "BroadsideComposite")
+    font, metrics = composite_truetype()
     codes = b"Ioc0123456789:;<"
     gids = {0x49: 1, 0x6F: 2, 0x63: 3, 0x3B: 0, 0x3C: 15}
     gids.update({0x30 + i: 4 + i for i in range(11)})
@@ -8844,6 +8812,331 @@ def gen_text_replace() -> bytes:
     return simple_file(objects, binary=True)
 
 
+
+# ---------------------------------------------------------------------------
+# Web fonts: WOFF 1.0 and WOFF2 (W3C WOFF File Format 1.0 and 2.0), issue #979
+# ---------------------------------------------------------------------------
+
+WOFF2_KNOWN_TAGS = [t.encode("latin-1") for t in (
+    "cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG",
+    "EBDT", "EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea", "vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC",
+    "JSTF", "MATH", "CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc",
+    "feat", "fmtx", "fvar", "gvar", "hsty", "just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat",
+    "Gloc", "Feat", "Sill")]
+assert len(WOFF2_KNOWN_TAGS) == 63
+
+
+def sfnt_tables(font: bytes) -> tuple[int, list[tuple[bytes, bytes]]]:
+    """The sfnt version and the (tag, data) of each table, in directory order."""
+    version, n = struct.unpack(">IH", font[:6])
+    tables = []
+    for i in range(n):
+        tag, _, offset, length = struct.unpack(">4sIII", font[12 + 16 * i:28 + 16 * i])
+        tables.append((tag, font[offset:offset + length]))
+    return version, tables
+
+
+def woff_font(font: bytes) -> bytes:
+    """WOFF File Format 1.0: the 44-byte header, 20-byte directory entries in tag order, each table zlib-compressed
+    (section 6, RFC 1950) when that is smaller and stored otherwise, every table 4-byte aligned. No metadata."""
+    flavor, tables = sfnt_tables(font)
+    n = len(tables)
+    offset = 44 + 20 * n
+    directory, body = b"", b""
+    total_sfnt = 12 + 16 * n
+    for tag, data in tables:
+        packed = zlib.compress(data, 9)
+        stored = packed if len(packed) < len(data) else data
+        directory += struct.pack(">4sIIII", tag, offset + len(body), len(stored), len(data), _checksum(data))
+        body += stored + bytes((-len(stored)) % 4)
+        total_sfnt += len(data) + (-len(data)) % 4
+    length = offset + len(body)
+    head = struct.pack(">IIIHHIHHIIIII", 0x774F4646, flavor, length, n, 0, total_sfnt, 1, 0, 0, 0, 0, 0, 0)
+    return head + directory + body
+
+
+def brotli_stored(data: bytes) -> bytes:
+    """A Brotli stream (RFC 7932) of uncompressed meta-blocks: WBITS 16, then for each 64 KiB chunk ISLAST 0, MNIBBLES 4,
+    MLEN - 1, ISUNCOMPRESSED 1 and the bytes at the next byte boundary (9.2), then an empty last meta-block. The standard
+    library has no Brotli encoder; any decoder reads this, and the WOFF2 transforms are what the corpus exercises."""
+    out = bytearray()
+    acc = count = 0
+
+    def put(value: int, bits: int) -> None:
+        nonlocal acc, count
+        acc |= value << count
+        count += bits
+        while count >= 8:
+            out.append(acc & 0xFF)
+            acc >>= 8
+            count -= 8
+
+    def align() -> None:
+        nonlocal acc, count
+        if count:
+            out.append(acc & 0xFF)
+            acc = count = 0
+
+    put(0, 1)  # WBITS = 16
+    for i in range(0, len(data), 1 << 16):
+        chunk = data[i:i + (1 << 16)]
+        put(0, 1)
+        put(0, 2)
+        put(len(chunk) - 1, 16)
+        put(1, 1)
+        align()
+        out += chunk
+    put(1, 1)  # ISLAST
+    put(1, 1)  # ISLASTEMPTY
+    align()
+    return bytes(out)
+
+
+def uint_base128(value: int) -> bytes:
+    """WOFF2 3.1 UIntBase128: seven bits per byte, most significant first, the high bit set on all but the last."""
+    out = [value & 0x7F]
+    value >>= 7
+    while value:
+        out.append(0x80 | (value & 0x7F))
+        value >>= 7
+    return bytes(reversed(out))
+
+
+def uint255(value: int) -> bytes:
+    """WOFF2 3.1 255UInt16 in its shortest form."""
+    if value < 253:
+        return bytes([value])
+    if value < 506:
+        return bytes([255, value - 253])
+    if value < 762:
+        return bytes([254, value - 506])
+    return bytes([253]) + struct.pack(">H", value)
+
+
+def woff2_triplet(dx: int, dy: int, on: bool) -> tuple[int, bytes]:
+    """WOFF2 5.2: the flag byte and data bytes of one point's coordinate step, the shortest row of the triplet table."""
+    flag = 0 if on else 128
+    adx, ady = abs(dx), abs(dy)
+    xsign, ysign = (0 if dx < 0 else 1), (0 if dy < 0 else 1)
+    xysign = xsign + 2 * ysign
+    if dx == 0 and ady < 1280:
+        return flag + ((ady & 0xF00) >> 7) + ysign, bytes([ady & 0xFF])
+    if dy == 0 and adx < 1280:
+        return flag + 10 + ((adx & 0xF00) >> 7) + xsign, bytes([adx & 0xFF])
+    if adx < 65 and ady < 65:
+        return (flag + 20 + ((adx - 1) & 0x30) + (((ady - 1) & 0x30) >> 2) + xysign,
+                bytes([(((adx - 1) & 0xF) << 4) | ((ady - 1) & 0xF)]))
+    if adx < 769 and ady < 769:
+        return (flag + 84 + 12 * (((adx - 1) & 0x300) >> 8) + (((ady - 1) & 0x300) >> 6) + xysign,
+                bytes([(adx - 1) & 0xFF, (ady - 1) & 0xFF]))
+    if adx < 4096 and ady < 4096:
+        return flag + 120 + xysign, bytes([adx >> 4, ((adx & 0xF) << 4) | (ady >> 8), ady & 0xFF])
+    return flag + 124 + xysign, bytes([adx >> 8, adx & 0xFF, ady >> 8, ady & 0xFF])
+
+
+def _parse_glyph(data: bytes):
+    """One glyph of a 'glyf' table: None (empty), ('simple', bbox, end_points, instructions, [(x, y, on)]) or
+    ('composite', bbox, component_records, instructions)."""
+    if not data:
+        return None
+    n, *bbox = struct.unpack(">hhhhh", data[:10])
+    pos = 10
+    if n < 0:
+        start, more, instructed = pos, True, False
+        while more:
+            flags, _ = struct.unpack(">HH", data[pos:pos + 4])
+            pos += 4 + (4 if flags & ARG_WORDS else 2)
+            pos += 2 if flags & HAVE_SCALE else 4 if flags & HAVE_X_AND_Y_SCALE else 8 if flags & HAVE_TWO_BY_TWO else 0
+            more, instructed = bool(flags & MORE_COMPONENTS), instructed or bool(flags & HAVE_INSTRUCTIONS)
+        records = data[start:pos]
+        instructions = b""
+        if instructed:
+            (length,) = struct.unpack(">H", data[pos:pos + 2])
+            instructions = data[pos + 2:pos + 2 + length]
+        return "composite", tuple(bbox), records, instructions
+    ends = list(struct.unpack(">%dH" % n, data[pos:pos + 2 * n]))
+    pos += 2 * n
+    (length,) = struct.unpack(">H", data[pos:pos + 2])
+    instructions = data[pos + 2:pos + 2 + length]
+    pos += 2 + length
+    count = ends[-1] + 1
+    flags = []
+    while len(flags) < count:
+        f = data[pos]
+        pos += 1
+        repeat = 0
+        if f & 0x08:
+            repeat = data[pos]
+            pos += 1
+        flags += [f] * (repeat + 1)
+    coords = []
+    for short, same in ((0x02, 0x10), (0x04, 0x20)):
+        values, v = [], 0
+        for f in flags:
+            if f & short:
+                v += data[pos] if f & same else -data[pos]
+                pos += 1
+            elif not f & same:
+                v += struct.unpack(">h", data[pos:pos + 2])[0]
+                pos += 2
+            values.append(v)
+        coords.append(values)
+    return "simple", tuple(bbox), ends, instructions, [(x, y, bool(f & 1)) for x, y, f in zip(*coords, flags)]
+
+
+def woff2_glyf(glyf: bytes, loca: bytes, long_loca: bool, explicit_boxes=(), overlap: bool = False) -> bytes:
+    """WOFF2 5.1: the transformed 'glyf' table. Bounding boxes are explicit for composite glyphs, for simple glyphs whose
+    box is not their points' bounds, and for the glyphs in ``explicit_boxes``; ``overlap`` adds an all-zero
+    overlapSimpleBitmap (optionFlags bit 0)."""
+    width = 4 if long_loca else 2
+    offsets = [struct.unpack(">I" if long_loca else ">H", loca[i:i + width])[0] * (1 if long_loca else 2)
+               for i in range(0, len(loca), width)]
+    n = len(offsets) - 1
+    streams = {k: bytearray() for k in ("contours", "points", "flags", "glyphs", "composites", "boxes", "instructions")}
+    bitmap = bytearray(4 * ((n + 31) // 32))
+    for gid in range(n):
+        glyph = _parse_glyph(glyf[offsets[gid]:offsets[gid + 1]])
+        if glyph is None:
+            streams["contours"] += struct.pack(">h", 0)
+            continue
+        kind, bbox = glyph[0], glyph[1]
+        if kind == "composite":
+            streams["contours"] += struct.pack(">h", -1)
+            streams["composites"] += glyph[2]
+            if glyph[3]:
+                streams["glyphs"] += uint255(len(glyph[3]))
+                streams["instructions"] += glyph[3]
+            explicit = True
+        else:
+            _, _, ends, instructions, points = glyph
+            streams["contours"] += struct.pack(">h", len(ends))
+            previous = -1
+            for end in ends:
+                streams["points"] += uint255(end - previous)
+                previous = end
+            px = py = 0
+            for x, y, on in points:
+                flag, data = woff2_triplet(x - px, y - py, on)
+                px, py = x, y
+                streams["flags"].append(flag)
+                streams["glyphs"] += data
+            streams["glyphs"] += uint255(len(instructions))
+            streams["instructions"] += instructions
+            xs, ys = [p[0] for p in points], [p[1] for p in points]
+            explicit = gid in explicit_boxes or bbox != (min(xs), min(ys), max(xs), max(ys))
+        if explicit:
+            bitmap[gid >> 3] |= 0x80 >> (gid & 7)
+            streams["boxes"] += struct.pack(">hhhh", *bbox)
+    boxes = bytes(bitmap) + bytes(streams["boxes"])
+    order = ("contours", "points", "flags", "glyphs", "composites")
+    sizes = [len(streams[k]) for k in order] + [len(boxes), len(streams["instructions"])]
+    out = struct.pack(">HHHH", 0, 1 if overlap else 0, n, 1 if long_loca else 0) + struct.pack(">7I", *sizes)
+    out += b"".join(bytes(streams[k]) for k in order) + boxes + bytes(streams["instructions"])
+    if overlap:
+        out += bytes((n + 7) // 8)
+    return out
+
+
+def woff2_font(font: bytes, transform_glyf: bool = True, transform_hmtx: bool = False, explicit_boxes=(),
+               overlap: bool = False) -> bytes:
+    """WOFF File Format 2.0: the 48-byte header, the table directory (known-tag indexes, transform versions, UIntBase128
+    lengths) in the source's tag order (so 'glyf' precedes 'loca', 5.5), and one Brotli stream of the tables. With
+    ``transform_glyf`` 'glyf' and 'loca' use transform 0 (5.1, 5.3); with ``transform_hmtx`` 'hmtx' uses transform 1 with
+    both side bearing arrays left out (5.4), which needs every left side bearing to equal its glyph's xMin."""
+    flavor, tables = sfnt_tables(font)
+    data = dict(tables)
+    long_loca = struct.unpack(">h", data[b"head"][50:52])[0] == 1
+    directory, stream = b"", b""
+    for tag, table in tables:
+        index = WOFF2_KNOWN_TAGS.index(tag) if tag in WOFF2_KNOWN_TAGS else 63
+        transformed = b""
+        if tag == b"glyf" and transform_glyf:
+            version, transformed = 0, woff2_glyf(table, data[b"loca"], long_loca, explicit_boxes, overlap)
+        elif tag == b"loca" and transform_glyf:
+            version = 0
+        elif tag == b"hmtx" and transform_hmtx:
+            n_hmetrics = struct.unpack(">H", data[b"hhea"][34:36])[0]
+            version, transformed = 1, b"\x03" + b"".join(table[4 * i:4 * i + 2] for i in range(n_hmetrics))
+        else:
+            version = 3 if tag in (b"glyf", b"loca") else 0
+        entry = bytes([index | (version << 6)]) + (tag if index == 63 else b"") + uint_base128(len(table))
+        is_null = version == (3 if tag in (b"glyf", b"loca") else 0)
+        if not is_null:
+            entry += uint_base128(len(transformed))
+        directory += entry
+        stream += table if is_null else transformed
+    compressed = brotli_stored(stream)
+    total_sfnt = 12 + 16 * len(tables) + sum(len(t) + (-len(t)) % 4 for _, t in tables)
+    length = 48 + len(directory) + len(compressed)
+    head = struct.pack(">IIIHHIIHHIIIII", 0x774F4632, flavor, length, len(tables), 0, total_sfnt, len(compressed),
+                       1, 0, 0, 0, 0, 0, 0)
+    return head + directory + compressed
+
+
+def composite_truetype() -> tuple[bytes, list[tuple[int, int]]]:
+    """The font of text-truetype-composite.pdf (see gen_text_truetype_composite) and its (advance, lsb) metrics."""
+    I = ttf_rect(100, 0, 300, 700)
+    glyphs = [
+        TtfGlyph(),                                                                          # 0 .notdef
+        I,                                                                                   # 1 'I'
+        TtfGlyph([[(250, 0, False), (500, 250, False), (250, 500, False), (0, 250, False)]]),  # 2 'o': all off-curve
+        TtfGlyph([[(0, 0, False), (200, 0, True), (200, 200, True), (0, 200, True)]]),        # 3 'c': starts off-curve
+        TtfGlyph(components=[(ARG_WORDS | ARGS_XY, 1, 400, 300, b"")]),                      # 4 word offset
+        TtfGlyph(components=[(ARGS_XY, 1, 10, 20, b"")]),                                    # 5 byte offset
+        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE | SCALED_OFFSET, 1, 100, 40, f2dot14(0.5))]),    # 6
+        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE | UNSCALED_OFFSET, 1, 100, 40, f2dot14(0.5))]),  # 7
+        TtfGlyph(components=[(ARGS_XY | HAVE_SCALE, 1, 100, 40, f2dot14(0.5))]),                    # 8
+        TtfGlyph(components=[(ARG_WORDS | ARGS_XY | HAVE_X_AND_Y_SCALE, 1, 400, 0,
+                              f2dot14(-1) + f2dot14(1))]),                                   # 9 mirror
+        TtfGlyph(components=[(ARG_WORDS | ARGS_XY | HAVE_TWO_BY_TWO, 1, 700, 0,
+                              f2dot14(0) + f2dot14(1) + f2dot14(-1) + f2dot14(0))]),         # 10 rotation by 90
+        TtfGlyph(components=[(ARGS_XY, 1, 0, 0, b""), (0, 1, 2, 0, b"")]),                   # 11 point matching
+        TtfGlyph(components=[(ARGS_XY, 5, 0, 100, b"")]),                                    # 12 nested
+        TtfGlyph(components=[(ARGS_XY | USE_MY_METRICS, 3, 50, 0, b"")]),                    # 13 USE_MY_METRICS
+        TtfGlyph(components=[(ARGS_XY, 2, 0, 0, b"")], instructions=b"\x00\x01\x02"),        # 14 instructions
+        ttf_rect(100, 0, 300, 700),                                                          # 15 lsb 150, xMin 100
+    ]
+    advances = [500, 400, 500, 300, 700, 400, 400, 400, 400, 400, 700, 600]
+    metrics = []
+    for gid in range(len(glyphs)):
+        lsb = _glyph_bbox(glyphs, gid)[0] + (50 if gid == 15 else 0)
+        metrics.append((advances[min(gid, len(advances) - 1)], lsb))
+    cmap = cmap_table([(3, 1, cmap_format4([
+        (0x30, 0x3C, 1, [g - 1 for g in range(4, 15)] + [0, 14]),  # '0'..':' -> 4..14, ';' -> 0, '<' -> 15
+        (0x49, 0x49, 1 - 0x49, None),
+        (0x63, 0x63, 3 - 0x63, None),
+        (0x6F, 0x6F, 2 - 0x6F, None),
+    ]))])
+    return ttf_font(glyphs, metrics, len(advances), cmap, post_table(0x00030000), "BroadsideComposite"), metrics
+
+
+def gen_web_font_composite_ttf() -> bytes:
+    """The source of the web-font-composite files: the composite TrueType font of text-truetype-composite.pdf."""
+    return composite_truetype()[0]
+
+
+def gen_web_font_composite_woff() -> bytes:
+    """WOFF 1.0 (issue #979) of web-font-composite.ttf: zlib tables where smaller, stored ones otherwise."""
+    return woff_font(composite_truetype()[0])
+
+
+def gen_web_font_composite_woff2() -> bytes:
+    """WOFF2 (issue #979) of web-font-composite.ttf: 'glyf' and 'loca' transformed (5.1-5.3) with off-curve points, every
+    composite form, composite instructions and explicit composite boxes; 'hmtx' stored (glyph 15's lsb is not its xMin)."""
+    return woff2_font(composite_truetype()[0])
+
+
+def gen_web_font_minimal_ttf() -> bytes:
+    """The source of web-font-minimal.woff2: the minimal TrueType font (.notdef, 'H', 'I')."""
+    return minimal_truetype()[0]
+
+
+def gen_web_font_minimal_woff2() -> bytes:
+    """WOFF2 (issue #979) of web-font-minimal.ttf: 'glyf' and 'loca' transformed with an explicit box for 'I' and an
+    overlapSimpleBitmap, and 'hmtx' transformed with both side bearing arrays reconstructed from xMin (5.4)."""
+    return woff2_font(minimal_truetype()[0], transform_hmtx=True, explicit_boxes={2}, overlap=True)
+
+
 FILES = {
     "empty-page.pdf": gen_empty_page,
     "pdf20-header.pdf": gen_pdf20_header,
@@ -8982,6 +9275,11 @@ FILES = {
     "ocr-page.alto.xml": gen_ocr_page_alto,
     "svg-features.svg": gen_svg_features,
     "svg-styled.svg": gen_svg_styled,
+    "web-font-composite.ttf": gen_web_font_composite_ttf,
+    "web-font-composite.woff": gen_web_font_composite_woff,
+    "web-font-composite.woff2": gen_web_font_composite_woff2,
+    "web-font-minimal.ttf": gen_web_font_minimal_ttf,
+    "web-font-minimal.woff2": gen_web_font_minimal_woff2,
     "colorspace-families.pdf": gen_colorspace_families,
     "color-operators.pdf": gen_color_operators,
     "default-colorspaces.pdf": gen_default_colorspaces,
@@ -9139,6 +9437,11 @@ def self_test() -> None:
     for bit in (b >> (7 - i) & 1 for b in h2 for i in range(8)):
         mq.encode(cx, 0, bit)
     assert mq.flush() + b"\xff\xac" == bytes.fromhex("84C73BFCE1A1430402200000410DBB86F4317FFF88FF37471ADB6ADFFFAC")
+    # RFC 7932: the empty stream with WBITS 16 is the one byte 0x06; WOFF2 3.1 examples of UIntBase128 and 255UInt16
+    assert brotli_stored(b"") == b"\x06"
+    assert brotli_stored(b"ab") == bytes([0x10, 0x00, 0x10]) + b"ab" + b"\x03"
+    assert uint_base128(63) == b"\x3f" and uint_base128(0x3FFF) == b"\xff\x7f"
+    assert uint255(506) == b"\xfe\x00" and uint255(252) == b"\xfc" and uint255(1000) == b"\xfd\x03\xe8"
 
 
 def main(argv: list[str]) -> int:

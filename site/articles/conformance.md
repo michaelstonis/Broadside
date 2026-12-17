@@ -43,8 +43,10 @@ These counts are generated from the maps by `tools/ConformanceCheck`, and the do
 | Application Note 001 Black Point Compensation | `pdf20-an001.md` | 2 | 0 | 0 | 2 | 4 |
 | Application Note 002 Associated Files | `pdf20-an002.md` | 4 | 0 | 0 | 1 | 5 |
 | Application Note 003 Object Metadata Locations | `pdf20-an003.md` | 3 | 0 | 0 | 0 | 3 |
+| WOFF File Format 1.0 (W3C Recommendation), decoding web fonts | `woff-1.0.md` | 5 | 0 | 0 | 6 | 11 |
+| WOFF File Format 2.0 (W3C Recommendation), decoding web fonts | `woff2.md` | 10 | 0 | 0 | 10 | 20 |
 | Well-Tagged PDF 1.0 | `wtpdf-1.0.md` | 5 | 3 | 8 | 0 | 16 |
-| **Total** |  | 426 | 95 | 51 | 122 | 694 |
+| **Total** |  | 441 | 95 | 51 | 138 | 725 |
 <!-- conformance-counts:end -->
 
 Every row is resolved for v1. A `done` row names the tests that cover it. An `n/a` row says why: introductory or informative text, a heading split into sub-clauses, viewer or printer behavior, or a feature kept as parse-and-preserve (multimedia, 3D, rich media, XFA and JavaScript are never interpreted, and a round-trip test shows they survive a save unchanged). A `partial` or `not started` row names the open issue that tracks the rest of it (`Tracked by #N`), and the checker fails a row that names none.

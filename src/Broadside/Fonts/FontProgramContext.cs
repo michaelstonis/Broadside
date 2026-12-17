@@ -28,6 +28,9 @@ public sealed class FontProgramContext
     /// <summary>The default of <see cref="MaxCharStringOperators"/>.</summary>
     public const int DefaultMaxCharStringOperators = 100_000;
 
+    /// <summary>The default of <see cref="MaxDecodedWebFontLength"/>: 64 MiB.</summary>
+    public const long DefaultMaxDecodedWebFontLength = 64L * 1024 * 1024;
+
     private readonly ContextDiagnostics _diagnostics;
     private int _reportCount;
 
@@ -107,6 +110,17 @@ public sealed class FontProgramContext
     /// multiply into an unbounded amount of work, which the nesting limit alone does not prevent.
     /// </remarks>
     public int MaxCharStringOperators { get; init; } = DefaultMaxCharStringOperators;
+
+    /// <summary>
+    /// Gets how many bytes <see cref="WebFont.Decode"/> may produce from one WOFF or WOFF2 file: the decompressed tables and the sfnt
+    /// it writes; a larger font is not decoded, with a diagnostic. Default 64 MiB.
+    /// </summary>
+    /// <remarks>
+    /// Guards against decompression bombs (WOFF File Format 2.0 Appendix C): a few kilobytes of Brotli or zlib data can declare and
+    /// expand to gigabytes. The limit is checked against the lengths the directory declares before anything is allocated, and again
+    /// while the data is decompressed and the transformed tables are rebuilt.
+    /// </remarks>
+    public long MaxDecodedWebFontLength { get; init; } = DefaultMaxDecodedWebFontLength;
 
     /// <summary>Gets how many deviations have been reported through this context, every code and repeat counted.</summary>
     /// <remarks>A parser compares it before and after reading a program to know whether the program needed a repair.</remarks>

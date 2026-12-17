@@ -92,6 +92,10 @@ Broadside.Fonts.Cff.CffDictReader                       font-cff cff-subset
 Broadside.Fonts.Type1.Type1FontProgramParser            font-type1
 Broadside.Fonts.Type1.Type1ProgramReader                font-type1 type1-to-cff
 Broadside.Fonts.Type1.PostScriptTokenizer               font-type1
+Broadside.Fonts.WebFonts.WebFontProgramParser           woff2 woff
+Broadside.Fonts.WebFonts.WoffDecoder                    woff
+Broadside.Fonts.WebFonts.Woff2Decoder                   woff2
+Broadside.Fonts.WebFonts.Woff2Reader                    woff2
 Broadside.Fonts.OpenType.LayoutTable                    gsub gpos
 Broadside.Fonts.OpenType.GdefTable                      gpos gsub
 Broadside.Fonts.OpenType.KernTable                      gpos

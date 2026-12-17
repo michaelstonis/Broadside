@@ -108,4 +108,7 @@ public enum DiagnosticArea
 
     /// <summary>Replacing and deleting text in existing page content (<see cref="TextEditDiagnostics"/>; ISO 32000-2 §9.4.3 and §14.9.4).</summary>
     TextEdit,
+
+    /// <summary>Decoding WOFF and WOFF2 web fonts to sfnt font programs (<see cref="WebFontDiagnostics"/>; WOFF File Format 1.0, WOFF File Format 2.0).</summary>
+    WebFont,
 }

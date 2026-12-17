@@ -87,3 +87,5 @@ markdown                    ^src/Broadside\.Layout/(Markdown[^/]*|ContainerBuild
 hyphenation-patterns        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$
 hyphenation-compiled        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$|^src/Broadside\.Layout\.Hyphenation/
 tsl-parse                   ^src/Broadside\.Signatures\.TrustedLists/|^src/Broadside/Signatures/PdfTrust[^/]*\.cs$
+woff                        ^src/Broadside/Fonts/(WebFonts/|WebFont)
+woff2                       ^src/Broadside/Fonts/(WebFonts/|WebFont)|^src/Broadside/Fonts/TrueType/
