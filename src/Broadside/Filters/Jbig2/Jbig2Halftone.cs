@@ -79,7 +79,10 @@ internal sealed class Jbig2PatternDictionary
             statistics.ResetGeneric();
             var decoder = new MqDecoder(coded);
             var parameters = Jbig2GenericParameters.Nominal(template) with { AtX1 = -width, AtY1 = 0 };
-            Jbig2GenericRegion.Decode(ref decoder, statistics.Generic, parameters, collective.View, default);
+            if (!Jbig2GenericRegion.Decode(ref decoder, statistics.Generic, parameters, collective.View, default))
+            {
+                Report(reporter, segment.Number, Jbig2Diagnostics.Jbig2RegionDataTruncated, DiagnosticSeverity.Warning, "has arithmetic-coded data that ends long before the end of its collective bitmap; the rest of the bitmap is 0");
+            }
         }
 
         var patterns = new Jbig2Image[grayMax + 1];
@@ -302,9 +305,10 @@ internal static class Jbig2HalftoneRegion
 
                 mmrData = mmrData[Math.Min(mmrData.Length, result.BytesConsumed)..];
             }
-            else
+            else if (!Jbig2GenericRegion.Decode(ref decoder, statistics.Generic, generic, bitmap, skip) && !reported)
             {
-                Jbig2GenericRegion.Decode(ref decoder, statistics.Generic, generic, bitmap, skip);
+                reported = true;
+                report(Jbig2Diagnostics.Jbig2RegionDataTruncated, DiagnosticSeverity.Warning, "has arithmetic-coded gray-scale bitplanes that end long before their last row (ITU-T T.88 Annex C.5); the missing rows are 0");
             }
 
             if (j < bitsPerPixel - 1)

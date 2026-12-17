@@ -1,3 +1,4 @@
+using System.Globalization;
 using Broadside.Fonts;
 using Broadside.Graphics;
 using Broadside.Objects;
@@ -29,6 +30,16 @@ namespace Broadside.Content;
 /// </remarks>
 internal sealed partial class ContentInterpreter
 {
+    /// <summary>
+    /// The most glyphs the text objects of one run add to the clipping path: 2^18 (262,144), far more than the densest real page clips
+    /// to. Each is kept until the run ends (<see cref="ClipArena"/>, so a clip handle stays valid) and enters the display list as its
+    /// outline. A form XObject runs again at every <c>Do</c>, so a small file can clip to a form's glyphs millions of times: a 130 KB
+    /// rasterize-page fuzz input of the sixth 1.1.0-rc.1 run kept 8.8 million (1 GB) and ran out of memory. Past the limit glyphs
+    /// shown in a clipping mode (ISO 32000-2 §9.3.6, Table 104) still paint as their mode says but do not clip, with one
+    /// <c>ContentTextClipGlyphLimitExceeded</c> per run.
+    /// </summary>
+    internal const int MaxTextClipGlyphs = 1 << 18;
+
     private TextClipGlyph[] _clipGlyphs = [];
     private int _clipGlyphCount;
     private int _textClipStart;
@@ -363,6 +374,15 @@ internal sealed partial class ContentInterpreter
 
     private void AddClipGlyph(in TextClipGlyph glyph)
     {
+        if (Clips.GlyphCount + _clipGlyphCount >= MaxTextClipGlyphs)
+        {
+            Report(
+                ContentIssue.TextClipGlyphLimit,
+                -1,
+                string.Create(CultureInfo.InvariantCulture, $"The run's text objects have added {MaxTextClipGlyphs} glyphs to the clipping path, its limit; further glyphs shown in a clipping mode do not clip."));
+            return;
+        }
+
         if (_clipGlyphCount == _clipGlyphs.Length)
         {
             Array.Resize(ref _clipGlyphs, Math.Max(16, _clipGlyphs.Length * 2));
