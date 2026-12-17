@@ -652,6 +652,10 @@ Layout	HtmlElementIgnored	Information	HTML Standard §13.2
 Layout	HtmlLayoutFallback	Warning	CSS 2.1 §9.2.4
 Layout	HtmlResourceNotLoaded	Warning	CSS Values and Units Level 3 §3.4
 Layout	HtmlInputLimitExceeded	Warning	HTML Standard §13.2
+Layout	EpubPackageRepaired	Warning	EPUB 3.3 §5.7
+Layout	EpubFixedLayoutUnsupported	Warning	EPUB 3.3 §8.2.2.1
+Layout	EpubScriptedContentIgnored	Information	EPUB 3.3 §6.3.2
+Layout	EpubInputLimitExceeded	Warning	EPUB 3.3 §4.3
 Redaction	RedactionImageRemovedWhole	Warning	ISO 32000-2 §8.9.5
 Redaction	RedactionTextRemovedWhole	Warning	ISO 32000-2 §9.4.3
 Redaction	RedactionFormRemovedWhole	Warning	ISO 32000-2 §8.10.1

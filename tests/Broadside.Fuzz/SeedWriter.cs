@@ -135,6 +135,7 @@ internal static class SeedWriter
             "sbix" => [ColorTableBuilder.Font(("sbix", ColorTableBuilder.Sbix(ColorTableBuilder.GlyphCount))), .. ColorFontFiles("noto-color-emoji-sbix.ttf")],
             "cbdt" => [ColorTableBuilder.Font(("CBLC", ColorTableBuilder.Cbdt().Cblc), ("CBDT", ColorTableBuilder.Cbdt().Cbdt)), .. ColorFontFiles("noto-color-emoji-cbdt.ttf")],
             "cmap" => [.. PredefinedCMaps()],
+            "epub-container" => [EpubSamples.Epub3().Build(), EpubSamples.Epub2().Build()],
             _ => [],
         };
 

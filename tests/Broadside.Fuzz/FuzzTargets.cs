@@ -40,7 +40,7 @@ internal static class FuzzTargets
     };
 
     /// <summary>The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format (Markdown, issue #645).</summary>
-    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "html", "css" };
+    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "html", "css", "epub-container" };
 
     /// <summary>The corpus files that seed <paramref name="target"/>: every PDF file, then the files of its own format.</summary>
     public static string[] SeedFiles(string target)
@@ -158,6 +158,7 @@ internal static class FuzzTargets
         ["tsl-parse"] = TrustedListTarget.Target,
         ["html"] = HtmlTarget.Html,
         ["css"] = HtmlTarget.Css,
+        ["epub-container"] = EpubTarget.Container,
     };
 
     /// <summary>

@@ -56,7 +56,8 @@ The viewer packages (`Broadside.Viewer` and its Blazor, MAUI, Avalonia, Uno, Win
 
 ## Conversion
 
-- **Other formats.** Broadside converts PDF to and from the formats listed in the roadmap's [formats section](https://michaelstonis.github.io/Broadside/articles/roadmap/#formats), which also says what to use for the formats it does not convert (PostScript, PCL, Excel and PowerPoint to PDF, CAD, DICOM and others). HTML, Word and EPUB conversions are planned there; XPS is a candidate if users ask for it. [#842](https://github.com/michaelstonis/Broadside/issues/842)
+- **Other formats.** Broadside converts PDF to and from the formats listed in the roadmap's [formats section](https://michaelstonis.github.io/Broadside/articles/roadmap/#formats), which also says what to use for the formats it does not convert (PostScript, PCL, Excel and PowerPoint to PDF, CAD, DICOM and others). HTML and Word conversions are planned there, and EPUB publications convert through `Broadside.Html`; XPS is a candidate if users ask for it. [#842](https://github.com/michaelstonis/Broadside/issues/842)
+- **EPUB.** Fixed-layout publications are laid out as reflowable content, SVG content documents are skipped, fonts under the older Adobe obfuscation are not loaded, and `schema:accessMode` and `schema:accessibilityFeature` are read but not written to the PDF. [#1007](https://github.com/michaelstonis/Broadside/issues/1007)
 - **Table rows longer than a page.** A row that splits across pages has its cells laid out again for each page it lands on, so layout time grows with the row's length times its page count: a single cell of a few thousand lines (from Markdown as much as from the document builder) takes about a tenth of a second to lay out. Header rows taller than half of a page are no longer repeated (`TableHeaderNotRepeated`), which kept such rows from splitting into a page per line.
 
 ## Packaging
