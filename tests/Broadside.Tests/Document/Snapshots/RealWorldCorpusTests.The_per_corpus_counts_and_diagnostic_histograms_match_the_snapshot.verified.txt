@@ -184,6 +184,7 @@ qpdf: 639 files
     TrailerMissing: 5
     DeveloperExtensionInvalid: 4
     EncryptionEntryLengthInvalid: 4
+    LinearizationHintsInvalid: 4
     PredictorInvalid: 4
     XrefLineMalformed: 4
     AnnotationSharedAcrossPages: 3
@@ -192,7 +193,6 @@ qpdf: 639 files
     EndstreamMissing: 3
     FileIdentifierInvalid: 3
     FilterDataTruncated: 3
-    LinearizationHintsInvalid: 3
     NameInvalidEscape: 3
     ObjectStreamNested: 3
     StartxrefMissing: 3

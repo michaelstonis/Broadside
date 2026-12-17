@@ -7,7 +7,7 @@ What v1 leaves out on purpose is not listed as a limitation: JavaScript executio
 ## Reading and the document model
 
 - **External stream data.** Stream data in external files (`F`, `FFilter`, `FDecodeParms`) is not read: the stream's own bytes decode instead, with a diagnostic. Reading it needs a caller-supplied resolver, a new extension point. [#531](https://github.com/michaelstonis/Broadside/issues/531)
-- **Linearization.** Thumbnail, generic, extended generic and embedded file hint tables are neither read nor written (the outline table is written), part ordering is not validated, and an updated linearized file is read as an ordinary one. [#530](https://github.com/michaelstonis/Broadside/issues/530)
+- **Linearization.** The extended generic (interactive form, logical structure, renditions) and embedded file stream hint tables are read but not written. [#977](https://github.com/michaelstonis/Broadside/issues/977)
 - **Remote reading of a missing page tree.** When the catalog's `Pages` entry is missing or names an object the cross-reference information does not list, a local read rebuilds the cross-reference information by scanning the whole file for a catalog with a page tree; a remote read through range requests does not, so it can find different pages, or none, in such a damaged file. [#620](https://github.com/michaelstonis/Broadside/issues/620)
 
 ## Images and fonts

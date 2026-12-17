@@ -398,7 +398,7 @@ public sealed class LinearizedSaveTests
     /// and nothing wrong with the linearization. A warning qpdf gives the source file too (name-tree-deep.pdf's keys are in byte
     /// order, which qpdf's comparison disagrees with) is allowed.
     /// </summary>
-    private static void AssertQpdfAcceptsLinearization(byte[] file, params string[] options)
+    internal static void AssertQpdfAcceptsLinearization(byte[] file, params string[] options)
     {
         AssertQpdfIsTheReferenceVersion();
         (int exitCode, string output) = ExternalTool.Run("qpdf", file, [.. options, "--check"]);

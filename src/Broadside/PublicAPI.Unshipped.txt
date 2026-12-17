@@ -406,5 +406,50 @@ static Broadside.Diagnostics.LayoutDiagnostics.HtmlElementIgnored.get -> Broadsi
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlLayoutFallback.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlResourceNotLoaded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfEmbeddedFileHint
+Broadside.PdfEmbeddedFileHint.FirstObjectNumber.get -> int
+Broadside.PdfEmbeddedFileHint.Length.get -> long
+Broadside.PdfEmbeddedFileHint.ObjectCount.get -> int
+Broadside.PdfEmbeddedFileHint.Offset.get -> long
+Broadside.PdfEmbeddedFileHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfEmbeddedFileHint.StreamObjectNumber.get -> int
+Broadside.PdfExtendedGenericHint
+Broadside.PdfExtendedGenericHint.FirstObjectNumber.get -> int
+Broadside.PdfExtendedGenericHint.Length.get -> long
+Broadside.PdfExtendedGenericHint.ObjectCount.get -> int
+Broadside.PdfExtendedGenericHint.Offset.get -> long
+Broadside.PdfExtendedGenericHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfGenericHint
+Broadside.PdfGenericHint.FirstObjectNumber.get -> int
+Broadside.PdfGenericHint.Length.get -> long
+Broadside.PdfGenericHint.ObjectCount.get -> int
+Broadside.PdfGenericHint.Offset.get -> long
+Broadside.PdfLinearizationHints.EmbeddedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfEmbeddedFileHint!>?
+Broadside.PdfLinearizationHints.Information.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.InteractiveForm.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.LogicalStructure.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.NamedDestinations.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Outline.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.PageLabels.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Renditions.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.SharedObjectPositionDenominator.get -> int
+Broadside.PdfLinearizationHints.Threads.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Thumbnails.get -> Broadside.PdfThumbnailHints?
+Broadside.PdfPageHint.ContentLength.get -> long
+Broadside.PdfPageHint.ContentOffset.get -> long
+Broadside.PdfPageHint.SharedObjectPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfThumbnailHint
+Broadside.PdfThumbnailHint.FirstObjectNumber.get -> int
+Broadside.PdfThumbnailHint.Length.get -> long
+Broadside.PdfThumbnailHint.ObjectCount.get -> int
+Broadside.PdfThumbnailHint.Offset.get -> long
+Broadside.PdfThumbnailHint.PageIndex.get -> int
+Broadside.PdfThumbnailHints
+Broadside.PdfThumbnailHints.SharedObjects.get -> Broadside.PdfGenericHint?
+Broadside.PdfThumbnailHints.Thumbnails.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfThumbnailHint!>!
+static Broadside.Diagnostics.FileStructureDiagnostics.LinearizationHintsOutdated.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.FileStructureDiagnostics.LinearizationStructureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfLinearization.OutdatedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

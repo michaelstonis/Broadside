@@ -41,6 +41,8 @@ FileStructure	TrailerEntryFromOlderRevision	Warning	ISO 32000-2 §7.5.6
 FileStructure	LinearizationDictionaryInvalid	Warning	ISO 32000-2 Annex F
 FileStructure	LinearizationHintsInvalid	Warning	ISO 32000-2 Annex F
 FileStructure	LinearizationDropped	Information	ISO 32000-2 Annex F
+FileStructure	LinearizationStructureInvalid	Information	ISO 32000-2 Annex F.3
+FileStructure	LinearizationHintsOutdated	Information	ISO 32000-2 Annex G.7
 FileStructure	XrefEntryOffsetInvalid	Warning	ISO 32000-2 §7.3.10
 FileStructure	MissingEndobj	Warning	ISO 32000-2 §7.3.10
 FileStructure	ReferenceChainTooDeep	Error	ISO 32000-2 §7.3.10
