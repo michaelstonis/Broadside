@@ -400,7 +400,6 @@ bitmap.SavePng("report-page1.png");
 
 - **.NET Framework and .NET Standard.** Broadside targets `net10.0` only.
 - **The named layout algorithms.** See [Layout analysis](#layout-analysis).
-- **Words divided by a soft hyphen** are not joined when reading a tagged page ([#529](https://github.com/michaelstonis/Broadside/issues/529)).
 - **Complex scripts.** Text layout, when writing, does not shape Indic, Southeast Asian and other complex scripts ([#230](https://github.com/michaelstonis/Broadside/issues/230)).
 
 Everything else Broadside does not do yet is in the [known limitations](https://github.com/michaelstonis/Broadside/blob/main/docs/known-limitations.md), each item with the issue that tracks it.

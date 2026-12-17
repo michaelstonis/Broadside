@@ -415,6 +415,6 @@ The [rendering guide](rendering.md) covers the backends and options, and the [vi
 - **XFA.** XFA forms are not rendered or flattened. Their data can be read and written, and XFA can be removed from a hybrid form, as the known limitations describe.
 - **OCR.** Out of scope. Broadside adds a text layer from OCR output you produce elsewhere (hOCR, ALTO or word boxes); see [Searchable scans with your own OCR](writing.md#searchable-scans-with-your-own-ocr).
 - **Complex scripts.** Text layout does not shape Indic, Southeast Asian and other complex scripts ([#230](https://github.com/michaelstonis/Broadside/issues/230)).
-- **Signature algorithms and features.** Signing with EdDSA, SHAKE256 and brainpool curves is not supported ([#525](https://github.com/michaelstonis/Broadside/issues/525)); seed value dictionaries have no typed view and signature policies are not handled ([#526](https://github.com/michaelstonis/Broadside/issues/526)).
+- **Signature algorithms and features.** Signing with EdDSA, SHAKE256 and brainpool curves is not supported; Ed25519 and Ed448 signatures with SHAKE256 digests are validated ([#525](https://github.com/michaelstonis/Broadside/issues/525)). Seed value dictionaries are read but not applied when signing, and a signature policy is reported but not enforced ([#526](https://github.com/michaelstonis/Broadside/issues/526)).
 
 Everything else Broadside does not do yet is in the [known limitations](https://github.com/michaelstonis/Broadside/blob/main/docs/known-limitations.md), each item with the issue that tracks it.
