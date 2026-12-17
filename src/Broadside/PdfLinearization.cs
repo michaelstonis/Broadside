@@ -26,9 +26,9 @@ public sealed class PdfLinearization
     private readonly OnceCache<int, IReadOnlyList<string>> _structure = new();
     private readonly OnceCache<int, IReadOnlyList<int>> _outdated = new();
     private readonly Func<PdfLinearizationHints?> _readHints;
-    private readonly LinearizationChecks? _checks;
+    private readonly Parsing.LinearizationCheckContext? _checks;
 
-    internal PdfLinearization(CosDictionary dictionary, CosReference reference, IReadOnlyList<CosReference> firstPageObjects, Func<PdfLinearizationHints?> readHints, LinearizationChecks? checks = null)
+    internal PdfLinearization(CosDictionary dictionary, CosReference reference, IReadOnlyList<CosReference> firstPageObjects, Func<PdfLinearizationHints?> readHints, Parsing.LinearizationCheckContext? checks = null)
     {
         Dictionary = dictionary;
         Reference = reference;
@@ -70,35 +70,27 @@ public sealed class PdfLinearization
     public IReadOnlyList<CosReference> FirstPageObjects { get; }
 
     /// <summary>
-    /// Gets the page offset and shared object hint tables, read on first use (hint streams are decoded through the document's
-    /// filters); <see langword="null"/> when the hint streams cannot be decoded or read (a diagnostic says why).
+    /// Gets the hint tables, read on first use (hint streams are decoded through the document's filters); <see langword="null"/>
+    /// when the hint streams cannot be decoded or read (a diagnostic says why).
     /// </summary>
     /// <remarks>
-    /// ISO 32000-2 F.3.6 and F.4.1 to F.4.7. Once the cross-reference sections are all read (always for a local file; for a remote
-    /// linearized file, once something needed the main section), reading the hints also runs <see cref="StructureProblems"/> and
-    /// <see cref="OutdatedObjects"/>, whose diagnostics then join the document's.
+    /// ISO 32000-2 F.3.6 and F.4.1 to F.4.7. The page offset and shared object tables are read here; the optional tables when one
+    /// of their properties is first read. The structure and update checks run only when <see cref="StructureProblems"/> and
+    /// <see cref="OutdatedObjects"/> are read, so an application that reads neither does not carry them.
     /// </remarks>
-    public PdfLinearizationHints? Hints
-    {
-        get
-        {
-            PdfLinearizationHints? hints = ReadHints();
-            if (_checks is { CanCheck: var canCheck } && canCheck())
-            {
-                _ = StructureProblems;
-                _ = OutdatedObjects;
-            }
-
-            return hints;
-        }
-    }
+    public PdfLinearizationHints? Hints => _hints.GetOrCreate(
+        0,
+        _readHints,
+        static (_, read) => new Created<PdfLinearizationHints?>(read()),
+        static (_, _) => null);
 
     /// <summary>
     /// Gets what does not hold in the file's linearized structure: the numbering and order of its parts against its first-page and
     /// main cross-reference sections, and where its hint tables place the first page, the other pages and the shared object groups.
-    /// Empty when everything holds. Each problem is also a <c>LinearizationStructureInvalid</c> information diagnostic, since nothing
-    /// read depends on it. The check reads no object: only the cross-reference sections and the hints, and the main section is read
-    /// for it if it was not yet.
+    /// Empty when everything holds, and for an updated or hybrid-reference file, which is not checked. Each problem is also a
+    /// <c>LinearizationStructureInvalid</c> information diagnostic, reported when this is first read, since nothing read depends on
+    /// it. The check reads no object: only the cross-reference sections and the hints, and the main section is read for it if it
+    /// was not yet.
     /// </summary>
     /// <remarks>
     /// ISO 32000-2 F.3 (F.3.1 numbering, F.3.4 first-page section, F.3.6 hint stream number, F.3.7 and F.3.8 page order, F.3.9 shared
@@ -107,12 +99,12 @@ public sealed class PdfLinearization
     /// </remarks>
     public IReadOnlyList<string> StructureProblems => _checks is null
         ? []
-        : _structure.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<string>>(self._checks!.CheckStructure(self)), static (_, _) => []);
+        : _structure.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<string>>(Parsing.LinearizationChecker.CheckAndReport(self, self._checks!)), static (_, _) => []);
 
     /// <summary>
     /// Gets the objects an update appended to the linearized file redefines that its first-page section or hint tables describe, in
     /// number order; empty when the file has no update or the update leaves them alone, so the hints still describe the file. When
-    /// not empty, a <c>LinearizationHintsOutdated</c> information diagnostic lists them.
+    /// not empty, a <c>LinearizationHintsOutdated</c> information diagnostic, reported when this is first read, lists them.
     /// </summary>
     /// <remarks>
     /// ISO 32000-2 Annex G.7: a file longer than <c>L</c> has had an update appended; its hints stay valid only for the objects the
@@ -120,25 +112,9 @@ public sealed class PdfLinearization
     /// </remarks>
     public IReadOnlyList<int> OutdatedObjects => _checks is null
         ? []
-        : _outdated.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<int>>(self._checks!.FindOutdated(self)), static (_, _) => []);
-
-    /// <summary>The hint tables, read once, without running the checks (which read them themselves).</summary>
-    internal PdfLinearizationHints? ReadHints() => _hints.GetOrCreate(
-        0,
-        _readHints,
-        static (_, read) => new Created<PdfLinearizationHints?>(read()),
-        static (_, _) => null);
+        : _outdated.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<int>>(Parsing.LinearizationChecker.FindAndReportOutdated(self, self._checks!)), static (_, _) => []);
 
     private long ReadInteger(CosName key) => Dictionary.TryGetValue(key, out CosObject? value) && value is CosInteger integer ? integer.Value : 0;
-
-    /// <summary>How the structure and update checks run: they need the document's cross-reference information and diagnostics.</summary>
-    /// <param name="CanCheck">Whether the cross-reference sections are all read, so that reading the hints may run the checks.</param>
-    /// <param name="CheckStructure">Runs the structure check and reports its problems.</param>
-    /// <param name="FindOutdated">Finds the outdated objects and reports them.</param>
-    internal sealed record LinearizationChecks(
-        Func<bool> CanCheck,
-        Func<PdfLinearization, IReadOnlyList<string>> CheckStructure,
-        Func<PdfLinearization, IReadOnlyList<int>> FindOutdated);
 
     /// <summary>The parameter dictionary's keys (Table F.1).</summary>
     internal static class Names

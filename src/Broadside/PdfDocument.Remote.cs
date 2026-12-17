@@ -43,6 +43,8 @@ public sealed partial class PdfDocument
     /// <returns>The document.</returns>
     internal static async Task<PdfDocument> OpenRemoteAsync(HttpClient client, Uri uri, EngineConfiguration configuration, CancellationToken cancellationToken)
     {
+        // A remote read fetches the optional hint tables' groups too (Annex G.3), so it decodes them.
+        PdfLinearizationHints.UseOptionalTables();
         PdfSource source = await HttpRangeSource.OpenAsync(client, uri, configuration.RangeSource, configuration.StreamBufferLimit, cancellationToken).ConfigureAwait(false);
         if (source is not HttpRangeSource range)
         {
@@ -268,10 +270,10 @@ public sealed partial class PdfDocument
             boundaries.Add(group.Offset + group.Length);
         }
 
-        foreach ((int _, int _, long offset, long length) in hints.OptionalGroups())
+        foreach (PdfGenericHint group in hints.OptionalGroups())
         {
-            boundaries.Add(offset);
-            boundaries.Add(offset + length);
+            boundaries.Add(group.Offset);
+            boundaries.Add(group.Offset + group.Length);
         }
 
         long header = _loader.Header.Offset;

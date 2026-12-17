@@ -71,28 +71,7 @@ internal static class LinearizationReader
         }
 
         IReadOnlyList<CosReference> firstPageObjects = FirstPageObjects(loader.CrossReference.FirstPageSection);
-        var checks = new PdfLinearization.LinearizationChecks(
-            () => !loader.CrossReference.IsDeferred,
-            linearization =>
-            {
-                IReadOnlyList<string> problems = LinearizationChecker.CheckStructure(loader.CrossReference, source.Length, headerOffset, linearization, linearization.ReadHints());
-                foreach (string problem in problems)
-                {
-                    diagnostics.Report(FileStructureDiagnostics.LinearizationStructureInvalid, DiagnosticSeverity.Information, problem, objectReference: reference);
-                }
-
-                return problems;
-            },
-            linearization =>
-            {
-                IReadOnlyList<int> outdated = LinearizationChecker.FindOutdated(loader.CrossReference, linearization.ReadHints());
-                if (outdated.Count > 0)
-                {
-                    diagnostics.Report(FileStructureDiagnostics.LinearizationHintsOutdated, DiagnosticSeverity.Information, LinearizationChecker.Describe(outdated), objectReference: reference);
-                }
-
-                return outdated;
-            });
+        var checks = new LinearizationCheckContext(loader.CrossReference, source.Length, headerOffset, reference, diagnostics);
         return new PdfLinearization(
             dictionary,
             reference,

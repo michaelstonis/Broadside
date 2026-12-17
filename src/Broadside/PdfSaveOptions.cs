@@ -16,6 +16,7 @@ public sealed class PdfSaveOptions
     private PdfObjectNumbering _objectNumbering = PdfObjectNumbering.Automatic;
     private PdfStreamCompression _streamCompression = PdfStreamCompression.ChangedStreams;
     private CompressionLevel _compressionLevel = CompressionLevel.Optimal;
+    private bool _linearize;
 
     /// <summary>
     /// Gets or sets how the file stores its cross-reference information and objects. The default is
@@ -207,7 +208,20 @@ public sealed class PdfSaveOptions
     /// (F.1, G.7), and a document without pages, or whose page tree lists a page twice, cannot be linearized.
     /// </para>
     /// </remarks>
-    public bool Linearize { get; set; }
+    public bool Linearize
+    {
+        get => _linearize;
+        set
+        {
+            if (value)
+            {
+                // Only an application that asks for a linearized save carries the linearized writer.
+                Writing.FileWriter.UseLinearization();
+            }
+
+            _linearize = value;
+        }
+    }
 
     /// <summary>Sets <see cref="Linearize"/>.</summary>
     /// <param name="linearize">Whether the file is written linearized.</param>

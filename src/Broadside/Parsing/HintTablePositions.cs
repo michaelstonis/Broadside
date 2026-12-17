@@ -23,4 +23,10 @@ internal readonly record struct HintTablePositions(
     long? LogicalStructure = null,
     long? PageLabels = null,
     long? Renditions = null,
-    long? EmbeddedFiles = null);
+    long? EmbeddedFiles = null)
+{
+    /// <summary>Gets a value indicating whether the primary hint stream's dictionary names any optional table.</summary>
+    public bool HasOptionalTables =>
+        Thumbnails is not null || Outline is not null || Threads is not null || NamedDestinations is not null || InteractiveForm is not null
+        || Information is not null || LogicalStructure is not null || PageLabels is not null || Renditions is not null || EmbeddedFiles is not null;
+}

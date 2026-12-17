@@ -124,7 +124,7 @@ public sealed partial class LinearizationHintTablesTests
     }
 
     [Fact]
-    public void A_first_page_end_that_disagrees_with_the_hints_is_a_structure_problem_that_changes_nothing_read()
+    public void A_first_page_end_that_disagrees_with_the_hints_is_a_structure_problem_found_on_request_that_changes_nothing_read()
     {
         // linearized.pdf's first page is 359 bytes at 720, so it ends at 1079 (Table F.1 E, Table F.4 item 2).
         byte[] original = Corpus.Bytes("linearized.pdf");
@@ -133,7 +133,9 @@ public sealed partial class LinearizationHintTablesTests
         using PdfDocument document = PdfDocument.Open(file);
         using PdfDocument reference = PdfDocument.Open(original);
 
+        // Reading the hints does not run the check: only reading StructureProblems does, and reports what it finds.
         Assert.NotNull(document.Linearization!.Hints);
+        Assert.DoesNotContain(document.Diagnostics, diagnostic => diagnostic.Code == "LinearizationStructureInvalid");
         string problem = Assert.Single(document.Linearization.StructureProblems);
         Assert.Contains("E is not where the page offset hint table ends the first page", problem, StringComparison.Ordinal);
         Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == "LinearizationStructureInvalid" && diagnostic.Message == problem);

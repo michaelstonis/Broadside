@@ -90,15 +90,15 @@ internal static class HintTableReader
             ReadInteger(parameters, PdfLinearization.Names.O),
             ReadInteger(parameters, PdfLinearization.Names.N),
             source.Length);
-        var warnings = new List<string>();
-        PdfLinearizationHints? hints = Parse(data, positions, layout, out string? error, warnings);
-        // A dropped optional table changes nothing read (the objects are found through the cross-reference sections), and
-        // producers often leave one stale, so it is information, not a warning.
-        foreach (string warning in warnings)
-        {
-            diagnostics.Report(FileStructureDiagnostics.LinearizationHintsInvalid, DiagnosticSeverity.Information, warning);
-        }
-
+        // A dropped optional table, or items 5 to 7, change nothing read (the objects are found through the cross-reference
+        // sections), and producers often leave one stale, so it is information, not a warning. An optional table's is reported
+        // when the table is first read.
+        PdfLinearizationHints? hints = Parse(
+            data,
+            positions,
+            layout,
+            out string? error,
+            message => diagnostics.Report(FileStructureDiagnostics.LinearizationHintsInvalid, DiagnosticSeverity.Information, message));
         return error is null ? hints : Invalid(diagnostics, error);
     }
 
@@ -118,7 +118,20 @@ internal static class HintTableReader
     /// <param name="error">Why the required tables cannot be read, or <see langword="null"/>.</param>
     /// <param name="warnings">Receives why an optional table, or items 5 to 7 of the page offset table, were dropped; or <see langword="null"/>.</param>
     /// <returns>The tables, or <see langword="null"/> with <paramref name="error"/> set.</returns>
-    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, HintTablePositions positions, HintTableLayout layout, out string? error, List<string>? warnings)
+    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, HintTablePositions positions, HintTableLayout layout, out string? error, List<string>? warnings) =>
+        Parse(data, positions, layout, out error, warnings is null ? null : warnings.Add);
+
+    /// <summary>
+    /// Decodes the page offset table at the start of <paramref name="data"/> and the shared object table at its position, and keeps
+    /// what the optional tables need: they are decoded when one of them is first read (<see cref="ReadOptionalTables"/>).
+    /// </summary>
+    /// <param name="data">The decoded, concatenated hint stream data.</param>
+    /// <param name="positions">Where each table starts in <paramref name="data"/>.</param>
+    /// <param name="layout">What turning table positions into file offsets needs.</param>
+    /// <param name="error">Why the required tables cannot be read, or <see langword="null"/>.</param>
+    /// <param name="report">Receives why an optional table, or items 5 to 7 of the page offset table, were dropped; or <see langword="null"/>.</param>
+    /// <returns>The tables, or <see langword="null"/> with <paramref name="error"/> set.</returns>
+    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, HintTablePositions positions, HintTableLayout layout, out string? error, Action<string>? report)
     {
         error = null;
         if (layout.PageCount < 0 || layout.PageCount > MaxEntries || layout.PageCount > layout.FileLength)
@@ -151,7 +164,7 @@ internal static class HintTableReader
             return null;
         }
 
-        if (pageTable.Pages.Any(page => page.SharedObjects.Any(identifier => identifier >= groups.Count)))
+        if (!IdentifiersExist(pageTable.Pages, groups.Count))
         {
             error = "The page offset hint table names a shared object group the shared object hint table does not have.";
             return null;
@@ -159,13 +172,25 @@ internal static class HintTableReader
 
         if (!pageTable.ContentItemsRead)
         {
-            warnings?.Add("Items 5 to 7 of the page offset hint table (shared object positions, content stream offsets and lengths) are truncated or malformed; they are ignored.");
+            report?.Invoke("Items 5 to 7 of the page offset hint table (shared object positions, content stream offsets and lengths) are truncated or malformed; they are ignored.");
         }
 
-        var context = new OptionalContext(layout, groups.Count, pageTable.IdentifierWidth, warnings);
-        return new PdfLinearizationHints(pageTable.Pages, groups)
+        OptionalHintSource? optional = positions.HasOptionalTables
+            ? new OptionalHintSource(data.ToArray(), positions, new OptionalContext(layout, groups.Count, pageTable.IdentifierWidth, report))
+            : null;
+        return new PdfLinearizationHints(pageTable.Pages, groups, optional) { SharedObjectPositionDenominator = pageTable.Denominator };
+    }
+
+    /// <summary>Decodes the optional tables of Table F.2 (F.4.4 to F.4.7), each at its position; one that cannot be read is left out.</summary>
+    /// <param name="source">The hint stream data, the tables' positions and what they are checked against.</param>
+    /// <returns>The tables.</returns>
+    public static OptionalHintTables ReadOptionalTables(OptionalHintSource source)
+    {
+        ReadOnlySpan<byte> data = source.Data;
+        HintTablePositions positions = source.Positions;
+        OptionalContext context = source.Context;
+        var tables = new OptionalHintTables
         {
-            SharedObjectPositionDenominator = pageTable.Denominator,
             Thumbnails = ReadOptional<PdfThumbnailHints>(data, positions.Thumbnails, "thumbnail", context, TryReadThumbnails),
             Outline = ReadOptional<PdfGenericHint>(data, positions.Outline, "outline", context, TryReadGeneric),
             Threads = ReadOptional<PdfGenericHint>(data, positions.Threads, "thread information", context, TryReadGeneric),
@@ -177,6 +202,69 @@ internal static class HintTableReader
             Renditions = ReadOptional<PdfExtendedGenericHint>(data, positions.Renditions, "renditions name tree", context, TryReadExtendedGeneric),
             EmbeddedFiles = ReadOptional<IReadOnlyList<PdfEmbeddedFileHint>>(data, positions.EmbeddedFiles, "embedded file stream", context, TryReadEmbeddedFiles),
         };
+        tables.Groups = Groups(tables);
+        return tables;
+    }
+
+    /// <summary>Every run of consecutively numbered objects <paramref name="tables"/> place, for the hinted object search (Annex G.3).</summary>
+    private static List<PdfGenericHint> Groups(OptionalHintTables tables)
+    {
+        var groups = new List<PdfGenericHint>();
+        if (tables.Thumbnails is { } thumbnails)
+        {
+            foreach (PdfThumbnailHint thumbnail in thumbnails.Thumbnails)
+            {
+                groups.Add(new PdfGenericHint(thumbnail.FirstObjectNumber, thumbnail.ObjectCount, thumbnail.Offset, thumbnail.Length));
+            }
+
+            if (thumbnails.SharedObjects is { } shared)
+            {
+                groups.Add(shared);
+            }
+        }
+
+        foreach (PdfGenericHint? group in (PdfGenericHint?[])[tables.Outline, tables.Threads, tables.NamedDestinations, tables.Information, tables.PageLabels])
+        {
+            if (group is not null)
+            {
+                groups.Add(group);
+            }
+        }
+
+        foreach (PdfExtendedGenericHint? group in (PdfExtendedGenericHint?[])[tables.InteractiveForm, tables.LogicalStructure, tables.Renditions])
+        {
+            if (group is not null)
+            {
+                groups.Add(new PdfGenericHint(group.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length));
+            }
+        }
+
+        foreach (PdfEmbeddedFileHint group in tables.EmbeddedFiles ?? [])
+        {
+            if (group.ObjectCount > 0)
+            {
+                groups.Add(new PdfGenericHint(group.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length));
+            }
+        }
+
+        return groups;
+    }
+
+    /// <summary>Whether every page's shared object identifiers (Table F.4 item 4) name a group of the shared object table.</summary>
+    private static bool IdentifiersExist(List<PdfPageHint> pages, int groupCount)
+    {
+        foreach (PdfPageHint page in pages)
+        {
+            foreach (int identifier in page.SharedObjects)
+            {
+                if (identifier >= groupCount)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Reads the page offset hint table (F.4.2, Tables F.3 and F.4).</summary>
@@ -358,7 +446,7 @@ internal static class HintTableReader
 
         if (start < 0 || start >= data.Length)
         {
-            context.Warnings?.Add($"The primary hint stream's entry for the {name} hint table does not give a position in the hint stream; the table is ignored.");
+            context.Report?.Invoke($"The primary hint stream's entry for the {name} hint table does not give a position in the hint stream; the table is ignored.");
             return null;
         }
 
@@ -368,7 +456,7 @@ internal static class HintTableReader
             return table;
         }
 
-        context.Warnings?.Add($"The {name} hint table is truncated or malformed; it is ignored.");
+        context.Report?.Invoke($"The {name} hint table is truncated or malformed; it is ignored.");
         return null;
     }
 
@@ -589,15 +677,27 @@ internal static class HintTableReader
         !dictionary.TryGetValue(new CosName(key), out CosObject? value) ? null : value is CosInteger { Value: >= 0 } integer ? integer.Value : -1;
 
     /// <summary>Reads one optional table.</summary>
-    private delegate bool OptionalTableReader<T>(ref HintBitReader reader, OptionalContext context, out T? table)
+    internal delegate bool OptionalTableReader<T>(ref HintBitReader reader, OptionalContext context, out T? table)
         where T : class;
 
     /// <summary>The page offset hint table, decoded.</summary>
     private readonly record struct PageTable(List<PdfPageHint> Pages, long FirstPageLocation, int IdentifierWidth, int Denominator, bool ContentItemsRead);
 
     /// <summary>What the optional tables are checked against: the file, the shared object groups, and the page offset table's identifier width.</summary>
-    private sealed record OptionalContext(HintTableLayout Layout, int SharedGroupCount, int IdentifierWidth, List<string>? Warnings)
+    internal sealed class OptionalContext(HintTableLayout layout, int sharedGroupCount, int identifierWidth, Action<string>? report)
     {
+        /// <summary>Gets what turning table positions into file offsets needs.</summary>
+        public HintTableLayout Layout { get; } = layout;
+
+        /// <summary>Gets the number of shared object groups.</summary>
+        public int SharedGroupCount { get; } = sharedGroupCount;
+
+        /// <summary>Gets the page offset table's shared object identifier width (Table F.3 item 11).</summary>
+        public int IdentifierWidth { get; } = identifierWidth;
+
+        /// <summary>Gets what receives why a table was dropped, or <see langword="null"/>.</summary>
+        public Action<string>? Report { get; } = report;
+
         /// <summary>
         /// Makes a group from its stated object number, location, object count and length when they are possible: a first object
         /// number of 1 or more, at least one object and no more objects than bytes, numbers that fit, and bytes inside the file.
@@ -637,4 +737,59 @@ internal static class HintTableReader
             return true;
         }
     }
+}
+
+/// <summary>What decoding the optional hint tables needs: the hint stream data, the tables' positions, and what they are checked against.</summary>
+/// <remarks>ISO 32000-2 F.4.4 to F.4.7 and Table F.2.</remarks>
+/// <param name="data">The decoded, concatenated hint stream data.</param>
+/// <param name="positions">Where each table starts in the data.</param>
+/// <param name="context">What the tables are checked against.</param>
+internal sealed class OptionalHintSource(byte[] data, HintTablePositions positions, HintTableReader.OptionalContext context)
+{
+    /// <summary>Gets the decoded, concatenated hint stream data.</summary>
+    public byte[] Data { get; } = data;
+
+    /// <summary>Gets where each table starts in <see cref="Data"/>.</summary>
+    public HintTablePositions Positions { get; } = positions;
+
+    /// <summary>Gets what the tables are checked against.</summary>
+    public HintTableReader.OptionalContext Context { get; } = context;
+}
+
+/// <summary>The optional hint tables of Table F.2, decoded; a table that is absent or cannot be read is <see langword="null"/>.</summary>
+/// <remarks>ISO 32000-2 F.4.4 to F.4.7 and Table F.2.</remarks>
+internal sealed class OptionalHintTables
+{
+    /// <summary>Gets the thumbnail hint table.</summary>
+    public PdfThumbnailHints? Thumbnails { get; init; }
+
+    /// <summary>Gets the outline hint table.</summary>
+    public PdfGenericHint? Outline { get; init; }
+
+    /// <summary>Gets the thread information hint table.</summary>
+    public PdfGenericHint? Threads { get; init; }
+
+    /// <summary>Gets the named destination hint table.</summary>
+    public PdfGenericHint? NamedDestinations { get; init; }
+
+    /// <summary>Gets the information dictionary hint table.</summary>
+    public PdfGenericHint? Information { get; init; }
+
+    /// <summary>Gets the page label hint table.</summary>
+    public PdfGenericHint? PageLabels { get; init; }
+
+    /// <summary>Gets the interactive form hint table.</summary>
+    public PdfExtendedGenericHint? InteractiveForm { get; init; }
+
+    /// <summary>Gets the logical structure hint table.</summary>
+    public PdfExtendedGenericHint? LogicalStructure { get; init; }
+
+    /// <summary>Gets the renditions name tree hint table.</summary>
+    public PdfExtendedGenericHint? Renditions { get; init; }
+
+    /// <summary>Gets the embedded file stream hint table.</summary>
+    public IReadOnlyList<PdfEmbeddedFileHint>? EmbeddedFiles { get; init; }
+
+    /// <summary>Gets every run of consecutively numbered objects the tables place.</summary>
+    public IReadOnlyList<PdfGenericHint> Groups { get; set; } = [];
 }

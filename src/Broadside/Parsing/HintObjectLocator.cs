@@ -122,9 +122,9 @@ internal sealed class HintObjectLocator : IObjectLocator
 
         // Annex G, G.3: the named destinations, outline, thread information and the other groups of the optional tables (F.4.4 to
         // F.4.7), so a read of them needs their range and not the main section.
-        foreach ((int first, int count, long offset, long length) in hints.OptionalGroups())
+        foreach (PdfGenericHint group in hints.OptionalGroups())
         {
-            ranges.Add(new HintedRange(first, count, offset, length));
+            ranges.Add(new HintedRange(group.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length));
         }
 
         ranges.RemoveAll(range => range.ObjectCount <= 0 || range.Length <= 0);

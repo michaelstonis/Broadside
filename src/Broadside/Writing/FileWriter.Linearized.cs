@@ -35,6 +35,23 @@ internal sealed partial class FileWriter
     ];
 
     /// <summary>
+    /// Lays out a linearized file, and writes one. Set by <see cref="UseLinearization"/>, which only
+    /// <see cref="PdfSaveOptions.Linearize"/> calls, so an application that never asks for a linearized save trims the layout, the
+    /// hint table writer and this writer.
+    /// </summary>
+    private static Func<FileWriter, LinearizedLayout, IEnumerable<ReadOnlyMemory<byte>>>? _writeLinearized;
+
+    /// <summary>Gets what lays out a linearized file, once <see cref="UseLinearization"/> has run; otherwise <see langword="null"/>.</summary>
+    internal static LinearizedLayoutFactory? CreateLinearizedLayout { get; private set; }
+
+    /// <summary>Lets saves be linearized (Annex F).</summary>
+    internal static void UseLinearization()
+    {
+        _writeLinearized ??= static (writer, layout) => writer.WriteLinearized(layout);
+        CreateLinearizedLayout ??= LinearizedLayout.Create;
+    }
+
+    /// <summary>
     /// Gets the layout of a linearized file, or <see langword="null"/> for an ordinary one. With a layout, the objects are in written
     /// order (<see cref="LinearizedLayout.Objects"/>) under their new numbers, and <see cref="Write"/> writes a linearized file.
     /// </summary>
@@ -566,3 +583,18 @@ internal sealed partial class FileWriter
     /// <summary>The values of the linearization parameter dictionary and first-page trailer that depend on the finished layout.</summary>
     private readonly record struct LinearizationValues(long FileLength, long HintOffset, long HintLength, long FirstPageEnd, long MainSection, long MainSectionOffset);
 }
+
+/// <summary>Lays out a linearized file (<see cref="LinearizedLayout.Create"/>).</summary>
+/// <param name="trailer">The trailer.</param>
+/// <param name="kept">The objects written.</param>
+/// <param name="layout">The cross-reference layout.</param>
+/// <param name="canBeCompressed">Whether an object may go in an object stream.</param>
+/// <param name="aliases">References laid out as uses of other objects, or <see langword="null"/>.</param>
+/// <returns>The layout.</returns>
+/// <remarks>ISO 32000-2 Annex F.3.</remarks>
+internal delegate LinearizedLayout LinearizedLayoutFactory(
+    CosDictionary trailer,
+    IReadOnlyList<(CosReference Reference, CosObject Value)> kept,
+    PdfCrossReferenceLayout layout,
+    Func<CosObject, bool> canBeCompressed,
+    IReadOnlyDictionary<CosReference, CosReference>? aliases);

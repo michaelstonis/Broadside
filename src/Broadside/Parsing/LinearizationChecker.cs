@@ -1,4 +1,6 @@
 using System.Globalization;
+using Broadside.Diagnostics;
+using Broadside.Objects;
 
 namespace Broadside.Parsing;
 
@@ -11,8 +13,8 @@ namespace Broadside.Parsing;
 /// The structure check uses what the cross-reference sections and hint tables already hold, never an object's bytes: the original
 /// revision is a first-page section and a main section (F.3.1, F.3.4, F.3.11); the first-page section is one run of numbers with no
 /// free entry, the linearization parameter dictionary first and the primary hint stream in it (F.3.4, F.3.6); the main section is
-/// numbered from 1 without gaps, below every first-page number (F.3.1); <c>O</c> is in the first-page section and starts the first
-/// page where the page offset table says (F.3.7, Table F.3 item 2), and <c>E</c> is where the first page ends (Table F.1); every
+/// numbered from 1 without gaps, below every first-page number (F.3.1); <c>O</c> is in the first-page section and inside the first
+/// page the page offset table places (F.3.7, Table F.3 item 2), and <c>E</c> is where the first page ends (Table F.1); every
 /// other page starts with its page object, after the first page, where its hint places it (F.3.8, Table F.4); every shared object
 /// group starts with its first object (F.3.9, Table F.6); <c>T</c> is the main section (Table F.1).
 /// </para>
@@ -20,6 +22,38 @@ namespace Broadside.Parsing;
 /// </remarks>
 internal static class LinearizationChecker
 {
+    /// <summary>Runs the structure check and reports each problem as a <c>LinearizationStructureInvalid</c> diagnostic.</summary>
+    /// <param name="linearization">The linearization information.</param>
+    /// <param name="context">The document's cross-reference information and diagnostics.</param>
+    /// <returns>What does not hold, or an empty list.</returns>
+    public static IReadOnlyList<string> CheckAndReport(PdfLinearization linearization, LinearizationCheckContext context)
+    {
+        IReadOnlyList<string> problems = CheckStructure(context.CrossReference, context.FileLength, context.HeaderOffset, linearization, linearization.Hints);
+        foreach (string problem in problems)
+        {
+            context.Diagnostics.Report(FileStructureDiagnostics.LinearizationStructureInvalid, DiagnosticSeverity.Information, problem, objectReference: context.Reference);
+        }
+
+        return problems;
+    }
+
+    /// <summary>Finds the outdated objects and reports them in one <c>LinearizationHintsOutdated</c> diagnostic.</summary>
+    /// <param name="linearization">The linearization information.</param>
+    /// <param name="context">The document's cross-reference information and diagnostics.</param>
+    /// <returns>The outdated object numbers, or an empty list.</returns>
+    public static IReadOnlyList<int> FindAndReportOutdated(PdfLinearization linearization, LinearizationCheckContext context)
+    {
+        // The update is checked against every table the hints have, the optional ones included.
+        PdfLinearizationHints.UseOptionalTables();
+        IReadOnlyList<int> outdated = FindOutdated(context.CrossReference, linearization.Hints);
+        if (outdated.Count > 0)
+        {
+            context.Diagnostics.Report(FileStructureDiagnostics.LinearizationHintsOutdated, DiagnosticSeverity.Information, Describe(outdated), objectReference: context.Reference);
+        }
+
+        return outdated;
+    }
+
     /// <summary>The most object numbers an outdated-hints diagnostic lists.</summary>
     private const int ListedObjects = 10;
 
@@ -298,4 +332,39 @@ internal static class LinearizationChecker
 
         return false;
     }
+}
+
+/// <summary>What the structure and update checks of a linearized file need from the document that read it.</summary>
+/// <remarks>ISO 32000-2 Annex F.3 and Annex G.7.</remarks>
+internal sealed class LinearizationCheckContext
+{
+    /// <summary>Initializes a new instance of the <see cref="LinearizationCheckContext"/> class.</summary>
+    /// <param name="crossReference">The document's cross-reference information.</param>
+    /// <param name="fileLength">The length of the file.</param>
+    /// <param name="headerOffset">The absolute offset of the header.</param>
+    /// <param name="reference">The linearization parameter dictionary's reference, which the diagnostics name.</param>
+    /// <param name="diagnostics">The document's diagnostics.</param>
+    public LinearizationCheckContext(CrossReference crossReference, long fileLength, long headerOffset, CosReference reference, DiagnosticSink diagnostics)
+    {
+        CrossReference = crossReference;
+        FileLength = fileLength;
+        HeaderOffset = headerOffset;
+        Reference = reference;
+        Diagnostics = diagnostics;
+    }
+
+    /// <summary>Gets the document's cross-reference information.</summary>
+    public CrossReference CrossReference { get; }
+
+    /// <summary>Gets the length of the file.</summary>
+    public long FileLength { get; }
+
+    /// <summary>Gets the absolute offset of the header.</summary>
+    public long HeaderOffset { get; }
+
+    /// <summary>Gets the linearization parameter dictionary's reference.</summary>
+    public CosReference Reference { get; }
+
+    /// <summary>Gets the document's diagnostics.</summary>
+    public DiagnosticSink Diagnostics { get; }
 }
