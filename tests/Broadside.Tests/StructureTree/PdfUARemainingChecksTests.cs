@@ -180,9 +180,14 @@ public sealed class PdfUARemainingChecksTests
         Assert.Equal(
             [("7.10-1", "20-002"), ("7.10-2", "20-003"), ("7.10-1", "20-001")],
             Violations(unnamed, 1).Where(violation => violation.Rule.StartsWith("7.10-", StringComparison.Ordinal)).Select(violation => (violation.Rule, violation.Checkpoint)));
-        Assert.Equal(["8.7-2", "8.7-1", "8.7-2"], Rules(unnamed, 2).Where(rule => rule.StartsWith("8.7-", StringComparison.Ordinal)));
+        Assert.Equal(["8.7-1", "8.7-2", "8.7-1"], Rules(unnamed, 2).Where(rule => rule.StartsWith("8.7-", StringComparison.Ordinal)));
         Assert.DoesNotContain(Rules(named, 1), rule => rule.StartsWith("7.10-", StringComparison.Ordinal));
         Assert.DoesNotContain(Rules(named, 2), rule => rule.StartsWith("8.7-", StringComparison.Ordinal));
+
+        // ISO 14289-2 §8.7 asks for the names only when Configs lists a configuration; for PDF/UA-1 the default one always needs it.
+        byte[] alone = Tagged(catalog: $"{Language} /OCProperties << /OCGs [] /D << >> /Configs [] >>");
+        Assert.Contains("7.10-1", Rules(alone, 1));
+        Assert.DoesNotContain(Rules(alone, 2), rule => rule.StartsWith("8.7-", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -398,6 +403,40 @@ public sealed class PdfUARemainingChecksTests
         Assert.Contains("8.4.5.6-1", Rules(document, 2));
     }
 
+    [Theory]
+    [InlineData("/F1 24 Tf q /F2 24 Tf Q BT (HI) Tj ET", false)]
+    [InlineData("/F1 24 Tf q /F2 24 Tf BT (HI) Tj ET Q", true)]
+    public void Text_after_a_restored_graphics_state_is_checked_in_the_font_it_restores(string content, bool reported)
+    {
+        using PdfDocument document = PdfDocument.Open(Corpus.Bytes("text-truetype-embedded.pdf"));
+        CosDictionary font = Font(document);
+        var other = new CosDictionary();
+        foreach ((CosName key, CosObject value) in font)
+        {
+            other[key] = value;
+        }
+
+        // F2 is F1 with widths that are not the program's.
+        other[new CosName("Widths")] = new CosArray([.. Enumerable.Repeat<CosObject>(new CosInteger(5), ((CosArray)document.Resolve(font[new CosName("Widths")])).Count)]);
+        ((CosDictionary)document.Resolve(document.Pages[0].Resources![new CosName("Font")]))[new CosName("F2")] = other;
+        document.Pages[0].Dictionary[new CosName("Contents")] = new CosStream(new CosDictionary(), System.Text.Encoding.ASCII.GetBytes(content));
+
+        Assert.Equal(reported, Rules(document, 1).Contains("7.21.5-1"));
+    }
+
+    [Theory]
+    [InlineData("text-cid-identity-h.pdf", true)] // CID 3 has no glyph: glyph 0, drawn in its place, has another width.
+    [InlineData("text-truetype-loca-long.pdf", true)] // Its only cmap is (3,10), which ISO 32000-2 §9.6.5.4 does not use: glyph 0 again.
+    [InlineData("text-type3-recursive.pdf", true)] // A glyph procedure without d0 or d1 sets no width.
+    [InlineData("text-type3.pdf", false)]
+    public void The_width_of_a_missing_glyph_and_of_a_Type_3_glyph_is_compared(string file, bool reported)
+    {
+        using PdfDocument document = PdfDocument.Open(Corpus.Bytes(file));
+
+        Assert.Equal(reported, Rules(document, 1).Contains("7.21.5-1"));
+        Assert.Equal(reported, Rules(document, 2).Contains("8.4.5.6-1"));
+    }
+
     [Fact]
     public void A_text_string_uses_no_private_use_code_point_in_PDF_UA_2()
     {
@@ -418,6 +457,7 @@ public sealed class PdfUARemainingChecksTests
     [InlineData("/Dest ELEMENT", null)]
     [InlineData("/A << /S /GoTo /D PAGE /SD ELEMENT >>", null)]
     [InlineData("/A << /S /URI /URI (mailto:someone@example.com) >>", null)]
+    [InlineData("/Dest PAGE /A << /S /URI /URI (mailto:someone@example.com) >>", null)]
     public void A_destination_in_the_document_is_a_structure_destination_in_PDF_UA_2(string target, string? rule)
     {
         // PAGE is a destination to the page, ELEMENT a structure destination to the Document element.
@@ -460,6 +500,11 @@ public sealed class PdfUARemainingChecksTests
         Assert.Contains("8.10.2.3-1", Rules(two, 2));
         Assert.DoesNotContain(Rules(described, 2), rule => rule is "8.10.1-2" or "8.10.2.3-1");
         Assert.DoesNotContain(Rules(labeled, 2), rule => rule is "8.10.1-2" or "8.10.2.3-1");
+
+        byte[] untagged = Tagged(page: "/Annots [9 0 R] /Tabs /S", extra: [Widget(string.Empty)]);
+        byte[] artifact = Tagged(page: "/Annots [9 0 R] /Tabs /S", kids: "[10 0 R]", nums: "[1 10 0 R]", extra: [Widget(string.Empty), $"<< /Type /StructElem /S /Artifact /P 5 0 R /Pg 3 0 R /K [{first}] >>"]);
+        Assert.Contains("8.10.2.3-1", Rules(untagged, 2));
+        Assert.DoesNotContain("8.10.2.3-1", Rules(artifact, 2));
     }
 
     [Fact]
@@ -491,7 +536,7 @@ public sealed class PdfUARemainingChecksTests
 
     [Theory]
     [InlineData(1, "/OCProperties << /OCGs NONE /D << >> >>", "7.10-1")]
-    [InlineData(2, "/OCProperties << /OCGs NONE /D << >> >>", "8.7-2")]
+    [InlineData(2, "/OCProperties << /OCGs NONE /D << /AS NONE >> >>", "8.7-2")]
     [InlineData(2, "/OpenAction << /S /GoTo /D PAGE >>", "8.8-2")]
     public void A_strict_save_refuses_a_document_that_fails_a_new_rule(int part, string catalog, string rule)
     {

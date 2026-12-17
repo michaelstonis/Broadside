@@ -1454,7 +1454,7 @@ internal sealed partial class PdfAChecker
             {
                 foreach (byte code in codes.Order())
                 {
-                    double programWidth = Type3GlyphWidth(type3, code);
+                    double programWidth = PdfAFontGlyphs.Type3Width(_document, type3, code);
                     if (Math.Abs(programWidth - font.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
                     {
                         Report("6.2.11.5-1", string.Create(CultureInfo.InvariantCulture, $"the Type 3 font {name}'s width {font.GetWidth(code):0.###} for the code {code} differs from its glyph procedure's {programWidth:0.###}"), font.Reference);
@@ -1492,34 +1492,6 @@ internal sealed partial class PdfAChecker
                 }
             }
         }
-    }
-
-    /// <summary>The width a Type 3 glyph procedure sets with <c>d0</c> or <c>d1</c> (§9.6.4, Table 111), in glyph space; 0 without either.</summary>
-    private double Type3GlyphWidth(PdfType3Font font, byte code)
-    {
-        if (Dictionary(font.Dictionary, CharProcs) is not { } procedures
-            || Resolve(procedures.GetValueOrDefault(new CosName(font.GetGlyphName(code)))) is not CosStream procedure)
-        {
-            return font.GetWidth(code);
-        }
-
-        ReadOnlyMemory<byte> data;
-        try
-        {
-            data = _document.DecodeStream(procedure);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            return font.GetWidth(code);
-        }
-
-        var arena = new OperandArena();
-        var reader = new ContentReader(data.Span, arena);
-        return reader.Next(out ReadOperator op)
-            && op.Code is ContentOperatorCode.SetGlyphWidth or ContentOperatorCode.SetGlyphWidthAndBoundingBox
-            && arena.Operands.Count > 0 && arena.Operands[0].IsNumber
-            ? arena.Operands[0].Number
-            : 0;
     }
 
     /// <summary>

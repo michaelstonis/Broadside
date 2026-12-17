@@ -125,8 +125,8 @@ internal sealed partial class PdfUAChecker
     /// one in its stream (7.21.3.3-2, Matterhorn 31-007) and the CMap it uses, if any, is a predefined one (7.21.3.3-3, Matterhorn
     /// 31-008); and the Registry and Ordering of its character collection are the CIDFont's (§7.21.3.1, rule 7.21.3.1-1,
     /// Matterhorn 31-001 and 31-002). ISO 14289-2 §8.4.5.3.1 and §8.4.5.4 ask the same. The Supplement is not compared
-    /// (Matterhorn 31-003): the clause asks for the CIDFont's to be no less than the CMap's, and veraPDF's test files expect
-    /// the opposite, so neither is reported.
+    /// (Matterhorn 31-003): the clause asks for the CIDFont's to be no less than the CMap's, and veraPDF and its test files
+    /// expect the opposite, so neither is reported.
     /// </summary>
     private void CheckCompositeFont(CosDictionary font, CosDictionary? descendant, CosObject value)
     {
@@ -200,9 +200,9 @@ internal sealed partial class PdfUAChecker
     /// Each glyph a text-showing operator shows: its width in the font dictionary is the embedded program's, within a thousandth of
     /// text space times <see cref="PdfAFontGlyphs.WidthTolerance"/> (ISO 14289-1 §7.21.5, veraPDF rule 7.21.5-1, Matterhorn 31-016;
     /// ISO 14289-2 §8.4.5.6), and it is not the .notdef glyph (§7.21.8, rule 7.21.8-1, Matterhorn 31-030; §8.4.5.9). Each rule is
-    /// reported once per font. A code the program has no glyph for has no width to compare, and a glyph whose advance in the
-    /// program reads as zero is not compared (veraPDF accepts such subsets). Type 3 fonts are not checked, nor a composite font
-    /// whose predefined CMap has no mappings loaded.
+    /// reported once per font. A code the program has no glyph for draws glyph 0, whose width is compared, and a Type 3 glyph's
+    /// width is its procedure's <c>d0</c> or <c>d1</c> operand, as <see cref="PdfAChecker"/> compares them. Not checked: a composite
+    /// font whose predefined CMap has no mappings loaded.
     /// </summary>
     private void CheckShownGlyphs(PdfFont font, string resourceName, ReadOnlySpan<byte> text)
     {
@@ -224,7 +224,7 @@ internal sealed partial class PdfUAChecker
                     }
 
                     double programWidth = program.GetMetrics(glyph.GlyphId).AdvanceWidth * program.FontMatrix.A * 1000;
-                    if (glyph.GlyphId != 0 && programWidth != 0 && Math.Abs(programWidth - glyph.Width) > PdfAFontGlyphs.WidthTolerance)
+                    if (Math.Abs(programWidth - glyph.Width) > PdfAFontGlyphs.WidthTolerance)
                     {
                         ReportGlyph(font, resourceName, "7.21.5-1", string.Create(CultureInfo.InvariantCulture, $"gives CID {glyph.Cid} the width {glyph.Width:0.###}, but its embedded program's glyph {glyph.GlyphId} has {programWidth:0.###}"));
                     }
@@ -236,7 +236,7 @@ internal sealed partial class PdfUAChecker
             return;
         }
 
-        if (font is not PdfSimpleFont simple || font is PdfType3Font)
+        if (font is not PdfSimpleFont simple)
         {
             return;
         }
@@ -253,13 +253,12 @@ internal sealed partial class PdfUAChecker
                 ReportGlyph(font, resourceName, "7.21.8-1", string.Create(CultureInfo.InvariantCulture, $"shows the code {code}, which its encoding maps to the .notdef glyph"));
             }
 
-            if (font.IsEmbedded && PdfAFontGlyphs.Find(simple, code) is > 0 and var glyphId)
+            double? programWidth = font is PdfType3Font type3 ? PdfAFontGlyphs.Type3Width(_document, type3, code)
+                : font.IsEmbedded && PdfAFontGlyphs.Find(simple, code) is { } glyphId ? PdfAFontGlyphs.ProgramWidth(simple, Math.Max(glyphId, 0))
+                : null;
+            if (programWidth is { } width && Math.Abs(width - simple.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
             {
-                double programWidth = PdfAFontGlyphs.ProgramWidth(simple, glyphId);
-                if (programWidth != 0 && Math.Abs(programWidth - simple.GetWidth(code)) > PdfAFontGlyphs.WidthTolerance)
-                {
-                    ReportGlyph(font, resourceName, "7.21.5-1", string.Create(CultureInfo.InvariantCulture, $"gives the code {code} the width {simple.GetWidth(code):0.###}, but its embedded program has {programWidth:0.###}"));
-                }
+                ReportGlyph(font, resourceName, "7.21.5-1", string.Create(CultureInfo.InvariantCulture, $"gives the code {code} the width {simple.GetWidth(code):0.###}, but its {(font is PdfType3Font ? "glyph procedure" : "embedded program")} has {width:0.###}"));
             }
         }
     }

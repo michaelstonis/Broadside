@@ -209,6 +209,7 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
         var reader = new ContentReader(data.Span, _arena);
         PdfFont? font = null;
         string fontName = string.Empty;
+        var saved = new Stack<(PdfFont? Font, string Name)>();
         while (reader.Next(out ReadOperator op))
         {
             ContentOperands operands = _arena.Operands;
@@ -219,6 +220,13 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
                     break;
                 case ContentOperatorCode.EndMarkedContent:
                     state.End();
+                    break;
+                case ContentOperatorCode.SaveState:
+                    saved.Push((font, fontName));
+                    break;
+                case ContentOperatorCode.RestoreState when saved.Count > 0:
+                    // The font is part of the graphics state (ISO 32000-2 §8.4.1, §9.3.1).
+                    (font, fontName) = saved.Pop();
                     break;
                 case ContentOperatorCode.SetFont when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
                     fontName = System.Text.Encoding.ASCII.GetString(operands[0].Bytes);

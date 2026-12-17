@@ -35,7 +35,7 @@ namespace Broadside.Writing;
 /// <para>
 /// PDF/UA-2 and Well-Tagged PDF only: text strings without Private Use Area code points (8.6-1), structure destinations (8.8-1,
 /// 8.8-2), invisible annotations as artifacts (8.9.2.2-1), a file attachment's <c>AFRelationship</c> (8.9.2.4.10-1), one widget
-/// per <c>Form</c> with a label or <c>Contents</c> (8.10.1-2, 8.10.2.3-1), one target per <c>Link</c> (8.2.5.20-2), <c>math</c>
+/// per <c>Form</c> and a label or <c>Contents</c> for each (8.10.1-2, 8.10.2.3-1), one target per <c>Link</c> (8.2.5.20-2), <c>math</c>
 /// in <c>Formula</c> (8.2.5.29-1) and embedded files' <c>Desc</c> (8.14.1-1).
 /// </para>
 /// <para>
@@ -150,8 +150,8 @@ internal sealed partial class PdfUAChecker : ITaggedContentVisitor
         ["7.7-1"] = null,
         ["7.9-1"] = null,
         ["7.9-2"] = null,
-        ["7.10-1"] = "8.7-2",
-        ["7.10-2"] = "8.7-1",
+        ["7.10-1"] = "8.7-1",
+        ["7.10-2"] = "8.7-2",
         ["7.11-1"] = null,
         ["7.15-1"] = null,
         ["7.16-1"] = null,
@@ -819,7 +819,8 @@ internal sealed partial class PdfUAChecker : ITaggedContentVisitor
     /// The checks of any annotation's entries, hidden or not: the language of its <c>Contents</c> and of its field's <c>TU</c> is
     /// its structure element's or the catalog's (ISO 14289-1 §7.2, veraPDF rules 7.2-24 and 7.2-25, Matterhorn 11-004 and 11-005),
     /// its <c>Contents</c> does not use the Private Use Area (ISO 14289-2 §8.6), and its destination and actions (<c>Dest</c>,
-    /// <c>A</c>, <c>AA</c>) are checked as <see cref="CheckDestinationOrAction"/> does.
+    /// <c>A</c>, <c>AA</c>) are checked as <see cref="CheckDestinationOrAction"/> does; a <c>Dest</c> beside an <c>A</c>, which
+    /// ISO 32000-2 Table 176 does not permit, is not checked.
     /// </summary>
     private void CheckAnnotationEntries(CosDictionary annotation, string subtype, PdfStructureElement? parent, CosReference? reference)
     {
@@ -838,8 +839,7 @@ internal sealed partial class PdfUAChecker : ITaggedContentVisitor
         CheckTextString(annotation, Contents, $"a {subtype} annotation's Contents", reference);
         CheckTextString(annotation, TU, "a form field's TU", reference);
         string where = $"a {subtype} annotation";
-        CheckDestinationOrAction(annotation.GetValueOrDefault(Dest), reference, where);
-        CheckDestinationOrAction(annotation.GetValueOrDefault(A), reference, where);
+        CheckDestinationOrAction(annotation.GetValueOrDefault(annotation.ContainsKey(A) ? A : Dest), reference, where);
         if (Dictionary(annotation, AA) is { } additional)
         {
             foreach ((CosName _, CosObject action) in additional)
@@ -852,8 +852,9 @@ internal sealed partial class PdfUAChecker : ITaggedContentVisitor
     /// <summary>
     /// The rules of one annotation type that issue #527 adds, for an annotation the rules apply to: a file attachment's file
     /// specification has <c>F</c> and <c>UF</c> with text in them (ISO 14289-1 §7.18.7, veraPDF rule 7.18.7-1, Matterhorn 28-016)
-    /// and, in PDF/UA-2, an <c>AFRelationship</c> (ISO 14289-2 §8.9.2.4.10, rule 8.9.2.4.10-1); a widget in a <c>Form</c> element
-    /// with no label (<c>Lbl</c>) has a <c>Contents</c> (ISO 14289-2 §8.10.2.3, rule 8.10.2.3-1).
+    /// and, in PDF/UA-2, an <c>AFRelationship</c> (ISO 14289-2 §8.9.2.4.10, rule 8.9.2.4.10-1); a widget with no label
+    /// (an <c>Lbl</c> in its <c>Form</c> element) has a <c>Contents</c> (ISO 14289-2 §8.10.2.3, rule 8.10.2.3-1), one outside the
+    /// structure tree included, as veraPDF reads the clause, but not one in an <c>Artifact</c> element (§8.10.1).
     /// </summary>
     private void CheckAnnotationType(CosDictionary annotation, string subtype, PdfStructureElement? parent, CosReference? reference)
     {
@@ -870,8 +871,8 @@ internal sealed partial class PdfUAChecker : ITaggedContentVisitor
                 }
 
                 break;
-            case "Widget" when _part == 2 && parent?.StandardType?.Name == "Form" && !HasText(annotation, Contents)
-                && !parent.Children.OfType<PdfStructureElement>().Any(kid => kid.StandardType?.Name == "Lbl"):
+            case "Widget" when _part == 2 && parent?.StandardType?.Name != "Artifact" && !HasText(annotation, Contents)
+                && parent?.Children.OfType<PdfStructureElement>().Any(kid => kid.StandardType?.Name == "Lbl") != true:
                 Report("8.10.2.3-1", "a widget annotation has no label (an Lbl in its Form structure element) and no Contents entry to describe it", reference);
                 break;
         }

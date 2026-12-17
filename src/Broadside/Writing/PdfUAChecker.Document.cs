@@ -75,9 +75,9 @@ internal sealed partial class PdfUAChecker
     /// <summary>
     /// The optional content configurations (ISO 32000-2 §8.11.4.3): the default configuration and each one in <c>Configs</c> has a
     /// <c>Name</c> that is not empty (ISO 14289-1 §7.10, veraPDF rule 7.10-1, Matterhorn 20-001 for one in <c>Configs</c> and 20-002
-    /// for the default; ISO 14289-2 §8.7, rule 8.7-2), and none has an <c>AS</c> entry (7.10-2, Matterhorn 20-003; 8.7-1). The
-    /// clause asks for the names when <c>Configs</c> lists a configuration; the Matterhorn Protocol and veraPDF ask for the default
-    /// configuration's name whenever there is optional content, which is what is checked.
+    /// for the default; ISO 14289-2 §8.7, rule 8.7-1), and none has an <c>AS</c> entry (7.10-2, Matterhorn 20-003; 8.7-2). Both
+    /// clauses ask for the names when <c>Configs</c> lists a configuration, which is what is checked for PDF/UA-2, as veraPDF does;
+    /// for PDF/UA-1 the Matterhorn Protocol and veraPDF ask for the default configuration's name whenever there is optional content.
     /// </summary>
     private void CheckOptionalContent()
     {
@@ -105,7 +105,7 @@ internal sealed partial class PdfUAChecker
 
         foreach ((CosDictionary configuration, CosReference? reference, bool isDefault) in configurations)
         {
-            if (!HasText(configuration, Name))
+            if ((_part == 1 || configurations.Exists(one => !one.IsDefault)) && !HasText(configuration, Name))
             {
                 Report(
                     "7.10-1",
@@ -228,8 +228,7 @@ internal sealed partial class PdfUAChecker
             }
 
             CheckTextString(item, Title, "an outline item's Title", reference);
-            CheckDestinationOrAction(item.GetValueOrDefault(Dest), reference, "an outline item");
-            CheckDestinationOrAction(item.GetValueOrDefault(A), reference, "an outline item");
+            CheckDestinationOrAction(item.GetValueOrDefault(item.ContainsKey(A) ? A : Dest), reference, "an outline item");
             pending.Push(item.GetValueOrDefault(Next));
             pending.Push(item.GetValueOrDefault(First));
         }
