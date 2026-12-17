@@ -207,6 +207,25 @@ public sealed class PdfXConformanceTests
     }
 
     [Fact]
+    public void Pdf_a_and_pdf_x_with_a_profile_other_than_the_kept_pdf_a_intent_s_report_pdf_a_rule_6_2_3_2_and_strict_mode_refuses()
+    {
+        using PdfDocument created = PdfDocument.Create();
+        created.Properties.Title = "Print";
+        created.Pages[0].TrimBox = new PdfRectangle(36, 36, 400, 600);
+        byte[] archived = Save(created, new PdfSaveOptions().WithPdfAConformance(PdfAConformance.PdfA2b));
+        PdfSaveOptions both = new PdfSaveOptions().WithPdfAConformance(PdfAConformance.PdfA2b).WithPdfXConformance(PdfXConformance.PdfX4, Press());
+        using PdfDocument lenient = PdfDocument.Open(archived);
+
+        _ = Save(lenient, both);
+
+        Assert.Contains(lenient.Diagnostics, diagnostic => diagnostic.Code == SavingDiagnostics.PdfANonConformant.Name && diagnostic.Message.Contains("veraPDF rule 6.2.3-2,", StringComparison.Ordinal));
+        Assert.Contains(lenient.Diagnostics, diagnostic => diagnostic.Code == SavingDiagnostics.PdfANotIdentified.Name);
+        using PdfDocument strict = PdfDocument.Open(archived, new PdfOptions().UseStrict());
+        DiagnosticException refused = Assert.Throws<DiagnosticException>(() => Save(strict, both));
+        Assert.Contains("6.2.3-2", refused.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_save_without_an_output_intent_or_a_title_reports_them()
     {
         // The sink keeps one diagnostic of a code per object, so each save shows the first rule it breaks; ValidatePdfX lists them all.
