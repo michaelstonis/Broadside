@@ -1436,9 +1436,10 @@ internal static class FuzzTargets
     /// <summary>
     /// Decodes the input as linearization hint data: byte 0 gives the page count (1 to 16), bytes 1 and 2 the position of the shared
     /// object table, the rest is the hint stream. Decoding either fails with a reason or yields one entry per page, groups of at
-    /// least one object, and never throws.
+    /// least one object, and never throws; the optional tables, read at positions taken from the data, are bounded by the file
+    /// and the pages and never change whether the required tables decode.
     /// </summary>
-    /// <remarks>ISO 32000-2 F.4.1 to F.4.3.</remarks>
+    /// <remarks>ISO 32000-2 F.4.1 to F.4.7.</remarks>
     private static void HintTables(ReadOnlySpan<byte> data)
     {
         if (data.Length < 4)
@@ -1464,6 +1465,25 @@ internal static class FuzzTargets
                 || decoded.Pages.Any(page => page.ObjectCount < 0 || page.Length < 0)))
         {
             throw new InvalidOperationException("Decoded hint tables are inconsistent with the layout.");
+        }
+
+        // The optional tables (F.4.4 to F.4.7), each at a position taken from the data after the shared object table's, so the
+        // seeds stay valid: decoding them never throws and never drops the required tables.
+        long At(int index) => (shared + (index * 11) + (hints.Length > index ? hints[index] : 0)) % hints.Length;
+        var positions = new HintTablePositions(shared, At(1), At(2), At(3), At(4), At(5), At(6), At(7), At(8), At(9), At(10));
+        var warnings = new List<string>();
+        PdfLinearizationHints? all = HintTableReader.Parse(hints, positions, layout, out string? allError, warnings);
+        if ((all is null) != (decoded is null) || allError != error)
+        {
+            throw new InvalidOperationException("The optional hint tables changed whether the required tables decode.");
+        }
+
+        if (all is not null
+            && (all.OptionalGroups().Any(group => group.ObjectCount < 1 || group.Length < group.ObjectCount || group.Offset + group.Length > layout.FileLength)
+                || (all.Thumbnails?.Thumbnails.Any(thumbnail => thumbnail.PageIndex >= pages) ?? false)
+                || (all.InteractiveForm?.SharedObjects.Any(identifier => identifier >= all.SharedObjects.Count) ?? false)))
+        {
+            throw new InvalidOperationException("Decoded optional hint tables are inconsistent with the layout.");
         }
     }
 

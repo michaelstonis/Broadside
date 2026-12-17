@@ -10,7 +10,7 @@ namespace Broadside.Parsing;
 /// <para>
 /// The structure check uses what the cross-reference sections and hint tables already hold, never an object's bytes: the original
 /// revision is a first-page section and a main section (F.3.1, F.3.4, F.3.11); the first-page section is one run of numbers with no
-/// free entry, the linearization parameter dictionary first and the primary hint stream last (F.3.4, F.3.6); the main section is
+/// free entry, the linearization parameter dictionary first and the primary hint stream in it (F.3.4, F.3.6); the main section is
 /// numbered from 1 without gaps, below every first-page number (F.3.1); <c>O</c> is in the first-page section and starts the first
 /// page where the page offset table says (F.3.7, Table F.3 item 2), and <c>E</c> is where the first page ends (Table F.1); every
 /// other page starts with its page object, after the first page, where its hint places it (F.3.8, Table F.4); every shared object
@@ -72,15 +72,12 @@ internal static class LinearizationChecker
             problems.Add("The linearization parameter dictionary is not the first object of the first-page cross-reference section (F.3.4).");
         }
 
+        // F.3.6 gives the hint streams the last numbers, but F.3.1 lets them be numbered out of sequence, and qpdf (validated against
+        // Acrobat) does: only their being in the first-page section is checked.
         long[] hintStreams = HintStreams(linearization);
-        int? hintStream = hintStreams.Length >= 2 ? NumberAt(firstPage, hintStreams[0]) : null;
-        if (hintStream is null)
+        if (hintStreams.Length < 2 || NumberAt(firstPage, hintStreams[0]) is null)
         {
             problems.Add("The first-page cross-reference section has no object at the primary hint stream's offset, H[0] (F.3.4, F.3.6).");
-        }
-        else if (hintStream != firstNumbers[^1])
-        {
-            problems.Add("The primary hint stream does not have the last number of the first-page cross-reference section (F.3.6).");
         }
 
         int first = linearization.FirstPageObjectNumber;

@@ -80,15 +80,11 @@ public sealed partial class LinearizationHintTablesTests
         using PdfDocument document = PdfDocument.Open(saved);
         PdfLinearizationHints hints = document.Linearization!.Hints!;
 
-        // qpdf reports locations as the tables state them: before the primary hint stream is added back in (F.4.1).
-        long hintStart = ((CosInteger)((CosArray)document.Linearization.Dictionary[new CosName("H")])[0]).Value;
-        long hintLength = ((CosInteger)((CosArray)document.Linearization.Dictionary[new CosName("H")])[1]).Value;
-        long Stated(long offset) => offset >= hintStart + hintLength ? offset - hintLength : offset;
-
+        // qpdf reports file offsets, the primary hint stream added back in (F.4.1), as the reader does.
         Match outline = OutlineReport().Match(report);
         Assert.True(outline.Success, report);
         Assert.Equal(hints.Outline!.FirstObjectNumber, int.Parse(outline.Groups["first"].Value, CultureInfo.InvariantCulture));
-        Assert.Equal(Stated(hints.Outline.Offset), long.Parse(outline.Groups["offset"].Value, CultureInfo.InvariantCulture));
+        Assert.Equal(hints.Outline.Offset, long.Parse(outline.Groups["offset"].Value, CultureInfo.InvariantCulture));
         Assert.Equal(hints.Outline.ObjectCount, int.Parse(outline.Groups["count"].Value, CultureInfo.InvariantCulture));
         Assert.Equal(hints.Outline.Length, long.Parse(outline.Groups["length"].Value, CultureInfo.InvariantCulture));
 
@@ -271,7 +267,7 @@ public sealed partial class LinearizationHintTablesTests
         Assert.Equal(header, Encoding.Latin1.GetString(file, (int)offset, header.Length));
     }
 
-    private static string[] PageTexts(PdfDocument document) => [.. document.Pages.Select(page => page.ExtractText())];
+    private static string[] PageTexts(PdfDocument document) => [.. document.Pages.Select(page => page.ExtractText().Text)];
 
     private static byte[] Replace(byte[] file, string from, string to)
     {
