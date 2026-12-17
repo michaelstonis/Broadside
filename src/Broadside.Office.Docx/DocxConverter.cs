@@ -183,13 +183,13 @@ public static class DocxConverter
 
     private static void ReadCore(DocxPackage package, string part, DocxDocument document)
     {
-        const string DublinCore = "http://purl.org/dc/elements/1.1/";
+        const string dublinCore = "http://purl.org/dc/elements/1.1/";
         using DocxXml? xml = package.OpenXml(part, optional: true);
         xml?.Run(() =>
         {
             while (xml.Next())
             {
-                if (xml.Reader.NodeType == System.Xml.XmlNodeType.Element && xml.Reader.NamespaceURI == DublinCore)
+                if (xml.Reader.NodeType == System.Xml.XmlNodeType.Element && xml.Reader.NamespaceURI == dublinCore)
                 {
                     switch (xml.Reader.LocalName)
                     {
