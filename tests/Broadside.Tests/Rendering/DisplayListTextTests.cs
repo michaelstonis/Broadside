@@ -100,6 +100,69 @@ public sealed class DisplayListTextTests
         static Matrix At(double x, double y) => new(48, 0, 0, 48, x, y);
     }
 
+    private const string AxialPattern =
+        "/Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] "
+        + "/Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> >> >>";
+
+    [Fact]
+    public void Text_in_a_shading_pattern_fills_each_glyph_outline_with_the_shading_and_keeps_the_run_for_its_positions()
+    {
+        // §8.7.4.1 with §9.4.3: /P0 is selected outside the text, so the shading stays in the page's space, not the text's.
+        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText("/Pattern cs /P0 scn BT /F1 10 Tf 100 700 Td (HI) Tj ET", AxialPattern));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        string shading = " | shading Axial " + Matrix.Identity + " background";
+        Assert.Equal(
+            [
+                "transform " + recorder.Glyphs[0].Transform,
+                "fill nonzero " + recorder.Glyphs[0].Outline + shading,
+                "transform " + Matrix.Identity,
+                $"glyphs Fill TrueType 1 {new Matrix(10, 0, 0, 10, 100, 700)}",
+                "transform " + recorder.Glyphs[1].Transform,
+                "fill nonzero " + recorder.Glyphs[1].Outline + shading,
+                "transform " + Matrix.Identity,
+                $"glyphs Fill TrueType 2 {new Matrix(10, 0, 0, 10, 108, 700)}",
+            ],
+            recorder.Operations);
+        Assert.Empty(document.Diagnostics);
+    }
+
+    [Fact]
+    public void A_glyph_filled_in_a_colour_and_stroked_in_a_pattern_is_filled_by_the_run_then_stroked_in_user_space()
+    {
+        // §9.3.6 mode 2: the fill, then the stroke; the line width applies in user space, so the stroked outline is mapped there.
+        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText("0 0 1 rg /Pattern CS /P0 SCN 2 w BT /F1 10 Tf 2 Tr 100 700 Td (I) Tj ET", AxialPattern));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        Assert.Equal(2, recorder.Operations.Count);
+        Assert.Equal($"glyphs FillStroke TrueType 2 {new Matrix(10, 0, 0, 10, 100, 700)} | fill DeviceRgb 0 0 1", recorder.Operations[0]);
+        Assert.StartsWith("stroke 2 ", recorder.Operations[1], StringComparison.Ordinal);
+        Assert.Contains("M 101 700 L 101 707 L 103 707 L 103 700 Z", recorder.Operations[1], StringComparison.Ordinal);
+        Assert.Contains("shading Axial", recorder.Operations[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Text_in_a_tiling_pattern_paints_each_outline_with_the_cell_and_an_unusable_pattern_leaves_the_run_alone()
+    {
+        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText(
+            "/Pattern cs /Pattern CS BT /F1 10 Tf 2 Tr 100 700 Td /P0 scn /P0 SCN (I) Tj 0 Tr /None scn (I) Tj ET",
+            "/Pattern << /P0 8 0 R >>",
+            ContentSamples.Stream("0 0 1 rg 0 0 2 2 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >>")));
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        // §9.3.6 mode 2 in patterns: the fill, the run that keeps the position, the stroke; then a run alone for what paints nothing.
+        string[] paints = [.. recorder.Operations.Where(static line => !line.StartsWith("transform ", StringComparison.Ordinal)).Select(static line => line.Split(' ')[0])];
+        Assert.Equal(["fill", "glyphs", "stroke", "glyphs"], paints);
+        Assert.Equal([2, 2], recorder.Glyphs.Select(static glyph => glyph.GlyphId));
+        Assert.DoesNotContain(recorder.Operations, static line => line.StartsWith("glyphs", StringComparison.Ordinal) && line.Contains('|', StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_glyph_outline_is_read_from_the_program_once_per_list_however_often_it_is_shown()
     {
