@@ -3,34 +3,34 @@
     "linux-x64": {
       "empty": 1147424,
       "extract-text": 7348688,
-      "fill-form": 8701296,
+      "fill-form": 8882688,
       "open-metadata": 5292464,
       "open-metadata-no-image-codecs": 4382592,
       "render": 8776432,
-      "save": 8131704,
-      "sign": 8832664,
+      "save": 8383976,
+      "sign": 9009752,
       "trusted-list": 7563816
     },
     "osx-arm64": {
       "empty": 1102768,
       "extract-text": 6688424,
-      "fill-form": 8031408,
+      "fill-form": 8213296,
       "open-metadata": 4700520,
       "open-metadata-no-image-codecs": 3821600,
       "render": 7948784,
-      "save": 7467440,
-      "sign": 8249664,
+      "save": 7732160,
+      "sign": 8415024,
       "trusted-list": 6865176
     },
     "win-x64": {
       "empty": 933376,
       "extract-text": 6947840,
-      "fill-form": 8689152,
+      "fill-form": 8902656,
       "open-metadata": 4712960,
       "open-metadata-no-image-codecs": 3846656,
       "render": 8427520,
-      "save": 8060416,
-      "sign": 8986624,
+      "save": 8364032,
+      "sign": 9185792,
       "trusted-list": 6667776
     }
   }
