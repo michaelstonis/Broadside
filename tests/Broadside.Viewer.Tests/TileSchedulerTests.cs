@@ -80,6 +80,53 @@ public sealed class TileSchedulerTests
     }
 
     [Fact]
+    public async Task A_tile_invalidated_while_the_surface_takes_its_pixels_is_drawn_again()
+    {
+        await using DocumentSession session = DocumentSession.Open(ManyPages(1), new ViewerOptions().WithThreading(ViewerThreading.Background));
+        PageLayout layout = await PageLayout.CreateAsync(session, cancellationToken: TestContext.Current.CancellationToken);
+        TileScheduler? scheduler = null;
+        var surface = new ReentrantSurface(_ => scheduler!.Invalidate(0, DisplayLayers.All));
+        using (scheduler = new TileScheduler(session, layout, surface, OneTile()))
+        {
+            scheduler.Update(new Viewport(0, 0, 500, 700, Zoom));
+            await RunUntilIdleAsync(scheduler);
+
+            Assert.Equal(2, surface.Presented); // the pixels from before the change, then the redraw
+            Assert.Single(surface.Shown);
+            Assert.Equal(1, scheduler.Statistics.ResidentTiles);
+        }
+    }
+
+    [Fact]
+    public async Task A_tile_whose_layers_are_hidden_while_the_surface_takes_its_pixels_leaves_the_surface()
+    {
+        await using DocumentSession session = DocumentSession.Open(ManyPages(1), new ViewerOptions().WithThreading(ViewerThreading.Background));
+        PageLayout layout = await PageLayout.CreateAsync(session, cancellationToken: TestContext.Current.CancellationToken);
+        TileScheduler? scheduler = null;
+        var surface = new ReentrantSurface(_ => scheduler!.SetLayers(DisplayLayers.Content));
+        using (scheduler = new TileScheduler(session, layout, surface, OneTile()))
+        {
+            scheduler.Update(new Viewport(0, 0, 500, 700, Zoom));
+            await RunUntilIdleAsync(scheduler);
+
+            Assert.Equal(DisplayLayers.Content, Assert.Single(surface.Shown).Layers);
+            Assert.Equal(1, scheduler.Statistics.ResidentTiles);
+        }
+    }
+
+    private static TileSchedulerOptions OneTile() =>
+        new TileSchedulerOptions().WithTileSize(2048).WithRenderAhead(0).WithNearMargin(0).WithPlaceholderScale(0);
+
+    private static async Task RunUntilIdleAsync(TileScheduler scheduler)
+    {
+        while (!scheduler.IsIdle)
+        {
+            scheduler.RunFrame(TimeSpan.Zero);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task A_background_render_cancelled_by_a_scroll_never_reaches_the_surface()
     {
         var backends = new List<HeldBackend>();
@@ -363,6 +410,25 @@ public sealed class TileSchedulerTests
         run.Statistics = scheduler.Statistics;
         run.SurfaceBytes = surface.Bytes;
         return run;
+    }
+
+    /// <summary>A surface that runs an action while it takes the first tile: what the UI thread may do while a worker presents.</summary>
+    private sealed class ReentrantSurface(Action<Tile> first) : IRenderSurface
+    {
+        private Action<Tile>? _first = first;
+
+        public int Presented { get; private set; }
+
+        public HashSet<Tile> Shown { get; } = [];
+
+        public void Present(Tile tile, Bitmap pixels)
+        {
+            Presented++;
+            Shown.Add(tile);
+            Interlocked.Exchange(ref _first, null)?.Invoke(tile);
+        }
+
+        public void Evict(Tile tile) => Shown.Remove(tile);
     }
 
     private sealed class ScrollRun
