@@ -273,6 +273,9 @@ internal sealed class GroupNode : BlockNode
 
     /// <summary>How far the group's content is indented from the left, or null for none.</summary>
     public Length? Indent { get; set; }
+
+    /// <summary>How far the group's content is indented from the right, or null for none.</summary>
+    public Length? RightIndent { get; set; }
 }
 
 /// <summary>A table: columns, header rows, body rows and its options.</summary>

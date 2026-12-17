@@ -246,6 +246,7 @@ internal sealed partial class DocumentAssembler
                         IsTagged = group.Role is not null,
                         StructureType = group.Role ?? "Div",
                         Indent = group.Indent?.ToPoints() ?? 0,
+                        RightIndent = group.RightIndent?.ToPoints() ?? 0,
                     });
                     break;
                 case SpacerNode spacer:

@@ -44,6 +44,25 @@ public readonly ref struct ContainerBuilder
         return Add(new ParagraphNode { Text = text, Level = level });
     }
 
+    /// <summary>Adds a heading of <paramref name="level"/> (<c>H1</c> to <c>H6</c>) made of spans: text with its own styles, links and line breaks.</summary>
+    /// <param name="level">The level, 1 to 6.</param>
+    /// <param name="build">Describes the spans.</param>
+    /// <returns>The heading's builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is outside 1 to 6.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="build"/> is null.</exception>
+    /// <remarks>ISO 32000-2 §14.8.4.3.6 and §14.8.4.4 (<c>Span</c>, <c>Link</c>). A heading more than one level below the previous one is a diagnostic.</remarks>
+    public ParagraphElement Heading(int level, Action<TextBuilder> build)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, 6);
+        ArgumentNullException.ThrowIfNull(build);
+        BuildContext context = Context;
+        var heading = new ParagraphNode { Spans = [], Level = level };
+        _container!.Blocks.Add(heading);
+        build(new TextBuilder(context, heading));
+        return new ParagraphElement(context, heading);
+    }
+
     /// <summary>Adds a paragraph of plain text (<c>P</c>) in the body style.</summary>
     /// <param name="text">The text; a line feed breaks the line.</param>
     /// <returns>The paragraph's builder.</returns>
@@ -1370,6 +1389,20 @@ public readonly ref struct GroupElement
     {
         _ = Scope;
         _group!.KeepWithNext = true;
+        return this;
+    }
+
+    /// <summary>Indents the group's content from the left and right edges of the area it is laid out in, on every page it spans.</summary>
+    /// <param name="left">The indent from the left edge.</param>
+    /// <param name="right">The indent from the right edge.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="right"/> is negative.</exception>
+    /// <remarks>ISO 32000-2 §14.8.5.4.3 (<c>StartIndent</c>, <c>EndIndent</c>): the indents narrow the content, they add no structure.</remarks>
+    public GroupElement Indent(Length left, Length right)
+    {
+        _ = Scope;
+        _group!.Indent = left.ToPoints() >= 0 ? left : throw new ArgumentOutOfRangeException(nameof(left), left, "The indent shall not be negative.");
+        _group.RightIndent = right.ToPoints() >= 0 ? right : throw new ArgumentOutOfRangeException(nameof(right), right, "The indent shall not be negative.");
         return this;
     }
 
