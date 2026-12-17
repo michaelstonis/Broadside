@@ -2,7 +2,7 @@
 
 ## `ci.yml`: every pull request, every push to `main`, nightly and the "Run workflow" button
 
-The nightly (04:37 UTC) tests the integration branch (`NIGHTLY_BRANCH`, `spec/33-broadside-v1`); GitHub runs schedules from `main`'s copy of the file, so it starts once this file is on `main`. Pushes, the nightly, the button and pull requests into `main` or from a `release/*` branch run everything below on every OS; other pull requests run what their change can affect ([below](#what-a-pull-request-skips)).
+The nightly (04:37 UTC) tests `main` (`NIGHTLY_BRANCH`; until #904 it checked out the retired integration branch `spec/33-broadside-v1`, which predates the scripts the workflows run); GitHub runs schedules from `main`'s copy of the file. Pushes, the nightly, the button and pull requests into `main` or from a `release/*` branch run everything below on every OS; other pull requests run what their change can affect ([below](#what-a-pull-request-skips)).
 
 | Job | Runs on | What it does |
 |---|---|---|
@@ -102,7 +102,7 @@ Now only Windows caches NuGet packages, where extracting them is what makes a co
 
 ## `blazor-wasm.yml`: the Blazor WebAssembly sample in browsers
 
-Called by `ci.yml` (input `browsers`), nightly at 03:47 UTC on the integration branch (`NIGHTLY_BRANCH`, `spec/33-broadside-v1`; GitHub runs schedules from `main`'s copy, so the nightly starts once this file is on `main`) and on the "Run workflow" button, both with `firefox webkit`.
+Called by `ci.yml` (input `browsers`), nightly at 03:47 UTC on `main` (`NIGHTLY_BRANCH`; GitHub runs schedules from `main`'s copy) and on the "Run workflow" button, both with `firefox webkit`.
 
 | Job | Runs on | What it does |
 |---|---|---|
@@ -121,14 +121,14 @@ Called by `ci.yml` (job `uno`); also runs from the "Run workflow" button.
 
 ## `bench-gate.yml`: allocations on every pull request that touches library, benchmark or corpus code; times on hot paths, `perf`, `main` and nightly
 
-The benchmark regression gate (issues #139, #389; [`bench/baselines/gate/README.md`](../../bench/baselines/gate/README.md) has the rules, the thresholds, when times are compared and how to update the baseline). Runs when a pull request's diff touches `src/**`, `bench/**`, `tests/Broadside.TestSupport/**`, `tests/Corpus/**`, `tools/BenchGate/**`, `Directory.Build.props`, `Directory.Packages.props`, `global.json` or the workflow; nightly at 02:17 UTC on the integration branch (from `main`'s copy of the file); and on the "Run workflow" button, which takes a `base` (branch, tag or commit, default `main`) and `timing` (default true).
+The benchmark regression gate (issues #139, #389; [`bench/baselines/gate/README.md`](../../bench/baselines/gate/README.md) has the rules, the thresholds, when times are compared and how to update the baseline). Runs when a pull request's diff touches `src/**`, `bench/**`, `tests/Broadside.TestSupport/**`, `tests/Corpus/**`, `tools/BenchGate/**`, `Directory.Build.props`, `Directory.Packages.props`, `global.json` or the workflow; nightly at 02:17 UTC on `main` (`NIGHTLY_BRANCH`, from `main`'s copy of the file); and on the "Run workflow" button, which takes a `base` (branch, tag or commit, default `main`) and `timing` (default true).
 
 | Job | Runs on | What it does |
 |---|---|---|
 | `plan` | ubuntu-24.04 | Picks the head and base commits and decides whether times are compared: on a pull request into `main`, one labelled `perf` (read from the API, so a re-run sees a label added since), or one whose diff matches `HOT_PATHS` (lexer and parsing, content, filters and codecs, rendering and colour, fonts and text, SDK and package versions); nightly, against the branch's tip when the previous nightly ran (nothing merged since: nothing runs); by hand, per `timing`. Writes the decision and its reason to the job summary. The decision is `bench/gate-plan.sh`, tested by `bench/test-gate-plan.sh` (0 to 10 hot files, with and without `perf`, into `main` and the integration branch). |
 | `allocations (<shard>)` | ubuntu-24.04, four shards | Picks this shard's methods with `tools/BenchGate shard` (`OpenAndWalk` split over all shards through `BROADSIDE_BENCH_PARTITION`) and runs `bench/run-gate.sh --measure allocations`: the head's allocation figures only (`Broadside.Benchmarks --gate-allocations`), no base build, no timing. About 10 minutes. Uploads `bench-gate-allocations-<shard>`. |
 | `measure (<shard>)` | ubuntu-24.04, four shards, only when times are compared | Checks out the base commit in a second worktree and runs `bench/run-gate.sh --measure times`: the base commit's allocation figures (the stale-baseline notice), two interleaved BenchmarkDotNet rounds of both commits, and a rerun of any case the rounds find slower. 45 to 70 minutes. Uploads `bench-gate-shard-<shard>`. |
-| `gate` | ubuntu-24.04 | Runs unless the run was canceled (a newer push supersedes it; the shards it stopped would otherwise fail the gate on a commit nobody tests any more, #839), and fails first if `plan` failed or left an output empty (which would otherwise skip every measuring job silently). Downloads every shard's figures and reports and runs `tools/BenchGate compare` against `bench/baselines/gate/allocations.json`: one row per regression in the job summary and an `::error` annotation each, then fails if there is any, or if a shard failed. Uploads the baseline re-recorded from the run as `bench-gate-baseline`. Nightly, a failure opens the issue "Nightly benchmark gate failed on spec/33-broadside-v1" (label `area:ci`), or comments on it while it is open. |
+| `gate` | ubuntu-24.04 | Runs unless the run was canceled (a newer push supersedes it; the shards it stopped would otherwise fail the gate on a commit nobody tests any more, #839), and fails first if `plan` failed or left an output empty (which would otherwise skip every measuring job silently). Downloads every shard's figures and reports and runs `tools/BenchGate compare` against `bench/baselines/gate/allocations.json`: one row per regression in the job summary and an `::error` annotation each, then fails if there is any, or if a shard failed. Uploads the baseline re-recorded from the run as `bench-gate-baseline`. Nightly, a failure opens the issue "Nightly benchmark gate failed on main" (label `area:ci`), or comments on it while it is open; if `plan` failed before choosing the commits, the issue says so instead of printing empty commits (#904). |
 
 A newer push to the same pull request cancels the older run. A run without times takes about 12 minutes; with times, about 70. The gate is not a required check: an intended slowdown is merged by the owner with the reason in the pull request.
 
