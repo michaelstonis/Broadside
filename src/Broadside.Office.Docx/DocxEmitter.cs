@@ -557,7 +557,14 @@ internal sealed class DocxEmitter
             return;
         }
 
-        // Cells a vertical merge covers, by row and grid column; a continuation with nothing to continue stays a cell.
+        int headerRows = 0;
+        while (headerRows < table.Rows.Count && table.Rows[headerRows].Header)
+        {
+            headerRows++;
+        }
+
+        // Cells a vertical merge covers, by row and grid column; a continuation with nothing to continue stays a cell. A merge does
+        // not cross from the header rows into the body, which the builder cannot lay out.
         var covered = new HashSet<(int Row, int Column)>();
         var rowSpans = new Dictionary<DocxCell, int>(ReferenceEqualityComparer.Instance);
         for (int r = 0; r < table.Rows.Count; r++)
@@ -570,9 +577,14 @@ internal sealed class DocxEmitter
                 }
 
                 int span = 1;
-                while (r + span < table.Rows.Count && table.Rows[r + span].Cells.Find(c => c.Column == cell.Column && c.Merge == DocxMerge.Continue) is not null)
+                int end = r < headerRows ? headerRows : table.Rows.Count;
+                while (r + span < end && table.Rows[r + span].Cells.Find(c => c.Column == cell.Column && c.Merge == DocxMerge.Continue) is not null)
                 {
-                    covered.Add((r + span, cell.Column));
+                    for (int k = 0; k < Math.Max(cell.Span, 1); k++)
+                    {
+                        covered.Add((r + span, cell.Column + k));
+                    }
+
                     span++;
                 }
 
@@ -604,11 +616,6 @@ internal sealed class DocxEmitter
 
         double total = weights.Sum();
         double tableWidth = width > 0 ? Math.Min(total, width) : total;
-        int headerRows = 0;
-        while (headerRows < table.Rows.Count && table.Rows[headerRows].Header)
-        {
-            headerRows++;
-        }
 
         TableElement element = container.Table(t =>
         {

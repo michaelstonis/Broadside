@@ -22,12 +22,13 @@ internal static partial class ApiRules
 
     /// <summary>
     /// The areas the spec names (Implementation Decisions, "Namespaces"), and AI, the language-model helpers of the Broadside.AI
-    /// package (issue #673, owner decision); the document model lives in the root.
+    /// package (issue #673, owner decision), and Office, the Office document conversions (issue #655, owner decision); the document
+    /// model lives in the root.
     /// </summary>
     public static readonly string[] Areas =
     [
         "Objects", "Filters", "Fonts", "Images", "Graphics", "Content", "Rendering", "Text", "Layout", "Structure", "Forms",
-        "Annotations", "Security", "Signatures", "Writing", "Diagnostics", "AI",
+        "Annotations", "Security", "Signatures", "Writing", "Diagnostics", "AI", "Office",
     ];
 
     /// <summary>

@@ -82,4 +82,21 @@ public sealed class TableConversionTests
 
         Assert.Contains("Shaded", Docx.Text(pdf), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_vertical_merge_from_a_header_row_into_the_body_stops_at_the_header()
+    {
+        // Found by the docx-package fuzz target: the builder cannot span a cell from the header rows into the body.
+        string body = Table(
+            Row(Cell("Item") + Cell("Merged", "<w:vMerge w:val=\"restart\"/>") + Cell("Price"), "<w:tblHeader/>") +
+            Row(Cell("Widget") + Cell(string.Empty, "<w:vMerge/>") + Cell("10.00")) +
+            Row(Cell("Wide", "<w:gridSpan w:val=\"2\"/><w:vMerge w:val=\"restart\"/>") + Cell("1")) +
+            Row(Cell(string.Empty, "<w:gridSpan w:val=\"2\"/><w:vMerge/>") + Cell("2")));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
+
+        PdfStructureElement merged = Assert.Single(Docx.Elements(pdf), e => e.StructureType?.Value == "TH" && Docx.Text(pdf, e) == "Merged");
+        Assert.DoesNotContain(merged.Attributes.OfType<PdfTableAttributes>(), static a => a.RowSpan > 1);
+        PdfStructureElement wide = Assert.Single(Docx.Elements(pdf), e => e.StructureType?.Value == "TD" && Docx.Text(pdf, e) == "Wide");
+        Assert.Equal(2, Assert.Single(wide.Attributes.OfType<PdfTableAttributes>()).RowSpan);
+    }
 }
