@@ -126,25 +126,6 @@ public sealed class TileSchedulerTests
         }
     }
 
-    /// <summary>A surface that runs an action while it takes the first tile: what the UI thread may do while a worker presents.</summary>
-    private sealed class ReentrantSurface(Action<Tile> first) : IRenderSurface
-    {
-        private Action<Tile>? _first = first;
-
-        public int Presented { get; private set; }
-
-        public HashSet<Tile> Shown { get; } = [];
-
-        public void Present(Tile tile, Bitmap pixels)
-        {
-            Presented++;
-            Shown.Add(tile);
-            Interlocked.Exchange(ref _first, null)?.Invoke(tile);
-        }
-
-        public void Evict(Tile tile) => Shown.Remove(tile);
-    }
-
     [Fact]
     public async Task A_background_render_cancelled_by_a_scroll_never_reaches_the_surface()
     {
@@ -429,6 +410,25 @@ public sealed class TileSchedulerTests
         run.Statistics = scheduler.Statistics;
         run.SurfaceBytes = surface.Bytes;
         return run;
+    }
+
+    /// <summary>A surface that runs an action while it takes the first tile: what the UI thread may do while a worker presents.</summary>
+    private sealed class ReentrantSurface(Action<Tile> first) : IRenderSurface
+    {
+        private Action<Tile>? _first = first;
+
+        public int Presented { get; private set; }
+
+        public HashSet<Tile> Shown { get; } = [];
+
+        public void Present(Tile tile, Bitmap pixels)
+        {
+            Presented++;
+            Shown.Add(tile);
+            Interlocked.Exchange(ref _first, null)?.Invoke(tile);
+        }
+
+        public void Evict(Tile tile) => Shown.Remove(tile);
     }
 
     private sealed class ScrollRun
