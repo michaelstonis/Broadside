@@ -570,7 +570,13 @@ internal sealed class Jbig2PageDecoder : IDisposable
         {
             _statistics.ResetGeneric();
             var decoder = new MqDecoder(coded);
-            Jbig2GenericRegion.Decode(ref decoder, _statistics.Generic, parameters, region.View, default);
+            if (!Jbig2GenericRegion.Decode(ref decoder, _statistics.Generic, parameters, region.View, default))
+            {
+                _reporter.Report(
+                    Jbig2Diagnostics.Jbig2RegionDataTruncated,
+                    DiagnosticSeverity.Warning,
+                    string.Create(CultureInfo.InvariantCulture, $"The arithmetic-coded data of JBIG2 generic region segment {segment.Number} ends long before its last row; the rest are 0."));
+            }
         }
 
         Place(segment, intermediate, region, info, page);

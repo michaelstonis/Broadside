@@ -10,3 +10,4 @@ Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedConten
 static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.OptionalContentDiagnostics.OptionalContentOrderInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ShadingDiagnostics.TilingPatternLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
