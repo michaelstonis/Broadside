@@ -142,7 +142,7 @@ internal sealed class GlyphCache : IDisposable
         {
             MoveToFront(slot);
             ref Entry entry = ref _entries[slot];
-            mask = new GlyphMask(entry.Left, entry.Top, entry.Width, entry.Height, entry.Offset, entry.Length);
+            mask = new GlyphMask(entry.Left, entry.Top, entry.Width, entry.Height, entry.Offset, entry.Length, entry.Points, entry.Cells);
             return true;
         }
 
@@ -192,13 +192,21 @@ internal sealed class GlyphCache : IDisposable
     /// Stores the mask collected since <see cref="BeginMask"/> under <paramref name="key"/> when it fits the budget, and returns it either
     /// way (from the collection buffer when it is not stored).
     /// </summary>
-    public GlyphMask Add(in GlyphKey key, int left, int top, int width, int height)
+    /// <param name="key">The glyph's key.</param>
+    /// <param name="left">The mask's left edge, relative to the origin's pixel.</param>
+    /// <param name="top">The mask's top edge, relative to the origin's pixel.</param>
+    /// <param name="width">The mask's width.</param>
+    /// <param name="height">The mask's height.</param>
+    /// <param name="points">The points its outline was flattened into, which a hit charges to the render as the miss did (issue #992).</param>
+    /// <param name="cells">The cells its scan conversion swept, which a hit charges likewise.</param>
+    /// <returns>The mask.</returns>
+    public GlyphMask Add(in GlyphKey key, int left, int top, int width, int height, int points, int cells)
     {
         int length = _scratchCount;
         long bytes = Bytes(length);
         if (bytes > _budget)
         {
-            return new GlyphMask(left, top, width, height, -1, length);
+            return new GlyphMask(left, top, width, height, -1, length, points, cells);
         }
 
         if (_bytes + bytes > _budget)
@@ -237,7 +245,7 @@ internal sealed class GlyphCache : IDisposable
             slot = _entryCount++;
         }
 
-        _entries[slot] = new Entry { Key = key, Left = left, Top = top, Width = width, Height = height, Offset = offset, Length = length, Previous = -1, Next = _head };
+        _entries[slot] = new Entry { Key = key, Left = left, Top = top, Width = width, Height = height, Offset = offset, Length = length, Points = points, Cells = cells, Previous = -1, Next = _head };
         if (_head >= 0)
         {
             _entries[_head].Previous = slot;
@@ -253,7 +261,7 @@ internal sealed class GlyphCache : IDisposable
         _index.Add(key, slot);
         _bytes += bytes;
         _peakBytes = Math.Max(_peakBytes, _bytes);
-        return new GlyphMask(left, top, width, height, offset, length);
+        return new GlyphMask(left, top, width, height, offset, length, points, cells);
     }
 
     /// <summary>Drops every entry; the counters stay.</summary>
@@ -379,10 +387,15 @@ internal sealed class GlyphCache : IDisposable
         public int Height;
         public int Offset;
         public int Length;
+        public int Points;
+        public int Cells;
         public int Previous;
         public int Next;
     }
 }
 
-/// <summary>A glyph's mask: where it sits relative to the glyph origin's pixel, its size, and where its runs are.</summary>
-internal readonly record struct GlyphMask(int Left, int Top, int Width, int Height, int Offset, int Length);
+/// <summary>
+/// A glyph's mask: where it sits relative to the glyph origin's pixel, its size, where its runs are, and the work its scan conversion
+/// cost (flattened points and swept cells), which every paint from it charges to the render's budget (issue #992).
+/// </summary>
+internal readonly record struct GlyphMask(int Left, int Top, int Width, int Height, int Offset, int Length, int Points, int Cells);

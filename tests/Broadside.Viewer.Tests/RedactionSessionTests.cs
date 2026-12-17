@@ -112,6 +112,33 @@ public sealed class RedactionSessionTests
         Assert.Equal(0xFF000000u, filled); // the preview fills it black
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_list_asked_for_after_the_preview_is_switched_does_not_join_a_build_started_before(bool previewing)
+    {
+        // The first build is held at its yield while the preview is switched, so the order of events does not depend on timing.
+        TaskCompletionSource? held = null;
+        await using DocumentSession session = DocumentSession.Open(
+            Sample(),
+            new ViewerOptions().WithDocumentOptions(Fixture.Fonts()).WithThreading(ViewerThreading.Cooperative)
+                .UseYield(async token => await (held?.Task.WaitAsync(token) ?? Task.CompletedTask)));
+        var layer = new AnnotationLayer(session);
+        await layer.ReadPageAsync(0, Token);
+        var redaction = new RedactionSession(layer, new TextSelection(session));
+        Assert.NotNull(redaction.MarkArea(0, SecretArea));
+        redaction.IsPreviewing = previewing;
+
+        held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<DisplayList> before = session.GetDisplayListAsync(0, DisplayLayers.Annotations, Token).AsTask();
+        redaction.IsPreviewing = !previewing;
+        Task<DisplayList> after = session.GetDisplayListAsync(0, DisplayLayers.Annotations, Token).AsTask();
+        held.SetResult();
+
+        await before;
+        Assert.Equal(previewing ? 0u : 0xFF000000u, PixelAtCenterOf(session, await after));
+    }
+
     [Fact]
     public async Task Applying_removes_the_text_from_the_extracted_text_and_from_every_decoded_stream()
     {
@@ -215,9 +242,11 @@ public sealed class RedactionSessionTests
     }
 
     /// <summary>The pixel of the annotation layer at the mark's center, as premultiplied BGRA packed as ARGB.</summary>
-    private static async Task<uint> CenterPixelAsync(DocumentSession session)
+    private static async Task<uint> CenterPixelAsync(DocumentSession session) =>
+        PixelAtCenterOf(session, await session.GetDisplayListAsync(0, DisplayLayers.Annotations, Token));
+
+    private static uint PixelAtCenterOf(DocumentSession session, DisplayList list)
     {
-        DisplayList list = await session.GetDisplayListAsync(0, DisplayLayers.Annotations, Token);
         using var target = new Bitmap(612, 792);
         using var rasterizer = new SoftwareRasterizer();
         PdfPage page = session.Document.Pages[0];

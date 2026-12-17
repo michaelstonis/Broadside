@@ -1,4 +1,5 @@
 using Broadside.Annotations;
+using Broadside.Content;
 using Broadside.Forms;
 using Broadside.Objects;
 using Broadside.Rendering;
@@ -404,6 +405,23 @@ public sealed class FormFillingTests
         using var after = new MemoryStream();
         await session.Document.SaveAsync(after, Token);
         Assert.Equal(before.ToArray(), after.ToArray());
+    }
+
+    [Theory]
+    [InlineData(ViewerThreading.Cooperative)]
+    [InlineData(ViewerThreading.Background)]
+    public async Task The_tiles_draw_the_transient_appearance_the_session_lists_hold(ViewerThreading threading)
+    {
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes("acroform-fields.pdf"), new ViewerOptions().WithThreading(threading));
+        ((PdfTextField)session.Document.AcroForm!.FindField("name")!).Widgets[0].Dictionary.Remove(new CosName("AP"));
+        PdfPage page = await session.ReadPageAsync(0, Token);
+        DisplayList plain = page.CreateDisplayList(DisplayLayers.FormFields, DisplayIntent.View, new ContentOptions()); // cached first
+
+        DisplayList list = await session.GetDisplayListAsync(0, DisplayLayers.FormFields, Token);
+        DisplayList? tiles = session.ContinueDisplayList(0, page, DisplayLayers.FormFields, Timeout.InfiniteTimeSpan, Token);
+
+        Assert.True(list.OperationCount > plain.OperationCount);
+        Assert.Same(list, tiles);
     }
 
     internal static AnnotationTarget Widget(AnnotationLayer layer, string name, int widget = 0)
