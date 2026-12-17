@@ -187,7 +187,10 @@ internal static class LinearizationChecker
         }
     }
 
-    /// <summary><c>T</c> gives the main section: its cross-reference stream, or just past a classic table's <c>xref</c> keyword (Table F.1).</summary>
+    /// <summary>
+    /// <c>T</c> gives the main section: its cross-reference stream, or just past a classic table's <c>xref</c> keyword (Table F.1).
+    /// qpdf (validated against Acrobat) points at the white-space before a cross-reference stream's header, which is accepted too.
+    /// </summary>
     private static void CheckMainSection(List<string> problems, XrefSection main, long headerOffset, PdfLinearization linearization)
     {
         if (!linearization.Dictionary.TryGetValue(PdfLinearization.Names.T, out Objects.CosObject? t) || t is not Objects.CosInteger { Value: var offset })
@@ -197,7 +200,7 @@ internal static class LinearizationChecker
 
         long position = headerOffset + offset;
         bool matches = main.Kind == XrefSectionKind.Stream
-            ? position == main.Offset
+            ? position == main.Offset || position == main.Offset - 1
             : position > main.Offset && position - main.Offset <= TableHeaderSlack;
         if (!matches)
         {
