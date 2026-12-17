@@ -38,6 +38,7 @@ signature-validation        ^src/Broadside/Signatures/
 cms                         ^src/Broadside/Signatures/
 ocsp-response               ^src/Broadside/Signatures/
 crl                         ^src/Broadside/Signatures/
+eddsa-verify                ^src/Broadside/(Signatures/Validation/ManagedEdDsa|Security/Cryptography/ManagedSha3)\.cs$
 xmp                         ^src/Broadside/(Structure|Objects)/|^src/Broadside/[^/]*Xmp[^/]*\.cs$
 xmp-xml                     ^src/Broadside/(Structure|Objects)/|^src/Broadside/[^/]*Xmp[^/]*\.cs$
 fdf-import                  ^src/Broadside/Forms/|^src/Broadside/Parsing/|^src/Broadside/PdfDocument\.FormData\.cs$
