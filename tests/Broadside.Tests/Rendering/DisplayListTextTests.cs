@@ -108,7 +108,7 @@ public sealed class DisplayListTextTests
     public void Text_in_a_shading_pattern_fills_each_glyph_outline_with_the_shading_and_keeps_the_run_for_its_positions()
     {
         // §8.7.4.1 with §9.4.3: /P0 is selected outside the text, so the shading stays in the page's space, not the text's.
-        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText("/Pattern cs /P0 scn BT /F1 10 Tf 100 700 Td (HI) Tj ET", AxialPattern));
+        using PdfDocument document = PdfDocument.Open(TrueTypeTextSamples.Page("/Pattern cs /P0 scn BT /F1 10 Tf 100 700 Td (HI) Tj ET", AxialPattern));
         var recorder = new RecordingBackend();
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
@@ -133,7 +133,7 @@ public sealed class DisplayListTextTests
     public void A_glyph_filled_in_a_colour_and_stroked_in_a_pattern_is_filled_by_the_run_then_stroked_in_user_space()
     {
         // §9.3.6 mode 2: the fill, then the stroke; the line width applies in user space, so the stroked outline is mapped there.
-        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText("0 0 1 rg /Pattern CS /P0 SCN 2 w BT /F1 10 Tf 2 Tr 100 700 Td (I) Tj ET", AxialPattern));
+        using PdfDocument document = PdfDocument.Open(TrueTypeTextSamples.Page("0 0 1 rg /Pattern CS /P0 SCN 2 w BT /F1 10 Tf 2 Tr 100 700 Td (I) Tj ET", AxialPattern));
         var recorder = new RecordingBackend();
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
@@ -148,7 +148,7 @@ public sealed class DisplayListTextTests
     [Fact]
     public void Text_in_a_tiling_pattern_paints_each_outline_with_the_cell_and_an_unusable_pattern_leaves_the_run_alone()
     {
-        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText(
+        using PdfDocument document = PdfDocument.Open(TrueTypeTextSamples.Page(
             "/Pattern cs /Pattern CS BT /F1 10 Tf 2 Tr 100 700 Td /P0 scn /P0 SCN (I) Tj 0 Tr /None scn (I) Tj ET",
             "/Pattern << /P0 8 0 R >>",
             ContentSamples.Stream("0 0 1 rg 0 0 2 2 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >>")));

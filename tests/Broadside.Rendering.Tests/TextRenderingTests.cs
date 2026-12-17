@@ -57,7 +57,7 @@ public sealed class TextRenderingTests
         // §8.7.3.1 NOTE 1: Tj uses the pattern to tile the area it paints. The I at 100 pt covers x 110 to 130, y 600 to 670; a 4 x 4
         // cell with a blue 2 x 2 square in its lower left corner, tiled from the page origin, is blue where x mod 4 and y mod 4 are
         // both under 2. Device row 191 is user y 600 to 601.
-        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText(
+        using PdfDocument document = PdfDocument.Open(TrueTypeTextSamples.Page(
             "/Pattern cs /P0 scn BT /F1 100 Tf 100 600 Td (I) Tj ET",
             "/Pattern << /P0 8 0 R >>",
             ContentSamples.Stream("0 0 1 rg 0 0 2 2 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >>")));
@@ -82,7 +82,7 @@ public sealed class TextRenderingTests
     {
         // §9.3.6 mode 2 and §8.7.4.1: a black fill, then a 4-unit stroke in a shading from red at x = 100 to green at x = 140. The I
         // covers x 110 to 130, y 600 to 670, so the stroke covers x 108 to 112 and 128 to 132.
-        using PdfDocument document = PdfDocument.Open(ContentSamples.TrueTypeText(
+        using PdfDocument document = PdfDocument.Open(TrueTypeTextSamples.Page(
             "0 g /Pattern CS /P0 SCN 4 w BT /F1 100 Tf 2 Tr 100 600 Td (I) Tj ET",
             "/Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [100 0 140 0] "
             + "/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 1 0] /N 1 >> >> >> >>"));
