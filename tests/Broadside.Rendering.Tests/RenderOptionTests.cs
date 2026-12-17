@@ -252,6 +252,38 @@ public sealed class RenderOptionTests
         Assert.True(bitmap.Pixels.Slice(0, 400 * 4).SequenceEqual(target.Pixels.Slice(0, 400 * 4)));
     }
 
+    [Fact]
+    public void A_page_render_runs_no_more_nested_content_than_its_options_allow()
+    {
+        // ISO 32000-2 §8.10.1: the form runs at each of its 100 Do operators. Each run costs its 22 bytes plus 256, so a limit of 2,780
+        // runs 10 of them: the squares at x = 0..9 are painted and the one at x = 99 is not, with one diagnostic. Without the option
+        // the 64 MiB default runs them all.
+        string paints = string.Concat(Enumerable.Range(0, 100).Select(i => $"q 1 0 0 1 {i * 4} 0 cm /X Do Q "));
+        byte[] file = ContentSamples.File(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 10] /Resources << /XObject << /X 5 0 R >> >> /Contents 4 0 R >>",
+            ContentSamples.Stream(paints),
+            ContentSamples.Stream("0 0 0 rg 0 0 2 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 4 10]"),
+        ]);
+        using var rasterizer = new SoftwareRasterizer();
+        var options = new RenderOptions().WithMaxNestedContentLength(10 * (22 + 256));
+
+        using PdfDocument limited = PdfDocument.Open(file);
+        using Bitmap bounded = rasterizer.Render(limited.Pages[0], options);
+        using PdfDocument unlimited = PdfDocument.Open(file);
+        using Bitmap all = rasterizer.Render(unlimited.Pages[0]);
+
+        Assert.Equal(new Rgba(0, 0, 0, 255), bounded.At((9 * 4) + 1, 5));
+        Assert.Equal(White, bounded.At((10 * 4) + 1, 5));
+        Assert.Equal(new Rgba(0, 0, 0, 255), all.At((99 * 4) + 1, 5));
+        Assert.Single(limited.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+        Assert.DoesNotContain(unlimited.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+        Assert.Equal(Content.ContentOptions.DefaultMaxNestedContentLength, new RenderOptions().MaxNestedContentLength);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderOptions().WithMaxNestedContentLength(0));
+    }
+
     private static Bitmap RenderAliased(string content) =>
         Render(content, new RenderOptions().WithAntiAliasing(AntiAliasing.All & ~AntiAliasing.Paths));
 
