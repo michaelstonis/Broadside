@@ -45,10 +45,16 @@ public sealed partial class PdfDocument
     {
         PdfUAConformance conformance = options.PdfUAConformance;
         PdfWellTaggedConformance declared = options.WellTaggedConformance;
+        if (options.AccessibilityCheck is not { } check)
+        {
+            // Neither conformance was ever set, so both are None. The checker is not named here: see AccessibilityCheck.
+            return new AccessibleSave(conformance, declared);
+        }
+
         IReadOnlyList<PdfAViolation>? part2 = null;
         if (conformance != PdfUAConformance.None)
         {
-            IReadOnlyList<PdfAViolation> violations = conformance == PdfUAConformance.PdfUA2 ? part2 = PdfUAChecker.Check(this, 2) : PdfUAChecker.Check(this);
+            IReadOnlyList<PdfAViolation> violations = conformance == PdfUAConformance.PdfUA2 ? part2 = check(this, 2) : check(this, 1);
             foreach (PdfAViolation violation in violations)
             {
                 ReportAccessibilityNonConformance(conformance, violation);
@@ -59,7 +65,7 @@ public sealed partial class PdfDocument
 
         if (declared != PdfWellTaggedConformance.None)
         {
-            part2 ??= PdfUAChecker.Check(this, 2);
+            part2 ??= check(this, 2);
             foreach (PdfWellTaggedConformance level in Levels(declared))
             {
                 IReadOnlyList<PdfAViolation> violations = [.. part2.Where(violation => level != PdfWellTaggedConformance.Reuse || violation.Rule != "8.2.5.28.2-1")];

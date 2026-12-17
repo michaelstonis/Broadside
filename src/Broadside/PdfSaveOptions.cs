@@ -405,8 +405,19 @@ public sealed class PdfSaveOptions
     public PdfUAConformance PdfUAConformance
     {
         get;
-        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/UA conformance.");
+        set
+        {
+            field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/UA conformance.");
+            AccessibilityCheck = Writing.PdfUAChecker.Check;
+        }
     }
+
+    /// <summary>
+    /// Gets the check of a part of ISO 14289 (1 or 2) an accessible save runs, set with <see cref="PdfUAConformance"/> or
+    /// <see cref="WellTaggedConformance"/>: a save reaches the checker only through it, so a trimmed application that never asks for
+    /// either conformance does not carry it.
+    /// </summary>
+    internal Func<PdfDocument, int, IReadOnlyList<Writing.PdfAViolation>>? AccessibilityCheck { get; private set; }
 
     /// <summary>Sets <see cref="PdfUAConformance"/>.</summary>
     /// <param name="conformance">The PDF/UA conformance, or <see cref="PdfUAConformance.None"/>.</param>
@@ -442,9 +453,13 @@ public sealed class PdfSaveOptions
     public PdfWellTaggedConformance WellTaggedConformance
     {
         get;
-        set => field = (value & ~(PdfWellTaggedConformance.Reuse | PdfWellTaggedConformance.Accessibility)) == 0
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a combination of defined WTPDF conformance levels.");
+        set
+        {
+            field = (value & ~(PdfWellTaggedConformance.Reuse | PdfWellTaggedConformance.Accessibility)) == 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a combination of defined WTPDF conformance levels.");
+            AccessibilityCheck = Writing.PdfUAChecker.Check;
+        }
     }
 
     /// <summary>Sets <see cref="WellTaggedConformance"/>.</summary>

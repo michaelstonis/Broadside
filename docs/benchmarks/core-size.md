@@ -205,3 +205,18 @@ interpreter and the non-backtracking engine: 0.5 MB of compiled code in `System.
 instances. The constructor call is now a delegate that only the two `FromRegex` factories set, so the trimmer keeps the engines
 only in an app that builds a regular expression query. The source-generated expressions of the PDF/A checks and the layout package need none of
 them. The same change applies to a Native AOT app that searches literal text.
+
+## The PDF/UA checker only behind its save options
+
+Every save read `PdfSaveOptions.PdfUAConformance` and `WellTaggedConformance` and called the PDF/UA checker when one was set, so an
+app that saves, fills forms or signs kept the checker whether or not it asked for either. #527 added rules to it, which grew those
+probes by about 99 KB (1.2 to 1.3%) over the baseline. The checker is now a delegate that only the setters of the two options set
+(`PdfSaveOptions.AccessibilityCheck`), so the trimmer keeps it only in an app that sets one of them or calls `ValidatePdfUA`.
+
+Measured on `osx-arm64`, 2026-12-17. The first two columns are CI's, the last a developer Mac's:
+
+| Probe | Baseline (bytes) | With the rules of #527 | Behind the options |
+|---|---:|---:|---:|
+| `fill-form` | 8,031,408 | 8,130,672 | 7,981,568 |
+| `save` | 7,467,440 | 7,566,720 | 7,434,112 |
+| `sign` | 8,249,664 | 8,348,944 | 8,199,824 |
