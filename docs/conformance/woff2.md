@@ -5,7 +5,7 @@ Conformance map for decoding WOFF2 web fonts to the sfnt font programs or TrueTy
 | Clause | Title | Status | Implementing types | Tests | Notes |
 |---|---|---|---|---|---|
 | 1 | Introduction | n/a | | | Introductory text |
-| 2 | General Requirements | done | `WebFont`, `Woff2Decoder` | `Broadside.Tests.Fonts.WebFontTests.A_WOFF2_entry_with_an_unknown_transform_is_left_out`, `Broadside.Tests.Fonts.WebFontTests.A_WOFF2_directory_with_an_invalid_UIntBase128_has_no_font` | Lenient (ADR 0005): each deviation is a `WebFontDiagnostics` code and strict mode throws, which is the rejection the recommendation asks for. |
+| 2 | General Requirements | done | `WebFont`, `Woff2Decoder` | `Broadside.Tests.Fonts.WebFontTests.A_WOFF2_entry_with_an_unknown_transform_is_left_out`, `Broadside.Tests.Fonts.WebFontTests.A_WOFF2_directory_with_an_invalid_UIntBase128_has_no_font` | Lenient: each deviation is a `WebFontDiagnostics` code and strict mode throws, which is the rejection the recommendation asks for. |
 | 3 | Overall file structure and basic data types | n/a | | | Heading of 3.1 and 3.2 |
 | 3.1 | Data types | done | `Woff2Reader` | `Broadside.Tests.Fonts.WebFontTests.UIntBase128_reads_seven_bits_per_byte`, `Broadside.Tests.Fonts.WebFontTests.UIntBase128_rejects_a_leading_zero_an_overflow_a_sixth_byte_and_a_cut`, `Broadside.Tests.Fonts.WebFontTests.A_255UInt16_reads_each_of_its_forms` | |
 | 3.2 | WOFF2 Header | done | `Woff2Decoder`, `WebFont` | `Broadside.Tests.Fonts.WebFontTests.Detect_reads_the_signature`, `Broadside.Tests.Fonts.WebFontTests.A_Brotli_stream_cut_short_keeps_the_tables_before_the_cut` | A wrong `length` or `totalCompressedSize` is `WebFontHeaderInvalid`; `reserved` and `totalSfntSize` are not checked, as the recommendation says. |

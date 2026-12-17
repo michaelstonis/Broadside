@@ -5,7 +5,7 @@ namespace Broadside.Diagnostics;
 /// <para>
 /// WOFF File Format 1.0 and WOFF File Format 2.0 (W3C Recommendations). Each code is reported under <see cref="DiagnosticArea.WebFont"/>;
 /// see <see cref="DiagnosticCatalog"/> for every area. Both recommendations tell a user agent to reject a file that breaks one of their
-/// rules; reading is lenient instead (ADR 0005): what can be repaired is, the rest of the font is kept, and the deviation is recorded.
+/// rules; reading is lenient instead: what can be repaired is, the rest of the font is kept, and the deviation is recorded.
 /// Strict mode throws the first deviation that is not informational, which is the rejection the recommendations ask for.
 /// </para>
 /// </remarks>
