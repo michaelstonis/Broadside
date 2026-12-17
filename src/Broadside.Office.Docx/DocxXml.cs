@@ -14,6 +14,9 @@ internal sealed class DocxXml : IDisposable
 {
     private readonly DocxPackage _package;
 
+    /// <summary>Whether the reader already stands on the node after the one last returned, so <see cref="Next"/> must not read first.</summary>
+    private bool _advanced;
+
     public DocxXml(XmlReader reader, string part, DocxPackage package)
     {
         Reader = reader;
@@ -49,8 +52,9 @@ internal sealed class DocxXml : IDisposable
     /// </summary>
     public bool Next()
     {
-        while (!Stopped && Reader.Read())
+        while (!Stopped && (_advanced || Reader.Read()) && !Reader.EOF)
         {
+            _advanced = false;
             if (Reader.NodeType == XmlNodeType.Element && !Enter())
             {
                 if (Stopped)
@@ -59,6 +63,7 @@ internal sealed class DocxXml : IDisposable
                 }
 
                 Reader.Skip();
+                _advanced = true;
                 continue;
             }
 
@@ -159,6 +164,7 @@ internal sealed class DocxXml : IDisposable
     /// <summary>Reads the text content of the current element, ignoring child elements, and consumes it.</summary>
     public string ReadText()
     {
+        _advanced = true;
         int depth = Begin();
         if (depth < 0)
         {
