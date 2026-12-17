@@ -209,16 +209,16 @@ public sealed partial class LinearizationHintTablesTests
     internal static byte[] Source()
     {
         static string Content(string text) => Format($"<< /Length {text.Length} >>\nstream\n{text}\nendstream");
-        const string Page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>";
-        const string Thumbnail = "<< /Width 2 /Height 1 /ColorSpace 18 0 R /BitsPerComponent 8 /Length 2 >>\nstream\n\u0000\u0001\nendstream";
+        const string page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>";
+        const string thumbnail = "<< /Width 2 /Height 1 /ColorSpace 18 0 R /BitsPerComponent 8 /Length 2 >>\nstream\n\u0000\u0001\nendstream";
         return new TestPdf { TrailerEntries = "/Info 19 0 R" }.Build(
             "<< /Type /Catalog /Pages 2 0 R /Outlines 9 0 R /Names << /Dests 11 0 R >> /PageLabels 12 0 R /Threads [13 0 R] >>",
             "<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>",
-            $"<< {Page} /Contents 4 0 R /Thumb 15 0 R /B [14 0 R] >>",
+            $"<< {page} /Contents 4 0 R /Thumb 15 0 R /B [14 0 R] >>",
             Content("BT /F1 24 Tf 72 700 Td (Page 1) Tj ET"),
-            $"<< {Page} /Contents 6 0 R /Thumb 16 0 R >>",
+            $"<< {page} /Contents 6 0 R /Thumb 16 0 R >>",
             Content("BT /F1 24 Tf 72 700 Td (Page 2) Tj ET"),
-            $"<< {Page} /Contents 8 0 R >>",
+            $"<< {page} /Contents 8 0 R >>",
             Content("BT /F1 24 Tf 72 700 Td (Page 3) Tj ET"),
             "<< /Type /Outlines /First 10 0 R /Last 10 0 R /Count 1 >>",
             "<< /Title (Two) /Parent 9 0 R /Dest [5 0 R /Fit] >>",
@@ -226,8 +226,8 @@ public sealed partial class LinearizationHintTablesTests
             "<< /Nums [0 << /S /D >>] >>",
             "<< /Type /Thread /F 14 0 R /I 17 0 R >>",
             "<< /Type /Bead /T 13 0 R /N 14 0 R /V 14 0 R /P 3 0 R /R [72 600 300 720] >>",
-            Thumbnail,
-            Thumbnail,
+            thumbnail,
+            thumbnail,
             "<< /Title (Thread) >>",
             "[/Indexed /DeviceRGB 1 <000000FFFFFF>]",
             "<< /Title (Hint tables) /Author 20 0 R >>",
