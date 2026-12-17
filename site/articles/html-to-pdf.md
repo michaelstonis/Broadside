@@ -1,3 +1,7 @@
+---
+title: "HTML to PDF"
+---
+
 # HTML to PDF
 
 `Broadside.Html` turns HTML and CSS templates into tagged PDF: invoices, receipts, statements, letters, reports. It is a managed print-subset engine over the document builder, so the output is the same tagged PDF the builder writes, and with a language and `WithPdfUAConformance` it saves as PDF/UA-2. It never runs script and loads nothing from the network or the disk unless you give it a resolver. For pages that need the whole web platform, print them from a browser (see [Outside the subset](#outside-the-subset)).
