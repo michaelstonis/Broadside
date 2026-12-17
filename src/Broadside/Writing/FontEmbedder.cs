@@ -472,18 +472,17 @@ internal sealed partial class FontEmbedder
                     Content(stream, resources);
                     break;
                 case CosArray parts:
-                    // The parts of a page's content are one stream (§7.8.2): a font set in one part shows text in the next.
-                    var data = new List<byte>();
-                    foreach (CosObject part in parts)
+                    // The parts of a page's content are one stream (§7.8.2): a font set in one part shows text in the next. Joined
+                    // as a run of the page joins them, so one stream named many times is held to the decoded length limit.
+                    try
                     {
-                        if (Document.Resolve(part) is CosStream stream && Decode(stream) is { } decoded)
-                        {
-                            data.AddRange(decoded.Span);
-                            data.Add((byte)'\n');
-                        }
+                        embedder.Scan(ContentsJoin.Read(Document, parts, page.Reference).Span, Dictionary(resources, Font));
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        // As a single stream that does not decode (strict mode): its text is not scanned.
                     }
 
-                    embedder.Scan(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(data), Dictionary(resources, Font));
                     break;
             }
 

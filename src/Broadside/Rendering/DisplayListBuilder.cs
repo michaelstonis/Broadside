@@ -116,6 +116,7 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
     /// <summary>Forgets everything built, keeping the tables' capacity and no reference into a document.</summary>
     public void Reset()
     {
+        SharedNestedContentLength = null;
         _operationCount = 0;
         _transformCount = 0;
         _current = Matrix.Identity;

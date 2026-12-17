@@ -343,6 +343,31 @@ public sealed class ReadingOrderTests
         }
     }
 
+    [Fact]
+    public void A_nested_content_limit_in_the_options_bounds_structure_order_extraction_and_the_layout_tree_alike()
+    {
+        // The structure-tree fuzz target's seed (fifth 1.1.0-rc.1 run): a tagged page whose four levels of forms each paint the next
+        // 100 times, 1,010,101 form runs showing one tagged glyph each. The target reads one input through ten content runs, so it
+        // gives each run 1 MiB of nested content; every way of reading the page has to stop at that limit, and at the same glyph.
+        byte[] file = File.ReadAllBytes(Path.Combine(Corpus.Directory, "..", "Broadside.Fuzz", "Seeds", "structure-tree", "tagged-page-with-form-fan-out.pdf"));
+        using PdfDocument document = PdfDocument.Open(file);
+        const long limit = 1L << 20;
+
+        TextPage ordered = document.Pages[0].ExtractText(new TextExtractionOptions().WithArtifacts().WithContentOptions(Limited()));
+        TextPage content = document.Pages[0].ExtractText(new TextExtractionOptions().WithArtifacts().WithReadingOrder(TextReadingOrder.Content).WithContentOptions(Limited()));
+        Broadside.Layout.LayoutTree layout = document.ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(Limited()));
+        Broadside.Layout.LayoutTree pageLayout = document.Pages[0].ExtractLayout(new Broadside.Layout.LayoutOptions().WithContentOptions(Limited()));
+
+        // Every nested run counts its length plus 256 bytes, so fewer than 4,096 forms run, each showing at most one glyph.
+        Assert.InRange(content.Glyphs.Count, 1000, (int)(limit / 256));
+        Assert.Equal(content.Glyphs.Count, ordered.Glyphs.Count);
+        Assert.InRange(Assert.Single(layout.Pages).Text.Glyphs.Count, 1000, content.Glyphs.Count);
+        Assert.Equal(layout.Pages[0].Text.Glyphs.Count, Assert.Single(pageLayout.Pages).Text.Glyphs.Count);
+        Assert.Contains("ContentNestedLengthExceeded", Content.ContentPdf.Codes(document.Diagnostics));
+
+        static Broadside.Content.ContentOptions Limited() => new Broadside.Content.ContentOptions().WithMaxNestedContentLength(limit);
+    }
+
     /// <summary>Runs <paramref name="action"/> on a thread of its own, so it starts with none of this thread's reused extraction state.</summary>
     private static T OnNewThread<T>(Func<T> action) =>
         Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();

@@ -419,6 +419,7 @@ Text	GlyphNameNonStandard	Information	ISO 32000-2 §9.10.2
 Text	TextUcs2CmapMissing	Information	ISO 32000-2 §9.10.2
 Text	TextUnicodeUnmapped	Information	ISO 32000-2 §9.10.2
 Text	CidToUnicodeResourceInvalid	Information	ISO 32000-2 §9.10.2
+Text	TextGlyphLimitExceeded	Warning	ISO 32000-2 §14.8.2.4
 Text	OcrBoundsInvalid	Warning	hOCR 1.2 bbox; ALTO String
 Text	OcrPageSizeInvalid	Warning	hOCR 1.2 bbox; ALTO Page
 Text	OcrConfidenceInvalid	Information	hOCR 1.2 x_wconf; ALTO WC
@@ -430,6 +431,7 @@ Content	ContentXObjectInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentPostScriptXObject	Information	ISO 32000-2 §8.8, §8.10
 Content	ContentFormInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentFormCycle	Warning	ISO 32000-2 §8.8, §8.10
+Content	ContentNestedLengthExceeded	Warning	ISO 32000-2 §8.10.1
 Content	ContentFormCopied	Information	ISO 32000-2 §8.10.1
 Content	ContentInlineImageLengthMissing	Information	ISO 32000-2 §8.9.7
 Content	ContentPropertiesMissing	Warning	ISO 32000-2 §14.6

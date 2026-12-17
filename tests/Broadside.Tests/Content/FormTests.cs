@@ -204,7 +204,58 @@ public sealed class FormTests
         Assert.Contains("ContentColorOperatorIgnored", ContentPdf.Codes(document.Diagnostics));
     }
 
+    [Fact]
+    public void Forms_that_paint_each_other_many_times_stop_at_the_nested_content_limit()
+    {
+        // Four levels of forms, each painting the next 100 times: a 2 KB file whose page would run 1,010,101 forms (the form fan-out
+        // behind the layout-detection timeouts of the fifth 1.1.0-rc.1 fuzz run; a fifth level would run a hundred times as many).
+        string fanOut = string.Concat(Enumerable.Repeat("/F Do ", 100));
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith(
+            "/XObject << /F 5 0 R >>",
+            "/F Do",
+            ContentPdf.Stream(fanOut, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /F 6 0 R >> >>"),
+            ContentPdf.Stream(fanOut, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /F 7 0 R >> >>"),
+            ContentPdf.Stream(fanOut, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /F 8 0 R >> >>"),
+            ContentPdf.Stream("BT /F1 1 Tf (x) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 9 0 R >> >>"),
+            ContentPdf.Helvetica));
+        var counter = new FormCounter();
+
+        document.Pages[0].ProcessContent(counter);
+
+        // Each run counts its length plus 256 bytes against the 64 MiB default, so about 230,000 of these forms run.
+        Assert.InRange(counter.Forms, 100_000, (int)(ContentOptions.DefaultMaxNestedContentLength / 256));
+        Assert.Contains("ContentNestedLengthExceeded", ContentPdf.Codes(document.Diagnostics));
+    }
+
+    [Fact]
+    public void A_form_runs_while_the_nested_content_so_far_is_under_the_limit()
+    {
+        // The form's 600 bytes count 856 with the cost of a run: the first two run (0 and 856 are under 1,000), the third does not.
+        string form = ContentPdf.Stream(string.Concat(Enumerable.Repeat("0 0 m ", 100)), "/Type /XObject /Subtype /Form /BBox [0 0 10 10]");
+        using PdfDocument document = PdfDocument.Open(ContentPdf.BuildWith("/XObject << /F 5 0 R >>", "/F Do /F Do /F Do", form));
+        var counter = new FormCounter();
+
+        document.Pages[0].ProcessContent(counter, new ContentOptions().WithMaxNestedContentLength(1000));
+
+        Assert.Equal(2, counter.Forms);
+        Assert.Contains("ContentNestedLengthExceeded", ContentPdf.Codes(document.Diagnostics));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ContentOptions().WithMaxNestedContentLength(0));
+    }
+
     private static string Short(string line) => line.Split(' ')[0] is "q" or "Q" ? line : line.Split(' ')[0];
+
+    private sealed class FormCounter : ContentProcessor
+    {
+        public int Forms { get; private set; }
+
+        public override ContentEvents Events => ContentEvents.Forms;
+
+        public override ContentVisit BeginForm(in FormEvent form, ContentContext context)
+        {
+            Forms++;
+            return ContentVisit.Enter;
+        }
+    }
 
     internal sealed class FormRecorder : ContentProcessor
     {

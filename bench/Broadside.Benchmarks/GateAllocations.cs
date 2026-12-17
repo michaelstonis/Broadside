@@ -42,6 +42,13 @@ internal static class GateAllocations
     private const BindingFlags MemberFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private const int WarmUpCalls = 30;
     private const int MeasuredCalls = 10;
+
+    /// <summary>
+    /// The most a no-GC region is asked to hold: the generation-0 budget the gate runs this mode with (<c>DOTNET_GCgen0size</c>,
+    /// 256 MB), so a case of up to about 21 MB a call is measured in one.
+    /// </summary>
+    private const long NoCollectionBudget = 256L << 20;
+    private const long Slack = 1L << 20;
     private static readonly TimeSpan WarmUpBudget = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Runs the mode; <paramref name="args"/> follow <see cref="Option"/>. Returns the process exit code.</summary>
@@ -167,15 +174,34 @@ internal static class GateAllocations
     /// <summary>
     /// Warm-up (at least 30 calls, then until half a second has passed), then the fewest bytes over 10 single calls during which
     /// no garbage collection ran. A collection inside a call can clear weakly held caches (<c>ConditionalWeakTable</c>) halfway
-    /// through it, so such a call is not counted; the gate runs this mode with a large generation-0 budget
-    /// (<c>DOTNET_GCgen0size</c>) so that most calls see none. When every attempt saw one, the fewest bytes of all attempts count.
+    /// through it, so such a call is not counted. When every attempt saw one, the fewest bytes of all attempts count.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A collection between two calls is not harmless either (issue #839). The runtime holds each type's reflection cache through a
+    /// weak handle, so any collection drops it, and the next call that reaches <c>Activator.CreateInstance&lt;T&gt;</c> (the runtime
+    /// makes every <c>SafeHandle</c> a P/Invoke returns that way, <c>IncrementalHash.CreateHash</c>'s for one) or an <c>Enum</c> lookup
+    /// (<c>Enum.IsDefined</c>, <c>Enum.ToString</c>) builds it again: a few hundred bytes that belong to the collection, not to the
+    /// call. The generation-0 budget the gate sets (<c>DOTNET_GCgen0size</c>) does not keep collections away from a call that
+    /// allocates large objects, which have a budget of their own: <c>DocumentBuilderBenchmarks.HelloFlow</c> (4.7 MB a call, most of
+    /// it large arrays) saw one about every second call, so a call without a collection usually followed one with a collection and
+    /// measured 464 bytes more, and whether any of the ten did not was luck.
+    /// </para>
+    /// <para>
+    /// So the measured calls run in a no-GC region (<see cref="GC.TryStartNoGCRegion(long)"/>) sized for them from what a warm-up call
+    /// allocated, after one call that is not measured and rebuilds what the collections before it dropped. A case too large for
+    /// the region (<see cref="NoCollectionBudget"/>) is measured without one, as before.
+    /// </para>
+    /// </remarks>
     private static long MeasureCore<TCall>(TCall call, Action<TCall> invoke)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        long perCall = 0;
         for (int i = 0; i < WarmUpCalls || clock.Elapsed < WarmUpBudget; i++)
         {
+            long before = GC.GetAllocatedBytesForCurrentThread();
             invoke(call);
+            perCall = GC.GetAllocatedBytesForCurrentThread() - before;
             if (i > 100_000)
             {
                 break;
@@ -186,27 +212,85 @@ internal static class GateAllocations
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
-        long fewest = long.MaxValue;
-        long fewestWithCollection = long.MaxValue;
-        int clean = 0;
-        for (int attempt = 0; attempt < MeasuredCalls * 5 && clean < MeasuredCalls && fewest > 0; attempt++)
+        bool region = TryStartNoCollectionRegion(perCall);
+        try
         {
-            int collections = GC.CollectionCount(0);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            invoke(call);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (GC.CollectionCount(0) == collections)
+            if (region)
             {
-                clean++;
-                fewest = Math.Min(fewest, bytes);
+                // Not measured: the first call after a collection pays for what the collection dropped.
+                invoke(call);
             }
-            else
+
+            long fewest = long.MaxValue;
+            long fewestWithCollection = long.MaxValue;
+            int clean = 0;
+            for (int attempt = 0; attempt < MeasuredCalls * 5 && clean < MeasuredCalls && fewest > 0; attempt++)
             {
-                fewestWithCollection = Math.Min(fewestWithCollection, bytes);
+                int collections = GC.CollectionCount(0);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                invoke(call);
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (GC.CollectionCount(0) == collections)
+                {
+                    clean++;
+                    fewest = Math.Min(fewest, bytes);
+                }
+                else
+                {
+                    fewestWithCollection = Math.Min(fewestWithCollection, bytes);
+                }
+            }
+
+            return clean > 0 ? fewest : fewestWithCollection;
+        }
+        finally
+        {
+            if (region)
+            {
+                EndNoCollectionRegion();
             }
         }
+    }
 
-        return clean > 0 ? fewest : fewestWithCollection;
+    /// <summary>
+    /// Starts a no-GC region with room for the call that is not measured, the measured calls and one to spare, each allocating
+    /// <paramref name="perCall"/> bytes, plus a megabyte for what other threads allocate meanwhile. False (no region) for a call that
+    /// allocates nothing, which needs none; for one too large for <see cref="NoCollectionBudget"/>; and when the runtime cannot
+    /// reserve the memory.
+    /// </summary>
+    private static bool TryStartNoCollectionRegion(long perCall)
+    {
+        if (perCall <= 0 || perCall > (NoCollectionBudget - Slack) / (MeasuredCalls + 2))
+        {
+            return false;
+        }
+
+        try
+        {
+            return GC.TryStartNoGCRegion((perCall * (MeasuredCalls + 2)) + Slack);
+        }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Ends the region, unless the runtime already ended it because the calls allocated more than it had room for.</summary>
+    private static void EndNoCollectionRegion()
+    {
+        if (System.Runtime.GCSettings.LatencyMode != System.Runtime.GCLatencyMode.NoGCRegion)
+        {
+            return;
+        }
+
+        try
+        {
+            GC.EndNoGCRegion();
+        }
+        catch (InvalidOperationException)
+        {
+            // The region ended between the check and the call; there is nothing left to end.
+        }
     }
 
     private static void Set(Type type, object? target, string name, object? value)

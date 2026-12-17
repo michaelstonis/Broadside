@@ -213,7 +213,10 @@ internal sealed class ContentResourceCache(PdfDocument document)
         /// <summary>Gets where each stream starts in <see cref="Data"/>, in array order; empty when no element is a stream.</summary>
         public ContentPart[] Parts { get; }
 
-        /// <summary>Gets the messages of the elements that are not streams, which every run reports again (<see cref="ContentIssue.StreamInvalid"/>).</summary>
+        /// <summary>
+        /// Gets the messages of the truncation at the decoded length limit, first, and of the elements that are not streams; every run
+        /// reports the first again (<see cref="ContentIssue.StreamInvalid"/>).
+        /// </summary>
         public string[] Problems { get; }
 
         /// <inheritdoc/>
@@ -231,9 +234,6 @@ internal sealed class ContentResourceCache(PdfDocument document)
             var elements = new CosObject[count];
             int[] dataVersions = new int[count];
             int[] dictionaryVersions = new int[count];
-            var decoded = new ReadOnlyMemory<byte>[count];
-            List<string>? problems = null;
-            int total = 0;
             for (int index = 0; index < count; index++)
             {
                 CosObject element = document.Resolve(array[index]);
@@ -243,26 +243,26 @@ internal sealed class ContentResourceCache(PdfDocument document)
                     dataVersions[index] = stream.Version;
                     dictionaryVersions[index] = stream.Dictionary.Version;
                     stamped |= DecodeStamp.ReadsReferences(stream.Dictionary);
-                    decoded[index] = document.Streams.Decode(stream, 0, cancellationToken);
-                    total += decoded[index].Length + 1;
-                }
-                else
-                {
-                    (problems ??= []).Add($"Element {index} of the page's Contents array is not a stream; skipped.");
                 }
             }
 
-            byte[] data = new byte[total];
+            // Table 31: the array's streams are one stream split in parts, held to the one-stream limit (ContentsJoin).
+            int[] starts = new int[count];
+            byte[] data = ContentsJoin.Join(document, elements, starts, out string? truncation, cancellationToken);
             var parts = new List<ContentPart>(count);
-            int position = 0;
+
+            // First: a run reports one problem of the array, and content left out matters more than an element skipped.
+            List<string>? problems = truncation is null ? null : [truncation];
+
             for (int index = 0; index < count; index++)
             {
-                if (elements[index] is CosStream)
+                if (starts[index] >= 0)
                 {
-                    parts.Add(new ContentPart(position, array[index] as CosReference));
-                    decoded[index].Span.CopyTo(data.AsSpan(position));
-                    position += decoded[index].Length;
-                    data[position++] = (byte)'\n';
+                    parts.Add(new ContentPart(starts[index], array[index] as CosReference));
+                }
+                else if (elements[index] is not CosStream)
+                {
+                    (problems ??= []).Add(ContentsJoin.NotAStream(index));
                 }
             }
 

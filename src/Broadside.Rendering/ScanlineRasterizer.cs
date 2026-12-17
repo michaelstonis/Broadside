@@ -93,6 +93,12 @@ internal sealed class ScanlineRasterizer : IDisposable
     private double _chainStart;
     private double _chainEnd;
 
+    /// <summary>
+    /// Gets the number of edges every shape of this scan converter was given (<see cref="AddLine"/>), whether or not they reached the
+    /// area: what a paint costs, counted instead of timed, for tests that hold a paint to a bound no busy machine can move.
+    /// </summary>
+    public long EdgesAdded { get; private set; }
+
     /// <summary>Gets the width of the area the shape is clipped to, in pixels.</summary>
     public int Width => _width;
 
@@ -178,6 +184,7 @@ internal sealed class ScanlineRasterizer : IDisposable
     /// <summary>Adds the edge from (x0, y0) to (x1, y1) in device pixels.</summary>
     public void AddLine(double x0, double y0, double x1, double y1)
     {
+        EdgesAdded++;
         if (y0 == y1 || !double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1))
         {
             return;

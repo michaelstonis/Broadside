@@ -75,9 +75,22 @@ shard ran is caught. A newer push cancels the older run.
 
 **Allocations** come from `Broadside.Benchmarks --gate-allocations`, not from BenchmarkDotNet's `Allocated` column. For each case
 it does what BenchmarkDotNet would (parameters, `[GlobalSetup]`, `[GlobalCleanup]`), warms the method up, then records the fewest
-bytes the current thread allocated in one call over ten calls during which no garbage collection ran (a 256 MB generation-0
-budget makes those the rule). That is the method's steady-state cost per call, the same measurement as the unit tests'
-`Allocations.Measure` (#48). BenchmarkDotNet's figure is not repeatable enough to compare exactly: it divides one iteration's
+bytes the current thread allocated in one call over ten calls during which no garbage collection ran. That is the method's
+steady-state cost per call, the same measurement as the unit tests' `Allocations.Measure` (#48).
+
+The ten calls run in a no-GC region (`GC.TryStartNoGCRegion`, sized from what a warm-up call allocated, up to 256 MB: a case of
+up to about 21 MB a call), after one call that is not measured (issue #839). A collection *between* two calls changes the next
+call too: the runtime holds each type's reflection cache through a weak handle, so every collection drops it, and the next call
+that makes a `SafeHandle` (`IncrementalHash.CreateHash`, through `Activator.CreateInstance<T>`) or looks an enum up
+(`Enum.IsDefined`, `Enum.ToString`) builds it again, a few hundred bytes that belong to the collection and not to the call. The
+256 MB generation-0 budget the gate sets (`DOTNET_GCgen0size`) keeps collections away from small allocations only: large
+objects have a budget of their own, so `DocumentBuilderBenchmarks.HelloFlow` (4.7 MB a call, most of it large arrays) saw a
+collection about every second call, a call without one usually followed a call with one and measured 464 bytes more, and
+whether one of the ten did not was luck (4,682,552 bytes in one run of a commit, 4,683,016 in the next). In the region no
+collection runs, and the unmeasured call has rebuilt what the collections before it dropped. A case too large for the region is
+measured without it; see "Cases whose allocations legitimately vary".
+
+BenchmarkDotNet's figure is not repeatable enough to compare exactly: it divides one iteration's
 allocations, all threads included, by an operation count its pilot picks from timing, so a one-off cost per iteration (a cache
 rebuilt after its forced collection) moved it by up to a few hundred bytes between runs of the same commit. The figure is
 bytes per call of the benchmark method: for a method with `OperationsPerInvoke = n` it is n times BenchmarkDotNet's per-operation
