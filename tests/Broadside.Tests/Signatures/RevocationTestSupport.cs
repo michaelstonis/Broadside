@@ -24,9 +24,10 @@ internal static class RevocationTestSupport
     /// <summary>
     /// A file signed so its <c>Contents</c> holds about 9 KB, whose CMS object is replaced by what <paramref name="sign"/> makes from a
     /// detached <see cref="SignedCms"/> over the covered bytes: it calls <see cref="SignedCms.ComputeSignature(CmsSigner, bool)"/> and may
-    /// add unsigned attributes before the object is encoded; <paramref name="edit"/> may then change the encoding.
+    /// add unsigned attributes before the object is encoded; <paramref name="edit"/> may then change the encoding. The signature keeps
+    /// the <c>adbe.pkcs7.detached</c> SubFilter unless <paramref name="subFilter"/> names another of the same length.
     /// </summary>
-    public static byte[] Signed(X509Certificate2 signer, IEnumerable<X509Certificate2> chain, Action<CmsSigner>? configure = null, Action<SignedCms>? after = null, Func<byte[], byte[]>? edit = null)
+    public static byte[] Signed(X509Certificate2 signer, IEnumerable<X509Certificate2> chain, Action<CmsSigner>? configure = null, Action<SignedCms>? after = null, Func<byte[], byte[]>? edit = null, string? subFilter = null)
     {
         return SignedFileEditor.ReplaceSignature(RoomyTemplate.Value, covered =>
         {
@@ -42,7 +43,8 @@ internal static class RevocationTestSupport
             after?.Invoke(cms);
             byte[] encoded = cms.Encode();
             return edit is null ? encoded : edit(encoded);
-        });
+        },
+        subFilter);
     }
 
     /// <summary>The adbe-revocationInfoArchival signed attribute holding <paramref name="ocsps"/> and <paramref name="crls"/>.</summary>
