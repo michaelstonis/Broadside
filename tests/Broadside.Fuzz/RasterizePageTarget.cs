@@ -27,7 +27,16 @@ internal static class RasterizePageTarget
     private static readonly PdfEngine Engine = new(new PdfOptions().WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20).WithMaxMeshVertices(1 << 14).WithDisplayListCacheBudget(0));
     // Forms that paint each other many times run at most 1 MiB of nested content, like the 1 MiB stream limit: at the 64 MiB default a
     // 120 KB file of text and inline images in such forms takes seconds per list and over a gigabyte of memory (fifth 1.1.0-rc.1 run).
-    private static readonly Content.ContentOptions Options = new Content.ContentOptions().WithMaxNestedContentLength(1 << 20);
+    // Round 7 (issue #989) lowered it to 128 KiB: a 127 KB file of 37 forms painted 108 times, shown in clipping and stroking text
+    // modes, builds up to five lists per input, each with its full nested limit of text, in 2 s uninstrumented at 1 MiB. That work is
+    // linear in the glyphs and within every library limit, so it is the harness that runs less of it.
+    private static readonly Content.ContentOptions Options = new Content.ContentOptions().WithMaxNestedContentLength(1 << 17);
+
+    /// <summary>
+    /// The most glyphs, over the pages drawn, past which the target renders nothing more after the first list (fuzz round 7, issue
+    /// #989): the second render, the rebuilt list and the overprint preview each cost as much again, linearly in the glyphs.
+    /// </summary>
+    private const long MaxGlyphs = 1 << 16;
 
     public static void Target(ReadOnlySpan<byte> data)
     {
@@ -57,10 +66,17 @@ internal static class RasterizePageTarget
         using var first = new Bitmap(Size, Size);
         using var second = new Bitmap(Size, Size);
         using var rebuilt = new Bitmap(Size, Size);
+        long glyphs = 0;
         for (int index = 0; index < Math.Min(2, document.Pages.Count); index++)
         {
             DisplayList list = document.Pages[index].CreateDisplayList(DisplayLayers.All, intent, Options);
             rasterizer.Render(list, first, device, antiAliasing);
+            glyphs += list.Glyphs.Length;
+            if (glyphs > MaxGlyphs)
+            {
+                return;
+            }
+
             rasterizer.Render(list, second, device, antiAliasing);
             rasterizer.Render(document.Pages[index].CreateDisplayList(DisplayLayers.All, intent, Options), rebuilt, device, antiAliasing);
         }
