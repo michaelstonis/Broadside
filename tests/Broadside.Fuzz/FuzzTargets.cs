@@ -112,6 +112,7 @@ internal static class FuzzTargets
         ["structure-tree"] = StructureTree.Target,
         ["layout-detection"] = LayoutDetectionTarget.Target,
         ["table-detection"] = TableDetectionTarget.Target,
+        ["office-export"] = OfficeExportTarget.Target,
         ["figure-detection"] = FigureDetectionTarget.Target,
         ["function-type4"] = FunctionType4,
         ["function-sampled"] = FunctionSampled,

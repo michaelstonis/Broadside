@@ -22,6 +22,8 @@
     <ProjectReference Include="../../src/Broadside.Layout/Broadside.Layout.csproj" />
     <!-- The trusted list reader and its XML signature check (issue #677, the tsl-parse target). -->
     <ProjectReference Include="../../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
+    <!-- The Word and Excel export of the layout tree (issue #674, the office-export target). -->
+    <ProjectReference Include="../../src/Broadside.Office/Broadside.Office.csproj" />
     <PackageReference Include="SharpFuzz" />
     <!-- Shared corpus locator, linked as source so this project does not drag xunit and Verify in through Broadside.TestSupport. -->
     <Compile Include="../Broadside.TestSupport/CorpusLocator.cs" Link="CorpusLocator.cs" />
