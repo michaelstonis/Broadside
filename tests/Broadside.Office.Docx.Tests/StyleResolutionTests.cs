@@ -13,7 +13,7 @@ public sealed class StyleResolutionTests
     [Fact]
     public void Text_takes_the_document_default_font_and_size()
     {
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = P("Body text.") }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = P("Body text.") });
 
         TextGlyph glyph = FirstGlyph(pdf, "B");
         Assert.Equal(11, glyph.FontSize, 3);
@@ -24,7 +24,7 @@ public sealed class StyleResolutionTests
     public void A_style_based_on_another_inherits_and_overrides_its_properties()
     {
         // Heading2 is based on Heading1 (bold, 16 pt) and sets 14 pt.
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = P("Second level", "Heading2") }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = P("Second level", "Heading2") });
 
         TextGlyph glyph = FirstGlyph(pdf, "S");
         Assert.Equal(14, glyph.FontSize, 3);
@@ -38,7 +38,7 @@ public sealed class StyleResolutionTests
             R("plain ") +
             R("strong ", "<w:rStyle w:val=\"Strong\"/>") +
             R("big", "<w:rStyle w:val=\"Strong\"/><w:b w:val=\"0\"/><w:sz w:val=\"40\"/><w:rFonts w:ascii=\"Courier New\"/>") + "</w:p>";
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         Assert.Contains("Italic", FirstGlyph(pdf, "p").Font.BaseFont, StringComparison.Ordinal);
         Assert.Contains("BoldItalic", FirstGlyph(pdf, "s").Font.BaseFont, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public sealed class StyleResolutionTests
     {
         string styles = DefaultStyles.Replace("<w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/>", "<w:rFonts w:asciiTheme=\"minorHAnsi\" w:hAnsiTheme=\"minorHAnsi\"/>", StringComparison.Ordinal);
         var package = new DocxPackageBuilder { Styles = styles, ThemeFonts = ("Times New Roman", "Arial"), Body = P("Themed") };
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(package));
+        using PdfDocument pdf = Docx.Open(package);
 
         Assert.Contains("LiberationSerif", FirstGlyph(pdf, "T").Font.BaseFont, StringComparison.Ordinal);
     }
@@ -66,7 +66,7 @@ public sealed class StyleResolutionTests
             asked.Add(name);
             return Layout.Flow.FontFamily.Standard(Layout.Flow.Standard14Family.Courier);
         });
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = P("Resolved") }, options));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = P("Resolved") }, options);
 
         Assert.Contains("Arial", asked);
         Assert.Contains("LiberationMono", FirstGlyph(pdf, "R").Font.BaseFont, StringComparison.Ordinal);
@@ -75,7 +75,7 @@ public sealed class StyleResolutionTests
     [Fact]
     public void Without_styles_text_is_set_in_ten_point_Times()
     {
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Styles = null, Body = P("Defaults") }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Styles = null, Body = P("Defaults") });
 
         TextGlyph glyph = FirstGlyph(pdf, "D");
         Assert.Equal(10, glyph.FontSize, 3);

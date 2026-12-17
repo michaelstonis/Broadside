@@ -11,7 +11,7 @@ public sealed class ParagraphTests
     public void Headings_by_outline_level_or_built_in_name_become_H1_to_H6()
     {
         string body = P("Report", "Heading1") + P("Intro text.") + P("Background", "Heading2") + P("Detail", "Heading3") + P("More text.");
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         string[] types = Docx.Types(pdf);
         Assert.Contains("H1", types);
@@ -27,7 +27,7 @@ public sealed class ParagraphTests
         string body = "<w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr>" + R("Right aligned") + "</w:p>" +
             "<w:p>" + R("Line one") + "<w:r><w:br/></w:r>" + R("Line two") + "</w:p>" +
             "<w:p>" + R("Before break") + "<w:r><w:br w:type=\"page\"/></w:r>" + R("After break") + "</w:p>";
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         Assert.Equal(2, pdf.Pages.Count);
         string first = pdf.Pages[0].ExtractText().PlainText;
@@ -42,7 +42,7 @@ public sealed class ParagraphTests
     public void Page_break_before_starts_a_new_page()
     {
         string body = P("First page") + "<w:p><w:pPr><w:pageBreakBefore/></w:pPr>" + R("Second page") + "</w:p>";
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         Assert.Equal(2, pdf.Pages.Count);
     }
@@ -102,7 +102,7 @@ public sealed class ParagraphTests
     {
         string body = "<w:sdt><w:sdtPr><w:alias w:val=\"Name\"/></w:sdtPr><w:sdtContent>" + P("Inside a block control") + "</w:sdtContent></w:sdt>" +
             "<w:p><w:sdt><w:sdtContent>" + R("inline control") + "</w:sdtContent></w:sdt><w:smartTag w:element=\"x\">" + R(" smart tag") + "</w:smartTag></w:p>";
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         string text = Docx.Text(pdf);
         Assert.Contains("Inside a block control", text, StringComparison.Ordinal);
@@ -127,7 +127,7 @@ public sealed class ParagraphTests
     public void Empty_paragraphs_are_space_not_structure()
     {
         string body = P("One") + "<w:p/><w:p/>" + P("Two");
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         Assert.Equal(2, Docx.Types(pdf).Count(static t => t == "P"));
     }

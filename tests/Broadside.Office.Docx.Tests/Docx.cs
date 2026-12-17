@@ -19,6 +19,13 @@ internal static class Docx
 
     public static PdfDocument Reopen(PdfDocument document) => PdfDocument.Open(Saved(document));
 
+    /// <summary>Converts <paramref name="package"/>, saves the result and opens the saved file.</summary>
+    public static PdfDocument Open(DocxPackageBuilder package, DocxOptions? options = null)
+    {
+        using PdfDocument converted = Convert(package, options);
+        return Reopen(converted);
+    }
+
     /// <summary>The plain text of every page, pages separated by a form feed.</summary>
     public static string Text(PdfDocument document) => string.Join('\f', document.Pages.Select(static page => page.ExtractText().PlainText));
 

@@ -86,4 +86,6 @@ svg-css                     ^src/Broadside/(Css|Graphics/Svg)/
 markdown                    ^src/Broadside\.Layout/(Markdown[^/]*|ContainerBuilder|DocumentAssembler|DocumentBuilderNodes|PdfDocumentMarkdownExtensions)\.cs$
 hyphenation-patterns        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$
 hyphenation-compiled        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$|^src/Broadside\.Layout\.Hyphenation/
+docx-package                ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
+docx-document               ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
 tsl-parse                   ^src/Broadside\.Signatures\.TrustedLists/|^src/Broadside/Signatures/PdfTrust[^/]*\.cs$

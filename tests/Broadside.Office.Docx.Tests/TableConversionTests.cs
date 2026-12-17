@@ -20,7 +20,7 @@ public sealed class TableConversionTests
             Row(Cell("Item") + Cell("Qty") + Cell("Price"), "<w:tblHeader/>") +
             Row(Cell("Widget") + Cell("2") + Cell("10.00")) +
             Row(Cell("Gadget") + Cell("1") + Cell("25.00")));
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         PdfStructureElement table = Assert.Single(Docx.Elements(pdf), static e => e.StructureType?.Value == "Table");
         PdfStructureElement[] headers = [.. Docx.Descendants(table).Where(static e => e.StructureType?.Value == "TH")];
@@ -35,7 +35,7 @@ public sealed class TableConversionTests
             Row(Cell("Wide", "<w:gridSpan w:val=\"2\"/>") + Cell("Tall", "<w:vMerge w:val=\"restart\"/>")) +
             Row(Cell("A") + Cell("B") + Cell(string.Empty, "<w:vMerge/>")) +
             Row(Cell("C") + Cell("D") + Cell("E")));
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         PdfStructureElement[] cells = [.. Docx.Elements(pdf).Where(static e => e.StructureType?.Value == "TD")];
         Assert.Equal(7, cells.Length);
@@ -54,7 +54,7 @@ public sealed class TableConversionTests
             rows.Append(Row(Cell($"Row {index}") + Cell("x") + Cell("y"), "<w:cantSplit/>"));
         }
 
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = Table(rows.ToString()) }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = Table(rows.ToString()) });
 
         Assert.True(pdf.Pages.Count >= 2);
         Assert.All(pdf.Pages, static page => Assert.Contains("Heading A", page.ExtractText().PlainText, StringComparison.Ordinal));
@@ -65,7 +65,7 @@ public sealed class TableConversionTests
     {
         string inner = Table(Row(Cell("Inner 1") + Cell("Inner 2")), "<w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"1000\"/>");
         string body = Table(Row($"<w:tc>{inner}{P(string.Empty)}</w:tc>" + Cell("Outer")) + Row(Cell("Only one cell")));
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         string text = Docx.Text(pdf);
         Assert.Contains("Inner 1", text, StringComparison.Ordinal);
@@ -78,7 +78,7 @@ public sealed class TableConversionTests
     public void Cell_shading_and_a_style_without_borders_are_accepted()
     {
         string body = Table(Row(Cell("Shaded", "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"D9E2F3\"/>") + Cell("Plain") + Cell("Plain")), style: "TableNormal");
-        using PdfDocument pdf = Docx.Reopen(Docx.Convert(new DocxPackageBuilder { Body = body }));
+        using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = body });
 
         Assert.Contains("Shaded", Docx.Text(pdf), StringComparison.Ordinal);
     }
