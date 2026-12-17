@@ -5,12 +5,13 @@ using Broadside.Objects;
 
 namespace Broadside.Parsing;
 
-/// <summary>Reads the page offset and shared object hint tables of a linearized file (F.4.2 and F.4.3).</summary>
+/// <summary>Reads the hint tables of a linearized file (F.4.2 to F.4.7).</summary>
 /// <remarks>
 /// <para>
-/// ISO 32000-2 F.3.6 and F.4.1 to F.4.3. The primary hint stream is the object at <c>H[0]</c>; an overflow stream at <c>H[2]</c> is
-/// appended to it. The page offset table starts at 0, the shared object table at the primary stream's <c>S</c> entry. The data is a
-/// bit stream read most significant bit first.
+/// ISO 32000-2 F.3.6 and F.4.1 to F.4.7. The primary hint stream is the object at <c>H[0]</c>; an overflow stream at <c>H[2]</c> is
+/// appended to it. The page offset table starts at 0, the shared object table at the primary stream's <c>S</c> entry, and each
+/// optional table of Table F.2 (<c>T</c>, <c>O</c>, <c>A</c>, <c>E</c>, <c>V</c>, <c>I</c>, <c>C</c>, <c>L</c>, <c>R</c>, <c>B</c>) at
+/// its own entry. The data is a bit stream read most significant bit first.
 /// </para>
 /// <para>
 /// Alignment follows qpdf, which is validated against Acrobat: every column of items (all pages' item 1, all pages' item 2, …)
@@ -18,15 +19,23 @@ namespace Broadside.Parsing;
 /// (F.4.1 says "greater than"; a first page stored right after the hint stream needs "or equal").
 /// </para>
 /// <para>
-/// The tables are untrusted: <c>N</c> may not exceed the file's length, and no page or shared object group may have more objects
-/// than bytes, so a damaged table cannot claim more objects than the file can hold.
+/// The tables are untrusted: <c>N</c> may not exceed the file's length, no page or group may have more objects than bytes or reach
+/// past the file, every count is bounded by the bits left in the data, and every shared object identifier must name a group of the
+/// shared object table, so a damaged table cannot claim more objects than the file can hold.
+/// </para>
+/// <para>
+/// A malformed page offset or shared object table makes all the hints unusable. A malformed optional table, or items 5 to 7 of the
+/// page offset table that are cut short, drop only that table (or those items) with a diagnostic. The optional tables use the same
+/// column alignment as the required ones: each column of items starts on a byte boundary. Table F.10 item 7 and Table F.12 item 5
+/// cite Table F.3 item 11 for their width; Table F.10 gives its own (item 6), which is used, and Table F.11 none, so the page offset
+/// table's is.
 /// </para>
 /// <para>
 /// Hints are information only. A table that cannot be read yields <see langword="null"/> and a
 /// <see cref="FileStructureDiagnostics.LinearizationHintsInvalid"/> diagnostic; it never affects how the document reads. Filtered hint
 /// streams (qpdf writes FlateDecode by default) are decoded through the document's filter pipeline (§7.4) first.
 /// </para>
-/// <para>ISO 32000-2 Annex F.4.1, Annex F.4.2 and Annex F.4.3.</para>
+/// <para>ISO 32000-2 Annex F.4.1 to Annex F.4.7.</para>
 /// </remarks>
 internal static class HintTableReader
 {
@@ -60,6 +69,19 @@ internal static class HintTableReader
             return Invalid(diagnostics, "The primary hint stream's S entry does not give the position of the shared object hint table.");
         }
 
+        CosDictionary entries = primary.Dictionary;
+        var positions = new HintTablePositions(
+            shared.Value,
+            Position(entries, "T"u8),
+            Position(entries, "O"u8),
+            Position(entries, "A"u8),
+            Position(entries, "E"u8),
+            Position(entries, "V"u8),
+            Position(entries, "I"u8),
+            Position(entries, "C"u8),
+            Position(entries, "L"u8),
+            Position(entries, "R"u8),
+            Position(entries, "B"u8));
         var layout = new HintTableLayout(
             loader.Header.Offset,
             hintStreams[0],
@@ -67,7 +89,13 @@ internal static class HintTableReader
             ReadInteger(parameters, PdfLinearization.Names.O),
             ReadInteger(parameters, PdfLinearization.Names.N),
             source.Length);
-        PdfLinearizationHints? hints = Parse(data, (int)shared.Value, layout, out string? error);
+        var warnings = new List<string>();
+        PdfLinearizationHints? hints = Parse(data, positions, layout, out string? error, warnings);
+        foreach (string warning in warnings)
+        {
+            diagnostics.Report(FileStructureDiagnostics.LinearizationHintsInvalid, DiagnosticSeverity.Warning, warning);
+        }
+
         return error is null ? hints : Invalid(diagnostics, error);
     }
 
@@ -77,7 +105,17 @@ internal static class HintTableReader
     /// <param name="layout">What turning table positions into file offsets needs.</param>
     /// <param name="error">Why the tables cannot be read, or <see langword="null"/>.</param>
     /// <returns>The tables, or <see langword="null"/> with <paramref name="error"/> set.</returns>
-    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, int sharedTable, HintTableLayout layout, out string? error)
+    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, int sharedTable, HintTableLayout layout, out string? error) =>
+        Parse(data, new HintTablePositions(sharedTable), layout, out error, warnings: null);
+
+    /// <summary>Decodes the page offset table at the start of <paramref name="data"/> and every other table at its position.</summary>
+    /// <param name="data">The decoded, concatenated hint stream data.</param>
+    /// <param name="positions">Where each table starts in <paramref name="data"/>.</param>
+    /// <param name="layout">What turning table positions into file offsets needs.</param>
+    /// <param name="error">Why the required tables cannot be read, or <see langword="null"/>.</param>
+    /// <param name="warnings">Receives why an optional table, or items 5 to 7 of the page offset table, were dropped; or <see langword="null"/>.</param>
+    /// <returns>The tables, or <see langword="null"/> with <paramref name="error"/> set.</returns>
+    public static PdfLinearizationHints? Parse(ReadOnlySpan<byte> data, HintTablePositions positions, HintTableLayout layout, out string? error, List<string>? warnings)
     {
         error = null;
         if (layout.PageCount < 0 || layout.PageCount > MaxEntries || layout.PageCount > layout.FileLength)
@@ -86,14 +124,14 @@ internal static class HintTableReader
             return null;
         }
 
-        if (sharedTable < 0 || sharedTable >= data.Length)
+        if (positions.Shared < 0 || positions.Shared >= data.Length)
         {
             error = "The primary hint stream's S entry does not give the position of the shared object hint table.";
             return null;
         }
 
         var pageReader = new HintBitReader(data);
-        if (!TryReadPages(ref pageReader, layout, out List<PdfPageHint> pages, out long firstPageLocation, out bool pagesOverfull))
+        if (!TryReadPages(ref pageReader, layout, out PageTable pageTable, out bool pagesOverfull))
         {
             error = pagesOverfull
                 ? "The page offset hint table gives a page more objects than bytes."
@@ -101,8 +139,8 @@ internal static class HintTableReader
             return null;
         }
 
-        var sharedReader = new HintBitReader(data[sharedTable..]);
-        if (!TryReadSharedObjects(ref sharedReader, layout, firstPageLocation, out List<PdfSharedObjectHint> groups, out bool groupsOverfull))
+        var sharedReader = new HintBitReader(data[(int)positions.Shared..]);
+        if (!TryReadSharedObjects(ref sharedReader, layout, pageTable.FirstPageLocation, out List<PdfSharedObjectHint> groups, out bool groupsOverfull))
         {
             error = groupsOverfull
                 ? "The shared object hint table gives a group more objects than bytes."
@@ -110,27 +148,52 @@ internal static class HintTableReader
             return null;
         }
 
-        return new PdfLinearizationHints(pages, groups);
+        if (pageTable.Pages.Any(page => page.SharedObjects.Any(identifier => identifier >= groups.Count)))
+        {
+            error = "The page offset hint table names a shared object group the shared object hint table does not have.";
+            return null;
+        }
+
+        if (!pageTable.ContentItemsRead)
+        {
+            warnings?.Add("Items 5 to 7 of the page offset hint table (shared object positions, content stream offsets and lengths) are truncated or malformed; they are ignored.");
+        }
+
+        var context = new OptionalContext(layout, groups.Count, pageTable.IdentifierWidth, warnings);
+        return new PdfLinearizationHints(pageTable.Pages, groups)
+        {
+            SharedObjectPositionDenominator = pageTable.Denominator,
+            Thumbnails = ReadOptional<PdfThumbnailHints>(data, positions.Thumbnails, "thumbnail", context, TryReadThumbnails),
+            Outline = ReadOptional<PdfGenericHint>(data, positions.Outline, "outline", context, TryReadGeneric),
+            Threads = ReadOptional<PdfGenericHint>(data, positions.Threads, "thread information", context, TryReadGeneric),
+            NamedDestinations = ReadOptional<PdfGenericHint>(data, positions.NamedDestinations, "named destination", context, TryReadGeneric),
+            Information = ReadOptional<PdfGenericHint>(data, positions.Information, "information dictionary", context, TryReadGeneric),
+            PageLabels = ReadOptional<PdfGenericHint>(data, positions.PageLabels, "page label", context, TryReadGeneric),
+            InteractiveForm = ReadOptional<PdfExtendedGenericHint>(data, positions.InteractiveForm, "interactive form", context, TryReadExtendedGeneric),
+            LogicalStructure = ReadOptional<PdfExtendedGenericHint>(data, positions.LogicalStructure, "logical structure", context, TryReadExtendedGeneric),
+            Renditions = ReadOptional<PdfExtendedGenericHint>(data, positions.Renditions, "renditions name tree", context, TryReadExtendedGeneric),
+            EmbeddedFiles = ReadOptional<IReadOnlyList<PdfEmbeddedFileHint>>(data, positions.EmbeddedFiles, "embedded file stream", context, TryReadEmbeddedFiles),
+        };
     }
 
     /// <summary>Reads the page offset hint table (F.4.2, Tables F.3 and F.4).</summary>
-    private static bool TryReadPages(ref HintBitReader reader, HintTableLayout context, out List<PdfPageHint> pages, out long firstPageLocation, out bool overfull)
+    private static bool TryReadPages(ref HintBitReader reader, HintTableLayout context, out PageTable table, out bool overfull)
     {
-        pages = [];
+        table = default;
         overfull = false;
         long minObjects = reader.Read(32);
-        firstPageLocation = reader.Read(32);
+        long firstPageLocation = reader.Read(32);
         int bitsObjects = reader.ReadWidth();
         long minLength = reader.Read(32);
         int bitsLength = reader.ReadWidth();
-        _ = reader.Read(32); // 6: least content stream offset (Acrobat: placeholder)
-        _ = reader.ReadWidth(); // 7
-        _ = reader.Read(32); // 8: least content stream length (Acrobat: placeholder)
-        _ = reader.ReadWidth(); // 9
+        long minContentOffset = reader.Read(32);
+        int bitsContentOffset = reader.ReadWidth();
+        long minContentLength = reader.Read(32);
+        int bitsContentLength = reader.ReadWidth();
         int bitsShared = reader.ReadWidth();
         int bitsIdentifier = reader.ReadWidth();
-        _ = reader.ReadWidth(); // 12: numerator width; item 5 is not read
-        _ = reader.Read(16); // 13: denominator
+        int bitsNumerator = reader.ReadWidth();
+        long denominator = reader.Read(16);
         if (reader.Failed)
         {
             return false;
@@ -162,6 +225,23 @@ internal static class HintTableReader
             return false;
         }
 
+        // Items 5, 6 and 7: information only, so a table cut short before them keeps its pages.
+        var numerators = new int[count][];
+        for (int page = 0; page < count; page++)
+        {
+            numerators[page] = new int[sharedCounts[page]];
+            for (int index = 0; index < numerators[page].Length; index++)
+            {
+                numerators[page][index] = (int)reader.Read(bitsNumerator);
+            }
+        }
+
+        reader.AlignToByte();
+        long[] contentOffsets = reader.ReadColumn(count, bitsContentOffset);
+        long[] contentLengths = reader.ReadColumn(count, bitsContentLength);
+        bool contentItemsRead = !reader.Failed;
+
+        var pages = new List<PdfPageHint>(count);
         long location = firstPageLocation;
         long objectNumber = context.FirstPageObjectNumber;
         for (int page = 0; page < count; page++)
@@ -179,11 +259,17 @@ internal static class HintTableReader
                 return false;
             }
 
-            pages.Add(new PdfPageHint((int)objectNumber, (int)objectCount, context.Absolute(location), length, identifiers[page]));
+            pages.Add(new PdfPageHint((int)objectNumber, (int)objectCount, context.Absolute(location), length, identifiers[page])
+            {
+                SharedObjectPositions = contentItemsRead ? numerators[page] : [],
+                ContentOffset = contentItemsRead ? minContentOffset + contentOffsets[page] : 0,
+                ContentLength = contentItemsRead ? minContentLength + contentLengths[page] : 0,
+            });
             location += length;
             objectNumber = page == 0 ? 1 : objectNumber + objectCount;
         }
 
+        table = new PageTable(pages, firstPageLocation, bitsIdentifier, (int)denominator, contentItemsRead);
         return true;
     }
 
@@ -258,6 +344,205 @@ internal static class HintTableReader
         return true;
     }
 
+    /// <summary>Reads one optional table, or reports why it is dropped.</summary>
+    private static T? ReadOptional<T>(ReadOnlySpan<byte> data, long? position, string name, OptionalContext context, OptionalTableReader<T> read)
+        where T : class
+    {
+        if (position is not { } start)
+        {
+            return null;
+        }
+
+        if (start < 0 || start >= data.Length)
+        {
+            context.Warnings?.Add($"The primary hint stream's entry for the {name} hint table does not give a position in the hint stream; the table is ignored.");
+            return null;
+        }
+
+        var reader = new HintBitReader(data[(int)start..]);
+        if (read(ref reader, context, out T? table) && !reader.Failed)
+        {
+            return table;
+        }
+
+        context.Warnings?.Add($"The {name} hint table is truncated or malformed; it is ignored.");
+        return null;
+    }
+
+    /// <summary>Reads a generic hint table (F.4.5, Table F.9).</summary>
+    private static bool TryReadGeneric(ref HintBitReader reader, OptionalContext context, out PdfGenericHint? table)
+    {
+        table = null;
+        long first = reader.Read(32);
+        long location = reader.Read(32);
+        long count = reader.Read(32);
+        long length = reader.Read(32);
+        if (reader.Failed || !context.TryGroup(first, location, count, length, out PdfGenericHint? group))
+        {
+            return false;
+        }
+
+        table = group;
+        return true;
+    }
+
+    /// <summary>Reads an extended generic hint table (F.4.6, Table F.10).</summary>
+    private static bool TryReadExtendedGeneric(ref HintBitReader reader, OptionalContext context, out PdfExtendedGenericHint? table)
+    {
+        table = null;
+        long first = reader.Read(32);
+        long location = reader.Read(32);
+        long count = reader.Read(32);
+        long length = reader.Read(32);
+        long references = reader.Read(32);
+        int bitsIdentifier = reader.ReadWidth();
+        if (reader.Failed || references > MaxEntries || !context.TryGroup(first, location, count, length, out PdfGenericHint? group))
+        {
+            return false;
+        }
+
+        long[] identifiers = reader.ReadColumn((int)references, bitsIdentifier);
+        if (reader.Failed || !context.TryIdentifiers(identifiers, out int[] shared))
+        {
+            return false;
+        }
+
+        table = new PdfExtendedGenericHint(group!.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length, shared);
+        return true;
+    }
+
+    /// <summary>Reads the thumbnail hint table (F.4.4, Tables F.7 and F.8).</summary>
+    private static bool TryReadThumbnails(ref HintBitReader reader, OptionalContext context, out PdfThumbnailHints? table)
+    {
+        table = null;
+        long firstObject = reader.Read(32);
+        long firstLocation = reader.Read(32);
+        long count = reader.Read(32);
+        int bitsSkipped = reader.ReadWidth();
+        long minLength = reader.Read(32);
+        int bitsLength = reader.ReadWidth();
+        long minObjects = reader.Read(32);
+        int bitsObjects = reader.ReadWidth();
+        long sharedObject = reader.Read(32);
+        long sharedLocation = reader.Read(32);
+        long sharedCount = reader.Read(32);
+        long sharedLength = reader.Read(32);
+        if (reader.Failed || count > MaxEntries || count > context.Layout.PageCount)
+        {
+            return false;
+        }
+
+        int entries = (int)count;
+        long[] skipped = reader.ReadColumn(entries, bitsSkipped);
+        long[] objects = reader.ReadColumn(entries, bitsObjects);
+        long[] lengths = reader.ReadColumn(entries, bitsLength);
+        if (reader.Failed)
+        {
+            return false;
+        }
+
+        var thumbnails = new List<PdfThumbnailHint>(entries);
+        long page = -1;
+        long objectNumber = firstObject;
+        long location = firstLocation;
+        for (int index = 0; index < entries; index++)
+        {
+            page += skipped[index] + 1;
+            if (page >= context.Layout.PageCount || !context.TryGroup(objectNumber, location, minObjects + objects[index], minLength + lengths[index], out PdfGenericHint? group))
+            {
+                return false;
+            }
+
+            thumbnails.Add(new PdfThumbnailHint((int)page, group!.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length));
+            objectNumber += group.ObjectCount;
+            location += group.Length;
+        }
+
+        PdfGenericHint? shared = null;
+        if (sharedCount > 0 && !context.TryGroup(sharedObject, sharedLocation, sharedCount, sharedLength, out shared))
+        {
+            return false;
+        }
+
+        table = new PdfThumbnailHints(thumbnails, shared);
+        return true;
+    }
+
+    /// <summary>Reads the embedded file stream hint table (F.4.7, Tables F.11 and F.12).</summary>
+    private static bool TryReadEmbeddedFiles(ref HintBitReader reader, OptionalContext context, out IReadOnlyList<PdfEmbeddedFileHint>? table)
+    {
+        table = null;
+        long firstObject = reader.Read(32);
+        long firstLocation = reader.Read(32);
+        long count = reader.Read(32);
+        int bitsStream = reader.ReadWidth();
+        int bitsObjects = reader.ReadWidth();
+        int bitsLength = reader.ReadWidth();
+        int bitsShared = reader.ReadWidth();
+        if (reader.Failed || count > MaxEntries)
+        {
+            return false;
+        }
+
+        int entries = (int)count;
+        long[] streams = reader.ReadColumn(entries, bitsStream);
+        long[] objects = reader.ReadColumn(entries, bitsObjects);
+        long[] lengths = reader.ReadColumn(entries, bitsLength);
+        long[] sharedCounts = reader.ReadColumn(entries, bitsShared);
+        if (reader.Failed || sharedCounts.Sum() > MaxEntries)
+        {
+            return false;
+        }
+
+        var identifiers = new long[entries][];
+        for (int index = 0; index < entries; index++)
+        {
+            identifiers[index] = new long[sharedCounts[index]];
+            for (int item = 0; item < identifiers[index].Length; item++)
+            {
+                identifiers[index][item] = reader.Read(context.IdentifierWidth);
+            }
+        }
+
+        reader.AlignToByte();
+        if (reader.Failed)
+        {
+            return false;
+        }
+
+        var groups = new List<PdfEmbeddedFileHint>(entries);
+        long objectNumber = firstObject;
+        long location = firstLocation;
+        for (int index = 0; index < entries; index++)
+        {
+            long objectCount = objects[index];
+            long length = lengths[index];
+            if (streams[index] is <= 0 or > int.MaxValue || !context.TryIdentifiers(identifiers[index], out int[] shared))
+            {
+                return false;
+            }
+
+            // A group of shared object references only has no objects and no bytes (Table F.12, items 2 and 3).
+            if (objectCount == 0 && length == 0)
+            {
+                groups.Add(new PdfEmbeddedFileHint((int)streams[index], (int)Math.Clamp(objectNumber, 0, int.MaxValue), 0, context.Layout.Absolute(location), 0, shared));
+                continue;
+            }
+
+            if (!context.TryGroup(objectNumber, location, objectCount, length, out PdfGenericHint? group))
+            {
+                return false;
+            }
+
+            groups.Add(new PdfEmbeddedFileHint((int)streams[index], group!.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length, shared));
+            objectNumber += objectCount;
+            location += length;
+        }
+
+        table = groups;
+        return true;
+    }
+
     /// <summary>
     /// Whether a page or group of <paramref name="objectCount"/> objects can occupy <paramref name="length"/> bytes: each object takes
     /// at least one of them (F.4.2 items 1 and 2, F.4.3 items 1 and 4 describe the file's own objects and their byte ranges). A count
@@ -295,4 +580,58 @@ internal static class HintTableReader
 
     private static long ReadInteger(CosDictionary dictionary, CosName key) =>
         dictionary.TryGetValue(key, out CosObject? value) && value is CosInteger integer ? integer.Value : 0;
+
+    /// <summary>The position entry <paramref name="key"/> of the primary hint stream: <see langword="null"/> when absent, -1 when not an integer.</summary>
+    private static long? Position(CosDictionary dictionary, ReadOnlySpan<byte> key) =>
+        !dictionary.TryGetValue(new CosName(key), out CosObject? value) ? null : value is CosInteger { Value: >= 0 } integer ? integer.Value : -1;
+
+    /// <summary>Reads one optional table.</summary>
+    private delegate bool OptionalTableReader<T>(ref HintBitReader reader, OptionalContext context, out T? table)
+        where T : class;
+
+    /// <summary>The page offset hint table, decoded.</summary>
+    private readonly record struct PageTable(List<PdfPageHint> Pages, long FirstPageLocation, int IdentifierWidth, int Denominator, bool ContentItemsRead);
+
+    /// <summary>What the optional tables are checked against: the file, the shared object groups, and the page offset table's identifier width.</summary>
+    private sealed record OptionalContext(HintTableLayout Layout, int SharedGroupCount, int IdentifierWidth, List<string>? Warnings)
+    {
+        /// <summary>
+        /// Makes a group from its stated object number, location, object count and length when they are possible: a first object
+        /// number of 1 or more, at least one object and no more objects than bytes, numbers that fit, and bytes inside the file.
+        /// </summary>
+        public bool TryGroup(long firstObject, long location, long count, long length, out PdfGenericHint? group)
+        {
+            group = null;
+            if (firstObject < 1 || count < 1 || !HoldsItsObjects(count, length) || firstObject + count > int.MaxValue)
+            {
+                return false;
+            }
+
+            long offset = Layout.Absolute(location);
+            if (offset < Layout.HeaderOffset || offset > Layout.FileLength || length > Layout.FileLength - offset)
+            {
+                return false;
+            }
+
+            group = new PdfGenericHint((int)firstObject, (int)count, offset, length);
+            return true;
+        }
+
+        /// <summary>Checks that every identifier names a group of the shared object table.</summary>
+        public bool TryIdentifiers(long[] identifiers, out int[] shared)
+        {
+            shared = new int[identifiers.Length];
+            for (int index = 0; index < identifiers.Length; index++)
+            {
+                if (identifiers[index] >= SharedGroupCount)
+                {
+                    return false;
+                }
+
+                shared[index] = (int)identifiers[index];
+            }
+
+            return true;
+        }
+    }
 }

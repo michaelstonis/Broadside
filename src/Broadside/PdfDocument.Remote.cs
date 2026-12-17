@@ -244,8 +244,9 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Where each hinted page and shared object group starts and ends, the hint streams, and the main cross-reference section (F.4.2,
-    /// F.4.3, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page fetches that page's range, and no more.
+    /// Where each hinted page, shared object group and optional table group starts and ends, the hint streams, and the main
+    /// cross-reference section (F.4.2 to F.4.7, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page or in the named
+    /// destinations fetches that range, and no more (Annex G, G.3 and G.4).
     /// </summary>
     private long[] HintBoundaries()
     {
@@ -265,6 +266,12 @@ public sealed partial class PdfDocument
         {
             boundaries.Add(group.Offset);
             boundaries.Add(group.Offset + group.Length);
+        }
+
+        foreach ((int _, int _, long offset, long length) in hints.OptionalGroups())
+        {
+            boundaries.Add(offset);
+            boundaries.Add(offset + length);
         }
 
         long header = _loader.Header.Offset;

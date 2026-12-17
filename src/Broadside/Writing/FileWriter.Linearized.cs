@@ -21,8 +21,6 @@ internal sealed partial class FileWriter
     /// <summary>The bytes of a cross-reference stream entry's offset field: the body is held in one array, so offsets fit in four.</summary>
     private const int LinearizedOffsetWidth = 4;
 
-    private static readonly CosName SharedObjectTable = new("S");
-    private static readonly CosName OutlineTable = new("O");
 
     /// <summary>
     /// The keys of a trailer or cross-reference stream dictionary that describe the stream or the section rather than the document
@@ -233,7 +231,7 @@ internal sealed partial class FileWriter
         }
     }
 
-    /// <summary>Builds the primary hint stream (F.3.6): the page offset, shared object and outline hint tables, offsets leaving the stream out.</summary>
+    /// <summary>Builds the primary hint stream (F.3.6): the page offset, shared object, thumbnail and generic hint tables, offsets leaving the stream out.</summary>
     private CosStream BuildHintStream(LinearizedLayout layout, long[] starts, int prefixLength)
     {
         int pages = layout.PageObjectCounts.Count;
@@ -259,9 +257,24 @@ internal sealed partial class FileWriter
             sharedLengths.Add(starts[item + 1] - starts[item]);
         }
 
-        (int, long, int, long)? outlines = layout.Outlines is { } range
-            ? (_objects[range.Start].Reference.ObjectNumber, prefixLength + starts[range.Start], range.Count, starts[range.Start + range.Count] - starts[range.Start])
-            : null;
+        HintGroup Group(int start, int count) =>
+            new(_objects[start].Reference.ObjectNumber, prefixLength + starts[start], count, starts[start + count] - starts[start]);
+
+        var generic = new List<(string Key, HintGroup Group)>();
+        foreach ((string key, (int Start, int Count)? range) in (ReadOnlySpan<(string, (int, int)?)>)[
+            ("O", layout.Outlines), ("A", layout.ThreadInformation), ("E", layout.NamedDestinations), ("I", layout.Information), ("L", layout.PageLabels)])
+        {
+            if (range is { } group)
+            {
+                generic.Add((key, Group(group.Start, group.Count)));
+            }
+        }
+
+        ThumbnailHintTable? thumbnails = layout.Thumbnails.Count == 0
+            ? null
+            : new ThumbnailHintTable(
+                [.. layout.Thumbnails.Select(item => (item.Page, Group(item.Start, item.Count)))],
+                layout.ThumbnailSharedObjects is { } thumbnailShared ? Group(thumbnailShared.Start, thumbnailShared.Count) : null);
         var hints = new LinearizationHints(
             prefixLength + starts[firstPageStart],
             layout.PageObjectCounts,
@@ -271,13 +284,14 @@ internal sealed partial class FileWriter
             sharedLengths,
             layout.SharedCount > 0 ? _objects[sharedStart].Reference.ObjectNumber : 0,
             layout.SharedCount > 0 ? prefixLength + starts[sharedStart] : 0,
-            outlines);
-        byte[] data = HintTableWriter.Write(hints, out int sharedTable, out int? outlineTable);
+            generic,
+            thumbnails);
+        byte[] data = HintTableWriter.Write(hints, out IReadOnlyList<(string Key, int Position)> positions);
 
-        var dictionary = new CosDictionary { [SharedObjectTable] = new CosInteger(sharedTable) };
-        if (outlineTable is { } outline)
+        var dictionary = new CosDictionary();
+        foreach ((string key, int position) in positions)
         {
-            dictionary[OutlineTable] = new CosInteger(outline);
+            dictionary[new CosName(key)] = new CosInteger(position);
         }
 
         if (CompressHintStream)

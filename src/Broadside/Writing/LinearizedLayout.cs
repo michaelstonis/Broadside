@@ -46,6 +46,12 @@ internal sealed class LinearizedLayout
     private static readonly CosName OutlinesKey = new("Outlines");
     private static readonly CosName PageMode = new("PageMode");
     private static readonly CosName UseOutlines = new("UseOutlines");
+    private static readonly CosName InfoKey = new("Info");
+    private static readonly CosName DestsKey = new("Dests");
+    private static readonly CosName NamesKey = new("Names");
+    private static readonly CosName PageLabelsKey = new("PageLabels");
+    private static readonly CosName ThreadsKey = new("Threads");
+    private static readonly CosName ThreadInformationKey = new("I");
 
     /// <summary>The page attributes a page inherits from its page tree ancestors (§7.7.3.4, Table 31).</summary>
     private static readonly CosName[] Inheritable = [KnownNames.Resources, KnownNames.MediaBox, KnownNames.CropBox, KnownNames.Rotate];
@@ -102,6 +108,33 @@ internal sealed class LinearizedLayout
 
     /// <summary>Gets where the outline hierarchy is in <see cref="Objects"/>, the outline dictionary first, or <see langword="null"/>.</summary>
     public (int Start, int Count)? Outlines { get; private set; }
+
+    /// <summary>
+    /// Gets, for each page whose thumbnail image only it uses, in page order, where the thumbnail's objects are in
+    /// <see cref="Objects"/>, the image first (F.3.10, F.4.4).
+    /// </summary>
+    public IReadOnlyList<(int Page, int Start, int Count)> Thumbnails { get; private set; } = [];
+
+    /// <summary>Gets where the thumbnail shared objects are in <see cref="Objects"/>, or <see langword="null"/> (F.3.10, Table F.7 items 9 to 12).</summary>
+    public (int Start, int Count)? ThumbnailSharedObjects { get; private set; }
+
+    /// <summary>
+    /// Gets where the thread information dictionaries (and what only they use) are in <see cref="Objects"/>, or
+    /// <see langword="null"/>: at the end of part 4, where the threads' traversal from the catalog places them (F.4.5).
+    /// </summary>
+    public (int Start, int Count)? ThreadInformation { get; private set; }
+
+    /// <summary>
+    /// Gets where the named destinations are in <see cref="Objects"/>: the catalog's <c>Dests</c> value, its <c>Names</c> dictionary and
+    /// the <c>Dests</c> name tree, and the destinations they refer to; or <see langword="null"/> (F.3.10, F.4.5).
+    /// </summary>
+    public (int Start, int Count)? NamedDestinations { get; private set; }
+
+    /// <summary>Gets where the document information dictionary and what only it uses are in <see cref="Objects"/>, or <see langword="null"/> (F.3.10, F.4.5).</summary>
+    public (int Start, int Count)? Information { get; private set; }
+
+    /// <summary>Gets where the page label number tree is in <see cref="Objects"/>, or <see langword="null"/> (F.4.5).</summary>
+    public (int Start, int Count)? PageLabels { get; private set; }
 
     /// <summary>Gets the number of objects at the end of <see cref="Objects"/> stored in object streams.</summary>
     public int CompressedCount { get; private set; }
@@ -168,7 +201,7 @@ internal sealed class LinearizedLayout
 
         List<CosReference> pages = plan.ReadPageTree(catalog);
         plan.FindUsers(trailer, root, catalog, pages);
-        plan.Place(kept, root, catalog, pages, layout, canBeCompressed);
+        plan.Place(trailer, kept, root, catalog, pages, layout, canBeCompressed);
         return plan;
     }
 
@@ -415,6 +448,7 @@ internal sealed class LinearizedLayout
 
     /// <summary>Sorts the objects into parts (qpdf's <c>calculateLinearizationData</c>), orders and numbers them, and works out the hint data.</summary>
     private void Place(
+        CosDictionary trailer,
         IReadOnlyList<(CosReference Reference, CosObject Value)> kept,
         CosReference root,
         CosDictionary catalog,
@@ -479,8 +513,15 @@ internal sealed class LinearizedLayout
         bool outlinesFirst = Resolve(catalog.GetValueOrDefault(PageMode)) is CosName mode && mode.Equals(UseOutlines) && catalog.ContainsKey(OutlinesKey);
         List<CosReference> outlines = [.. parts[Category.OutlinesObject], .. parts[Category.Outlines]];
 
-        // Part 4: the catalog, then what is needed at open.
-        List<CosReference> part4 = [root, .. parts[Category.OpenDocument]];
+        // Part 4: the catalog, then what is needed at open, the thread information dictionaries last so that one generic hint
+        // table describes them (F.4.5).
+        var claimed = new HashSet<CosReference>();
+        List<CosReference> threadInformation = Claim(ThreadInformationRoots(catalog), Category.OpenDocument, parts[Category.OpenDocument], claimed);
+        List<CosReference> part4 = [root, .. parts[Category.OpenDocument].Where(reference => !claimed.Contains(reference)), .. threadInformation];
+        if (threadInformation.Count > 0)
+        {
+            ThreadInformation = (part4.Count - threadInformation.Count, threadInformation.Count);
+        }
 
         // Part 6: the first page, the objects only it uses, the objects it shares, the outlines when shown at open.
         List<CosReference> part6 = [pages[0], .. pagePrivate[0], .. parts[Category.FirstPageShared]];
@@ -506,22 +547,53 @@ internal sealed class LinearizedLayout
 
         // Part 9: the page tree, thumbnails, the outlines, everything else; then what nothing reaches.
         List<CosReference> part9 = [.. parts[Category.PagesObject]];
+        int part9Start = part4.Count + part6.Count + part7.Count + part8.Count;
+        var thumbnails = new List<(int Page, int Start, int Count)>();
         for (int page = 0; page < pages.Count; page++)
         {
+            if (thumbnailPrivate[page].Count > 0)
+            {
+                thumbnails.Add((page, part9Start + part9.Count, thumbnailPrivate[page].Count));
+            }
+
             part9.AddRange(thumbnailPrivate[page]);
         }
 
+        Thumbnails = thumbnails;
         part9.AddRange(parts[Category.ThumbnailPrivate]);
+        if (parts[Category.ThumbnailShared].Count > 0)
+        {
+            ThumbnailSharedObjects = (part9Start + part9.Count, parts[Category.ThumbnailShared].Count);
+        }
+
         part9.AddRange(parts[Category.ThumbnailShared]);
         if (!outlinesFirst && outlines.Count > 0)
         {
-            Outlines = (part4.Count + part6.Count + part7.Count + part8.Count + part9.Count, outlines.Count);
+            Outlines = (part9Start + part9.Count, outlines.Count);
             part9.AddRange(outlines);
         }
 
+        // The named destinations, the information dictionary and the page labels, each grouped for its generic hint table (F.3.10,
+        // F.4.5), uncompressed so that the table can place them.
+        (int Start, int Count)? Group(List<CosReference> members)
+        {
+            if (members.Count == 0)
+            {
+                return null;
+            }
+
+            (int, int) range = (part9Start + part9.Count, members.Count);
+            part9.AddRange(members);
+            return range;
+        }
+
+        NamedDestinations = Group(Claim(NamedDestinationRoots(catalog), Category.Other, parts[Category.Other], claimed, catalog.GetValueOrDefault(NamesKey)));
+        Information = Group(Claim([trailer.GetValueOrDefault(InfoKey)], Category.Other, parts[Category.Other], claimed));
+        PageLabels = Group(Claim([catalog.GetValueOrDefault(PageLabelsKey)], Category.Other, parts[Category.Other], claimed));
+
         var compressed = new List<CosReference>();
         bool objectStreams = layout == PdfCrossReferenceLayout.StreamWithObjectStreams;
-        IEnumerable<CosReference> rest = parts[Category.Other].Concat(kept.Select(item => item.Reference).Where(reference => !_categories.ContainsKey(reference)));
+        IEnumerable<CosReference> rest = parts[Category.Other].Where(reference => !claimed.Contains(reference)).Concat(kept.Select(item => item.Reference).Where(reference => !_categories.ContainsKey(reference)));
         foreach (CosReference reference in rest)
         {
             (objectStreams && canBeCompressed(Lookup(reference)!) ? compressed : part9).Add(reference);
@@ -599,6 +671,108 @@ internal sealed class LinearizedLayout
         SharedCount = part8.Count;
         SharedIdentifiers = identifiers;
         CompressedCount = compressed.Count;
+    }
+
+    /// <summary>The values the thread information dictionaries are reached from: each thread's <c>I</c> entry (§12.4.3, Table 160).</summary>
+    private IEnumerable<CosObject?> ThreadInformationRoots(CosDictionary catalog)
+    {
+        if (Resolve(catalog.GetValueOrDefault(ThreadsKey)) is not CosArray threads)
+        {
+            yield break;
+        }
+
+        foreach (CosObject thread in threads)
+        {
+            if (Resolve(thread) is CosDictionary dictionary)
+            {
+                yield return dictionary.GetValueOrDefault(ThreadInformationKey);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The values the named destinations are reached from (F.3.10): the catalog's <c>Dests</c> and the <c>Dests</c> name tree of its
+    /// <c>Names</c> dictionary (the dictionary itself, when it is an object of its own, joins alone: not the other name trees it holds).
+    /// </summary>
+    private IEnumerable<CosObject?> NamedDestinationRoots(CosDictionary catalog)
+    {
+        yield return catalog.GetValueOrDefault(DestsKey);
+        if (Resolve(catalog.GetValueOrDefault(NamesKey)) is CosDictionary dictionary)
+        {
+            yield return dictionary.GetValueOrDefault(DestsKey);
+        }
+    }
+
+    /// <summary>
+    /// Takes for a group the objects of <paramref name="category"/> the <paramref name="roots"/> reach through objects of that
+    /// category (never a page or page tree node), that no earlier group took; returns them in the order of <paramref name="part"/>.
+    /// The objects' parts and categories do not change: the group only orders them within their part.
+    /// </summary>
+    private List<CosReference> Claim(IEnumerable<CosObject?> roots, Category category, List<CosReference> part, HashSet<CosReference> claimed, CosObject? alone = null)
+    {
+        var members = new HashSet<CosReference>();
+        var visited = new HashSet<CosReference>();
+        var pending = new Stack<CosObject>();
+        if (alone is CosReference single
+            && _categories.TryGetValue(Canonical(single), out Placement own)
+            && own.Category == category
+            && !claimed.Contains(Canonical(single)))
+        {
+            members.Add(Canonical(single));
+        }
+
+        foreach (CosObject? root in roots)
+        {
+            if (root is not null)
+            {
+                pending.Push(root);
+            }
+        }
+
+        while (pending.TryPop(out CosObject? value))
+        {
+            if (value is CosReference used)
+            {
+                CosReference reference = Canonical(used);
+                if (!visited.Add(reference)
+                    || _pages.Contains(reference)
+                    || _nodes.Contains(reference)
+                    || !_categories.TryGetValue(reference, out Placement placement)
+                    || placement.Category != category
+                    || claimed.Contains(reference))
+                {
+                    continue;
+                }
+
+                members.Add(reference);
+                value = Lookup(reference);
+            }
+
+            switch (value)
+            {
+                case CosArray array:
+                    foreach (CosObject element in array)
+                    {
+                        pending.Push(element);
+                    }
+
+                    break;
+                case CosDictionary or CosStream:
+                    CosDictionary entries = value as CosDictionary ?? ((CosStream)value).Dictionary;
+                    foreach (KeyValuePair<CosName, CosObject> entry in entries)
+                    {
+                        pending.Push(entry.Value);
+                    }
+
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        List<CosReference> ordered = [.. part.Where(members.Contains)];
+        claimed.UnionWith(ordered);
+        return ordered;
     }
 
     /// <summary>One user of objects: a page or its thumbnail (by page index), a trailer or catalog entry (by key), or the catalog.</summary>

@@ -6,7 +6,8 @@ using Broadside.Objects;
 namespace Broadside.Parsing;
 
 /// <summary>
-/// Places the objects of a linearized file's pages and shared object groups from its hint tables, without its main
+/// Places the objects of a linearized file's pages, shared object groups and the groups of its optional hint tables (thumbnails,
+/// outline, threads, named destinations and the others of Table F.2) from its hint tables, without its main
 /// cross-reference section: each page offset hint table entry and each shared object group names a run of consecutively numbered
 /// objects and the byte range they occupy, and each object of the run is found in that range by its <c>N 0 obj</c> header.
 /// </summary>
@@ -25,7 +26,7 @@ namespace Broadside.Parsing;
 /// range is searched once, on the first lookup that falls in it, and the search is a pure function of the file's bytes, so a
 /// search a remote read interrupts (issue #207) is simply repeated.
 /// </para>
-/// <para>ISO 32000-2 Annex F.4.2, Annex F.4.3 and Annex G.4.</para>
+/// <para>ISO 32000-2 Annex F.4.2 to Annex F.4.7, Annex G.3 and Annex G.4.</para>
 /// </remarks>
 internal sealed class HintObjectLocator : IObjectLocator
 {
@@ -95,8 +96,9 @@ internal sealed class HintObjectLocator : IObjectLocator
     }
 
     /// <summary>
-    /// Every page's run but the first page's (whose objects the first-page section lists, F.3.4) and every shared object group, by
-    /// first object number.
+    /// Every page's run but the first page's (whose objects the first-page section lists, F.3.4), every shared object group and every
+    /// group of the optional tables, by first object number. Runs that overlap (only damaged hints make them) leave the objects of
+    /// the overlap to the cross-reference section, because each object is looked for in one run only.
     /// </summary>
     private HintedRange[] ReadRanges()
     {
@@ -115,6 +117,13 @@ internal sealed class HintObjectLocator : IObjectLocator
         foreach (PdfSharedObjectHint group in hints.SharedObjects)
         {
             ranges.Add(new HintedRange(group.FirstObjectNumber, group.ObjectCount, group.Offset, group.Length));
+        }
+
+        // Annex G, G.3: the named destinations, outline, thread information and the other groups of the optional tables (F.4.4 to
+        // F.4.7), so a read of them needs their range and not the main section.
+        foreach ((int first, int count, long offset, long length) in hints.OptionalGroups())
+        {
+            ranges.Add(new HintedRange(first, count, offset, length));
         }
 
         ranges.RemoveAll(range => range.ObjectCount <= 0 || range.Length <= 0);

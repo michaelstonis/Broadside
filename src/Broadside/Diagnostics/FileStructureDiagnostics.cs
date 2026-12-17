@@ -221,6 +221,16 @@ public static class FileStructureDiagnostics
     public static DiagnosticCode LinearizationDropped { get; } = new(nameof(LinearizationDropped), DiagnosticArea.FileStructure, DiagnosticSeverity.Information, "ISO 32000-2 Annex F",
         "An incremental update leaves a linearized file unlinearized, because the length recorded in the linearization dictionary no longer matches the file. This records that the file is no longer linearized.");
 
+    /// <summary>Gets the <c>LinearizationStructureInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 Annex F.3</remarks>
+    public static DiagnosticCode LinearizationStructureInvalid { get; } = new(nameof(LinearizationStructureInvalid), DiagnosticArea.FileStructure, DiagnosticSeverity.Warning, "ISO 32000-2 Annex F.3",
+        "The parts of a linearized file are not numbered or ordered as Annex F requires, or its hint tables disagree with its cross-reference sections. The file is read through its cross-reference sections as usual.");
+
+    /// <summary>Gets the <c>LinearizationHintsOutdated</c> code.</summary>
+    /// <remarks>ISO 32000-2 Annex G.7</remarks>
+    public static DiagnosticCode LinearizationHintsOutdated { get; } = new(nameof(LinearizationHintsOutdated), DiagnosticArea.FileStructure, DiagnosticSeverity.Information, "ISO 32000-2 Annex G.7",
+        "An update appended to a linearized file changes objects its first-page section or hint tables describe, so those hints no longer describe the file. The objects are read through the update's cross-reference section.");
+
     /// <summary>Gets the <c>XrefEntryOffsetInvalid</c> code.</summary>
     /// <remarks>ISO 32000-2 §7.3.10</remarks>
     public static DiagnosticCode XrefEntryOffsetInvalid { get; } = new(nameof(XrefEntryOffsetInvalid), DiagnosticArea.FileStructure, DiagnosticSeverity.Warning, "ISO 32000-2 §7.3.10",
@@ -287,6 +297,8 @@ public static class FileStructureDiagnostics
         LinearizationDictionaryInvalid,
         LinearizationHintsInvalid,
         LinearizationDropped,
+        LinearizationStructureInvalid,
+        LinearizationHintsOutdated,
         XrefEntryOffsetInvalid,
         MissingEndobj,
         ReferenceChainTooDeep,
