@@ -18,6 +18,9 @@ public sealed class PdfSaveOptions
     private PdfStreamCompression _streamCompression = PdfStreamCompression.ChangedStreams;
     private CompressionLevel _compressionLevel = CompressionLevel.Optimal;
 
+    // The PDF/X settings (#671) in one object, made only when a PDF/X option is set, so options that never use PDF/X stay as large as they were.
+    private PrintSettings? _print;
+
     /// <summary>
     /// Gets or sets how the file stores its cross-reference information and objects. The default is
     /// <see cref="PdfCrossReferenceLayout.Table"/>.
@@ -402,26 +405,49 @@ public sealed class PdfSaveOptions
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined level.</exception>
     public PdfXConformance PdfXConformance
     {
-        get;
+        get => _print?.Conformance ?? PdfXConformance.None;
         set
         {
-            field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/X conformance level.");
-            PrintSave = value == PdfXConformance.None ? null : PdfDocument.PdfXSaveSteps;
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/X conformance level.");
+            }
+
+            if (value == PdfXConformance.None && _print is null)
+            {
+                return;
+            }
+
+            _print ??= new PrintSettings();
+            _print.Conformance = value;
+            _print.Steps = value == PdfXConformance.None ? null : PdfDocument.PdfXSaveSteps;
         }
     }
 
     /// <summary>
-    /// The PDF/X save steps when <see cref="PdfXConformance"/> asks for a level, else <see langword="null"/>. Only this setter reaches
+    /// The PDF/X save steps when <see cref="PdfXConformance"/> asks for a level, else <see langword="null"/>. Only that setter reaches
     /// them, so a trimmed app that never sets a PDF/X level leaves the PDF/X checker and writer out.
     /// </summary>
-    internal PrintConformanceSave? PrintSave { get; private set; }
+    internal PrintConformanceSave? PrintSave => _print?.Steps;
 
     /// <summary>
     /// Gets or sets the printing condition a PDF/X save writes as its <c>GTS_PDFX</c> output intent; <see langword="null"/> (the
     /// default) to keep the document's own.
     /// </summary>
     /// <remarks>ISO 32000-2 §14.11.5, Table 401; ISO 15930-4 and ISO 15930-7 (not in the repository).</remarks>
-    public PdfXOutputIntent? PdfXOutputIntent { get; set; }
+    public PdfXOutputIntent? PdfXOutputIntent
+    {
+        get => _print?.OutputIntent;
+        set
+        {
+            if (value is null && _print is null)
+            {
+                return;
+            }
+
+            (_print ??= new PrintSettings()).OutputIntent = value;
+        }
+    }
 
     /// <summary>Sets <see cref="PdfXConformance"/> and <see cref="PdfXOutputIntent"/>.</summary>
     /// <param name="conformance">The PDF/X conformance level, or <see cref="PdfXConformance.None"/>.</param>
@@ -701,5 +727,15 @@ public sealed class PdfSaveOptions
     {
         CompressionLevel = level;
         return this;
+    }
+
+    /// <summary>The PDF/X settings of a save (#671).</summary>
+    private sealed class PrintSettings
+    {
+        public PdfXConformance Conformance { get; set; }
+
+        public PdfXOutputIntent? OutputIntent { get; set; }
+
+        public PrintConformanceSave? Steps { get; set; }
     }
 }
