@@ -141,6 +141,7 @@ Page	PageResourcesMissing	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageResourcesInvalid	Error	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageUserUnitInvalid	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	MeasureInvalid	Warning	ISO 32000-2 §12.9, Tables 265 to 268
+Page	PageTabsInvalid	Warning	ISO 32000-2 §7.7.3.3, §12.5.1
 Saving	VersionRaised	Warning	ISO 32000-2 §7.5.2, §7.7.2 Table 29
 Saving	VersionCeilingExceeded	Error	ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5.6, §7.12
 Saving	ObjectNumberOutOfRange	Warning	ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1
@@ -584,6 +585,7 @@ Form	DefaultAppearanceMissing	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	DefaultAppearanceInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	DefaultAppearanceFontMissing	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	TextCombInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
+Form	RichTextInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonValueStateMismatch	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonValueUnknownState	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonStatesAmbiguous	Warning	ISO 32000-2 §12.7.4, §12.7.5

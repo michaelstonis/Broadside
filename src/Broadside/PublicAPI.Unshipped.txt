@@ -1,4 +1,18 @@
 #nullable enable
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.get -> bool
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.set -> void
+Broadside.Forms.PdfTextField.SetRichValue(string! richText) -> void
+Broadside.PdfPage.GetAnnotationsInTabOrder() -> System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfAnnotation!>!
+Broadside.PdfPage.TabOrder.get -> Broadside.PdfTabOrder
+Broadside.PdfPage.TabOrder.set -> void
+Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Annotations = 4 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Column = 2 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Row = 1 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Structure = 3 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Unspecified = 0 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Widgets = 5 -> Broadside.PdfTabOrder
+static Broadside.Diagnostics.FormDiagnostics.RichTextInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
@@ -42,6 +56,7 @@ Broadside.Structure.PdfStructureElement.Category.get -> Broadside.Structure.PdfS
 Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Objects.CosName! format) -> Broadside.Objects.CosObject?
 Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Structure.PdfStructureNamespace! format) -> Broadside.Objects.CosObject?
 Broadside.Text.TextGlyphFlags.Reversed = 64 -> Broadside.Text.TextGlyphFlags
+static Broadside.Diagnostics.PageDiagnostics.PageTabsInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long

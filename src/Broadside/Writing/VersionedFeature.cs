@@ -133,6 +133,9 @@ internal sealed record VersionedFeature(string Name, string Clause, PdfVersion M
 /// <item><term><see cref="FieldAlternateName"/></term><description>1.3 (§12.7.4.1, Table 226, <c>TU</c>)</description></item>
 /// <item><term><see cref="FieldFlags14"/></term><description>1.4 (Tables 231 and 233: FileSelect, MultiSelect, DoNotSpellCheck, DoNotScroll)</description></item>
 /// <item><term><see cref="FieldFlags15"/></term><description>1.5 (Tables 229, 231 and 233: Comb, RichText, RadiosInUnison, CommitOnSelChange)</description></item>
+/// <item><term><see cref="RichTextValue"/></term><description>1.5 (§12.7.4.3, Table 228, <c>RV</c> and <c>DS</c>)</description></item>
+/// <item><term><see cref="PageTabOrder"/></term><description>1.5 (§7.7.3.3, Table 31, <c>Tabs</c> <c>R</c>, <c>C</c> and <c>S</c>)</description></item>
+/// <item><term><see cref="PageTabOrder20"/></term><description>2.0 (§7.7.3.3, Table 31, <c>Tabs</c> <c>A</c> and <c>W</c>)</description></item>
 /// <item><term><see cref="ByteRangeSignature"/></term><description>1.3 (§12.8.3.1, Table 260, <c>adbe.pkcs7.detached</c>)</description></item>
 /// <item><term><see cref="CadesSignature"/></term><description>2.0 (§12.8.3.4, <c>ETSI.CAdES.detached</c>)</description></item>
 /// <item><term><see cref="LongRsaKeySignature"/></term><description>1.5 (Table 260, RSA keys of 2048 and 4096 bits)</description></item>
@@ -468,6 +471,15 @@ internal static class VersionedFeatures
         "the field flags Comb, RichText, RadiosInUnison or CommitOnSelChange",
         "ISO 32000-2 §12.7.5.2.4, Table 229; §12.7.5.3, Table 231; §12.7.5.4, Table 233",
         Pdf15);
+
+    /// <summary>Gets a field's rich text value and default style (<c>RV</c>, <c>DS</c>): PDF 1.5.</summary>
+    public static VersionedFeature RichTextValue { get; } = new("a field's rich text value (RV, DS)", "ISO 32000-2 §12.7.4.3, Table 228", Pdf15);
+
+    /// <summary>Gets a page's tab order in rows, columns or structure order (<c>Tabs</c> <c>R</c>, <c>C</c>, <c>S</c>): PDF 1.5.</summary>
+    public static VersionedFeature PageTabOrder { get; } = new("a page's tab order (Tabs R, C or S)", "ISO 32000-2 §7.7.3.3, Table 31; §12.5.1", Pdf15);
+
+    /// <summary>Gets a page's tab order in annotations array or widget order (<c>Tabs</c> <c>A</c>, <c>W</c>): PDF 2.0.</summary>
+    public static VersionedFeature PageTabOrder20 { get; } = new("a page's tab order (Tabs A or W)", "ISO 32000-2 §7.7.3.3, Table 31; §12.5.1", Pdf20);
 
     /// <summary>Gets a byte range signature (a signature dictionary with <c>ByteRange</c> and a CMS <c>Contents</c>): PDF 1.3.</summary>
     public static VersionedFeature ByteRangeSignature { get; } = new("a byte range signature (adbe.pkcs7.detached)", "ISO 32000-2 §12.8.3.1, Table 260", new PdfVersion(1, 3));
