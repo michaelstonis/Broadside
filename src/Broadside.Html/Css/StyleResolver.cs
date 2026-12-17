@@ -308,11 +308,8 @@ internal sealed class StyleResolver
             IReadOnlyList<CssComponent>? value = declaration.Value;
             if (CssValues.ContainsVar(value))
             {
-                value = CssValues.Substitute(value, Lookup);
-                if (value is null)
-                {
-                    continue;
-                }
+                // Invalid at computed-value time: the property behaves as 'unset' (CSS Custom Properties Level 1 §3.1).
+                value = CssValues.Substitute(value, Lookup) ?? [CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "unset"))];
             }
 
             if (Longhands.Contains(declaration.Property))

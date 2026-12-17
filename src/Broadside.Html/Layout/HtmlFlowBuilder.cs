@@ -41,6 +41,7 @@ internal sealed class HtmlFlowBuilder
     private double _pending;
     private bool _emitted;
     private bool _pendingImageFallback;
+    private bool _breakPending;
 
     /// <summary>Creates a builder over <paramref name="conversion"/>'s document.</summary>
     public HtmlFlowBuilder(HtmlConversion conversion, StyleResolver resolver, double contentWidth)
@@ -142,8 +143,7 @@ internal sealed class HtmlFlowBuilder
     {
         if (style.BreakBefore == CssBreak.Page && _emitted)
         {
-            container.PageBreak();
-            _pending = 0;
+            _breakPending = true;
         }
 
         if (style.DisplayFallback is { } fallback)
@@ -160,6 +160,7 @@ internal sealed class HtmlFlowBuilder
         switch (element.Name)
         {
             case "hr":
+                BeforeContent(container);
                 RuleElement rule = container.Rule().SpaceBefore(TakePending()).SpaceAfter(0);
                 if (style.UsedBorder(0) > 0)
                 {
@@ -207,10 +208,10 @@ internal sealed class HtmlFlowBuilder
                 break;
         }
 
-        if (style.BreakAfter == CssBreak.Page)
+        if (style.BreakAfter == CssBreak.Page && _emitted)
         {
-            container.PageBreak();
-            _pending = 0;
+            // Written before the next content, so a break after the last block adds no empty page.
+            _breakPending = true;
         }
     }
 
@@ -252,6 +253,7 @@ internal sealed class HtmlFlowBuilder
             return;
         }
 
+        BeforeContent(container);
         if (_pending > 0)
         {
             container.Spacer(TakePending());
@@ -351,6 +353,7 @@ internal sealed class HtmlFlowBuilder
             _pendingImageFallback = false;
         }
 
+        BeforeContent(container);
         ParagraphElement paragraph = level > 0
             ? container.Heading(level, t => Emit(t, segments))
             : container.Paragraph(t => Emit(t, segments));
@@ -366,6 +369,17 @@ internal sealed class HtmlFlowBuilder
         }
 
         Emitted();
+    }
+
+    /// <summary>Writes a page break a block asked for, before the content that follows it.</summary>
+    private void BeforeContent(ContainerBuilder container)
+    {
+        if (_breakPending)
+        {
+            container.PageBreak();
+            _breakPending = false;
+            _pending = 0;
+        }
     }
 
     private double TakePending()
@@ -713,6 +727,7 @@ internal sealed class HtmlFlowBuilder
             return;
         }
 
+        BeforeContent(container);
         double before = TakePending();
         ListElement list = container.List(builder =>
         {
@@ -792,6 +807,7 @@ internal sealed class HtmlFlowBuilder
             return;
         }
 
+        BeforeContent(container);
         double width = !double.IsNaN(style.Width) ? style.Width : !double.IsNaN(style.WidthPercent) ? style.WidthPercent * _contentWidth / 100 : double.NaN;
         double height = style.Height;
         width = double.IsNaN(width) ? width : Math.Clamp(width, 1, 14_400);
@@ -931,6 +947,7 @@ internal sealed class HtmlFlowBuilder
         }
 
         ColumnWidth[] widths = ColumnWidths(columns, rows[0], columnCount);
+        BeforeContent(container);
         double before = TakePending();
         string? id = TakeId();
         HtmlElement? firstCell = rows.SelectMany(static r => r.Elements()).FirstOrDefault(static c => c.Name is "td" or "th");

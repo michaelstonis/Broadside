@@ -451,6 +451,16 @@ internal sealed class HtmlTreeBuilder
                 }
 
                 return;
+            case "address" or "article" or "aside" or "blockquote" or "button" or "center" or "details" or "dialog" or "dir" or "div" or "dl"
+                or "fieldset" or "figcaption" or "figure" or "footer" or "header" or "hgroup" or "listing" or "main" or "menu" or "nav" or "ol"
+                or "pre" or "search" or "section" or "summary" or "ul" or "form" or "dd" or "dt":
+                // §13.2.6.4.7, "an end tag whose tag name is one of": close everything opened inside it.
+                if (HasInScope(name, ScopeKind.Default))
+                {
+                    PopUntil(name);
+                }
+
+                return;
             case "li":
                 if (HasInScope("li", ScopeKind.ListItem))
                 {

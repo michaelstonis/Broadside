@@ -355,9 +355,10 @@ internal static class CssParser
     {
         // @page [name]? [:first | :left | :right | :blank]? (CSS Paged Media Module Level 3 §4.2); named pages are not supported.
         string? pseudo = null;
-        foreach (CssComponent component in prelude)
+        for (int i = 0; i < prelude.Count; i++)
         {
-            if (component.Token.Kind == CssTokenKind.Ident && component.Block == '\0' && !component.IsFunction)
+            CssComponent component = prelude[i];
+            if (component.Token.Kind == CssTokenKind.Ident && component.Block == '\0' && !component.IsFunction && (i == 0 || prelude[i - 1].Token.Kind != CssTokenKind.Colon))
             {
                 context.OnUnsupportedRule?.Invoke("named pages");
                 return;
