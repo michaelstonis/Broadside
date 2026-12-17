@@ -1,5 +1,5 @@
-using Broadside.TestSupport;
 using Broadside.Tests.Writing;
+using Broadside.TestSupport;
 using static Broadside.Office.Docx.Tests.DocxPackageBuilder;
 
 namespace Broadside.Office.Docx.Tests;
