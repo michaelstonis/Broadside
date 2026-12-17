@@ -1,4 +1,4 @@
-# Continuous integration: every pull request, every push to main, nightly on the integration branch and the "Run workflow" button.
+# Continuous integration: every pull request, every push to main, nightly on main and the "Run workflow" button.
 # See .github/workflows/README.md for what each job does, which OS it runs on and what a pull request skips.
 name: CI
 
@@ -6,7 +6,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Nightly on the integration branch (NIGHTLY_BRANCH), everything including the Category=Exhaustive sweeps (issue #587). GitHub
+  # Nightly on main (NIGHTLY_BRANCH; the integration branch spec/33-broadside-v1 is retired, #904), everything including the Category=Exhaustive sweeps (issue #587). GitHub
   # runs schedules from the default branch's copy of this file, so the nightly starts once this file is on main.
   schedule:
     - cron: '37 4 * * *'
@@ -28,8 +28,8 @@ env:
   # Verify must never try to launch a diff tool on a build agent (tests/README.md, "Snapshots").
   DiffEngine_Disabled: true
   # The branch the nightly run checks out, and the ref every job checks out (empty: the event's own commit).
-  NIGHTLY_BRANCH: spec/33-broadside-v1
-  CHECKOUT_REF: ${{ github.event_name == 'schedule' && 'spec/33-broadside-v1' || '' }}
+  NIGHTLY_BRANCH: main
+  CHECKOUT_REF: ${{ github.event_name == 'schedule' && 'main' || '' }}
   # dotnet-affected, which the plan job runs on pull requests (issue #587).
   DOTNET_AFFECTED_VERSION: 7.0.1
 
