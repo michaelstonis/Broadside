@@ -26,3 +26,4 @@ static Broadside.Diagnostics.DocxDiagnostics.DocxNumberingSimplified.get -> Broa
 static Broadside.Diagnostics.DocxDiagnostics.DocxSectionBreakApproximated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.DocxDiagnostics.DocxLinkDropped.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.DocxDiagnostics.DocxTitleMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
