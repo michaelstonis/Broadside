@@ -439,11 +439,15 @@ public sealed class FixedLimitTests
     }
 
     // D7: PdfOptionalContentConfiguration.MaxOrderDepth (32).
-    [Fact]
-    public void Order_arrays_nested_deeper_than_the_limit_are_cut()
+    [Theory]
+    [InlineData(31, 31, false)]
+    [InlineData(32, 32, true)]
+    [InlineData(40, 32, true)]
+    public void Order_arrays_nested_deeper_than_the_limit_are_cut_with_a_warning(int levels, int read, bool cut)
     {
-        // Table 101: an Order array may hold labelled sub-arrays, nested without limit in the file; 32 levels are read.
-        string order = string.Concat(Enumerable.Range(0, 40).Select(level => $"[(L{level}) ")) + "4 0 R" + new string(']', 40);
+        // Table 99: an Order array may hold labelled sub-arrays, nested without limit in the file. The top array and 31 levels below
+        // it are read; a label deeper than that is kept with its members cut, and the cut is reported.
+        string order = string.Concat(Enumerable.Range(0, levels).Select(level => $"[(L{level}) ")) + "4 0 R" + new string(']', levels);
         using PdfDocument document = PdfDocument.Open(OptionalContentPdf.Build($"/OCGs [4 0 R] /D << /Order [{order}] >>", "<< /Type /OCG /Name (A) >>"));
 
         int depth = 0;
@@ -451,12 +455,33 @@ public sealed class FixedLimitTests
         while (level.Count > 0)
         {
             PdfOptionalContentOrderItem item = Assert.Single(level);
+            if (item.Label is null)
+            {
+                break;
+            }
+
             Assert.Equal($"L{depth}", item.Label);
             depth++;
             level = item.Children;
         }
 
-        Assert.Equal(32, depth);
+        Assert.Equal(read, depth);
+        Assert.Equal(cut, document.Diagnostics.Any(static diagnostic => diagnostic.Code == "OptionalContentOrderInvalid"));
+    }
+
+    [Fact]
+    public void An_Order_array_listed_twice_is_read_once_with_a_warning()
+    {
+        // Table 99: the same sub-array named twice (or a cycle) would repeat its groups; the second mention is read as empty.
+        using PdfDocument document = PdfDocument.Open(OptionalContentPdf.Build(
+            "/OCGs [4 0 R] /D << /Order [5 0 R 5 0 R] >>", "<< /Type /OCG /Name (A) >>", "[(Shared) 4 0 R]"));
+
+        IReadOnlyList<PdfOptionalContentOrderItem> order = document.OptionalContent!.DefaultConfiguration.Order;
+
+        Assert.Equal(2, order.Count);
+        Assert.Single(order[0].Children);
+        Assert.Empty(order[1].Children);
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == "OptionalContentOrderInvalid");
     }
 
     // D8: PdfEmbeddedTarget.MaxDepth (64).

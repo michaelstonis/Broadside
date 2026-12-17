@@ -18,11 +18,11 @@ public sealed class FixedLimitRenderingTests
     [Theory]
     [InlineData(150, true)]
     [InlineData(300, false)]
-    public void A_tiling_pattern_paint_that_would_visit_more_tiles_than_the_limit_paints_nothing(int dpi, bool painted)
+    public void A_tiling_pattern_paint_that_would_visit_more_tiles_than_the_limit_paints_nothing_with_a_warning(int dpi, bool painted)
     {
         // ISO 32000-2 §8.7.3.1, Table 74: steps below a pixel are widened to one, so a cell stepped every 0.1 unit over the whole page
         // visits one tile a pixel: 1,275 x 1,650 at 150 DPI, within 2^22, and 2,550 x 3,300 at 300 DPI, past it. That paint draws
-        // nothing rather than spending time per tile.
+        // nothing rather than spending time per tile, and says so.
         using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(
             Encoding.ASCII.GetBytes("/Pattern cs /P0 scn 0 0 612 792 re f"),
             "/Pattern << /P0 5 0 R >>",
@@ -32,6 +32,7 @@ public sealed class FixedLimitRenderingTests
         using Bitmap bitmap = rasterizer.Render(document.Pages[0], new RenderOptions { Dpi = dpi });
 
         Assert.Equal(painted, bitmap.At(bitmap.Width / 2, bitmap.Height / 2) == Red);
+        Assert.Equal(painted ? [] : ["TilingPatternLimitExceeded"], document.Diagnostics.Select(static diagnostic => diagnostic.Code));
     }
 
     // R9: IccColorManagement.CacheCapacity (64).
