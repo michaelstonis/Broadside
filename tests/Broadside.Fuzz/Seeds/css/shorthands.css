@@ -1,0 +1,1 @@
+div { font: italic bold 12px/1.5 'Times New Roman', serif; border: 1px solid rgb(0 0 0 / 50%); background: hsl(120deg 50% 50%); list-style: square inside; text-decoration: underline line-through } p::before { content: 'x' } @keyframes k { from { top: 0 } } td { padding: 1pt 2pt 3pt 4pt; width: 25% }

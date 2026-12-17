@@ -780,6 +780,36 @@ internal sealed class HtmlFlowBuilder
 
     // Images.
 
+    /// <summary>
+    /// The image source of <paramref name="data"/>, or null when it is in no supported format or its data is damaged. The builder
+    /// decodes images only when it lays the document out, where a damaged image would throw, so the image is laid out once on its
+    /// own first (untrusted input).
+    /// </summary>
+    private static ImageSource? Decodable(ReadOnlyMemory<byte> data)
+    {
+        try
+        {
+            ImageSource source = ImageSource.FromBytes(data);
+            bool svg = IsSvg(data.Span);
+            using PdfDocument trial = PdfDocument.Create(builder => builder.Content(c =>
+            {
+                if (svg)
+                {
+                    _ = c.Svg(source, "Image", 10, 10);
+                }
+                else
+                {
+                    _ = c.DecorativeImage(source).Size(10, 10);
+                }
+            }));
+            return source;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException or InsufficientExecutionStackException))
+        {
+            return null;
+        }
+    }
+
     private void Image(ContainerBuilder container, HtmlElement element, ComputedStyle style, ComputedStyle parentStyle)
     {
         string? alt = element.GetAttribute("alt");
@@ -787,13 +817,10 @@ internal sealed class HtmlFlowBuilder
         ImageSource? source = null;
         if (bytes is { } data)
         {
-            try
+            source = Decodable(data);
+            if (source is null)
             {
-                source = ImageSource.FromBytes(data);
-            }
-            catch (ArgumentException)
-            {
-                Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "an image in an unsupported format");
+                Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "an image in an unsupported format or with damaged data");
             }
         }
 
@@ -869,18 +896,19 @@ internal sealed class HtmlFlowBuilder
 
         Emitted();
         _pendingImageFallback = false;
+    }
 
-        static bool IsSvg(ReadOnlySpan<byte> span)
+    /// <summary>Whether <paramref name="span"/> holds SVG markup.</summary>
+    private static bool IsSvg(ReadOnlySpan<byte> span)
+    {
+        int i = 0;
+        while (i < span.Length && i < 1024 && span[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or 0xEF or 0xBB or 0xBF)
         {
-            int i = 0;
-            while (i < span.Length && i < 1024 && span[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or 0xEF or 0xBB or 0xBF)
-            {
-                i++;
-            }
-
-            ReadOnlySpan<byte> rest = span[i..];
-            return rest.StartsWith("<svg"u8) || rest.StartsWith("<?xml"u8) || rest.StartsWith("<!DOCTYPE svg"u8);
+            i++;
         }
+
+        ReadOnlySpan<byte> rest = span[i..];
+        return rest.StartsWith("<svg"u8) || rest.StartsWith("<?xml"u8) || rest.StartsWith("<!DOCTYPE svg"u8);
     }
 
     // Tables.

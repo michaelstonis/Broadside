@@ -30,6 +30,5 @@ const Broadside.Html.HtmlOptions.DefaultMaxElements = 100000 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxInputLength = 16777216 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxNestingDepth = 256 -> int
 static Broadside.Html.HtmlConverter.AppendPages(Broadside.PdfDocument! document, string! html, Broadside.Html.HtmlOptions? options = null) -> void
-static Broadside.Html.HtmlConverter.Create(System.IO.Stream! html, Broadside.Html.HtmlOptions? options) -> Broadside.PdfDocument!
 static Broadside.Html.HtmlConverter.Create(string! html, Broadside.Html.HtmlOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
 static Broadside.Html.HtmlOptions.Default.get -> Broadside.Html.HtmlOptions!

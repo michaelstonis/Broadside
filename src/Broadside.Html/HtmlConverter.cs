@@ -44,22 +44,6 @@ public static class HtmlConverter
     }
 
     /// <summary>
-    /// Writes a new document from the HTML in <paramref name="html"/>, decoded as UTF-8 unless a byte order mark says UTF-16.
-    /// </summary>
-    /// <param name="html">The stream; read to its end, not closed.</param>
-    /// <param name="options">The conversion options, or null for <see cref="HtmlOptions.Default"/>.</param>
-    /// <returns>The document, ready to save; dispose it when done.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="html"/> is null.</exception>
-    /// <remarks>HTML Standard §13.2.3 (the input byte stream), limited to the byte order mark and UTF-8.</remarks>
-    public static PdfDocument Create(Stream html, HtmlOptions? options)
-    {
-        ArgumentNullException.ThrowIfNull(html);
-        using var buffer = new MemoryStream();
-        html.CopyTo(buffer);
-        return Create(ResourceLoader.Decode(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)), options);
-    }
-
-    /// <summary>
     /// Lays <paramref name="html"/> out on new pages after the last page of <paramref name="document"/>, under its existing structure.
     /// Its title, language and other metadata are kept.
     /// </summary>

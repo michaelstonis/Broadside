@@ -176,6 +176,7 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 | `Broadside.Layout` | The document builder |
 | `Broadside.Layout.Hyphenation` | Hyphenation patterns for 59 languages, for the document builder |
 | `Broadside.Layout.Charts` | Accessible bar, line, area, pie and scatter charts for the document builder |
+| `Broadside.Html` | HTML and CSS templates (invoices, receipts, statements, letters) to tagged PDF through a managed print-subset engine |
 | `Broadside.Signatures.TrustedLists` | EU trusted lists (ETSI TS 119 612) for signature validation |
 | `Broadside.Signatures.EuTrust` | The EU list of trusted lists' signing-certificate digests from the Official Journal, for `Broadside.Signatures.TrustedLists` |
 | `Broadside.AI` | Summaries, questions with page citations and embeddings through the `IChatClient` and `IEmbeddingGenerator` you configure |

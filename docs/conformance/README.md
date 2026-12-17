@@ -12,6 +12,7 @@ One file per specification. One row per clause. Status is one of `not started`, 
 | [iso-ts-32005.md](./iso-ts-32005.md) | ISO/TS 32005:2023 PDF 1.7 and 2.0 structure namespace inclusion |
 | [wtpdf-1.0.md](./wtpdf-1.0.md) | Well-Tagged PDF 1.0 |
 | [pdf-declarations.md](./pdf-declarations.md) | PDF Declarations |
+| [css-2.1.md](./css-2.1.md) | CSS 2.1, the print subset `Broadside.Html` applies (with Selectors Level 3 and CSS Paged Media Module Level 3) |
 | [pdf20-an001.md](./pdf20-an001.md) | Application Note 001 Black Point Compensation |
 | [pdf20-an002.md](./pdf20-an002.md) | Application Note 002 Associated Files |
 | [pdf20-an003.md](./pdf20-an003.md) | Application Note 003 Object Metadata Locations |

@@ -9,7 +9,7 @@ namespace Broadside.Html.Layout;
 /// the page counters, on every page and on the first.
 /// </summary>
 /// <remarks>
-/// CSS Paged Media Module Level 3 §4.1 (the @page rule), §4.2.2 (<c>:first</c>), §5 (page-margin boxes: <c>top-left</c>,
+/// CSS 2.1 §13.2 (page boxes) and CSS Paged Media Module Level 3 §4.1 (the @page rule), §4.2.2 (<c>:first</c>), §5 (page-margin boxes: <c>top-left</c>,
 /// <c>top-center</c>, <c>top-right</c>, <c>bottom-left</c>, <c>bottom-center</c>, <c>bottom-right</c>), §6.1 (the <c>page</c> and
 /// <c>pages</c> counters) and §7.1 (<c>size</c>). Margin boxes on the sides and corners, and the <c>:left</c>, <c>:right</c> and
 /// <c>:blank</c> selectors, are reported as unsupported.

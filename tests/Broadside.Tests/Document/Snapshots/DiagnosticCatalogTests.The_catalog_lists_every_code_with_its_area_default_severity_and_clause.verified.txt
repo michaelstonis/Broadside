@@ -646,6 +646,12 @@ Layout	FootnoteSplit	Information	ISO 32000-2 §7.7.3.3
 Layout	VerticalBlockRotated	Information	ISO 32000-2 §14.8.5.4.2
 Layout	LinkAreaEmpty	Information	ISO 32000-2 §12.5.6.5
 Layout	TableHeaderNotRepeated	Information	ISO 32000-2 §14.8.2.2
+Layout	HtmlCssPropertyUnsupported	Information	CSS 2.1 §4.2
+Layout	HtmlCssRuleUnsupported	Information	Selectors Level 3 §12
+Layout	HtmlElementIgnored	Information	HTML Standard §13.2
+Layout	HtmlLayoutFallback	Warning	CSS 2.1 §9.2.4
+Layout	HtmlResourceNotLoaded	Warning	CSS Values and Units Level 3 §3.4
+Layout	HtmlInputLimitExceeded	Warning	HTML Standard §13.2
 Redaction	RedactionImageRemovedWhole	Warning	ISO 32000-2 §8.9.5
 Redaction	RedactionTextRemovedWhole	Warning	ISO 32000-2 §9.4.3
 Redaction	RedactionFormRemovedWhole	Warning	ISO 32000-2 §8.10.1

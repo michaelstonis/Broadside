@@ -99,6 +99,18 @@ public sealed class HtmlConversionTests
     }
 
     [Fact]
+    public void A_damaged_image_is_reported_and_its_alt_text_stands_in()
+    {
+        // The PNG signature and an IHDR chunk whose CRC does not match (found by the html fuzz target).
+        string damaged = "data:image/png;base64," + System.Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 1, 2, 3, 4]);
+
+        using PdfDocument document = Convert($"<img src='{damaged}' alt='Logo'><img src='data:image/svg+xml,%3Csvg%3E%3Cbroken'>");
+
+        Assert.Contains("Logo", TextOf(document), StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("damaged", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Nothing_is_loaded_without_a_resolver_and_the_alt_text_stands_in()
     {
         using PdfDocument document = Convert("<link rel=stylesheet href=s.css><img src='https://example.com/a.png' alt='Logo'><p style=\"background: url(x.png)\">x</p>");
@@ -238,15 +250,6 @@ public sealed class HtmlConversionTests
         Assert.Empty(Broadside.Tests.Writing.VeraPdf.FailedRules(Save(document), "ua2"));
     }
 
-    [Fact]
-    public void A_stream_is_read_as_UTF_8()
-    {
-        using var stream = new MemoryStream("<title>Café</title><p>x"u8.ToArray());
-
-        using PdfDocument document = HtmlConverter.Create(stream, null);
-
-        Assert.Equal("Café", document.Properties.Title);
-    }
 
     internal const string InvoiceHtml = """
         <!DOCTYPE html>
