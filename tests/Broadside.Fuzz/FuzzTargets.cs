@@ -37,6 +37,8 @@ internal static class FuzzTargets
         ["alto"] = "*.alto.xml",
         ["svg"] = "*.svg",
         ["svg-css"] = "*.svg",
+        ["woff"] = "*.woff",
+        ["woff2"] = "*.woff2",
     };
 
     /// <summary>The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format (Markdown, issue #645).</summary>
@@ -99,6 +101,8 @@ internal static class FuzzTargets
         ["xmp-xml"] = XmpXmlTarget.Target,
         ["svg"] = SvgTargets.Svg,
         ["svg-css"] = SvgTargets.Css,
+        ["woff"] = WebFontTargets.Woff,
+        ["woff2"] = WebFontTargets.Woff2,
         ["fdf-import"] = FormDataTarget.Fdf,
         ["xfdf-import"] = FormDataTarget.Xfdf,
         ["xfa-datasets"] = XfaDatasetsTarget.Target,

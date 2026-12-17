@@ -1,0 +1,17 @@
+# WOFF File Format 1.0 (W3C Recommendation)
+
+Conformance map for decoding WOFF 1.0 web fonts to the sfnt font programs they wrap (`WebFont.Decode`, issue #979), which the TrueType and CFF parsers then read and `PdfDocument.EmbedFont` embeds. Broadside decodes WOFF; it does not write it. Clause titles are from the W3C Recommendation at https://www.w3.org/TR/WOFF/; `Specs/` holds no copy.
+
+| Clause | Title | Status | Implementing types | Tests | Notes |
+|---|---|---|---|---|---|
+| 1 | Introduction | n/a | | | Introductory text |
+| 2 | General Requirements | done | `WebFont`, `WoffDecoder` | `Broadside.Tests.Fonts.WebFontTests.WOFF_header_deviations_are_repaired_with_diagnostics_and_throw_in_strict_mode` | A user agent rejects an invalid file; reading is lenient instead (ADR 0005) and records each deviation as a `WebFontDiagnostics` code, and strict mode throws, which is the rejection. Exposing the decoded font only to the document that loaded it is user agent behavior. |
+| 3 | Overall File Structure | done | `WoffDecoder` | `Broadside.Tests.Fonts.WebFontTests.WOFF_entries_outside_the_file_or_compressed_to_more_than_their_length_are_left_out`, `Broadside.Tests.Fonts.WebFontTests.Every_truncation_of_the_corpus_web_fonts_decodes_without_throwing` | Tables outside the file are left out and overlapping tables recorded (`WebFontDirectoryInvalid`); bytes between or after blocks are ignored. |
+| 4 | WOFF Header | done | `WoffDecoder`, `WebFont` | `Broadside.Tests.Fonts.WebFontTests.WOFF_header_deviations_are_repaired_with_diagnostics_and_throw_in_strict_mode`, `Broadside.Tests.Fonts.WebFontTests.Detect_reads_the_signature`, `Broadside.Tests.Fonts.WebFontTests.Data_that_is_not_a_web_font_decodes_to_nothing_with_a_diagnostic` | A wrong `length`, `reserved` or `totalSfntSize` is `WebFontHeaderInvalid` and ignored; the version fields are not read. |
+| 5 | Table Directory | done | `WoffDecoder`, `SfntWriter` | `Broadside.Tests.Fonts.WebFontTests.A_WOFF_file_decodes_to_its_source_font_byte_for_byte`, `Broadside.Tests.Fonts.WebFontTests.WOFF_entries_outside_the_file_or_compressed_to_more_than_their_length_are_left_out` | The sfnt directory is rebuilt in ascending tag order with `searchRange`, `entrySelector`, `rangeShift`, recomputed checksums and `head.checkSumAdjustment`, tables 4-byte aligned: `web-font-composite.woff` decodes to `web-font-composite.ttf` byte for byte. `origChecksum` is not verified. |
+| 6 | Font Data Tables | done | `WoffDecoder` | `Broadside.Tests.Fonts.WebFontTests.A_damaged_zlib_table_is_left_out`, `Broadside.Tests.Fonts.WebFontTests.A_WOFF_table_declaring_more_than_its_zlib_data_can_hold_is_not_inflated`, `Broadside.Tests.Fonts.WebFontTests.A_web_font_declaring_more_than_the_limit_is_not_decoded` | zlib (RFC 1950) through `ZLibStream`. A table that does not decompress to `origLength` is `WebFontTableInvalid`; a declared length beyond what deflate can expand to, or a total beyond `FontProgramContext.MaxDecodedWebFontLength` (64 MiB), is refused before it is allocated. |
+| 7 | Extended Metadata Block | n/a | | | For a user agent to show to users, which it may ignore; decoding the font does not read it. |
+| 8 | Private Data Block | n/a | | | Data for the font vendor that user agents ignore. |
+| Appendix A | Extended Metadata Examples | n/a | | | Informative |
+| Appendix B | Media Type Registration | n/a | | | Informative; the HTML converter loads fonts by content, not media type. |
+| Appendix C | Changes | n/a | | | Informative |

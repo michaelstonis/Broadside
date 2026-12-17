@@ -432,6 +432,7 @@ Content	ContentFormInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentFormCycle	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentNestedLengthExceeded	Warning	ISO 32000-2 §8.10.1
 Content	ContentTextClipGlyphLimitExceeded	Warning	ISO 32000-2 §9.3.6
+Content	ContentTextClipPointLimitExceeded	Warning	ISO 32000-2 §9.3.6
 Content	ContentFormCopied	Information	ISO 32000-2 §8.10.1
 Content	ContentInlineImageLengthMissing	Information	ISO 32000-2 §8.9.7
 Content	ContentPropertiesMissing	Warning	ISO 32000-2 §14.6
@@ -672,3 +673,9 @@ TextEdit	TextEditReplacementTextRemoved	Warning	ISO 32000-2 §14.9.4
 TextEdit	TextEditToUnicodeExtended	Warning	ISO 32000-2 §9.10.3
 TextEdit	TextEditMatchNotLocated	Warning	ISO 32000-2 §9.4.3
 TextEdit	TextEditNotEncodable	Warning	ISO 32000-2 §9.4.3
+WebFont	WebFontHeaderInvalid	Warning	WOFF File Format 1.0 §4; WOFF File Format 2.0 §3.2
+WebFont	WebFontDirectoryInvalid	Warning	WOFF File Format 1.0 §5; WOFF File Format 2.0 §4.1, §4.2
+WebFont	WebFontTableInvalid	Warning	WOFF File Format 1.0 §5, §6; WOFF File Format 2.0 §5
+WebFont	WebFontTransformInvalid	Warning	WOFF File Format 2.0 §5.1, §5.3, §5.4
+WebFont	WebFontTooLarge	Error	WOFF File Format 1.0 §6; WOFF File Format 2.0 Appendix C
+WebFont	WebFontInvalid	Error	WOFF File Format 1.0 §3, §4; WOFF File Format 2.0 §3, §4
