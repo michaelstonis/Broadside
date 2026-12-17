@@ -118,4 +118,26 @@ internal readonly record struct DisplayListKey(
     int MaxNestingDepth,
     long MaxNestedContentLength,
     bool TransientFieldAppearances = false,
-    bool RedactionPreview = false);
+    bool RedactionPreview = false)
+{
+    /// <summary>
+    /// Compares field by field, the page first. A viewer looks its list up for every tile it draws, and the equality the compiler writes
+    /// for a record goes through a default comparer for each field.
+    /// </summary>
+    /// <param name="other">The other key.</param>
+    /// <returns>Whether both name the same list.</returns>
+    public bool Equals(DisplayListKey other) =>
+        ReferenceEquals(Page, other.Page)
+        && Layers == other.Layers
+        && Intent == other.Intent
+        && MaxOperands == other.MaxOperands
+        && MaxSaveDepth == other.MaxSaveDepth
+        && MaxNestingDepth == other.MaxNestingDepth
+        && MaxNestedContentLength == other.MaxNestedContentLength
+        && TransientFieldAppearances == other.TransientFieldAppearances
+        && RedactionPreview == other.RedactionPreview;
+
+    /// <summary>Hashes what tells a document's kept lists apart in practice; the limits, nearly always the defaults, are only compared.</summary>
+    /// <returns>The hash code.</returns>
+    public override int GetHashCode() => (((RuntimeHelpers.GetHashCode(Page) * 397) ^ (int)Layers) * 397) ^ (int)Intent;
+}
