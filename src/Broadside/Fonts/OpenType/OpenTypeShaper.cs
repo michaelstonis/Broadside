@@ -36,7 +36,7 @@ internal static class OpenTypeShaper
         GlyphBuffer buffer = GlyphBuffer.Rent();
         try
         {
-            ShapePlan plan = Run(font, text, shaping, buffer, out bool rightToLeft);
+            ShapePlan plan = Run(font, text, shaping, buffer, out bool rightToLeft, out bool substitutionExhausted);
             int count = buffer.Length;
             var glyphs = new CanvasGlyph[count];
             for (int index = 0; index < count; index++)
@@ -45,7 +45,12 @@ internal static class OpenTypeShaper
                 buffer[index].XAdvance = glyphs[index].Width;
             }
 
-            Position(font, text, plan, buffer, rightToLeft);
+            Position(font, text, plan, buffer, rightToLeft, out bool positioningExhausted);
+            if (substitutionExhausted || positioningExhausted)
+            {
+                ReportExhausted(font, substitutionExhausted);
+            }
+
             var shaped = new ShapedGlyph[count];
             var ordered = new CanvasGlyph[count];
             for (int index = 0; index < count; index++)
@@ -71,13 +76,18 @@ internal static class OpenTypeShaper
         GlyphBuffer buffer = GlyphBuffer.Rent();
         try
         {
-            ShapePlan plan = Run(font, text, shaping, buffer, out bool rightToLeft);
+            ShapePlan plan = Run(font, text, shaping, buffer, out bool rightToLeft, out bool substitutionExhausted);
             for (int index = 0; index < buffer.Length; index++)
             {
                 buffer[index].XAdvance = Resolve(font, text, buffer[index]).Width;
             }
 
-            Position(font, text, plan, buffer, rightToLeft);
+            Position(font, text, plan, buffer, rightToLeft, out bool positioningExhausted);
+            if (substitutionExhausted || positioningExhausted)
+            {
+                ReportExhausted(font, substitutionExhausted);
+            }
+
             double units = 0;
             for (int index = 0; index < buffer.Length; index++)
             {
@@ -95,10 +105,12 @@ internal static class OpenTypeShaper
     /// <summary>
     /// The positioning step, in logical order after substitution, on glyphs whose <see cref="ShapingGlyph.XAdvance"/> holds their
     /// width: the font's <c>GPOS</c> lookups for the plan's features, then legacy pair kerning when the plan asks for it (the font's
-    /// own pairs, or its <c>kern</c> table). Marks are skipped as kerning partners.
+    /// own pairs, or its <c>kern</c> table). Marks are skipped as kerning partners. <paramref name="exhausted"/> tells whether the
+    /// <c>GPOS</c> lookups ran out of the run's work budget.
     /// </summary>
-    internal static void Position(PdfCanvasFont font, ReadOnlySpan<char> text, ShapePlan plan, GlyphBuffer buffer, bool rightToLeft)
+    internal static void Position(PdfCanvasFont font, ReadOnlySpan<char> text, ShapePlan plan, GlyphBuffer buffer, bool rightToLeft, out bool exhausted)
     {
+        exhausted = false;
         if (font.WritingMode == WritingMode.Vertical)
         {
             // GPOS and kern adjust horizontal advances; vertical positioning (vkrn, vpal) is not applied: glyphs advance by W2.
@@ -108,7 +120,7 @@ internal static class OpenTypeShaper
         OpenTypeLayout? layout = font.OpenTypeLayout;
         if (layout?.Gpos is { } gpos && plan.Positioning.Length > 0)
         {
-            ApplyPositioning(gpos, layout.Gdef, layout.Scale, plan.Positioning, buffer, rightToLeft);
+            ApplyPositioning(gpos, layout.Gdef, layout.Scale, plan.Positioning, buffer, rightToLeft, out exhausted);
         }
 
         if (!plan.Kerning || (layout is not null && layout.Kern is null))
@@ -139,7 +151,11 @@ internal static class OpenTypeShaper
     /// Applies <c>GPOS</c> lookups to a run whose advances hold the glyph widths, then resolves mark and cursive attachments; returns
     /// how many contextual rules and lookup records the lookups examined, all within the run's budget.
     /// </summary>
-    internal static int ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft)
+    internal static int ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft) =>
+        ApplyPositioning(gpos, gdef, scale, steps, buffer, rightToLeft, out _);
+
+    /// <summary>As the overload without <paramref name="exhausted"/>, which tells whether the lookups ran out of the run's budget.</summary>
+    internal static int ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft, out bool exhausted)
     {
         // 512 steps per glyph and lookup: every rule and record a contextual lookup examines is charged (issue #989), and long runs of
         // the most complex fonts at hand used at most a third of it (Noto Sans Myanmar; Noto Nastaliq Urdu 7%).
@@ -151,12 +167,17 @@ internal static class OpenTypeShaper
         }
 
         LayoutApplier.Finish(buffer, rightToLeft);
+        exhausted = applier.Exhausted;
         return applier.Steps;
     }
 
-    /// <summary>Fills <paramref name="buffer"/> with the glyphs of <paramref name="text"/> and applies the plan's substitutions; the glyphs stay in logical order.</summary>
-    internal static ShapePlan Run(PdfCanvasFont font, ReadOnlySpan<char> text, TextShaping shaping, GlyphBuffer buffer, out bool rightToLeft)
+    /// <summary>
+    /// Fills <paramref name="buffer"/> with the glyphs of <paramref name="text"/> and applies the plan's substitutions; the glyphs stay
+    /// in logical order. <paramref name="exhausted"/> tells whether the <c>GSUB</c> lookups ran out of the run's work budget.
+    /// </summary>
+    internal static ShapePlan Run(PdfCanvasFont font, ReadOnlySpan<char> text, TextShaping shaping, GlyphBuffer buffer, out bool rightToLeft, out bool exhausted)
     {
+        exhausted = false;
         if (font.WritingMode == WritingMode.Vertical && !shaping.Features.ContainsKey("vert"))
         {
             // Vertical text takes the vertical forms of punctuation and brackets (OpenType vert and vrt2) unless the caller says otherwise.
@@ -211,7 +232,24 @@ internal static class OpenTypeShaper
             }
         }
 
+        exhausted = applier.Exhausted;
         return plan;
+    }
+
+    /// <summary>
+    /// Reports through the font's document that a run's lookups ran out of the work budget (issue #991): the text is shaped only in
+    /// part, the lookups the budget did not reach left unapplied. Called once per run (or kerned pair), after its work, so shaping
+    /// itself does no more than test a flag; the sink keeps one such diagnostic per font.
+    /// </summary>
+    /// <exception cref="Diagnostics.DiagnosticException">The document is strict.</exception>
+    internal static void ReportExhausted(PdfCanvasFont font, bool substitution)
+    {
+        string tables = substitution ? "GSUB" : "GPOS";
+        font.Document.DiagnosticSink.Report(
+            Diagnostics.FontDiagnostics.ShapingBudgetExhausted,
+            Diagnostics.DiagnosticSeverity.Warning,
+            $"Shaping text with the font's {tables} lookups ran out of the run's work budget; the text is shaped in part, the lookups, glyphs and rules the budget did not reach left unapplied.",
+            objectReference: font.Reference);
     }
 
     /// <summary>The script tag of the first letter of a recognised script in <paramref name="text"/>, or 0.</summary>

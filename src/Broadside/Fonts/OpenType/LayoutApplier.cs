@@ -65,6 +65,9 @@ internal ref partial struct LayoutApplier
     /// </summary>
     public readonly int Steps => _steps;
 
+    /// <summary>Gets whether the budget ran out, so that later lookups, glyphs or rules were not applied (issue #991).</summary>
+    public readonly bool Exhausted => _budget <= 0;
+
     /// <summary>Applies lookup <paramref name="lookupIndex"/> across the run to every glyph with a bit of <paramref name="mask"/>.</summary>
     public void Apply(int lookupIndex, uint mask)
     {

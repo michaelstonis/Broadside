@@ -126,8 +126,21 @@ internal sealed class ColorCanvasFont : PdfCanvasFont
     internal override OpenType.OpenTypeLayout? OpenTypeLayout => _state.Layout;
 
     /// <inheritdoc/>
-    internal override int GetKerning(in CanvasGlyph left, in CanvasGlyph right) =>
-        _state.Layout is { } layout ? (int)Math.Round(layout.PairAdjustment(left.Key, right.Key)) : 0;
+    internal override int GetKerning(in CanvasGlyph left, in CanvasGlyph right)
+    {
+        if (_state.Layout is not { } layout)
+        {
+            return 0;
+        }
+
+        double adjustment = layout.PairAdjustment(left.Key, right.Key, out bool exhausted);
+        if (exhausted)
+        {
+            OpenType.OpenTypeShaper.ReportExhausted(this, substitution: false);
+        }
+
+        return (int)Math.Round(adjustment);
+    }
 
     /// <inheritdoc/>
     internal override string DescribeUnencodable(Rune character, int index) =>

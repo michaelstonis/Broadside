@@ -96,6 +96,20 @@ public static class PositioningTestFont
         return gpos.Script("DFLT", features).Script("latn", features).Script("arab", features).Script("hebr", features).Build();
     }
 
+    /// <summary>
+    /// A GPOS table whose <c>dist</c> feature (on whatever the kerning) is one context positioning lookup (type 7, format 3) covering "a" with
+    /// <paramref name="records"/> records that all name a sequence index past its one-glyph input: each is examined and charged to
+    /// the run's work budget (issues #989, #991), so enough of them exhaust it.
+    /// </summary>
+    public static byte[] ExhaustingGpos(int records)
+    {
+        var gpos = new GsubBuilder();
+        (int, int)[] unusable = [.. Enumerable.Repeat((1, 0), records)];
+        int context = gpos.Lookup(7, 0, GsubBuilder.ContextCoverages([[Letter('a')]], unusable));
+        int[] features = [gpos.Feature("dist", context)];
+        return gpos.Script("DFLT", features).Script("latn", features).Build();
+    }
+
     /// <summary>The program's GSUB table: the f_i ligature and the Arabic initial and final forms of beh.</summary>
     public static byte[] Gsub()
     {

@@ -1,3 +1,4 @@
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Layout.Flow;
 using Broadside.TestSupport;
@@ -35,6 +36,23 @@ public sealed class ShapingFlowTests
         using PdfDocument reopened = LayOut("office", TextShaping.Default.WithFeature("liga", false), out TextPage text, out _);
         Assert.Equal(6, text.Glyphs.Count);
         Assert.Equal("office", text.Text.Trim());
+    }
+
+    [Fact]
+    public void A_paragraph_whose_font_runs_out_of_the_shaping_budget_is_laid_out_and_the_document_reports_it()
+    {
+        // Issue #991: measuring and showing the paragraph's runs shape them through the font, which reports to its document.
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages.RemoveAt(0);
+        PdfCanvasFont font = document.EmbedTrueTypeFont(PositioningTestFont.Build(PositioningTestFont.ExhaustingGpos(12_000)));
+        var flow = new FlowDocument(new PageSetup(200, 400, new PageMargins(36, 36, 36, 36)));
+        flow.Add(new Paragraph("aaa aa aaaa", new ParagraphStyle(font, 10)));
+
+        flow.Render(document);
+
+        Assert.Single(document.Pages);
+        Diagnostic diagnostic = Assert.Single(document.Diagnostics, diagnostic => diagnostic.Kind == FontDiagnostics.ShapingBudgetExhausted);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
     private static PdfDocument LayOut(string paragraph, TextShaping shaping, out TextPage text, out double right)
