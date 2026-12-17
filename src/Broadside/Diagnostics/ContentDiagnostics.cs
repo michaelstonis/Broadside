@@ -56,6 +56,11 @@ public static class ContentDiagnostics
     public static DiagnosticCode ContentTextClipGlyphLimitExceeded { get; } = new(nameof(ContentTextClipGlyphLimitExceeded), DiagnosticArea.Content, DiagnosticSeverity.Warning, "ISO 32000-2 §9.3.6",
         "The text objects of a run have added 262,144 glyphs to the clipping path; further glyphs shown in a clipping rendering mode are painted as their mode says but do not clip.");
 
+    /// <summary>Gets the <c>ContentTextClipPointLimitExceeded</c> code.</summary>
+    /// <remarks>ISO 32000-2 §9.3.6</remarks>
+    public static DiagnosticCode ContentTextClipPointLimitExceeded { get; } = new(nameof(ContentTextClipPointLimitExceeded), DiagnosticArea.Content, DiagnosticSeverity.Warning, "ISO 32000-2 §9.3.6",
+        "The text clips of a display list have added 1,048,576 glyph outline points to the clipping path; further glyphs shown in a clipping rendering mode are painted as their mode says but do not clip.");
+
     /// <summary>Gets the <c>ContentFormCopied</c> code: a form XObject was copied so that an edit inside it leaves its other uses as they were.</summary>
     /// <remarks>ISO 32000-2 §8.10.1</remarks>
     public static DiagnosticCode ContentFormCopied { get; } = new(nameof(ContentFormCopied), DiagnosticArea.Content, DiagnosticSeverity.Information, "ISO 32000-2 §8.10.1",
@@ -179,6 +184,7 @@ public static class ContentDiagnostics
         ContentFormCycle,
         ContentNestedLengthExceeded,
         ContentTextClipGlyphLimitExceeded,
+        ContentTextClipPointLimitExceeded,
         ContentFormCopied,
         ContentInlineImageLengthMissing,
         ContentPropertiesMissing,

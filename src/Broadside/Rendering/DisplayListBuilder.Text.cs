@@ -163,7 +163,7 @@ internal sealed partial class DisplayListBuilder
             Matrix toUser = program.FontMatrix * Matrix.CreateScale(glyph.HorizontalScale, 1) * glyph.TextMatrix;
             _textClipVerbCount = 0;
             _textClipPointCount = 0;
-            AppendTextClipOutline(glyph.Outline, stroke ? toUser : Matrix.Identity);
+            AppendGlyphOutline(glyph.Outline, stroke ? toUser : Matrix.Identity);
             if (_textClipVerbCount == 0)
             {
                 continue;

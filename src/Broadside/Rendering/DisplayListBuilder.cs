@@ -118,6 +118,9 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
     public void Reset()
     {
         SharedNestedContentLength = null;
+        _textClipPointTotal = 0;
+        _textClipPointsSpent = false;
+        _textClipPointsReported = false;
         _operationCount = 0;
         _transformCount = 0;
         _current = Matrix.Identity;

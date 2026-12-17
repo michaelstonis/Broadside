@@ -594,9 +594,17 @@ internal sealed class ScanlineRasterizer : IDisposable
         return true;
     }
 
+    /// <summary>Gets or sets the render's work budget, which counts each shape's cells (a stroke's pieces) once, as they are sorted (issue #992).</summary>
+    public RenderWork? Work { get; set; }
+
     /// <summary>Sorts the cells by row, then column.</summary>
     private void Sort()
     {
+        if (!_sorted)
+        {
+            Work?.AddCells(_count);
+        }
+
         Resolve();
         if (!_sorted)
         {
