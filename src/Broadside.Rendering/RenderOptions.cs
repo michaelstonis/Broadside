@@ -38,6 +38,7 @@ public sealed class RenderOptions
     private double _scale = 1;
     private int _rotation;
     private double _imageSamplesPerPixel = DefaultImageSamplesPerPixel;
+    private long _maxNestedContentLength = Content.ContentOptions.DefaultMaxNestedContentLength;
 
     /// <summary>Gets or sets device pixels per unit of default user space (before <c>UserUnit</c>): 1 is 72 DPI, 2 is 144 DPI.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number greater than zero.</exception>
@@ -292,6 +293,38 @@ public sealed class RenderOptions
     public RenderOptions WithOptionalContentState(PdfOptionalContentState? state)
     {
         OptionalContentState = state;
+        return this;
+    }
+
+    /// <summary>
+    /// Gets or sets how much nested content (forms, tiling pattern cells, Type 3 glyph descriptions, soft masks and appearances) the
+    /// display-list build of a page render may run, as <see cref="Content.ContentOptions.MaxNestedContentLength"/> does;
+    /// <see cref="Content.ContentOptions.DefaultMaxNestedContentLength"/> (64 MiB) by default.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §8.10.1. A form runs again at every <c>Do</c>, so a small file can make a page run its whole budget; lower it to
+    /// render untrusted files in less time and memory. Past it the further nested streams are not run, with one
+    /// <c>ContentNestedLengthExceeded</c> diagnostic. The software rasterizer's page renders (<see cref="SoftwareRasterizer"/>)
+    /// build with it; a display list built by the caller has the limit of the <see cref="Content.ContentOptions"/> it was built with.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public long MaxNestedContentLength
+    {
+        get => _maxNestedContentLength;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _maxNestedContentLength = value;
+        }
+    }
+
+    /// <summary>Sets <see cref="MaxNestedContentLength"/>.</summary>
+    /// <param name="maxNestedContentLength">The nested content a page render's build may run, in bytes.</param>
+    /// <returns>This instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public RenderOptions WithMaxNestedContentLength(long maxNestedContentLength)
+    {
+        MaxNestedContentLength = maxNestedContentLength;
         return this;
     }
 

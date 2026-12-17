@@ -1,1 +1,4 @@
 #nullable enable
+Broadside.Rendering.RenderOptions.MaxNestedContentLength.get -> long
+Broadside.Rendering.RenderOptions.MaxNestedContentLength.set -> void
+Broadside.Rendering.RenderOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.RenderOptions!
