@@ -54,3 +54,4 @@ static Broadside.Diagnostics.FileStructureDiagnostics.LinearizationStructureInva
 Broadside.PdfLinearization.OutdatedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
 Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

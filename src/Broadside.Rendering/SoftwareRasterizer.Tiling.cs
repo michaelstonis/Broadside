@@ -159,6 +159,7 @@ public sealed partial class SoftwareRasterizer
             Backend child = _cellBackend ??= new Backend();
             child.UseGlyphsOf(this);
             child.Begin(_document!, _cellBitmap, cellMatrix * Matrix.CreateTranslation(-box.Left, -box.Top), box.Width, box.Height, preview: false, _antiAliasing);
+            child.UseWork(_work);
             child._pixelModel = _pixelModel;
             try
             {

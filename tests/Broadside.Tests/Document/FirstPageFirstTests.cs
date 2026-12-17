@@ -153,6 +153,28 @@ public sealed class FirstPageFirstTests
         Assert.Empty(remote.Diagnostics);
     }
 
+    [Theory]
+    [InlineData(PdfCrossReferenceLayout.Table)]
+    [InlineData(PdfCrossReferenceLayout.Stream)]
+    public async Task Only_a_remote_read_starts_from_the_first_page_section(PdfCrossReferenceLayout layout)
+    {
+        // Annex G, G.2: a remote read starts from the first-page section whenever it reads; a local read starts from the end of the
+        // file, and with its startxref keyword damaged, from a scan. The two may then read a damaged file differently, so the fuzz
+        // harness tells them apart by this (issue #989, fuzz round 7).
+        (byte[] file, _) = LargeLinearized(layout);
+        int keyword = Encoding.Latin1.GetString(file).LastIndexOf("startxref", StringComparison.Ordinal);
+        file[keyword + 1] = (byte)'X';
+        using PdfDocument local = await PdfDocument.OpenAsync(file, TestContext.Current.CancellationToken);
+        using var server = new RangeServer(file);
+        using HttpClient client = server.CreateClient();
+
+        using PdfDocument remote = await PdfDocument.OpenAsync(client, FileUri, new PdfOptions().WithSynchronousRangeFetch(true), TestContext.Current.CancellationToken);
+
+        Assert.False(local.StartedFromFirstPageSection);
+        Assert.True(remote.StartedFromFirstPageSection);
+        Assert.Equal(local.Pages.Count, remote.Pages.Count);
+    }
+
     [Fact]
     public async Task Hints_that_do_not_locate_the_pages_open_with_a_diagnostic_and_the_pages_of_the_page_tree()
     {
