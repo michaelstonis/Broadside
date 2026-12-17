@@ -14,6 +14,12 @@ public sealed class StrokeRenderingTests
     private static readonly Rgba White = new(255, 255, 255, 255);
     private static readonly Rgba Black = new(0, 0, 0, 255);
 
+    /// <summary>The circles <see cref="A_huge_pen_on_a_huge_curve_adds_no_more_edges_than_the_page_has"/> strokes.</summary>
+    private const int HugeCircles = 300;
+
+    /// <summary>The glyphs <see cref="StrokedGlyphEdges"/> draws.</summary>
+    private const int StrokedGlyphs = 6000;
+
     [Fact]
     public void A_butt_capped_line_covers_exactly_the_rectangle_along_it()
     {
@@ -330,59 +336,52 @@ public sealed class StrokeRenderingTests
     }
 
     [Fact]
-    public void A_huge_pen_on_a_huge_curve_strokes_in_a_bounded_time()
+    public void A_huge_pen_on_a_huge_curve_adds_no_more_edges_than_the_page_has()
     {
         // Issue #620 (fuzz run on 1.1.0-rc.1, rasterize and rasterize-page timeouts): a pen 10^12 wide joins the thousand
         // flattened pieces of each curve with arcs of a thousand segments, eight million edges per circle, all but none of them far
-        // off the page. The arcs whose region misses the page are drawn as chords, which change no pixel: the band covers the page.
-        var content = new StringBuilder("1 j 1000000000000 w ");
-        for (int i = 0; i < 300; i++)
+        // off the page, about 20 seconds for the input. The band covers the page, so each circle is drawn as the page.
+        var content = new StringBuilder("1 0 0 -1 0 792 cm 1 j 1000000000000 w ");
+        for (int i = 0; i < HugeCircles; i++)
         {
             content.Append(HugeCircle(1e6, 300, 400)).Append(" S ");
         }
 
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        using Bitmap bitmap = Render(content.ToString());
-        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
+        using var rasterizer = new SoftwareRasterizer();
+        using Bitmap bitmap = rasterizer.Render(document.Pages[0]);
 
         Assert.Equal(Black, bitmap.At(0, 0));
         Assert.Equal(Black, bitmap.At(300, 400));
         Assert.Equal(Black, bitmap.At(bitmap.Width - 1, bitmap.Height - 1));
 
-        // Before the fix this took about 20 seconds; after it, well under one. The bound leaves room for a CI runner busy with the
-        // parallel test collections, which took 6.6 seconds once.
-        Assert.True(elapsed < TimeSpan.FromSeconds(15), $"Stroking took {elapsed}.");
+        // The cost is counted, not timed: a clock on a runner busy with the parallel test collections says little about the
+        // stroker (issue #839). A circle costs the four edges of the page; with neither shortcut (CoverStrokedAreas, CullStrokeRuns)
+        // it costs twenty thousand.
+        Assert.InRange(rasterizer.EdgesScanned, 1, 4L * HugeCircles);
     }
 
     [Fact]
-    public void Thousands_of_glyphs_stroked_with_a_pen_wider_than_the_bitmap_render_in_a_bounded_time()
+    public void Thousands_of_glyphs_stroked_with_a_pen_wider_than_the_bitmap_each_add_only_the_edges_of_the_bitmap()
     {
         // Issue #620 (second fuzz run on 1.1.0-rc.1, rasterize timeout): text rendering mode 6 (fill, stroke, clip) with a pen 4050
         // units wide under a CTM that scales by 2500, so each glyph's stroke is millions of pixels wide and covers the 48-pixel bitmap.
         // Every glyph's outline still put hundreds of edges through the bitmap (the inner offsets of its flattened curves, turning
         // through each vertex), about a millisecond per glyph, eleven seconds for the input. A stroke that covers the whole bitmap is
         // now drawn as the bitmap.
-        var content = new StringBuilder("2500 0 0 2500 0 0 cm 4050 w BT /F1 5 Tf 6 Tr -1 -1 Td ");
-        for (int i = 0; i < 6000; i++)
-        {
-            content.Append("0 0 Td (O) Tj ");
-        }
-
-        content.Append("ET");
-        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
-        DisplayList list = document.Pages[0].CreateDisplayList();
-        using var rasterizer = new SoftwareRasterizer();
         using var bitmap = new Bitmap(48, 48);
-
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        rasterizer.Render(list, bitmap, new Matrix(0, -0.0625, -0.0625, 0, 48, 48));
-        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+        long stroked = StrokedGlyphEdges(textRenderingMode: 6, bitmap);
 
         Assert.Equal(Black, bitmap.At(0, 0));
         Assert.Equal(Black, bitmap.At(47, 47));
 
-        // Before the fix this took about 6 seconds here; after it, under half a second. The bound leaves room for a busy CI runner.
-        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+        // The cost is counted, not timed: a clock on a runner busy with the parallel test collections says little about the
+        // stroker, and this one failed there at 4.6 seconds against a bound of 4 for a paint that takes a tenth of one (issue
+        // #839). Mode 4 (fill, clip) is the same text without its strokes, so the difference is what the strokes cost: the four
+        // edges of the bitmap for each glyph, where the outline of each cost five hundred.
+        using var unstrokedBitmap = new Bitmap(48, 48);
+        long unstroked = StrokedGlyphEdges(textRenderingMode: 4, unstrokedBitmap);
+        Assert.InRange(stroked - unstroked, 1, 4L * StrokedGlyphs);
     }
 
     [Theory]
@@ -571,6 +570,27 @@ public sealed class StrokeRenderingTests
     }
 
     /// <summary>A circle of radius <paramref name="r"/> whose leftmost point is (<paramref name="x"/>, <paramref name="y"/>), as four cubics.</summary>
+    /// <summary>
+    /// Renders <see cref="StrokedGlyphs"/> glyphs in a text rendering mode with a pen wider than the bitmap, and returns the number
+    /// of edges the paints gave the scan converter.
+    /// </summary>
+    private static long StrokedGlyphEdges(int textRenderingMode, Bitmap bitmap)
+    {
+        var content = new StringBuilder(
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"2500 0 0 2500 0 0 cm 4050 w BT /F1 5 Tf {textRenderingMode} Tr -1 -1 Td "));
+        for (int i = 0; i < StrokedGlyphs; i++)
+        {
+            content.Append("0 0 Td (O) Tj ");
+        }
+
+        content.Append("ET");
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString())));
+        DisplayList list = document.Pages[0].CreateDisplayList();
+        using var rasterizer = new SoftwareRasterizer();
+        rasterizer.Render(list, bitmap, new Matrix(0, -0.0625, -0.0625, 0, 48, 48));
+        return rasterizer.EdgesScanned;
+    }
+
     private static string HugeCircle(double r, double x, double y)
     {
         double cx = x + r;

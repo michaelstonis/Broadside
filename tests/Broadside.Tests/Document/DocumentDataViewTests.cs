@@ -207,14 +207,14 @@ public sealed class DocumentDataViewTests
     [Fact]
     public void An_image_and_a_form_xobject_read_their_measure_and_point_data()
     {
-        const string Geo = "/Measure << /Type /Measure /Subtype /GEO /GCS << /Type /GEOGCS /EPSG 4326 >> /GPTS [0 0 0 1 1 1 1 0] >> "
+        const string geo = "/Measure << /Type /Measure /Subtype /GEO /GCS << /Type /GEOGCS /EPSG 4326 >> /GPTS [0 0 0 1 1 1 1 0] >> "
             + "/PtData << /Type /PtData /Subtype /Cloud /Names [/LAT /LON] /XPTS [[1 2]] >>";
         byte[] file = new TestPdf().Build(
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 4 0 R /Fm1 5 0 R >> >> >>",
-            "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode " + Geo + " /Length 3 >>\nstream\n80>\nendstream",
-            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /PieceInfo << /BRDS_App << /LastModified (D:20240102030405Z) >> >> /LastModified (D:20240102030405Z) " + Geo + " /Length 0 >>\nstream\n\nendstream");
+            "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode " + geo + " /Length 3 >>\nstream\n80>\nendstream",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /PieceInfo << /BRDS_App << /LastModified (D:20240102030405Z) >> >> /LastModified (D:20240102030405Z) " + geo + " /Length 0 >>\nstream\n\nendstream");
         using PdfDocument document = PdfDocument.Open(file, Strict);
 
         PdfImage image = Assert.IsType<PdfImage>(document.GetImage(new CosReference(4, 0)));

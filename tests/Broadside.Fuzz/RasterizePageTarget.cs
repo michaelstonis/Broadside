@@ -25,7 +25,9 @@ internal static class RasterizePageTarget
 
     // Small limits keep a mutated image, stream or mesh from costing gigabytes.
     private static readonly PdfEngine Engine = new(new PdfOptions().WithMaxImagePixels(1 << 16).WithMaxDecodedLength(1 << 20).WithMaxMeshVertices(1 << 14).WithDisplayListCacheBudget(0));
-    private static readonly Content.ContentOptions Options = new();
+    // Forms that paint each other many times run at most 1 MiB of nested content, like the 1 MiB stream limit: at the 64 MiB default a
+    // 120 KB file of text and inline images in such forms takes seconds per list and over a gigabyte of memory (fifth 1.1.0-rc.1 run).
+    private static readonly Content.ContentOptions Options = new Content.ContentOptions().WithMaxNestedContentLength(1 << 20);
 
     public static void Target(ReadOnlySpan<byte> data)
     {
