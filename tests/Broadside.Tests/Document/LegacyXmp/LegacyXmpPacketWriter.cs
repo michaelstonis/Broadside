@@ -44,6 +44,7 @@ internal static class LegacyXmpPacketWriter
         ["http://www.aiim.org/pdfa/ns/schema#"] = "pdfaSchema",
         ["http://www.aiim.org/pdfa/ns/property#"] = "pdfaProperty",
         ["urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"] = "fx",
+        ["http://www.npes.org/pdfx/ns/id/"] = "pdfxid",
     };
 
     /// <summary>Writes the packet.</summary>

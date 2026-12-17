@@ -4,7 +4,7 @@ title: "Accessibility and conformance"
 
 # Accessibility and conformance
 
-This guide writes accessible PDF/UA files, tags existing files automatically, validates any file against PDF/UA or PDF/A without saving it, writes and converts PDF/A files for long-term archiving (PDF/A-1 to PDF/A-4, level A and PDF/A-4e included), and attaches Factur-X and ZUGFeRD e-invoices. The code comes from the [`AccessibilityConformance`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/AccessibilityConformance) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and validates each against its profile with [veraPDF](https://verapdf.org), the PDF Association's reference validator.
+This guide writes accessible PDF/UA files, tags existing files automatically, validates any file against PDF/UA or PDF/A without saving it, writes and converts PDF/A files for long-term archiving (PDF/A-1 to PDF/A-4, level A and PDF/A-4e included), attaches Factur-X and ZUGFeRD e-invoices, and writes and validates PDF/X-1a and PDF/X-4 files for print. The code comes from the [`AccessibilityConformance`](https://github.com/michaelstonis/Broadside/tree/main/samples/guides/AccessibilityConformance) sample; CI builds and runs it on every change, checks its files with `qpdf --check`, and validates each against its profile with [veraPDF](https://verapdf.org), the PDF Association's reference validator.
 
 A save that claims a profile checks the rules it can before it claims anything. A rule the file breaks is recorded as a `PdfANonConformant` or `PdfUANonConformant` diagnostic, naming the rule, and the file is then saved without the claim, never with a false one. In strict mode the save throws instead.
 
@@ -265,3 +265,41 @@ Console.WriteLine($"Left to a full validator: {string.Join(", ", validation.Rule
 The rules are those a PDF/A save checks, cited by veraPDF rule identifier, and the file is checked as it is: its header and binary comment, its trailer `ID`, encryption, the bytes after `%%EOF`, its output intents and its XMP identification. Every repair the parser made while reading is a violation, so a damaged file is never reported conformant: a wrong stream `Length` breaks rule 6.1.7.1-1, and a repair without a veraPDF rule of its own (a cross-reference table rebuilt by scanning) is reported under the ISO 32000-2 clause it breaks, as `ISO 32000-2 7.5.5-1`. An encrypted file reports the encryption rule and is still checked. `RulesNotChecked` lists the veraPDF rules left to a full validator such as veraPDF, so you know what the result does not cover. Validation is a read: it never throws for a non-conforming file and may run while other threads render the document.
 
 Conformance: [ISO 19005-2 (PDF/A-2)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-19005-2.md), [ISO 19005-3 (PDF/A-3)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-19005-3.md) and [ISO 19005-4 (PDF/A-4)](https://github.com/michaelstonis/Broadside/blob/main/docs/conformance/iso-19005-4.md), by veraPDF rule.
+
+## Writing PDF/X
+
+Print production exchanges files as PDF/X. `WithPdfXConformance` takes the level and the printing condition, written as the file's `GTS_PDFX` output intent: PDF/X-1a:2003 for CMYK and spot colour without transparency (PDF 1.4 at most), PDF/X-4 for ICC colour, transparency and layers (PDF 1.6 or 1.7). PDF/X-4 always needs the press's ICC output profile in `DestinationProfile`; PDF/X-1a needs one only for a condition that is not in the ICC registry. Broadside bundles no profile.
+
+<!-- snippet: samples/guides/AccessibilityConformance/Program.cs#pdfx-write -->
+```csharp
+using PdfDocument document = PdfDocument.Create();
+document.Properties.Title = "Spring catalog";
+PdfPage page = document.Pages[0];
+page.TrimBox = new PdfRectangle(36, 36, 576, 756); // the finished size; printers want a trim (or art) box on every page
+page.BleedBox = new PdfRectangle(27, 27, 585, 765);
+using (PdfCanvas canvas = page.CreateCanvas())
+{
+    canvas.SetFillColor(PdfColor.FromCmyk(0, 0.6f, 1, 0)); // PDF/X-1a: CMYK, gray and spot colour only
+    canvas.Rectangle(27, 600, 558, 165);
+    canvas.Fill();
+}
+
+// A registered printing condition needs no profile for PDF/X-1a; PDF/X-4 always needs the press's ICC output profile
+// (DestinationProfile = File.ReadAllBytes("press.icc")).
+var press = new PdfXOutputIntent { OutputConditionIdentifier = "FOGRA39", OutputCondition = "Coated FOGRA39" };
+document.Save("catalog-pdfx1a.pdf", new PdfSaveOptions().WithPdfXConformance(PdfXConformance.PdfX1a2003, press));
+
+using PdfDocument printed = PdfDocument.Open("catalog-pdfx1a.pdf");
+PdfXValidation validation = printed.ValidatePdfX(); // the level the file claims (GTS_PDFXVersion)
+foreach (PdfXRuleViolation violation in validation.Violations)
+{
+    Console.WriteLine($"Rule {violation.Rule}: {violation.Message}");
+}
+```
+<!-- endsnippet -->
+
+The save first checks the document and changes nothing: every page has a `TrimBox` or an `ArtBox` (not both) inside its `BleedBox` and `MediaBox`, every font is embedded, nothing is encrypted, there are no PostScript XObjects, no JavaScript and no actions other than navigation, and the version fits the level. PDF/X-1a also forbids DeviceRGB, ICC-based and Lab colour, transparency, JBIG2 and JPEG 2000; PDF/X-4 requires DeviceRGB or DeviceCMYK to match the output profile, or a default colour space. A rule the file breaks is a `PdfXNonConformant` diagnostic, and the file is saved without the output intent and identification (`PdfXNotIdentified`); strict mode throws. Colour is never converted: convert it first with `ConvertColors`.
+
+A conformant save writes the output intent (sharing the profile with a PDF/A output intent of the same save), `GTS_PDFXVersion` and `Trapped` (`True` or `False`, never `Unknown`) in the document information dictionary, and for PDF/X-4 `pdfxid:GTS_PDFXVersion` in the XMP metadata. PDF/X combines with PDF/A-1, PDF/A-2 and PDF/A-3: both checks run and the version is the lower of the two ceilings. PDF/A allows only one output profile, so a PDF/X save of a file that claims PDF/A and keeps an output intent with a different profile is refused (rule output-intent-6) and the file stays valid PDF/A; save it with the same profile. `ValidatePdfX` checks any file without saving it, against the level it claims or the one you pass; `RulesNotChecked` names the rule groups it leaves out, such as annotation placement and halftones.
+
+ISO 15930 (PDF/X) is not in the repository: the rules follow the Ghent Workgroup's public descriptions and are not checked against the ISO text, and there is no open reference validator to test them with.

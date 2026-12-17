@@ -323,6 +323,11 @@ internal sealed partial class PdfAChecker
         readMode?.Invoke(checker);
         checker.CheckFile(options);
         checker.CheckOutputIntents();
+        if (readMode is null && options.PdfXConformance != PdfXConformance.None && options.PdfXOutputIntent is { DestinationProfile: { Length: >= 20 } profile })
+        {
+            checker.CheckPdfXOutputIntent(profile);
+        }
+
         checker.CheckCatalog();
         foreach (PdfPage page in document.Pages)
         {
@@ -503,6 +508,32 @@ internal sealed partial class PdfAChecker
                 Report("6.2.2-1", string.Create(CultureInfo.InvariantCulture, $"the output intents' destination profile is ICC version {(data.Length < 9 ? 0 : data[8])}; PDF/A-1 needs one below version 3"), renumber: false);
             }
         }
+    }
+
+    /// <summary>
+    /// The output intent a PDF/X save writes alongside (issue #671). It goes in first, replacing the document's own <c>GTS_PDFX</c>
+    /// intents, and every other intent with a destination profile must then share its profile (6.2.3-2): the save shares a
+    /// byte-identical one, so an intent the document keeps with a different profile breaks the rule. Otherwise the PDF/A output
+    /// intent shares the PDF/X profile, whose colour space the device colour checks then use.
+    /// </summary>
+    private void CheckPdfXOutputIntent(ReadOnlyMemory<byte> profile)
+    {
+        if (Resolve(_document.Catalog.GetValueOrDefault(OutputIntents)) is CosArray intents)
+        {
+            foreach (CosObject item in intents)
+            {
+                if (Resolve(item) is CosDictionary intent
+                    && Resolve(intent.GetValueOrDefault(S)) is not CosName { Value: "GTS_PDFX" }
+                    && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream kept
+                    && !_document.DecodeStream(kept).Span.SequenceEqual(profile.Span))
+                {
+                    Report("6.2.3-2", "the PDF/X output intent's destination profile differs from that of an output intent the document keeps", item as CosReference);
+                    return;
+                }
+            }
+        }
+
+        _outputSpace = System.Text.Encoding.ASCII.GetString(profile.Span[16..20]);
     }
 
     private void CheckCatalog()
