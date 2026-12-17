@@ -242,6 +242,49 @@ public sealed class PdfARulesFromVeraPdfTests
         Assert.DoesNotContain("6.1.7.2-1", Rules(document, PdfAConformance.PdfA2b));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_conversion_removes_a_crypt_filter_that_is_identity_by_default(bool chained)
+    {
+        using PdfDocument created = PdfDocument.Create();
+        CosObject filter = chained ? new CosArray([new CosName("Crypt"), new CosName("ASCIIHexDecode")]) : new CosName("Crypt");
+        CosReference reference = created.AddObject(new CosStream(new CosDictionary { [new CosName("Filter")] = filter }, (chained ? "64617461>"u8 : "data"u8).ToArray()));
+        created.Catalog[new CosName("Kept")] = reference;
+        using PdfDocument document = Reopen(created);
+        Assert.Contains("6.1.7.2-1", Rules(document, PdfAConformance.PdfA2b));
+
+        PdfAConversion conversion = document.ConvertToPdfA(PdfAConformance.PdfA2b);
+
+        Assert.DoesNotContain(conversion.Violations, violation => violation.Rule == "6.1.7.2-1");
+        Assert.Contains(conversion.Changes, item => item.Contains("Identity Crypt filters", StringComparison.Ordinal));
+        var stream = (CosStream)document.Resolve(document.Catalog[new CosName("Kept")]);
+        CosObject? kept = stream.Dictionary.GetValueOrDefault(new CosName("Filter"));
+        if (chained)
+        {
+            Assert.Equal(["ASCIIHexDecode"], ((CosArray)kept!).Select(item => ((CosName)item).Value));
+        }
+        else
+        {
+            Assert.Null(kept);
+        }
+
+        Assert.Equal("data"u8.ToArray(), document.DecodeStream(stream).ToArray());
+    }
+
+    [Fact]
+    public void A_non_symbolic_true_type_font_whose_differences_name_notdef_is_allowed()
+    {
+        using PdfDocument document = PdfDocument.Create();
+        AddTrueTypeFont(document, symbolic: false, new CosDictionary
+        {
+            [new CosName("BaseEncoding")] = new CosName("WinAnsiEncoding"),
+            [new CosName("Differences")] = new CosArray([new CosInteger(65), new CosName(".notdef"), new CosName("A")]),
+        }, (3, 1));
+
+        Assert.DoesNotContain("6.2.11.6-2", Rules(document, PdfAConformance.PdfA2b));
+    }
+
     [Fact]
     public void A_type_5_halftone_with_a_default_component_and_primary_components_without_transfer_functions_is_allowed()
     {

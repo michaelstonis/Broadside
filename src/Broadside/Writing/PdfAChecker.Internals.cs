@@ -271,8 +271,10 @@ internal sealed partial class PdfAChecker
                 CosDictionary dictionary => NameOf(dictionary, BaseEncoding),
                 _ => null,
             };
+            // veraPDF's glyph list has a .notdef entry, so a Differences naming .notdef passes.
             bool unicode = encoding is not CosDictionary withDifferences || Resolve(withDifferences.GetValueOrDefault(Differences)) is not CosArray differences
-                || differences.All(item => Resolve(item) is not CosName glyph || AdobeGlyphList.TryGetUnicode(glyph.Value, zapfDingbats: false, out _));
+                || differences.All(item => Resolve(item) is not CosName glyph || glyph.Value == ".notdef"
+                    || AdobeGlyphList.TryGetUnicode(glyph.Value, zapfDingbats: false, out _));
             if (encodingName is not ("MacRomanEncoding" or "WinAnsiEncoding") || !unicode)
             {
                 Report("6.2.11.6-2", encodingName is "MacRomanEncoding" or "WinAnsiEncoding"
