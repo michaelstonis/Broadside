@@ -49,6 +49,7 @@ pdf-date                    ^src/Broadside/(Objects|Structure)/|^src/Broadside/[
 structure-tree              ^src/Broadside/Structure/
 layout-detection            ^src/Broadside/(Text|Structure)/
 table-detection             ^src/Broadside/(Text|Structure)/
+office-export               ^src/Broadside\.Office/|^src/Broadside/(Layout|Text)/
 figure-detection            ^src/Broadside/(Text|Structure|Graphics)/
 function-*                  ^src/Broadside/(Graphics|Numerics)/
 optional-content            ^src/Broadside/[^/]*OptionalContent[^/]*\.cs$|^src/Broadside/(Content|Rendering)/

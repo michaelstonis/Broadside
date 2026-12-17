@@ -179,6 +179,7 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 | `Broadside.Signatures.TrustedLists` | EU trusted lists (ETSI TS 119 612) for signature validation |
 | `Broadside.Signatures.EuTrust` | The EU list of trusted lists' signing-certificate digests from the Official Journal, for `Broadside.Signatures.TrustedLists` |
 | `Broadside.AI` | Summaries, questions with page citations and embeddings through the `IChatClient` and `IEmbeddingGenerator` you configure |
+| `Broadside.Office` | Word (DOCX) and Excel (XLSX) export of a PDF's headings, paragraphs, lists, tables and figures |
 | `Broadside.Viewer` | The shared engine behind every viewer control |
 | `Broadside.Viewer.*` | The viewer controls listed above |
 
