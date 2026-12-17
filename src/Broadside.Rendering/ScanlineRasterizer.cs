@@ -99,6 +99,13 @@ internal sealed class ScanlineRasterizer : IDisposable
     /// </summary>
     public long EdgesAdded { get; private set; }
 
+    /// <summary>
+    /// Gets the number of cells and pieces every shape of this scan converter kept for its sweep, the entries it sorts and walks:
+    /// what an edge costs once it reaches the area, counted for the same tests as <see cref="EdgesAdded"/>. Edges summed rather than
+    /// kept, such as a union shape's edges on the left border (<see cref="AddBorderPiece"/>), add at most one a row.
+    /// </summary>
+    public long PiecesKept { get; private set; }
+
     /// <summary>Gets the width of the area the shape is clipped to, in pixels.</summary>
     public int Width => _width;
 
@@ -850,6 +857,7 @@ internal sealed class ScanlineRasterizer : IDisposable
         _keys[_count] = ((long)row << 32) | (uint)column;
         _pieces[_count] = new Piece((float)(y0 - row), (float)(y1 - row), (float)(x0 - column), (float)((x1 - x0) / (y1 - y0)));
         _count++;
+        PiecesKept++;
     }
 
     /// <summary>
@@ -889,6 +897,7 @@ internal sealed class ScanlineRasterizer : IDisposable
             _keys[_count] = (long)row << 32;
             _pieces[_count] = default;
             _count++;
+            PiecesKept++;
         }
 
         // As the piece's Cross would: its heights kept relative to the row in single precision, its part in each sample line.
@@ -1475,6 +1484,7 @@ internal sealed class ScanlineRasterizer : IDisposable
         _keys[_count] = ((long)y << 32) | (uint)x;
         _cells[_count] = new Cell { Cover = cover, Area = area };
         _count++;
+        PiecesKept++;
         _lastX = x;
         _lastY = y;
     }
