@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 
 namespace Broadside.Rendering;
@@ -66,6 +67,15 @@ public sealed partial class SoftwareRasterizer
             UseShape(stroke: false);
         }
 
+        /// <summary>Records that a paint of <paramref name="pattern"/> passed a tiling limit and painted nothing: the cut is recorded, not silent.</summary>
+        private void ReportTilingLimit(PdfTilingPattern pattern, string limit) =>
+            _document?.ReportDiagnostic(new Diagnostic(
+                ShadingDiagnostics.TilingPatternLimitExceeded.Name,
+                DiagnosticSeverity.Warning,
+                $"A paint with the tiling pattern would need {limit} at this resolution (ISO 32000-2 §8.7.3.1); the paint draws nothing.",
+                null,
+                pattern.Reference));
+
         /// <summary>Paints the shape in the scan converter with the pattern's tiles.</summary>
         private void PaintTiling(in DisplayTilingPattern pattern, FillRule rule, Compositor compositor, bool overprint)
         {
@@ -80,10 +90,28 @@ public sealed partial class SoftwareRasterizer
                 Math.Max(Math.Max(top, clipTop), 0),
                 Math.Min(Math.Min(right, clipRight), _width),
                 Math.Min(Math.Min(bottom, clipBottom), _height));
-            if (area.IsEmpty
-                || !TilingLayout.TryCreate(pattern.Pattern, pattern.Matrix * _device, area, out TilingLayout layout)
-                || !layout.TryGetCellBox(area, out PixelBox cell))
+            if (area.IsEmpty)
             {
+                return;
+            }
+
+            if (!TilingLayout.TryCreate(pattern.Pattern, pattern.Matrix * _device, area, out TilingLayout layout, out bool tooManyTiles))
+            {
+                if (tooManyTiles)
+                {
+                    ReportTilingLimit(pattern.Pattern, $"more than {MaxTiles} tiles");
+                }
+
+                return;
+            }
+
+            if (!layout.TryGetCellBox(area, out PixelBox cell, out bool cellTooLarge))
+            {
+                if (cellTooLarge)
+                {
+                    ReportTilingLimit(pattern.Pattern, $"a cell of more than {MaxCellPixels} pixels");
+                }
+
                 return;
             }
 
@@ -282,9 +310,11 @@ public sealed partial class SoftwareRasterizer
         /// <param name="toDevice">Pattern space to device pixels.</param>
         /// <param name="area">The device pixels the paint can reach.</param>
         /// <param name="layout">The layout.</param>
-        public static bool TryCreate(PdfTilingPattern pattern, in Matrix toDevice, PixelBox area, out TilingLayout layout)
+        /// <param name="tooManyTiles">Whether the paint failed only because it would visit more than <see cref="MaxTiles"/> tiles.</param>
+        public static bool TryCreate(PdfTilingPattern pattern, in Matrix toDevice, PixelBox area, out TilingLayout layout, out bool tooManyTiles)
         {
             layout = default;
+            tooManyTiles = false;
             double xStep = pattern.XStep;
             double yStep = pattern.YStep;
             Matrix m = toDevice;
@@ -387,6 +417,7 @@ public sealed partial class SoftwareRasterizer
             jMax = Math.Ceiling(jMax) + 1;
             if (!double.IsFinite(iMin + iMax + jMin + jMax) || (iMax - iMin + 1) * (jMax - jMin + 1) > MaxTiles)
             {
+                tooManyTiles = double.IsFinite(iMin + iMax + jMin + jMax);
                 return false;
             }
 
@@ -437,9 +468,10 @@ public sealed partial class SoftwareRasterizer
         /// Returns the part of the origin cell's device box that some tile shows inside <paramref name="area"/>: what the cell bitmap
         /// has to cover. False when no tile reaches the area or that part is too large to render.
         /// </summary>
-        public bool TryGetCellBox(PixelBox area, out PixelBox box)
+        public bool TryGetCellBox(PixelBox area, out PixelBox box, out bool tooLarge)
         {
             box = default;
+            tooLarge = false;
             long minX = long.MaxValue;
             long maxX = long.MinValue;
             long minY = long.MaxValue;
@@ -471,6 +503,7 @@ public sealed partial class SoftwareRasterizer
             if (left >= right || top >= bottom || (right - left) * (bottom - top) > MaxCellPixels
                 || left < int.MinValue / 2 || right > int.MaxValue / 2 || top < int.MinValue / 2 || bottom > int.MaxValue / 2)
             {
+                tooLarge = left < right && top < bottom;
                 return false;
             }
 

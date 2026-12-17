@@ -278,6 +278,7 @@ Codes of `OptionalContentDiagnostics`, reported under `DiagnosticArea.OptionalCo
 | `VisibilityExpressionInvalid` | Warning | ISO 32000-2 §8.11 | An optional content visibility expression is malformed; the invalid part is ignored when visibility is evaluated. |
 | `VisibilityPolicyInvalid` | Warning | ISO 32000-2 §8.11 | A membership dictionary has a visibility policy that is not AllOn, AnyOn, AnyOff or AllOff; AnyOn is used. |
 | `OptionalContentInlineProperties` | Warning | ISO 32000-2 §8.11 | An OC marked-content section carries an inline property list instead of a named resource; the property list is honored. |
+| `OptionalContentOrderInvalid` | Warning | ISO 32000-2 §8.11.4.3, Table 99 | The Order array of a configuration nests deeper than 32 levels, or contains an array a second time; the deeper levels are cut and the repeated array is read once. |
 
 ### File specification
 
@@ -719,6 +720,7 @@ Codes of `ShadingDiagnostics`, reported under `DiagnosticArea.Shading`.
 | `ContentShadingMissing` | Warning | ISO 32000-2 §8.7.4.2, §8.7.3 | An sh operator names a shading that is not in the resources Shading dictionary; nothing is painted. |
 | `ContentPatternRecursion` | Warning | ISO 32000-2 §8.7.4.2, §8.7.3 | A tiling pattern cell paints with the same pattern, directly or through other patterns or forms; the inner cell is left empty. |
 | `ContentNestingTooDeep` | Warning | ISO 32000-2 §8.7.4.2, §8.7.3 | Form XObjects, patterns, Type 3 glyphs or soft masks nest deeper than the limit; the innermost one is not run. |
+| `TilingPatternLimitExceeded` | Warning | ISO 32000-2 §8.7.3.1 | A paint with a tiling pattern would visit more than 2^22 tiles, or render more than 2^26 pixels of its cell, at the rendering resolution; the paint draws nothing. |
 
 ### Action
 

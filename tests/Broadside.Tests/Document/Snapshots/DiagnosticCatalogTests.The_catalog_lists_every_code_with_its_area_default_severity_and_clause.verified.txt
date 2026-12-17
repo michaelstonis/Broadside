@@ -194,6 +194,7 @@ OptionalContent	OptionalContentGroupOnAndOff	Warning	ISO 32000-2 §8.11
 OptionalContent	VisibilityExpressionInvalid	Warning	ISO 32000-2 §8.11
 OptionalContent	VisibilityPolicyInvalid	Warning	ISO 32000-2 §8.11
 OptionalContent	OptionalContentInlineProperties	Warning	ISO 32000-2 §8.11
+OptionalContent	OptionalContentOrderInvalid	Warning	ISO 32000-2 §8.11.4.3, Table 99
 FileSpecification	FileSpecificationInvalid	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
 FileSpecification	EmbeddedFileMissing	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
 FileSpecification	EmbeddedFileSubtypeMissing	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
@@ -509,6 +510,7 @@ Shading	PatternResourcesMissing	Warning	ISO 32000-2 §8.7.2, §8.7.3, Tables 74 
 Shading	ContentShadingMissing	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
 Shading	ContentPatternRecursion	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
 Shading	ContentNestingTooDeep	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
+Shading	TilingPatternLimitExceeded	Warning	ISO 32000-2 §8.7.3.1
 Action	ActionEntryInvalid	Warning	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
 Action	ActionNextInvalid	Warning	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
 Action	ActionCycle	Information	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
