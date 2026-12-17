@@ -14,7 +14,8 @@ namespace Broadside.Office;
 /// </summary>
 /// <remarks>
 /// ISO 32000-2 §14.8.4 (the structure types the builder writes: <c>H1</c>–<c>H6</c>, <c>P</c>, <c>L</c>, <c>Table</c>, <c>Figure</c>,
-/// <c>Link</c>), §14.9.2 (<c>Lang</c>), §14.9.3 (<c>Alt</c>); ISO/IEC 29500-1 §17.10 (headers and footers) and §17.16.5 (fields).
+/// <c>Link</c>), §14.9.2 (<c>Lang</c>), §14.9.3 (<c>Alt</c>); ISO/IEC 29500-1 §17.4 (tables), §17.6 (sections), §17.8 (fonts),
+/// §17.10 (headers and footers), §17.16 (fields and hyperlinks, §17.16.5 field definitions) and §20.4 (pictures).
 /// </remarks>
 internal sealed class DocxEmitter
 {

@@ -31,7 +31,7 @@ internal sealed class DocxStyle
 /// <remarks>
 /// ISO/IEC 29500-1 §17.7 (styles): §17.7.2 (the order properties apply: document defaults, paragraph style chain, character style chain,
 /// direct formatting), §17.7.4.3 (<c>basedOn</c>), §17.7.5 (document defaults); §17.3.1 and §17.3.2 (paragraph and run properties);
-/// §20.1.4.1.24 and §20.1.4.1.25 (theme major and minor fonts).
+/// §17.8 (fonts: the names runs give); §20.1.4.1.24 and §20.1.4.1.25 (theme major and minor fonts).
 /// </remarks>
 internal sealed class DocxStyles
 {
