@@ -38,6 +38,7 @@ internal sealed partial class PdfAChecker
     private static readonly CosName HalftoneName = new("HalftoneName");
     private static readonly CosName Intent = new("Intent");
     private static readonly CosName RI = new("RI");
+    private static readonly CosName PronunciationLexicon = new("PronunciationLexicon");
     private static readonly CosName TransferFunction = new("TransferFunction");
     private static readonly CosName FirstChar = new("FirstChar");
     private static readonly CosName LastChar = new("LastChar");

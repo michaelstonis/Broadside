@@ -31,8 +31,8 @@ public sealed class PdfARulesFromVeraPdfTests
         // Content streams (6.2.2): undefined operators, names of color space and pattern resources.
         { "undefined operator", "6.2.2-1", "6.2.2-1" },
         { "undefined operator between BX and EX", "6.2.2-1", "6.2.2-1" },
-        { "color space resource the resources lack", "6.2.2-2", "6.2.2-3" },
-        { "pattern resource the resources lack", "6.2.2-2", "6.2.2-3" },
+        { "color space resource a form takes from its page", "6.2.2-2", "6.2.2-2" },
+        { "pattern resource a form takes from its page", "6.2.2-2", "6.2.2-2" },
 
         // Halftones (6.2.5).
         { "halftone with a HalftoneName", "6.2.5-5", "6.2.5-5" },
@@ -145,6 +145,73 @@ public sealed class PdfARulesFromVeraPdfTests
 
         Assert.Contains("6.2.9-1", rules);
         Assert.DoesNotContain("6.2.6-1", rules);
+    }
+
+    [Fact]
+    public void A_color_space_name_no_resource_dictionary_defines_is_reported_in_pdf_a_4_only()
+    {
+        using PdfDocument document = PdfDocument.Create();
+        SetContent(document, "/CS0 cs 0.5 sc 0 0 10 10 re f");
+
+        Assert.DoesNotContain("6.2.2-2", Rules(document, PdfAConformance.PdfA2b));
+        Assert.Contains("6.2.2-3", Rules(document, PdfAConformance.PdfA4));
+    }
+
+    [Fact]
+    public void A_file_specification_with_an_embedded_file_in_the_structure_tree_is_checked_wherever_it_stands()
+    {
+        // Issue #966: a pronunciation lexicon (ISO 32000-2 §14.9.6) and an associated file outside the EmbeddedFiles tree.
+        using PdfDocument document = PdfDocument.Create();
+        var stream = new CosStream(new CosDictionary { [KnownNames.Type] = new CosName("EmbeddedFile"), [new CosName("Subtype")] = new CosName("application/pls+xml") }, "<lexicon/>"u8.ToArray());
+        var specification = new CosDictionary
+        {
+            [KnownNames.Type] = new CosName("Filespec"),
+            [new CosName("F")] = new CosString("lexicon.pls"u8.ToArray()),
+            [new CosName("UF")] = new CosString("lexicon.pls"u8.ToArray()),
+            [new CosName("EF")] = new CosDictionary { [new CosName("F")] = document.AddObject(stream) },
+        };
+        CosReference reference = document.AddObject(specification);
+        document.Catalog[new CosName("StructTreeRoot")] = document.AddObject(new CosDictionary
+        {
+            [KnownNames.Type] = new CosName("StructTreeRoot"),
+            [new CosName("PronunciationLexicon")] = new CosArray([reference]),
+        });
+
+        IReadOnlyList<string> withoutAf = Rules(document, PdfAConformance.PdfA3b);
+        Assert.Contains("6.8-3", withoutAf);
+        Assert.Contains("6.8-4", withoutAf);
+        Assert.Contains("6.9-4", Rules(document, PdfAConformance.PdfA4));
+        Assert.Contains("6.8-5", Rules(document, PdfAConformance.PdfA2b));
+
+        // Found by the catalog's AF array and by the lexicon: reported once.
+        document.Catalog[new CosName("AF")] = new CosArray([reference]);
+        IReadOnlyList<string> withAf = Rules(document, PdfAConformance.PdfA3b);
+        Assert.Single(withAf, rule => rule == "6.8-3");
+        Assert.DoesNotContain("6.8-4", withAf);
+    }
+
+    [Fact]
+    public void An_associated_file_of_a_read_file_s_page_is_checked_as_an_embedded_file()
+    {
+        // Issue #966: found by the walk over every object of a read file.
+        using PdfDocument created = PdfDocument.Create();
+        var stream = new CosStream(new CosDictionary { [KnownNames.Type] = new CosName("EmbeddedFile"), [new CosName("Subtype")] = new CosName("text/plain") }, "data"u8.ToArray());
+        var specification = new CosDictionary
+        {
+            [KnownNames.Type] = new CosName("Filespec"),
+            [new CosName("F")] = new CosString("data.txt"u8.ToArray()),
+            [new CosName("UF")] = new CosString("data.txt"u8.ToArray()),
+            [new CosName("EF")] = new CosDictionary { [new CosName("F")] = created.AddObject(stream) },
+        };
+        created.Pages[0].Dictionary[new CosName("AF")] = new CosArray([created.AddObject(specification)]);
+        using PdfDocument document = Reopen(created);
+
+        // The page's AF array and the walk over every object find the same specification: it is reported once.
+        IReadOnlyList<string> pdfA4 = Rules(document, PdfAConformance.PdfA4);
+        Assert.Single(pdfA4, rule => rule == "6.9-4");
+        Assert.Single(pdfA4, rule => rule == "6.9-3");
+        Assert.Single(Rules(document, PdfAConformance.PdfA3b), rule => rule == "6.8-3");
+        Assert.Single(Rules(document, PdfAConformance.PdfA2b), rule => rule == "6.8-5");
     }
 
     [Fact]
@@ -402,11 +469,13 @@ public sealed class PdfARulesFromVeraPdfTests
             case "undefined operator between BX and EX":
                 SetContent(document, "BX 1 frobnicate EX 0 0 m 10 10 l S");
                 break;
-            case "color space resource the resources lack":
-                SetContent(document, "/CS0 cs 0.5 sc 0 0 10 10 re f");
+            case "color space resource a form takes from its page":
+                AddResource(document, "ColorSpace", "CS0", new CosName("DeviceGray"));
+                AddFormWithoutResources(document, "/CS0 cs 0.5 sc 0 0 10 10 re f");
                 break;
-            case "pattern resource the resources lack":
-                SetContent(document, "/Pattern cs /P0 scn 0 0 10 10 re f");
+            case "pattern resource a form takes from its page":
+                AddResource(document, "Pattern", "P0", document.AddObject(new CosDictionary { [new CosName("PatternType")] = new CosInteger(2) }));
+                AddFormWithoutResources(document, "/Pattern cs /P0 scn 0 0 10 10 re f");
                 break;
             case "graphics state with a custom rendering intent":
                 AddResource(document, "ExtGState", "GS0", new CosDictionary { [new CosName("RI")] = new CosName("Custom") });
@@ -589,6 +658,19 @@ public sealed class PdfARulesFromVeraPdfTests
         AddResource(document, "ExtGState", "GS0", new CosDictionary { [new CosName("HT")] = halftone });
 
     private static void AddXObject(PdfDocument document, CosStream xobject) => AddResource(document, "XObject", "X0", document.AddObject(xobject));
+
+    private static void AddFormWithoutResources(PdfDocument document, string content)
+    {
+        AddXObject(document, new CosStream(
+            new CosDictionary
+            {
+                [KnownNames.Type] = new CosName("XObject"),
+                [new CosName("Subtype")] = new CosName("Form"),
+                [new CosName("BBox")] = new CosArray([new CosInteger(0), new CosInteger(0), new CosInteger(10), new CosInteger(10)]),
+            },
+            Encoding.ASCII.GetBytes(content)));
+        SetContent(document, "/X0 Do");
+    }
 
     private static void AddForm(PdfDocument document, CosName key, CosObject value) =>
         AddXObject(document, new CosStream(

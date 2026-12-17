@@ -609,10 +609,65 @@ internal sealed partial class PdfAChecker
             CheckOutlineItems(outlines.GetValueOrDefault(First));
         }
 
-        if (_conformance.AllowsAssociatedFiles())
+        if (_conformance.Part() != 1)
         {
+            // PDF/A-2 too: an associated file of the catalog or the structure tree is an embedded file (issue #966).
             AddAssociatedFiles(catalog);
             AddStructureAssociatedFiles(catalog.GetValueOrDefault(StructTreeRoot), new HashSet<CosObject>(ReferenceEqualityComparer.Instance));
+            if (Dictionary(catalog, StructTreeRoot) is { } root && Resolve(root.GetValueOrDefault(PronunciationLexicon)) is CosArray lexicons)
+            {
+                // ISO 32000-2 §14.9.6: file specifications of pronunciation lexicons.
+                foreach (CosObject lexicon in lexicons)
+                {
+                    AddEmbeddedFile(Resolve(lexicon) as CosDictionary, lexicon as CosReference);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Records every file specification with an embedded file in an indirect object of the file and the direct dictionaries and arrays
+    /// it holds (issue #966; references are not followed, since each indirect object is visited in its own right).
+    /// </summary>
+    private void AddEmbeddedFiles(CosObject? value, CosReference? reference, int depth)
+    {
+        // The parser keeps no direct object nested deeper than CosParser.MaxDepth (it skips deeper ones), so for a read file this
+        // bound is never what ends the walk; it only bounds the stack for a document built in memory.
+        if (depth > CosParser.MaxDepth)
+        {
+            return;
+        }
+
+        switch (value)
+        {
+            case CosStream:
+                // A stream's dictionary is never a file specification; its entries hold none directly that the walk needs.
+                break;
+            case CosDictionary dictionary:
+                if (Dictionary(dictionary, FileAndLayerNames.EF) is not null)
+                {
+                    AddEmbeddedFile(dictionary, depth == 0 ? reference : null);
+                }
+
+                foreach ((CosName _, CosObject item) in dictionary)
+                {
+                    if (item is CosDictionary or CosArray)
+                    {
+                        AddEmbeddedFiles(item, null, depth + 1);
+                    }
+                }
+
+                break;
+            case CosArray array:
+                foreach (CosObject item in array)
+                {
+                    if (item is CosDictionary or CosArray)
+                    {
+                        AddEmbeddedFiles(item, null, depth + 1);
+                    }
+                }
+
+                break;
         }
     }
 
@@ -637,11 +692,22 @@ internal sealed partial class PdfAChecker
                     {
                         _associatedFiles.Add(specification);
                     }
+
+                    if (_conformance.Part() != 1)
+                    {
+                        // Issue #966: an associated file is an embedded file like any other (6.8-5, 6.8-3; PDF/A-4 6.9-3, 6.9-4).
+                        AddEmbeddedFile(Resolve(file) as CosDictionary, file as CosReference);
+                    }
                 }
 
                 break;
             case CosDictionary specification:
                 _associatedFiles.Add(specification);
+                if (_conformance.Part() != 1)
+                {
+                    AddEmbeddedFile(specification, owner.GetValueOrDefault(AF) as CosReference);
+                }
+
                 break;
         }
     }
@@ -1370,8 +1436,8 @@ internal sealed partial class PdfAChecker
     /// </summary>
     /// <remarks>
     /// veraPDF tells the two cases apart in PDF/A-4: a name the page's resource dictionary defines is inherited (6.2.2-2, the deprecated
-    /// lookup of ISO 32000-1 §7.8.3 for a form or Type 3 glyph without its own resources), any other is undefined (6.2.2-3). PDF/A-2 has
-    /// only the first rule, under which both are reported.
+    /// lookup of ISO 32000-1 §7.8.3 for a form or Type 3 glyph without its own resources), any other is undefined (6.2.2-3). PDF/A-2 and
+    /// -3 have only the first rule, so a name no resource dictionary defines is not reported there (veraPDF does not report it either).
     /// </remarks>
     private CosObject? FindResource(CosDictionary? resources, CosName category, string name)
     {
@@ -1381,6 +1447,12 @@ internal sealed partial class PdfAChecker
         {
             bool inherited = _pageResources is not null && !ReferenceEquals(resources, _pageResources)
                 && Dictionary(_pageResources, category)?.GetValueOrDefault(key) is { } found && Resolve(found) is not CosNull;
+            if (!inherited && _conformance.Part() != 4)
+            {
+                // PDF/A-2 and -3 have no rule for a name no resource dictionary defines: veraPDF's 6.2.2-2 is inheritedResourceNames.
+                return value;
+            }
+
             Report(inherited || _conformance.Part() != 4 ? "6.2.2-2" : "6.2.2-3", inherited
                 ? $"a content stream names the {category.Value} resource {name}, which only its page's resource dictionary has"
                 : $"a content stream names the {category.Value} resource {name}, which its resource dictionary does not have");
@@ -1417,6 +1489,12 @@ internal sealed partial class PdfAChecker
             if (_conformance.Part() == 1)
             {
                 CheckPdfA1Limits(Resolve(reference), reference);
+            }
+            else
+            {
+                // Issue #966: every file specification with an embedded file, wherever it stands (an AF array, a structure tree's
+                // PronunciationLexicon, ...), not only those of the EmbeddedFiles tree and file attachment annotations.
+                AddEmbeddedFiles(Resolve(reference), reference, depth: 0);
             }
 
             if (dictionary is not null && !ReferenceEquals(dictionary, _document.Catalog) && dictionary.ContainsKey(Metadata))
