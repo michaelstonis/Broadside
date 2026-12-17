@@ -64,6 +64,13 @@ internal ref struct MqDecoder
     /// </summary>
     public readonly int MarkerBytes => _markerBytes;
 
+    /// <summary>
+    /// Gets or sets the work a codec did with this decoder after <see cref="MarkerBytes"/> rose above 0, in the codec's own units; the
+    /// decoder only keeps it, so the procedures that share one decoder share the count. JBIG2 generic regions count pixels in it and
+    /// stop past a budget, since decoding from the 1-bits fed past the end costs as much as decoding data.
+    /// </summary>
+    public long WorkPastEnd { get; set; }
+
     /// <summary>The number of probability states.</summary>
     public const int StateCount = 47;
 
