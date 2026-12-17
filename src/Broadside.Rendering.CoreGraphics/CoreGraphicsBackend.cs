@@ -115,7 +115,7 @@ public sealed class CoreGraphicsBackend : IDisposable
         }
 
         Matrix device = options.GetDeviceTransform(page);
-        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, DefaultContentOptions);
+        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, ContentOptionsFor(options));
         target.SaveState();
         try
         {
@@ -306,4 +306,13 @@ public sealed class CoreGraphicsBackend : IDisposable
 
     private static readonly CGColor White = new(1, 1, 1, 1);
     private static readonly Content.ContentOptions DefaultContentOptions = new();
+
+    /// <summary>
+    /// The content options of a page render's display-list build: the shared defaults, or a copy with
+    /// <see cref="RenderOptions.MaxNestedContentLength"/> when the options lower or raise it (ISO 32000-2 §8.10.1).
+    /// </summary>
+    private static Content.ContentOptions ContentOptionsFor(RenderOptions options) =>
+        options.MaxNestedContentLength == Content.ContentOptions.DefaultMaxNestedContentLength
+            ? DefaultContentOptions
+            : new Content.ContentOptions().WithMaxNestedContentLength(options.MaxNestedContentLength);
 }

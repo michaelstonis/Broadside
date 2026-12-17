@@ -2,3 +2,5 @@
 Broadside.Rendering.RenderOptions.MaxNestedContentLength.get -> long
 Broadside.Rendering.RenderOptions.MaxNestedContentLength.set -> void
 Broadside.Rendering.RenderOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.RenderOptions!
+Broadside.Rendering.SvgOptions.MaxNestedContentLength.get -> long
+Broadside.Rendering.SvgOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.SvgOptions!
