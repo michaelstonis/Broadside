@@ -85,6 +85,8 @@ public sealed class RenderInstrumentation : Instrumentation
         results.PutString(DeviceProtocol.BuildKey, DeviceProtocol.Optimized);
 #endif
 
+        RenderNestedLimit(results, backend);
+
         if (_scaled)
         {
             ScaledImageDecodeRun.Run(context, results);
@@ -204,6 +206,18 @@ public sealed class RenderInstrumentation : Instrumentation
 
         results.PutString(DeviceProtocol.ImagesKey(fileName, 1, DeviceProtocol.Uncached), backend.ImagesCreated.ToString(CultureInfo.InvariantCulture));
         results.PutString(DeviceProtocol.CachedBytesKey(fileName, DeviceProtocol.Uncached), backend.CachedImageBytes.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Renders the repeated form under a nested content limit and then without one (<see cref="DeviceProtocol.NestedLimitKey"/>).</summary>
+    private static void RenderNestedLimit(Bundle results, AndroidCanvasBackend backend)
+    {
+        using PdfDocument document = PdfDocument.Open(ContentSamples.RepeatedForm());
+        using AndroidBitmap bounded = backend.Render(document.Pages[0], new RenderOptions().WithMaxNestedContentLength(10 * ContentSamples.RepeatedFormRunCost));
+        string codes = string.Join(',', document.Diagnostics.Select(diagnostic => diagnostic.Code));
+        using AndroidBitmap all = backend.Render(document.Pages[0], new RenderOptions());
+        results.PutString(
+            DeviceProtocol.NestedLimitKey,
+            string.Create(CultureInfo.InvariantCulture, $"{codes}|{bounded.GetPixel(37, 5):X8}|{bounded.GetPixel(41, 5):X8}|{all.GetPixel(397, 5):X8}"));
     }
 
     private static string Codes(AndroidCanvasBackend backend) => string.Join(',', backend.Diagnostics.Select(diagnostic => diagnostic.Code));

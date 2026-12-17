@@ -209,6 +209,36 @@ public static partial class RenderStats
     }
 
     /// <summary>
+    /// Renders the first page of a document with the WebGL backend at 72 DPI under a nested content limit
+    /// (<see cref="RenderOptions.MaxNestedContentLength"/>), then without one; returns "the document's diagnostic codes after the first
+    /// render;base64 PNG of the first;base64 PNG of the second", or "unavailable" without WebGL 2 (issue #956).
+    /// </summary>
+    [JSExport]
+    public static async Task<string> RenderWithNestedLimitAsync(string address, double limit)
+    {
+        using var http = new HttpClient();
+        byte[] bytes = await http.GetByteArrayAsync(new Uri(address)).ConfigureAwait(true);
+        if (!await WebGLBackend.InitializeAsync().ConfigureAwait(true))
+        {
+            return "unavailable";
+        }
+
+        using PdfDocument document = await PdfDocument.OpenAsync(bytes).ConfigureAwait(true);
+        using var renderer = new WebGLBackend();
+        using Bitmap bounded = renderer.Render(document.Pages[0], new RenderOptions().WithMaxNestedContentLength((long)limit));
+        string codes = string.Join(',', document.Diagnostics.Select(static d => d.Code));
+        using Bitmap all = renderer.Render(document.Pages[0], new RenderOptions());
+        return $"{codes};{Png(bounded)};{Png(all)}";
+
+        static string Png(Bitmap bitmap)
+        {
+            using var png = new MemoryStream();
+            bitmap.SavePng(png);
+            return Convert.ToBase64String(png.ToArray());
+        }
+    }
+
+    /// <summary>
     /// Renders one page of a document at <paramref name="dpi"/> with either backend, outside the viewer; returns
     /// "milliseconds;diagnostic codes;base64 PNG" (for pixel agreement and whole-page timings in the browser tests).
     /// </summary>
