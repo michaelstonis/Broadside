@@ -256,6 +256,30 @@ public sealed class ResourceLimitTests
         Assert.DoesNotContain(unlimited.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
     }
 
+    [Theory]
+    [InlineData(200, false)]
+    [InlineData(300, true)]
+    public void Glyphs_shown_in_a_clipping_mode_add_to_the_clip_only_up_to_the_text_clip_limit(int paints, bool limited)
+    {
+        // ISO 32000-2 §9.3.6: every glyph shown with Tr 4 to 7 adds its outline to the clipping path, and the run keeps each one
+        // until the run ends. A rasterize-page fuzz finding of the sixth 1.1.0-rc.1 run kept 8.8 million of them (a gigabyte) from a
+        // 130 KB file of forms painted many times. Past 262,144 glyphs in one run, glyphs still show but no longer clip: here a form
+        // with 1,000 of them painted 200 times stays under the limit, and 300 times passes it, with one diagnostic.
+        string text = new('x', 1000);
+        byte[] file = ContentPdf.BuildWith(
+            "/XObject << /X 5 0 R >>",
+            string.Concat(Enumerable.Repeat("/X Do ", paints)),
+            ContentPdf.Stream($"BT /F1 1 Tf 7 Tr ({text}) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 6 0 R >> >>"),
+            ContentPdf.Helvetica);
+        using PdfDocument document = PdfDocument.Open(file);
+        var counter = new GlyphCounter();
+
+        document.Pages[0].ProcessContent(counter);
+
+        Assert.Equal(paints * 1000, counter.Glyphs);
+        Assert.Equal(limited ? 1 : 0, document.Diagnostics.Count(static diagnostic => diagnostic.Code == "ContentTextClipGlyphLimitExceeded"));
+    }
+
     [Fact]
     public void A_display_list_runs_no_more_than_the_nested_content_limit_however_often_an_annotation_is_listed()
     {
@@ -283,6 +307,16 @@ public sealed class ResourceLimitTests
     }
 
     /// <summary>A third-party filter whose output is the decoded data of the stream its <c>Next</c> parameter names.</summary>
+    /// <summary>Counts the glyphs shown.</summary>
+    private sealed class GlyphCounter : ContentProcessor
+    {
+        public int Glyphs { get; private set; }
+
+        public override ContentEvents Events => ContentEvents.Glyphs | ContentEvents.Clips;
+
+        public override void ShowGlyph(in GlyphEvent glyph, ContentContext context) => Glyphs++;
+    }
+
     private sealed class ChainFilter : IStreamFilter
     {
         public CosName Name { get; } = new("ChainDecode");
