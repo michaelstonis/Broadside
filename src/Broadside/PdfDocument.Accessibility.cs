@@ -34,6 +34,14 @@ public sealed partial class PdfDocument
     internal Dictionary<CosDictionary, string>? PlaceholderAlternateText { get; set; }
 
     /// <summary>
+    /// Gets or sets the check of a part of ISO 14289 (1 or 2) an accessible save runs, set by the first
+    /// <see cref="PdfSaveOptions.PdfUAConformance"/> or <see cref="PdfSaveOptions.WellTaggedConformance"/> assigned: a save reaches the
+    /// checker only through it, so a trimmed application that never asks for either conformance does not carry it. Static, as
+    /// <see cref="ImagePass"/> is, so the options hold no field for it.
+    /// </summary>
+    internal static Func<PdfDocument, int, IReadOnlyList<PdfAViolation>>? AccessibilityCheck { get; set; }
+
+    /// <summary>
     /// The check step of a PDF/UA or Well-Tagged PDF save, on the document as it is (issue #300): reports every failure condition found
     /// as a <c>PdfUANonConformant</c> or <c>WellTaggedNonConformant</c> warning, which strict mode throws before anything is written or
     /// changed. The document is checked once per part of ISO 14289 asked for (WTPDF 1.0 is checked as PDF/UA-2, whose rule numbers it
@@ -45,9 +53,9 @@ public sealed partial class PdfDocument
     {
         PdfUAConformance conformance = options.PdfUAConformance;
         PdfWellTaggedConformance declared = options.WellTaggedConformance;
-        if (options.AccessibilityCheck is not { } check)
+        if (AccessibilityCheck is not { } check)
         {
-            // Neither conformance was ever set, so both are None. The checker is not named here: see AccessibilityCheck.
+            // No options ever set either conformance, so both are None. The checker is not named here: see AccessibilityCheck.
             return new AccessibleSave(conformance, declared);
         }
 
