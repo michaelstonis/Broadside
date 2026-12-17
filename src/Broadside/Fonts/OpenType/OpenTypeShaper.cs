@@ -129,8 +129,11 @@ internal static class OpenTypeShaper
         }
     }
 
-    /// <summary>Applies <c>GPOS</c> lookups to a run whose advances hold the glyph widths, then resolves mark and cursive attachments.</summary>
-    internal static void ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft)
+    /// <summary>
+    /// Applies <c>GPOS</c> lookups to a run whose advances hold the glyph widths, then resolves mark and cursive attachments; returns
+    /// how many contextual rules and lookup records the lookups examined, all within the run's budget.
+    /// </summary>
+    internal static int ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft)
     {
         int budget = (int)Math.Min(int.MaxValue, Math.Max(1024L, (long)buffer.Length * 64 * Math.Clamp(steps.Length, 1, 64)));
         var applier = new LayoutApplier(gpos, gdef, buffer, budget, scale, rightToLeft);
@@ -140,6 +143,7 @@ internal static class OpenTypeShaper
         }
 
         LayoutApplier.Finish(buffer, rightToLeft);
+        return applier.Steps;
     }
 
     /// <summary>Fills <paramref name="buffer"/> with the glyphs of <paramref name="text"/> and applies the plan's substitutions; the glyphs stay in logical order.</summary>
