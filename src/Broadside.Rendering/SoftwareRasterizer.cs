@@ -471,7 +471,8 @@ public sealed partial class SoftwareRasterizer : IDisposable
     /// <summary>Builds the page's display list with the options' token, reporting its progress as the first half of the render's.</summary>
     private static DisplayList Build(PdfPage page, RenderOptions options)
     {
-        if (options.Progress is null && !options.CancellationToken.CanBeCanceled && options.OptionalContentState is null)
+        if (options.Progress is null && !options.CancellationToken.CanBeCanceled && options.OptionalContentState is null
+            && options.MaxNestedContentLength == ContentOptions.DefaultMaxNestedContentLength)
         {
             return page.CreateDisplayList(options.Layers, options.Intent, DefaultContentOptions);
         }
@@ -479,6 +480,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
         return page.CreateDisplayList(options.Layers, options.Intent, new ContentOptions()
             .WithOptionalContentState(options.OptionalContentState)
             .WithCancellation(options.CancellationToken)
+            .WithMaxNestedContentLength(options.MaxNestedContentLength)
             .WithProgress(options.Progress is { } progress ? new ScaledProgress(progress, 0, 0.5) : null));
     }
 
