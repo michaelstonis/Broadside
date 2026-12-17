@@ -265,7 +265,7 @@ public sealed class TileScheduler : IDisposable
             foreach (TileJob job in _jobs.Values)
             {
                 Tile tile = job.Tile;
-                if ((pageIndex >= 0 && tile.PageIndex != pageIndex) || (tile.Layers & layers) == 0 || job.State is not (TileState.Resident or TileState.Drawing))
+                if ((pageIndex >= 0 && tile.PageIndex != pageIndex) || (tile.Layers & layers) == 0 || job.State is not (TileState.Resident or TileState.Drawing or TileState.Presenting))
                 {
                     continue;
                 }
@@ -316,7 +316,11 @@ public sealed class TileScheduler : IDisposable
     /// </summary>
     private void Refresh(TileJob job, ref List<CancellationTokenSource>? cancel)
     {
-        if (job.State == TileState.Resident && job.Generation == _generation)
+        if (job.State == TileState.Presenting)
+        {
+            job.IsOutdated = true; // a worker is handing over the old pixels: redrawn once they are on the surface
+        }
+        else if (job.State == TileState.Resident && job.Generation == _generation)
         {
             job.State = TileState.New;
             job.OldPixels = true;
@@ -339,6 +343,12 @@ public sealed class TileScheduler : IDisposable
     /// <summary>Takes a tile off the surface (or stops its render); a tile still wanted renders again, after a replan for a stopped one.</summary>
     private void Drop(TileJob job, ref List<CancellationTokenSource>? cancel)
     {
+        if (job.State == TileState.Presenting)
+        {
+            job.IsDropped = true; // a worker is handing over the pixels: taken off once they are on the surface
+            return;
+        }
+
         ForgetOldPixels(job);
         if (job.State == TileState.Resident)
         {
@@ -1693,6 +1703,21 @@ public sealed class TileScheduler : IDisposable
             job.Reserved = false;
             _drawingBytes -= job.Bytes;
             MakeResident(job);
+            if (job.State == TileState.Resident && (job.IsDropped || job.IsOutdated))
+            {
+                // Changed while the surface took the pixels. A resident tile has no render to cancel.
+                List<CancellationTokenSource>? none = null;
+                if (job.IsDropped)
+                {
+                    Drop(job, ref none);
+                }
+                else
+                {
+                    Refresh(job, ref none);
+                }
+            }
+
+            job.IsDropped = job.IsOutdated = false;
             trim = _pendingTrim;
             _pendingTrim = -1;
         }
@@ -1737,6 +1762,12 @@ public sealed class TileScheduler : IDisposable
 
         /// <summary>Gets or sets whether the surface still shows this tile's pixels from before an invalidation (counted as resident).</summary>
         public bool OldPixels { get; set; }
+
+        /// <summary>Gets or sets whether what the tile shows changed while the surface took its pixels: it is drawn again.</summary>
+        public bool IsOutdated { get; set; }
+
+        /// <summary>Gets or sets whether the tile was dropped while the surface took its pixels: it leaves the surface.</summary>
+        public bool IsDropped { get; set; }
 
         public CancellationTokenSource? Cancellation { get; set; }
 
