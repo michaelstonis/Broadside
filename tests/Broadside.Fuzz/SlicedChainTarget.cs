@@ -9,7 +9,10 @@ namespace Broadside.Fuzz;
 /// The <c>filter-sliced</c> target (issue #566): decodes the input as a stream's data through the filter pipeline twice, once in one
 /// step and once in slices that pause after every unit of work (<see cref="StreamDecoder.ChainJob"/>: Flate a chunk at a time,
 /// predictor rows a few at a time), and checks that both give the same bytes, the same outcome and the same diagnostics. The first
-/// four bytes choose the chain (Flate, LZW, ASCIIHex then Flate, Flate with no predictor) and the predictor's parameters.
+/// four bytes choose the chain (Flate, LZW, ASCIIHex then Flate, Flate with no predictor) and the predictor's parameters. An input
+/// that starts with <c>&lt;&lt;</c> is a stream dictionary, the keyword <c>stream</c> and an end of line, then the data, so that any
+/// <c>Filter</c> and <c>DecodeParms</c> entries reach the chain reader (issue #617): arrays of either length, abbreviations, Crypt,
+/// unknown and image filters, external files; an input of odd length then also stops before the image filter.
 /// </summary>
 /// <remarks>ISO 32000-2 §7.3.8.2, §7.4.4.1 to §7.4.4.4.</remarks>
 internal static class SlicedChainTarget
@@ -18,6 +21,12 @@ internal static class SlicedChainTarget
 
     public static void Target(ReadOnlySpan<byte> data)
     {
+        if (data.StartsWith("<<"u8))
+        {
+            WithDictionary(data);
+            return;
+        }
+
         if (data.Length < 4)
         {
             return;
@@ -52,9 +61,30 @@ internal static class SlicedChainTarget
                 break;
         }
 
-        var stream = new CosStream(dictionary, data[4..].ToArray());
-        (byte[] whole, bool wholeComplete, Diagnostic[] wholeDiagnostics) = Decode(stream, sliced: false);
-        (byte[] sliced, bool slicedComplete, Diagnostic[] slicedDiagnostics) = Decode(stream, sliced: true);
+        Compare(new CosStream(dictionary, data[4..].ToArray()), stopBeforeImageFilter: false);
+    }
+
+    /// <summary>A stream dictionary in COS syntax, the keyword <c>stream</c> and an end of line, then the stream's data.</summary>
+    private static void WithDictionary(ReadOnlySpan<byte> data)
+    {
+        int keyword = data.IndexOf("stream"u8);
+        if (keyword < 0)
+        {
+            return;
+        }
+
+        ReadOnlySpan<byte> rest = data[(keyword + "stream"u8.Length)..];
+        rest = rest.StartsWith("\r\n"u8) ? rest[2..] : rest.StartsWith("\n"u8) || rest.StartsWith("\r"u8) ? rest[1..] : rest;
+        if (new CosParser(data[..keyword], repairs: null).ParseObject() is CosDictionary dictionary)
+        {
+            Compare(new CosStream(dictionary, rest.ToArray()), stopBeforeImageFilter: (data.Length & 1) == 1);
+        }
+    }
+
+    private static void Compare(CosStream stream, bool stopBeforeImageFilter)
+    {
+        (byte[] whole, bool wholeComplete, Diagnostic[] wholeDiagnostics) = Decode(stream, sliced: false, stopBeforeImageFilter);
+        (byte[] sliced, bool slicedComplete, Diagnostic[] slicedDiagnostics) = Decode(stream, sliced: true, stopBeforeImageFilter);
         if (!whole.AsSpan().SequenceEqual(sliced) || wholeComplete != slicedComplete)
         {
             throw new InvalidOperationException($"The sliced decode gave {sliced.Length} bytes (complete: {slicedComplete}) where the one-step decode gave {whole.Length} (complete: {wholeComplete}).");
@@ -67,7 +97,7 @@ internal static class SlicedChainTarget
         }
     }
 
-    private static (byte[] Bytes, bool Complete, Diagnostic[] Diagnostics) Decode(CosStream stream, bool sliced)
+    private static (byte[] Bytes, bool Complete, Diagnostic[] Diagnostics) Decode(CosStream stream, bool sliced, bool stopBeforeImageFilter)
     {
         var sink = new DiagnosticSink(strict: false);
         var decoder = new StreamDecoder(FilterRegistry.Create([]), MaxDecodedLength, sink, static value => value ?? CosNull.Instance);
@@ -77,7 +107,7 @@ internal static class SlicedChainTarget
             bool complete;
             if (sliced)
             {
-                using StreamDecoder.ChainJob job = decoder.BeginDecode(stream, output, stopBeforeImageFilter: false, CancellationToken.None);
+                using StreamDecoder.ChainJob job = decoder.BeginDecode(stream, output, stopBeforeImageFilter, CancellationToken.None);
                 while (!job.Continue(deadline: 0))
                 {
                 }
@@ -86,7 +116,7 @@ internal static class SlicedChainTarget
             }
             else
             {
-                decoder.Decode(stream, output, 0, stopBeforeImageFilter: false, out StreamDecoder.ChainOutcome outcome);
+                decoder.Decode(stream, output, 0, stopBeforeImageFilter, out StreamDecoder.ChainOutcome outcome);
                 complete = outcome.Complete;
             }
 

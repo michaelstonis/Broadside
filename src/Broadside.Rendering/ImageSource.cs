@@ -142,6 +142,10 @@ internal sealed class ImageSource : IDisposable
             return;
         }
 
+        // Forgotten first: a conversion that throws partway (a converter or ICC evaluation) leaves the pixels partly overwritten, which
+        // the previous key would otherwise still claim (security review R4, issue #617).
+        _samples = default;
+        _converter = null;
         Pooled.Ensure(ref _pixels, samples.Width * samples.Height);
         Convert(image, samples, soft, converter, baseConverter, model, _pixels);
         _samples = samples;

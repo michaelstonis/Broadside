@@ -74,7 +74,7 @@ internal static class FuzzTargets
         ["filter-asciihex"] = data => Filter(new AsciiHexDecodeFilter(), data, parameters: null, maxRatio: 1),
         ["filter-ascii85"] = data => Filter(new Ascii85DecodeFilter(), data, parameters: null, maxRatio: 4),
         ["filter-lzw"] = Lzw,
-        ["filter-flate"] = data => Filter(new FlateDecodeFilter(), data, parameters: null, maxRatio: 1100),
+        ["filter-flate"] = Flate,
         ["filter-runlength"] = data => Filter(new RunLengthDecodeFilter(), data, parameters: null, maxRatio: 128),
         ["filter-predictor"] = PredictorTarget,
         ["filter-sliced"] = SlicedChainTarget.Target,
@@ -275,6 +275,45 @@ internal static class FuzzTargets
 
         _ = ActionWalker.Walk(document);
         Annotations(document);
+        AssociatedFiles(document);
+    }
+
+    /// <summary>
+    /// Every associated file and object-level metadata stream, from the known locations and then from every object (issue #617):
+    /// each read twice must give the same files, and a deep walk finds at least what a shallow one does.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.3.2, §14.13.</remarks>
+    private static void AssociatedFiles(PdfDocument document)
+    {
+        foreach (bool deep in (ReadOnlySpan<bool>)[false, true])
+        {
+            PdfAssociatedFile[] files = [.. document.EnumerateAssociatedFiles(deep)];
+            if (files.Length != document.EnumerateAssociatedFiles(deep).Count())
+            {
+                throw new InvalidOperationException("Two walks for associated files found different numbers of them.");
+            }
+
+            foreach (PdfAssociatedFile file in files)
+            {
+                PdfFileSpecification specification = file.File;
+                _ = (file.Location, file.PageIndex, file.PropertyName, specification.FileName, specification.SafeFileName, specification.Description);
+                _ = (specification.Relationship, specification.IsUrl, specification.IsVolatile, specification.AssociatedFiles.Count);
+                if (specification.EmbeddedFile is { } embedded)
+                {
+                    _ = (embedded.MediaType, embedded.Parameters, embedded.Decode().Length, embedded.VerifyCheckSum());
+                }
+            }
+
+            foreach (PdfObjectMetadata metadata in document.EnumerateObjectMetadata(deep))
+            {
+                _ = (metadata.Location, metadata.PageIndex, metadata.Packet?.Properties.Count);
+            }
+        }
+
+        if (document.EnumerateAssociatedFiles(deep: true).Count() < document.EnumerateAssociatedFiles().Count())
+        {
+            throw new InvalidOperationException("The deep walk for associated files found fewer than the shallow one.");
+        }
     }
 
     /// <summary>
@@ -1190,6 +1229,35 @@ internal static class FuzzTargets
     /// bytes per input byte (plus one group), the most any encoding of that filter can expand.
     /// </summary>
     /// <remarks>ISO 32000-2 §7.4.2 to §7.4.5.</remarks>
+    /// <summary>
+    /// FlateDecode, as <see cref="Filter"/>, and again as an inflation in slices of one chunk (issue #566), which must write the same
+    /// bytes (issue #617: the sliced inflation is part of the filter the target owns).
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.4.4.1; RFC 1950, RFC 1951.</remarks>
+    private static void Flate(ReadOnlySpan<byte> data)
+    {
+        byte[] encoded = data.ToArray();
+        var whole = new ArrayBufferWriter<byte>();
+        new FlateDecodeFilter().Decode(encoded, whole, new FilterContext());
+        if (whole.WrittenCount > (data.Length * 1100L) + 8)
+        {
+            throw new InvalidOperationException($"FlateDecode decoded {data.Length} bytes to {whole.WrittenCount}, more than the encoding allows.");
+        }
+
+        var sliced = new ArrayBufferWriter<byte>();
+        using (FlateDecodeFilter.Inflation inflation = FlateDecodeFilter.BeginInflate(encoded, new FilterContext()))
+        {
+            while (!inflation.Continue(sliced, deadline: 0))
+            {
+            }
+        }
+
+        if (!whole.WrittenSpan.SequenceEqual(sliced.WrittenSpan))
+        {
+            throw new InvalidOperationException($"The sliced inflation wrote {sliced.WrittenCount} bytes where the one-step decode wrote {whole.WrittenCount}.");
+        }
+    }
+
     private static void Filter(IStreamFilter filter, ReadOnlySpan<byte> data, CosDictionary? parameters, long maxRatio)
     {
         var output = new ArrayBufferWriter<byte>();
