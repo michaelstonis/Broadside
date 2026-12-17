@@ -1,6 +1,7 @@
 using Broadside.Diagnostics;
 using Broadside.Layout.Flow;
 using Broadside.Structure;
+using Broadside.TestSupport;
 using static Broadside.Html.Tests.HtmlTestSupport;
 
 namespace Broadside.Html.Tests;
@@ -148,6 +149,49 @@ public sealed class HtmlConversionTests
 
         Assert.Equal([new Uri("https://example.com/docs/site.css"), new Uri("https://example.com/img/a.png")], asked);
         Assert.StartsWith("BIG", TextOf(document), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a.woff2")]
+    [InlineData("a.woff")]
+    public void A_WOFF_or_WOFF2_font_face_is_decoded_and_embedded(string file)
+    {
+        byte[] font = file.EndsWith('2')
+            ? Corpus.Bytes("web-font-minimal.woff2")
+            : WebFontBuilder.Woff(Corpus.Bytes("web-font-minimal.ttf"));
+        HtmlOptions options = HtmlOptions.Default
+            .WithBaseUri(new Uri("https://example.com/"))
+            .WithResourceResolver(uri => uri.AbsolutePath.EndsWith(file, StringComparison.Ordinal) ? font : null);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Web; src: url({file}) }} p {{ font-family: Web }}</style><p>HI</p>", options);
+
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded);
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind.Area == DiagnosticArea.WebFont);
+        Assert.Contains(EmbeddedFontNames(document), name => name.Contains("Broadside", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_WOFF2_font_face_that_cannot_be_decoded_is_reported_and_the_next_source_is_tried()
+    {
+        byte[] damaged = Corpus.Bytes("web-font-minimal.woff2")[..60];
+        byte[] fallback = Corpus.Bytes("web-font-minimal.ttf");
+        HtmlOptions options = HtmlOptions.Default
+            .WithBaseUri(new Uri("https://example.com/"))
+            .WithResourceResolver(uri => uri.AbsolutePath.EndsWith(".woff2", StringComparison.Ordinal) ? damaged : fallback);
+
+        using PdfDocument document = Convert("<style>@font-face { font-family: Web; src: url(a.woff2), url(a.ttf) } p { font-family: Web }</style><p>HI</p>", options);
+
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("could not be decoded", StringComparison.Ordinal));
+        Assert.Contains(document.Diagnostics, d => d.Kind.Area == DiagnosticArea.WebFont);
+        Assert.Contains(EmbeddedFontNames(document), name => name.Contains("Broadside", StringComparison.Ordinal));
+    }
+
+    private static List<string> EmbeddedFontNames(PdfDocument document)
+    {
+        PdfPage page = document.Pages[0];
+        return document.Resolve(page.Resources?.GetValueOrDefault(new Broadside.Objects.CosName("Font"))) is Broadside.Objects.CosDictionary fonts
+            ? [.. fonts.Select(entry => page.GetFont(entry.Key.Value)?.BaseFont ?? string.Empty)]
+            : [];
     }
 
     [Fact]

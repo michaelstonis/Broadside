@@ -34,7 +34,7 @@ PdfDocument.Create(doc => doc.WithTitle("Report").WithLanguage("en").Content(c =
 | Structure | `h1`-`h6` headings, paragraphs, `section` and `article` (`Sect`), `aside` (`Aside`), other blocks (`Div`), `ul`, `ol` and `li` (`L`, `LI`), tables with captions, header rows and `th` cells, images (`Figure` with the `alt` text), links. |
 | Selectors | Selectors Level 3: type, class, ID, attribute (`=`, `~=`, `\|=`, `^=`, `$=`, `*=`), combinators, structural pseudo-classes, `:not()`, `:lang()`, `:link`. |
 | Cascade | User-agent, user (`WithUserStyleSheet`) and author origins, `!important`, specificity, `style` attributes, the presentational attributes e-mail templates use (`align`, `bgcolor`, `width`, `border`, `cellpadding`), inheritance, `inherit`, `initial`, `unset`, custom properties and `var()`, `calc()`. |
-| At-rules | `@media print` and `all`, `@import`, `@font-face` (TrueType and OpenType through the resolver), `@page`. |
+| At-rules | `@media print` and `all`, `@import`, `@font-face` (TrueType, OpenType, WOFF and WOFF2 through the resolver), `@page`. |
 | Properties | `display`, `margin`, `padding`, `border` (tables and `hr`), `width` and `height` (tables, columns, images), `color`, `background-color` (table rows and cells), `font` and its longhands, `line-height`, `text-align`, `text-indent`, `text-decoration`, `text-transform`, `white-space`, `list-style-type`, `break-before`, `break-after`, `break-inside` and the `page-break-*` aliases. |
 | Pages | `@page` `size` (named sizes, lengths, `landscape`) and `margin`; `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right` boxes with `content` strings and `counter(page)` and `counter(pages)`; `@page :first` boxes. |
 | Fonts | Generic families and their common names map to the embedded standard families (serif to Times, sans-serif to Helvetica, monospace to Courier). System fonts are never used, so the output is the same on every machine. |
@@ -61,7 +61,7 @@ Templates often hold user data, so the converter treats every input as untrusted
 
 ## Outside the subset
 
-Pages built for screens, with flexbox or grid layouts, positioned elements, script or web fonts in WOFF, print best from a browser engine. Print them to PDF with a headless browser (for example through Playwright's `page.pdf()`), then open the result with Broadside to add what the browser does not write: tags with auto-tagging, PDF/A conversion, metadata, signatures.
+Pages built for screens, with flexbox or grid layouts, positioned elements or script, print best from a browser engine. Print them to PDF with a headless browser (for example through Playwright's `page.pdf()`), then open the result with Broadside to add what the browser does not write: tags with auto-tagging, PDF/A conversion, metadata, signatures.
 
 ```csharp
 // After the browser has written page.pdf:

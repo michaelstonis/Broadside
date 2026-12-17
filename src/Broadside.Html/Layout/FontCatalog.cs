@@ -1,4 +1,5 @@
 using Broadside.Diagnostics;
+using Broadside.Fonts;
 using Broadside.Html.Css;
 using Broadside.Layout.Flow;
 
@@ -11,7 +12,7 @@ namespace Broadside.Html.Layout;
 /// </summary>
 /// <remarks>
 /// CSS 2.1 §15.3 (font family, generic families) and CSS Fonts Level 3 §4 (<c>@font-face</c>: <c>font-family</c>, <c>src</c> with
-/// TrueType and OpenType programs, <c>font-weight</c> and <c>font-style</c> selecting the face).
+/// TrueType and OpenType programs and WOFF and WOFF2 fonts, <c>font-weight</c> and <c>font-style</c> selecting the face).
 /// </remarks>
 internal sealed class FontCatalog
 {
@@ -126,7 +127,10 @@ internal sealed class FontCatalog
         return result;
     }
 
-    /// <summary>Loads the first <c>url()</c> of a <c>src</c> list that holds a TrueType or OpenType program.</summary>
+    /// <summary>
+    /// Loads the first <c>url()</c> of a <c>src</c> list that holds a TrueType or OpenType program, or a WOFF or WOFF2 font, which is
+    /// decoded to the program it wraps (WOFF File Format 1.0 §3; WOFF File Format 2.0 §3).
+    /// </summary>
     private static ReadOnlyMemory<byte>? Load(IReadOnlyList<CssComponent> src, HtmlConversion conversion)
     {
         foreach (List<CssComponent> source in CssParser.SplitOnCommas(src))
@@ -158,7 +162,25 @@ internal sealed class FontCatalog
                 return bytes;
             }
 
-            conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "fonts other than TrueType and OpenType (WOFF, WOFF2)");
+            if (WebFont.Detect(bytes.Span) is not null)
+            {
+                var context = new FontProgramContext();
+                byte[]? sfnt = WebFont.Decode(bytes.Span, context);
+                foreach (Diagnostic diagnostic in context.Diagnostics)
+                {
+                    conversion.Report.Forward(diagnostic);
+                }
+
+                if (sfnt is not null)
+                {
+                    return sfnt;
+                }
+
+                conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "WOFF and WOFF2 fonts that could not be decoded");
+                continue;
+            }
+
+            conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "fonts other than TrueType, OpenType, WOFF and WOFF2");
         }
 
         return null;
