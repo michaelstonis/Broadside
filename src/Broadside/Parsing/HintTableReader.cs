@@ -677,7 +677,7 @@ internal static class HintTableReader
         !dictionary.TryGetValue(new CosName(key), out CosObject? value) ? null : value is CosInteger { Value: >= 0 } integer ? integer.Value : -1;
 
     /// <summary>Reads one optional table.</summary>
-    internal delegate bool OptionalTableReader<T>(ref HintBitReader reader, OptionalContext context, out T? table)
+    private delegate bool OptionalTableReader<T>(ref HintBitReader reader, OptionalContext context, out T? table)
         where T : class;
 
     /// <summary>The page offset hint table, decoded.</summary>

@@ -18,6 +18,7 @@ Broadside.Parsing.XrefStreamReader                      xref-stream document
 Broadside.Parsing.RevisionReader                        document save
 Broadside.Parsing.LinearizationReader                   first-page-first hint-tables
 Broadside.Parsing.HintTableReader                       hint-tables first-page-first
+Broadside.Parsing.HintTableReader+OptionalTableReader`1 hint-tables
 Broadside.Parsing.HintBitReader                         hint-tables
 Broadside.IO.HttpRangeSource                            range-response
 
