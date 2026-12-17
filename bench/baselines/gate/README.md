@@ -43,7 +43,7 @@ on every run listed below. Same baseline file, same exactness as ever.
 | The pull request's diff touches a hot path: `src/Broadside/` `IO`, `Parsing`, `Objects`, `Content`, `Filters`, `Images`, `Fonts`, `Graphics`, `Rendering` or `Text`; `src/Broadside.Rendering`, `src/Broadside.Rendering.Skia`, `src/Broadside.Fonts.Cmaps`, `src/Broadside.Fonts.Standard14`; `global.json`, `Directory.Build.props`, `Directory.Packages.props` (`HOT_PATHS` in the workflow); **not** on the light tier (issue #839: a pull request into `release/*` or `integration/*` from a feature branch, which needs `perf`; the integration branch's own pull request into `release/*` still counts) | the pull request's base |
 | The pull request has the `perf` label | the pull request's base |
 | The pull request is into `main` (the integration branch's merge) | `main` |
-| Nightly, 02:17 UTC, on `main` (`NIGHTLY_BRANCH`) | the branch's tip when the previous nightly ran: each night measures what was merged that day. Nothing merged, no run. |
+| Nightly, 02:17 UTC, on the integration branch (`NIGHTLY_BRANCH`, `spec/33-broadside-v1`) | the branch's tip when the previous nightly ran: each night measures what was merged that day. Nothing merged, no run. |
 | The "Run workflow" button (`gh workflow run bench-gate.yml --ref <branch> -f base=<branch, tag or commit>`; `-f timing=false` for allocations only) | `base` |
 
 The `plan` job decides, and its job summary (and the `gate` summary's last line) says whether times were compared and why.
@@ -56,10 +56,9 @@ path), re-run the workflow from the Actions tab or push. Use it for a change tha
 document model, caching, writing) or a change to the gate's own timing machinery (`bench/run-gate.sh`, `tools/BenchGate`).
 
 **A nightly regression** (or a nightly whose shards fail) opens an issue titled "Nightly benchmark gate failed on
-main" with the summary and the range of commits, or comments on that issue while it is open. Close it when the regression is
-fixed or accepted. The schedule runs from `main`'s copy of the workflow (GitHub runs schedules from the default branch only). It
-measured the retired integration branch `spec/33-broadside-v1` until #904, which failed every night because that branch predates
-the scripts the workflow runs.
+spec/33-broadside-v1" with the summary and the range of commits, or comments on that issue while it is open. Close it when the
+regression is fixed or accepted. The schedule runs from `main`'s copy of the workflow (GitHub runs schedules from the default
+branch only), so it starts once this workflow reaches `main`.
 
 Each of four `allocations` jobs (`ubuntu-24.04`, 4 vCPU) builds the pull request and measures the allocation figures of its share
 of the cases (`bench/run-gate.sh --measure allocations`): methods dealt to the lightest shard by their case count in the baseline,
