@@ -14,7 +14,7 @@ public sealed class LayoutWorkBoundTests
     {
         // OpenType "GPOS — Glyph Positioning Table", lookup type 7 format 3: one input glyph, covered whatever it is, and 16,000
         // PosLookupRecords that all name a sequence index past the input. Before the fix each glyph examined every record uncharged:
-        // 48 glyphs × 16,000 records. Now the 48-glyph run's budget (48 × 64 for one lookup) bounds them.
+        // 48 glyphs × 16,000 records. Now the run's budget, 48 × 512 for one lookup, bounds them.
         const int records = 16_000;
         LayoutTable gpos = LayoutTable.ReadPositioning(ContextTable(records))!;
         GlyphBuffer buffer = GlyphBuffer.Rent();
@@ -25,7 +25,7 @@ public sealed class LayoutWorkBoundTests
 
         int steps = OpenTypeShaper.ApplyPositioning(gpos, null, 1, [new LookupStep(0, ShapePlan.Global)], buffer, rightToLeft: false);
 
-        Assert.InRange(steps, 1, 48 * 64);
+        Assert.InRange(steps, 1, 48 * OpenTypeShaper.BudgetPerGlyph);
         Assert.All(Enumerable.Range(0, buffer.Length), index => Assert.Equal(500, buffer[index].XAdvance));
         GlyphBuffer.Return(buffer);
     }
