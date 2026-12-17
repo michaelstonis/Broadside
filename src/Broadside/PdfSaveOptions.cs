@@ -405,7 +405,11 @@ public sealed class PdfSaveOptions
     public PdfUAConformance PdfUAConformance
     {
         get;
-        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/UA conformance.");
+        set
+        {
+            field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a defined PDF/UA conformance.");
+            PdfDocument.AccessibilityCheck = Writing.PdfUAChecker.Check;
+        }
     }
 
     /// <summary>Sets <see cref="PdfUAConformance"/>.</summary>
@@ -442,9 +446,13 @@ public sealed class PdfSaveOptions
     public PdfWellTaggedConformance WellTaggedConformance
     {
         get;
-        set => field = (value & ~(PdfWellTaggedConformance.Reuse | PdfWellTaggedConformance.Accessibility)) == 0
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a combination of defined WTPDF conformance levels.");
+        set
+        {
+            field = (value & ~(PdfWellTaggedConformance.Reuse | PdfWellTaggedConformance.Accessibility)) == 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a combination of defined WTPDF conformance levels.");
+            PdfDocument.AccessibilityCheck = Writing.PdfUAChecker.Check;
+        }
     }
 
     /// <summary>Sets <see cref="WellTaggedConformance"/>.</summary>

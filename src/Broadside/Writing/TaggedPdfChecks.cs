@@ -101,7 +101,8 @@ internal interface ITaggedContentVisitor
     /// <param name="properties">Its property list, inline or from the resources, or <see langword="null"/>.</param>
     /// <param name="artifact">Whether it is an <c>Artifact</c> sequence.</param>
     /// <param name="tagged">Whether its MCID is in the structure tree.</param>
-    void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged);
+    /// <param name="element">The structure element its MCID belongs to, when <paramref name="tagged"/>.</param>
+    void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged, PdfStructureElement? element);
 
     /// <summary>An operator paints (a path, text, a shading, an image).</summary>
     void Painted(TaggedContentState state);
@@ -111,6 +112,14 @@ internal interface ITaggedContentVisitor
 
     /// <summary>A text-showing operator shows <paramref name="text"/> in <paramref name="font"/>, after <see cref="Painted"/>.</summary>
     void TextShown(PdfFont font, string resourceName, ReadOnlySpan<byte> text, TaggedContentState state);
+
+    /// <summary>A <c>Do</c> draws the form XObject <paramref name="form"/>: told each time it is drawn, before its content is walked.</summary>
+    /// <param name="form">The form XObject.</param>
+    /// <param name="reference">The reference the resources name it by, when indirect.</param>
+    /// <param name="state">The marked content it is drawn in.</param>
+    void FormDrawn(CosStream form, CosReference? reference, TaggedContentState state)
+    {
+    }
 }
 
 /// <summary>
@@ -129,6 +138,7 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
     private static readonly CosName Subtype = new("Subtype");
     private static readonly CosName XObject = new("XObject");
     private static readonly CosName ActualText = new("ActualText");
+    private static readonly CosName Lang = new("Lang");
 
     private readonly HashSet<CosObject> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly OperandArena _arena = new();
@@ -193,12 +203,13 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
 
     private void Walk(ReadOnlyMemory<byte> data, CosDictionary? resources, TaggedContentState state)
     {
-        var forms = new List<(CosStream Form, TaggedContentState State)>();
+        var forms = new List<(CosStream Form, CosReference? Reference, TaggedContentState State)>();
         _arena.Clear();
         _arena.Overflowed = false;
         var reader = new ContentReader(data.Span, _arena);
         PdfFont? font = null;
         string fontName = string.Empty;
+        var saved = new Stack<(PdfFont? Font, string Name)>();
         while (reader.Next(out ReadOperator op))
         {
             ContentOperands operands = _arena.Operands;
@@ -209,6 +220,13 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
                     break;
                 case ContentOperatorCode.EndMarkedContent:
                     state.End();
+                    break;
+                case ContentOperatorCode.SaveState:
+                    saved.Push((font, fontName));
+                    break;
+                case ContentOperatorCode.RestoreState when saved.Count > 0:
+                    // The font is part of the graphics state (ISO 32000-2 §8.4.1, §9.3.1).
+                    (font, fontName) = saved.Pop();
                     break;
                 case ContentOperatorCode.SetFont when operands.Count > 0 && operands[0].Kind == ContentOperandKind.Name:
                     fontName = System.Text.Encoding.ASCII.GetString(operands[0].Bytes);
@@ -254,7 +272,7 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
                     {
                         if (document.Resolve(drawn.Dictionary.GetValueOrDefault(Subtype)) is CosName { Value: "Form" })
                         {
-                            forms.Add((drawn, state.Inherited(root?.GetMarkedContentElements(drawn))));
+                            forms.Add((drawn, xobject as CosReference, state.Inherited(root?.GetMarkedContentElements(drawn))));
                         }
                         else
                         {
@@ -269,8 +287,9 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
         }
 
         _arena.Trim();
-        foreach ((CosStream form, TaggedContentState inherited) in forms)
+        foreach ((CosStream form, CosReference? reference, TaggedContentState inherited) in forms)
         {
+            visitor.FormDrawn(form, reference, inherited);
             if (_visited.Add(form))
             {
                 Walk(form, Dictionary(form.Dictionary, KnownNames.Resources) ?? resources, inherited);
@@ -299,15 +318,19 @@ internal sealed class TaggedContentWalker(PdfDocument document, PdfStructureTree
             actualText = ancestor.ActualText is not null;
         }
 
-        visitor.MarkedContentBegun(state, properties, artifact, tagged);
-        state.Begin(artifact, tagged, actualText);
+        // ISO 32000-2 §14.9.2.2: a property list's Lang, or the language in effect for the structure element (its own, an ancestor's or
+        // the catalog's), gives the sequence its natural language.
+        bool language = (properties is not null && document.Resolve(properties.GetValueOrDefault(Lang)) is CosString { Bytes.Length: > 0 })
+            || !string.IsNullOrEmpty(element?.EffectiveLanguage);
+        visitor.MarkedContentBegun(state, properties, artifact, tagged, tagged ? element : null);
+        state.Begin(artifact, tagged, actualText, language);
     }
 }
 
 /// <summary>The marked content open at a point of a content stream, and the MCIDs its structure tree knows.</summary>
-internal sealed class TaggedContentState(CosReference? page, IReadOnlyDictionary<int, PdfStructureElement>? tree, bool tagged = false, bool artifact = false, bool actualText = false)
+internal sealed class TaggedContentState(CosReference? page, IReadOnlyDictionary<int, PdfStructureElement>? tree, bool tagged = false, bool artifact = false, bool actualText = false, bool language = false)
 {
-    private readonly List<(bool Artifact, bool Tagged, bool ActualText)> _open = [];
+    private readonly List<(bool Artifact, bool Tagged, bool ActualText, bool Language)> _open = [];
 
     /// <summary>The page whose content this is.</summary>
     public CosReference? Page { get; } = page;
@@ -321,6 +344,9 @@ internal sealed class TaggedContentState(CosReference? page, IReadOnlyDictionary
     /// <summary>Whether the content here has replacement text: an open sequence's <c>ActualText</c>, or its structure element's or an ancestor's (§14.9.4).</summary>
     public bool HasActualText => actualText || _open.Exists(mark => mark.ActualText);
 
+    /// <summary>Whether an open sequence declares a natural language: its property list's <c>Lang</c>, or its structure element's language in effect (§14.9.2).</summary>
+    public bool HasLanguage => language || _open.Exists(mark => mark.Language);
+
     /// <summary>The structure element of an MCID of this content stream, when the structure tree has it.</summary>
     public bool TryGetElement(int mcid, out PdfStructureElement? element)
     {
@@ -329,7 +355,7 @@ internal sealed class TaggedContentState(CosReference? page, IReadOnlyDictionary
     }
 
     /// <summary>Records a marked-content sequence that begins.</summary>
-    public void Begin(bool isArtifact, bool isTagged, bool hasActualText) => _open.Add((isArtifact, isTagged, hasActualText));
+    public void Begin(bool isArtifact, bool isTagged, bool hasActualText, bool hasLanguage = false) => _open.Add((isArtifact, isTagged, hasActualText, hasLanguage));
 
     /// <summary>Records the end of the innermost open sequence.</summary>
     public void End()
@@ -341,5 +367,5 @@ internal sealed class TaggedContentState(CosReference? page, IReadOnlyDictionary
     }
 
     /// <summary>The state a form XObject drawn here starts in: inside what is open, with its own MCIDs.</summary>
-    public TaggedContentState Inherited(IReadOnlyDictionary<int, PdfStructureElement>? formTree) => new(Page, formTree, Tagged, Artifact, HasActualText);
+    public TaggedContentState Inherited(IReadOnlyDictionary<int, PdfStructureElement>? formTree) => new(Page, formTree, Tagged, Artifact, HasActualText, HasLanguage);
 }
