@@ -52,7 +52,7 @@ public sealed class SectionTests
         Assert.Equal(2, pdf.Pages.Count);
         for (int index = 0; index < 2; index++)
         {
-            string text = pdf.Pages[index].ExtractText().PlainText;
+            string text = Docx.PageText(pdf.Pages[index]);
             Assert.Contains("Quarterly report", text, StringComparison.Ordinal);
             Assert.Contains($"Page {index + 1} of 2", text, StringComparison.Ordinal);
         }
@@ -68,9 +68,9 @@ public sealed class SectionTests
             Section($"<w:headerReference w:type=\"first\" r:id=\"{first}\"/><w:headerReference w:type=\"default\" r:id=\"{rest}\"/><w:titlePg/>");
         using PdfDocument pdf = Docx.Open(package);
 
-        Assert.Contains("Cover header", pdf.Pages[0].ExtractText().PlainText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Running header", pdf.Pages[0].ExtractText().PlainText, StringComparison.Ordinal);
-        Assert.Contains("Running header", pdf.Pages[1].ExtractText().PlainText, StringComparison.Ordinal);
+        Assert.Contains("Cover header", Docx.PageText(pdf.Pages[0]), StringComparison.Ordinal);
+        Assert.DoesNotContain("Running header", Docx.PageText(pdf.Pages[0]), StringComparison.Ordinal);
+        Assert.Contains("Running header", Docx.PageText(pdf.Pages[1]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class SectionTests
     {
         using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Title = "Annual Report", Language = "de-DE", Body = P("Inhalt") });
 
-        Assert.Equal("Annual Report", pdf.Information?.Title);
+        Assert.Equal("Annual Report", pdf.Properties.Title);
         Assert.Equal("de-DE", pdf.Language);
         Assert.NotNull(pdf.StructureTree);
     }
@@ -139,7 +139,7 @@ public sealed class SectionTests
         using PdfDocument converted = Docx.Convert(new DocxPackageBuilder { Title = null, Body = P("Findings", "Heading1") + P("Text.") });
         using PdfDocument pdf = Docx.Reopen(converted);
 
-        Assert.Equal("Findings", pdf.Information?.Title);
+        Assert.Equal("Findings", pdf.Properties.Title);
         Assert.True(Docx.Has(converted, DocxDiagnostics.DocxTitleMissing));
     }
 

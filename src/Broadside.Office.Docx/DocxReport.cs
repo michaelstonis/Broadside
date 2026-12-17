@@ -26,6 +26,47 @@ internal sealed class DocxReport
         _diagnostics.Add(new Diagnostic(code.Name, code.DefaultSeverity, message));
     }
 
+    /// <summary>
+    /// The diagnostics merged to one per code, in the order each code was first found: a document keeps one diagnostic of a code that
+    /// has no offset, so every case of a code is listed in its message (at most <see cref="MaxCasesPerCode"/>, then a count).
+    /// </summary>
+    public IEnumerable<Diagnostic> Merged()
+    {
+        var order = new List<string>();
+        var byCode = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
+        foreach (Diagnostic diagnostic in _diagnostics)
+        {
+            if (!byCode.TryGetValue(diagnostic.Code, out List<Diagnostic>? cases))
+            {
+                byCode[diagnostic.Code] = cases = [];
+                order.Add(diagnostic.Code);
+            }
+
+            cases.Add(diagnostic);
+        }
+
+        foreach (string code in order)
+        {
+            List<Diagnostic> cases = byCode[code];
+            if (cases.Count == 1)
+            {
+                yield return cases[0];
+                continue;
+            }
+
+            string message = string.Join(' ', cases.Take(MaxCasesPerCode).Select(static d => d.Message));
+            if (cases.Count > MaxCasesPerCode)
+            {
+                message += $" ({cases.Count - MaxCasesPerCode} more of this kind.)";
+            }
+
+            yield return new Diagnostic(code, cases.Max(static d => d.Severity), message);
+        }
+    }
+
+    /// <summary>The most cases one merged diagnostic lists.</summary>
+    internal const int MaxCasesPerCode = 20;
+
     /// <summary>Records an ignored formatting property once per conversion.</summary>
     public void Ignored(string property) =>
         Add(DocxDiagnostics.DocxFormattingIgnored, $"The formatting property {property} is not supported and is ignored.", property);

@@ -29,6 +29,9 @@ internal static class Docx
     /// <summary>The plain text of every page, pages separated by a form feed.</summary>
     public static string Text(PdfDocument document) => string.Join('\f', document.Pages.Select(static page => page.ExtractText().PlainText));
 
+    /// <summary>The plain text of <paramref name="page"/> with its artifacts (page headers and footers, repeated table headers).</summary>
+    public static string PageText(PdfPage page) => page.ExtractText(new TextExtractionOptions().WithArtifacts()).PlainText;
+
     public static IEnumerable<PdfStructureElement> Elements(PdfDocument document) =>
         document.StructureTree is { } tree ? tree.Children.SelectMany(Descendants) : [];
 

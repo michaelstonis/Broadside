@@ -48,7 +48,7 @@ internal sealed class DocxPackage : IDisposable
         {
             if (++count > options.MaxPartCount)
             {
-                LimitReached($"The package has more than {options.MaxPartCount} parts; the rest are ignored.");
+                report.Add(DocxDiagnostics.DocxLimitExceeded, $"The package has more than {options.MaxPartCount} parts; the rest are ignored.");
                 break;
             }
 

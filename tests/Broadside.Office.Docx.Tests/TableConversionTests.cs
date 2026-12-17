@@ -57,7 +57,7 @@ public sealed class TableConversionTests
         using PdfDocument pdf = Docx.Open(new DocxPackageBuilder { Body = Table(rows.ToString()) });
 
         Assert.True(pdf.Pages.Count >= 2);
-        Assert.All(pdf.Pages, static page => Assert.Contains("Heading A", page.ExtractText().PlainText, StringComparison.Ordinal));
+        Assert.All(pdf.Pages, static page => Assert.Contains("Heading A", Docx.PageText(page), StringComparison.Ordinal));
     }
 
     [Fact]

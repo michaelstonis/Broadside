@@ -116,9 +116,10 @@ public sealed class ParagraphTests
         using PdfDocument converted = Docx.Convert(new DocxPackageBuilder { Body = body });
 
         Assert.True(Docx.Has(converted, DocxDiagnostics.DocxNotesDropped));
-        string[] dropped = [.. converted.Diagnostics.Where(static d => d.Code == "DocxContentDropped").Select(static d => d.Message)];
-        Assert.Contains(dropped, static m => m.Contains("w:pict", StringComparison.Ordinal));
-        Assert.Contains(dropped, static m => m.Contains("m:oMath", StringComparison.Ordinal));
+        // A document keeps one diagnostic per code, so every kind of dropped content is listed in it.
+        Diagnostic dropped = Assert.Single(converted.Diagnostics, static d => d.Code == "DocxContentDropped");
+        Assert.Contains("(w:pict)", dropped.Message, StringComparison.Ordinal);
+        Assert.Contains("(m:oMath)", dropped.Message, StringComparison.Ordinal);
         using PdfDocument pdf = Docx.Reopen(converted);
         Assert.Contains("Before after", Docx.Text(pdf), StringComparison.Ordinal);
     }

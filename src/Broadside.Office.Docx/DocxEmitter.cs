@@ -104,7 +104,7 @@ internal sealed class DocxEmitter
             builder.Section(s => Section(s, section, sectionHeaders, sectionFooters));
         }
 
-        foreach (Diagnostic diagnostic in _report.Diagnostics)
+        foreach (Diagnostic diagnostic in _report.Merged())
         {
             _pdf.ReportDiagnostic(diagnostic);
         }
