@@ -357,6 +357,19 @@ public sealed class BuilderBehaviorTests
     }
 
     [Fact]
+    public void A_face_with_no_space_and_no_question_mark_draws_what_it_can_and_reports_the_rest()
+    {
+        // The Bungee Color subset encodes only H and I: no space, no question mark, no hyphen. Nothing is thrown.
+        FontFamily body = FontFamily.FromPrograms(Broadside.TestSupport.ColorFonts.BungeeColor);
+
+        using PdfDocument pdf = PdfDocument.Create(doc => doc.WithTitle("t").WithLanguage("en").WithTheme(Theme.Default.WithBodyFont(body)).Content(c =>
+            c.Paragraph("HI HI\u00ADHI")));
+
+        Assert.Equal(LayoutDiagnostics.CharacterNotEncodable, Assert.Single(pdf.Diagnostics).Kind);
+        Assert.Contains("HIHIHI", pdf.Pages[0].ExtractText().PlainText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_family_with_a_fallback_draws_what_its_faces_cannot_encode_from_the_fallback()
     {
         // Liberation Sans has no CJK; nothing here encodes it, so the character is replaced and reported, never thrown.
