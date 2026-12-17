@@ -9,7 +9,7 @@ namespace Broadside.Office;
 /// <remarks>
 /// <para>
 /// ISO/IEC 29500-1 §17 (WordprocessingML) read from an ISO/IEC 29500-2 package; the output is tagged (ISO 32000-2 §14.8) with headings,
-/// lists, tables and figures with alternate text (§14.9.3), and the document's title and language. Pagination follows Broadside's
+/// lists, tables and figures with alternate text (§14.9.3), and the document's title and language; ISO 14289-2 §8.2. Pagination follows Broadside's
 /// layout, so page breaks do not always fall where Word puts them.
 /// </para>
 /// <para>
