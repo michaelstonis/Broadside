@@ -17,7 +17,7 @@ namespace Broadside.Writing;
 /// <list type="bullet">
 /// <item><term>version</term><description>1: PDF 1.4 at most for PDF/X-1a:2003, PDF 1.6 or 1.7 for PDF/X-4.</description></item>
 /// <item><term>identification</term><description>1: <c>GTS_PDFXVersion</c> (Info for PDF/X-1a, XMP <c>pdfxid</c> for PDF/X-4); 2: <c>Trapped</c> <c>True</c> or <c>False</c>; 3: a title; 4: the creation and modification dates.</description></item>
-/// <item><term>output-intent</term><description>1: exactly one <c>GTS_PDFX</c> output intent; 2: its <c>DestOutputProfile</c> (always for PDF/X-4, for an unregistered condition in PDF/X-1a); 3: its <c>OutputConditionIdentifier</c>; 4: an output (<c>prtr</c>) profile, CMYK or gray for PDF/X-1a; 5: ICC version below 4 for PDF/X-1a.</description></item>
+/// <item><term>output-intent</term><description>1: exactly one <c>GTS_PDFX</c> output intent; 2: its <c>DestOutputProfile</c> (always for PDF/X-4, for an unregistered condition in PDF/X-1a); 3: its <c>OutputConditionIdentifier</c>; 4: an output (<c>prtr</c>) profile, CMYK or gray for PDF/X-1a; 5: ICC version below 4 for PDF/X-1a; 6 (a save): in a document that claims PDF/A, the same destination profile as the output intents it keeps (PDF/A, veraPDF rule 6.2.3-2).</description></item>
 /// <item><term>encryption</term><description>1: no encryption.</description></item>
 /// <item><term>boxes</term><description>1: a <c>TrimBox</c> or <c>ArtBox</c> on every page; 2: not both; 3: inside the <c>BleedBox</c>; 4: every box inside the <c>MediaBox</c> (ISO 32000-2 §14.11.2).</description></item>
 /// <item><term>fonts</term><description>1: every font program embedded.</description></item>
@@ -138,6 +138,7 @@ internal sealed class PdfXChecker
         if (options.PdfXOutputIntent is { } intent)
         {
             checker.CheckGivenOutputIntent(intent);
+            checker.CheckArchivalProfile(intent.DestinationProfile);
         }
         else
         {
@@ -247,6 +248,33 @@ internal sealed class PdfXChecker
         }
 
         CheckProfile(intent.DestinationProfile.Span, reference: null);
+    }
+
+    /// <summary>
+    /// A document that claims PDF/A keeps its output intents, and PDF/A requires every destination profile to be the same (veraPDF rule
+    /// 6.2.3-2, ISO 19005-2 clause 6.2.3): a PDF/X profile that differs from one the document keeps would leave a file that claims PDF/A
+    /// and no longer conforms to it (output-intent-6). A byte-identical profile is shared and passes.
+    /// </summary>
+    private void CheckArchivalProfile(ReadOnlyMemory<byte> profile)
+    {
+        if (profile.IsEmpty
+            || _document.Metadata?.Packet?.GetText(XmpNamespaces.PdfAIdentification, "part") is null
+            || Resolve(_document.Catalog.GetValueOrDefault(OutputIntents)) is not CosArray intents)
+        {
+            return;
+        }
+
+        foreach (CosObject item in intents)
+        {
+            if (Resolve(item) is CosDictionary intent
+                && !GtsPdfx.Equals(Resolve(intent.GetValueOrDefault(S)))
+                && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream kept
+                && !_document.DecodeStream(kept).Span.SequenceEqual(profile.Span))
+            {
+                Report("output-intent-6", "the document claims PDF/A and keeps an output intent whose destination profile differs from the PDF/X one; PDF/A requires one profile (veraPDF rule 6.2.3-2). Save with the same profile, or ask for the PDF/A level too", item as CosReference);
+                return;
+            }
+        }
     }
 
     private static bool IsUnregistered(string? identifier, string? registry) =>

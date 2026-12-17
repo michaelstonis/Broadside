@@ -226,6 +226,49 @@ public sealed class PdfXConformanceTests
     }
 
     [Fact]
+    public void A_pdf_x_save_of_a_pdf_a_file_with_another_profile_is_refused_and_the_file_stays_pdf_a()
+    {
+        using PdfDocument created = PdfDocument.Create();
+        created.Properties.Title = "Print";
+        created.Pages[0].TrimBox = new PdfRectangle(36, 36, 400, 600);
+        byte[] archived = Save(created, new PdfSaveOptions().WithPdfAConformance(PdfAConformance.PdfA2b));
+        PdfSaveOptions print = new PdfSaveOptions().WithPdfXConformance(PdfXConformance.PdfX4, Press());
+        using PdfDocument lenient = PdfDocument.Open(archived);
+
+        byte[] saved = Save(lenient, print);
+
+        Assert.Contains(Rules(lenient), message => message.Contains("PDF/X rule output-intent-6;", StringComparison.Ordinal));
+        Assert.Contains(lenient.Diagnostics, diagnostic => diagnostic.Code == SavingDiagnostics.PdfXNotIdentified.Name);
+        using (PdfDocument reopened = PdfDocument.Open(saved))
+        {
+            Assert.Equal(["GTS_PDFA1"], reopened.OutputIntents.Select(intent => intent.Subtype));
+            Assert.Empty(reopened.ValidatePdfA(PdfAConformance.PdfA2b).Violations);
+        }
+
+        using PdfDocument strict = PdfDocument.Open(archived, new PdfOptions().UseStrict());
+        string before = CosSnapshot.Of(strict);
+        DiagnosticException refused = Assert.Throws<DiagnosticException>(() => Save(strict, print));
+        Assert.Contains("output-intent-6", refused.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(before, CosSnapshot.Of(strict));
+    }
+
+    [Fact]
+    public void A_pdf_x_save_of_a_pdf_a_file_with_the_same_profile_succeeds_and_both_validate()
+    {
+        using PdfDocument created = CmykDocument();
+        byte[] both = Save(created, new PdfSaveOptions().WithPdfAConformance(PdfAConformance.PdfA2b).WithPdfXConformance(PdfXConformance.PdfX4, Press()));
+        using PdfDocument document = PdfDocument.Open(both);
+
+        byte[] saved = Save(document, new PdfSaveOptions().WithPdfXConformance(PdfXConformance.PdfX4, Press()));
+
+        Assert.Empty(Rules(document));
+        using PdfDocument reopened = PdfDocument.Open(saved);
+        Assert.Equal(["GTS_PDFA1", "GTS_PDFX"], reopened.OutputIntents.Select(intent => intent.Subtype).Order(StringComparer.Ordinal));
+        Assert.Empty(reopened.ValidatePdfA(PdfAConformance.PdfA2b).Violations);
+        Assert.Empty(reopened.ValidatePdfX(PdfXConformance.PdfX4).Violations);
+    }
+
+    [Fact]
     public void A_save_without_an_output_intent_or_a_title_reports_them()
     {
         // The sink keeps one diagnostic of a code per object, so each save shows the first rule it breaks; ValidatePdfX lists them all.

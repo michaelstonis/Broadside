@@ -486,7 +486,7 @@ internal sealed partial class PdfAChecker
             foreach (CosObject item in intents)
             {
                 if (Resolve(item) is CosDictionary intent
-                    && Resolve(intent.GetValueOrDefault(Subtype)) is not CosName { Value: "GTS_PDFX" }
+                    && Resolve(intent.GetValueOrDefault(S)) is not CosName { Value: "GTS_PDFX" }
                     && Resolve(intent.GetValueOrDefault(DestOutputProfile)) is CosStream kept
                     && !_document.DecodeStream(kept).Span.SequenceEqual(profile.Span))
                 {
