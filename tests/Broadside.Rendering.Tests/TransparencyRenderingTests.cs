@@ -55,6 +55,25 @@ public sealed class TransparencyRenderingTests
         AssertNear(new Rgba((byte)gray, (byte)gray, (byte)gray, 255), darkest);
     }
 
+    [Theory]
+    [InlineData("", 128)]
+    [InlineData("/NoKnockout gs ", 64)]
+    public void Overlapping_glyphs_painted_in_a_pattern_knock_one_another_out_unless_text_knockout_is_off(string state, int gray)
+    {
+        // Text in a Pattern colour (§8.7.3.1, §8.7.4.1) is still text: §9.3.8 makes its glyphs the elements of the text object's
+        // knockout group like any others. A shading pattern that is black everywhere at ca 0.5 shows once, 0.5, with TK true; with
+        // TK false the two coincident glyphs composite on one another, 0.25.
+        string content = state + "/Half gs /Pattern cs /P0 scn BT /F1 200 Tf 100 300 Td (I) Tj 0 0 Td (I) Tj ET";
+        string resources = States
+            + " /Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 612 0] "
+            + "/Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> >> >> >>";
+        using PdfDocument document = PdfDocument.Open(TextSamples.Page(Encoding.ASCII.GetBytes(content), resources));
+        using var rasterizer = new SoftwareRasterizer();
+        using Bitmap bitmap = rasterizer.Render(document.Pages[0]);
+
+        AssertNear(new Rgba((byte)gray, (byte)gray, (byte)gray, 255), Darkest(bitmap, 100, 300, 291, 491));
+    }
+
     [Fact]
     public void Glyphs_of_separate_text_objects_composite_on_one_another()
     {
