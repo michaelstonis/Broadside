@@ -1,0 +1,40 @@
+%PDF-2.0
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> /VP [<< /Type /Viewport /BBox [72 144 540 648] /Name (Map) /Measure 5 0 R /PtData 6 0 R >>] >>
+endobj
+4 0 obj
+<<  /Length 100 >>
+stream
+0 0 0 RG 1 w 72 144 468 504 re S BT /F1 14 Tf 84 620 Td (MAP 47.5N to 47.7N, 122.5W to 122.2W) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Measure /Subtype /GEO /Bounds [0 0 0 1 1 1 1 0] /GCS << /Type /GEOGCS /EPSG 4326 >> /DCS << /Type /PROJCS /EPSG 32610 /WKT (PROJCS["WGS 84 / UTM zone 10N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["central_meridian",-123],UNIT["metre",1]]) >> /PDU [/KM /SQKM /DEG] /GPTS [47.5 -122.5 47.7 -122.5 47.7 -122.2 47.5 -122.2] /LPTS [0 0 0 1 1 1 1 0] >>
+endobj
+6 0 obj
+<< /Type /PtData /Subtype /Cloud /Names [/LAT /LON /ALT] /XPTS [[47.6 -122.33 56] [47.55 -122.3 120]] >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000333 00000 n 
+0000000485 00000 n 
+0000000992 00000 n 
+0000001112 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /ID [<ac18b2caa221acea8c00cb9b5ce056bd> <ac18b2caa221acea8c00cb9b5ce056bd>] >>
+startxref
+1209
+%%EOF

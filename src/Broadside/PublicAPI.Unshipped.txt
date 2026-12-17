@@ -179,6 +179,165 @@ Broadside.Signatures.PdfSignatureOptions.OcspResponses.set -> void
 Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.set -> void
 Broadside.Signatures.PdfSignatureOptions.WithRevocationInformation(System.Collections.Generic.IEnumerable<byte[]!>! ocspResponses, System.Collections.Generic.IEnumerable<byte[]!>! certificateRevocationLists) -> Broadside.Signatures.PdfSignatureOptions!
+static Broadside.Diagnostics.DocumentDiagnostics.ArticleThreadInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.ThumbnailInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.GeospatialMeasureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.PagePieceInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.WebCaptureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.DocumentPartInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfArticleThread
+Broadside.PdfArticleThread.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfArticleThread.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfArticleThread.FirstBead.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleThread.Information.get -> Broadside.PdfDocumentInformation?
+Broadside.PdfArticleThread.Metadata.get -> Broadside.PdfMetadata?
+Broadside.PdfArticleThread.Beads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
+override Broadside.PdfArticleThread.ToString() -> string!
+Broadside.PdfArticleBead
+Broadside.PdfArticleBead.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfArticleBead.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfArticleBead.Thread.get -> Broadside.PdfArticleThread?
+Broadside.PdfArticleBead.Next.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleBead.Previous.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleBead.Page.get -> Broadside.PdfPage?
+Broadside.PdfArticleBead.Rectangle.get -> Broadside.PdfRectangle?
+Broadside.PdfDocument.ArticleThreads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleThread!>!
+Broadside.PdfPage.ArticleBeads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
+Broadside.PdfPage.Thumbnail.get -> Broadside.Images.PdfImage?
+Broadside.PdfFileSpecification.ThumbnailImage.get -> Broadside.Images.PdfImage?
+Broadside.PdfCollectionFolder.ThumbnailImage.get -> Broadside.Images.PdfImage?
+Broadside.PdfMeasure.Geospatial.get -> Broadside.PdfGeospatialMeasure?
+Broadside.PdfGeospatialMeasure
+Broadside.PdfGeospatialMeasure.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfGeospatialMeasure.Bounds.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.CoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
+Broadside.PdfGeospatialMeasure.DisplayCoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
+Broadside.PdfGeospatialMeasure.LinearDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.AreaDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.AngularDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.GeographicPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.LocalPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.ProjectionMatrix.get -> System.Collections.Generic.IReadOnlyList<double>?
+Broadside.PdfGeospatialCoordinateSystem
+Broadside.PdfGeospatialCoordinateSystem.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfGeospatialCoordinateSystem.IsProjected.get -> bool
+Broadside.PdfGeospatialCoordinateSystem.Epsg.get -> int?
+Broadside.PdfGeospatialCoordinateSystem.WellKnownText.get -> string?
+override Broadside.PdfGeospatialCoordinateSystem.ToString() -> string!
+Broadside.PdfPointData
+Broadside.PdfPointData.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPointData.Names.get -> System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosName!>!
+Broadside.PdfPointData.Points.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosObject!>!>!
+Broadside.PdfViewport.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Images.PdfImage.Measure.get -> Broadside.PdfMeasure?
+Broadside.Images.PdfImage.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Graphics.PdfFormXObject.Measure.get -> Broadside.PdfMeasure?
+Broadside.Graphics.PdfFormXObject.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Graphics.PdfFormXObject.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfPagePiece
+Broadside.PdfPagePiece.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPagePiece.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfPagePiece.Entries.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPagePieceData!>!
+Broadside.PdfPagePiece.Find(string! name) -> Broadside.PdfPagePieceData?
+Broadside.PdfPagePieceData
+Broadside.PdfPagePieceData.Name.get -> Broadside.Objects.CosName!
+Broadside.PdfPagePieceData.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPagePieceData.LastModified.get -> Broadside.PdfDate?
+Broadside.PdfPagePieceData.Private.get -> Broadside.Objects.CosObject?
+override Broadside.PdfPagePieceData.ToString() -> string!
+Broadside.PdfDocument.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfPage.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.Unknown = 0 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.PageSet = 1 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.ImageSet = 2 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.None = 0 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.Get = 1 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.Post = 2 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.None = 0 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.SameSite = 1 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.SamePath = 2 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.Submit = 4 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCapture
+Broadside.PdfWebCapture.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCapture.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCapture.Version.get -> double?
+Broadside.PdfWebCapture.Commands.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureCommand!>!
+Broadside.PdfWebCaptureCommand
+Broadside.PdfWebCaptureCommand.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureCommand.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCaptureCommand.Url.get -> string?
+Broadside.PdfWebCaptureCommand.Levels.get -> int
+Broadside.PdfWebCaptureCommand.Flags.get -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommand.PostedData.get -> Broadside.Objects.CosObject?
+Broadside.PdfWebCaptureCommand.PostedContentType.get -> string!
+Broadside.PdfWebCaptureCommand.Headers.get -> string?
+Broadside.PdfWebCaptureCommand.Settings.get -> Broadside.Objects.CosDictionary?
+override Broadside.PdfWebCaptureCommand.ToString() -> string!
+Broadside.PdfWebCaptureContentSet
+Broadside.PdfWebCaptureContentSet.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureContentSet.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCaptureContentSet.Kind.get -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSet.Id.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfWebCaptureContentSet.Objects.get -> System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosObject!>!
+Broadside.PdfWebCaptureContentSet.Pages.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPage!>!
+Broadside.PdfWebCaptureContentSet.Images.get -> System.Collections.Generic.IReadOnlyList<Broadside.Images.PdfImage!>!
+Broadside.PdfWebCaptureContentSet.Sources.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureSource!>!
+Broadside.PdfWebCaptureContentSet.ContentType.get -> string?
+Broadside.PdfWebCaptureContentSet.Created.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureContentSet.Title.get -> string?
+Broadside.PdfWebCaptureContentSet.TextId.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfWebCaptureContentSet.ReferenceCounts.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfWebCaptureSource
+Broadside.PdfWebCaptureSource.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureSource.Url.get -> string?
+Broadside.PdfWebCaptureSource.UrlChains.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+Broadside.PdfWebCaptureSource.Timestamp.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureSource.Expiration.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureSource.Submission.get -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSource.Command.get -> Broadside.PdfWebCaptureCommand?
+Broadside.PdfDocument.WebCapture.get -> Broadside.PdfWebCapture?
+Broadside.PdfDocument.WebCaptureContentSets.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureContentSet!>!
+Broadside.PdfNameDictionary.Urls.get -> Broadside.PdfNameTree?
+Broadside.PdfNameDictionary.Ids.get -> Broadside.PdfNameTree?
+Broadside.PdfPage.WebCaptureId.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfPage.PreferredZoom.get -> double?
+Broadside.PdfDocumentPartRoot
+Broadside.PdfDocumentPartRoot.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfDocumentPartRoot.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfDocumentPartRoot.RootNode.get -> Broadside.PdfDocumentPart?
+Broadside.PdfDocumentPartRoot.RecordLevel.get -> int?
+Broadside.PdfDocumentPartRoot.NodeNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.PdfDocumentPart
+Broadside.PdfDocumentPart.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfDocumentPart.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfDocumentPart.Parent.get -> Broadside.PdfDocumentPart?
+Broadside.PdfDocumentPart.Children.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfDocumentPart!>!
+Broadside.PdfDocumentPart.StartPage.get -> Broadside.PdfPage?
+Broadside.PdfDocumentPart.EndPage.get -> Broadside.PdfPage?
+Broadside.PdfDocumentPart.Pages.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPage!>!
+Broadside.PdfDocumentPart.PartMetadata.get -> Broadside.Objects.CosDictionary?
+Broadside.PdfDocumentPart.AssociatedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
+Broadside.PdfDocumentPart.Metadata.get -> Broadside.PdfMetadata?
+Broadside.PdfDocument.DocumentParts.get -> Broadside.PdfDocumentPartRoot?
+Broadside.PdfPage.DocumentPart.get -> Broadside.PdfDocumentPart?
+Broadside.PdfOutputIntent.DestinationProfileReference.get -> Broadside.PdfOutputProfileReference?
+Broadside.PdfOutputIntent.MixingHints.get -> Broadside.Graphics.PdfDeviceNMixingHints?
+Broadside.PdfOutputIntent.SpectralData.get -> System.Collections.Generic.IReadOnlyDictionary<Broadside.Objects.CosName!, Broadside.Objects.CosStream!>!
+Broadside.PdfOutputProfileReference
+Broadside.PdfOutputProfileReference.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfOutputProfileReference.CheckSum.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfOutputProfileReference.ColorantTable.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.PdfOutputProfileReference.IccVersion.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfOutputProfileReference.ProfileColorSpace.get -> string?
+Broadside.PdfOutputProfileReference.ProfileName.get -> string?
+Broadside.PdfOutputProfileReference.Urls.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
+Broadside.PdfDocument.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
+Broadside.PdfDocument.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
+Broadside.PdfPage.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
+Broadside.PdfPage.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long

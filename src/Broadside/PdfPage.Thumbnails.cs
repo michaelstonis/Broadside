@@ -1,10 +1,11 @@
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 using Broadside.Images;
 using Broadside.Objects;
 
 namespace Broadside;
 
-/// <summary>Writing a page's thumbnail image (<c>Thumb</c>, issue #690).</summary>
+/// <summary>Reading (issue #531) and writing (issue #690) a page's thumbnail image (<c>Thumb</c>).</summary>
 public sealed partial class PdfPage
 {
     /// <summary>
@@ -16,6 +17,16 @@ public sealed partial class PdfPage
         ImageNames.Type, ImageNames.Subtype, ImageNames.Width, ImageNames.Height, ImageNames.ColorSpace, ImageNames.BitsPerComponent,
         ImageNames.Decode, ImageNames.Filter, ImageNames.DecodeParms,
     ];
+
+    /// <summary>Gets the page's thumbnail image (<c>Thumb</c>): the page in miniature; <see langword="null"/> when it has none.</summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.3.4 and §7.7.3.3 (Table 31, <c>Thumb</c>). Read on every call. Only <c>Width</c>, <c>Height</c>,
+    /// <c>ColorSpace</c>, <c>BitsPerComponent</c> and <c>Decode</c> of a thumbnail are significant; the other entries of the image
+    /// dictionary are still readable through the view. A value that is not an image XObject (not a stream, or one whose
+    /// <c>Subtype</c> is not <c>Image</c>) is ignored, and an image whose colour space is not <c>DeviceGray</c>, <c>DeviceRGB</c> or
+    /// <c>Indexed</c> over one of them is still returned, each with a <c>ThumbnailInvalid</c> diagnostic.
+    /// </remarks>
+    public PdfImage? Thumbnail => ReadThumbnail(_document, Dictionary, Reference);
 
     /// <summary>Makes <paramref name="image"/> the page's thumbnail image (<c>Thumb</c>), replacing any it has.</summary>
     /// <param name="image">
@@ -83,6 +94,37 @@ public sealed partial class PdfPage
     /// out when nothing else refers to it. A mutation when it returns <see langword="true"/>.
     /// </remarks>
     public bool RemoveThumbnail() => Dictionary.Remove(FileAndLayerNames.Thumb);
+
+    /// <summary>Reads the <c>Thumb</c> entry of a page, a file specification or a collection folder as a thumbnail image (§12.3.4).</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="holder">The dictionary holding the entry.</param>
+    /// <param name="owner">The holder's reference, for diagnostics.</param>
+    /// <returns>The image, or <see langword="null"/> when there is none or the value is not an image XObject (reported).</returns>
+    internal static PdfImage? ReadThumbnail(PdfDocument document, CosDictionary holder, CosReference? owner)
+    {
+        holder.TryGetValue(FileAndLayerNames.Thumb, out CosObject? entry);
+        if (document.Resolve(entry) is CosNull)
+        {
+            return null;
+        }
+
+        if (PdfImage.Create(document, entry) is not { } image)
+        {
+            ViewReading.Warn(document, DocumentDiagnostics.ThumbnailInvalid, "A Thumb entry shall be an image XObject (§12.3.4); it is ignored.", entry as CosReference ?? owner);
+            return null;
+        }
+
+        if (image.IsImageMask || !IsThumbnailColorSpace(image.ColorSpace))
+        {
+            ViewReading.Warn(
+                document,
+                DocumentDiagnostics.ThumbnailInvalid,
+                "A thumbnail's colour space shall be DeviceGray, DeviceRGB, or an Indexed colour space based on one of these (§12.3.4); the image is read as it is.",
+                entry as CosReference ?? owner);
+        }
+
+        return image;
+    }
 
     private static bool IsThumbnailColorSpace(PdfColorSpace? space) => space switch
     {
