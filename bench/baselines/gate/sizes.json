@@ -19,7 +19,7 @@
       "open-metadata-no-image-codecs": 3821600,
       "render": 7948784,
       "save": 7732160,
-      "sign": 8415024,
+      "sign": 8497776,
       "trusted-list": 6865176
     },
     "win-x64": {
@@ -30,7 +30,7 @@
       "open-metadata-no-image-codecs": 3846656,
       "render": 8427520,
       "save": 8364032,
-      "sign": 9185792,
+      "sign": 9285120,
       "trusted-list": 6667776
     }
   }
