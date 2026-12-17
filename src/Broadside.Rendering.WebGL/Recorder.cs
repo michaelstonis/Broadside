@@ -346,7 +346,13 @@ internal sealed class Recorder : IRenderingBackend
                     continue;
                 }
 
+                // A run crosses many tiles: a glyph whose fill misses this one is neither flattened nor tessellated.
                 Matrix toDevice = run.GetGlyphTransform(i) * _toDevice;
+                if (_culler.MissesGlyph(outline, toDevice, 0, 0, _width, _height))
+                {
+                    continue;
+                }
+
                 if (run.Program is { } program)
                 {
                     _tessellator.LoadContours(GlyphCache.Get(program, glyphs[i].GlyphId, outline, toDevice, _tessellator), toDevice);
