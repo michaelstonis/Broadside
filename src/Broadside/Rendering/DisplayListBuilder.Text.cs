@@ -37,7 +37,8 @@ internal sealed partial class DisplayListBuilder
     /// draws as several glyphs (Adobe Glyph List specification §2, as <c>f_i</c>) enters as its components side by side, together
     /// scaled to that width. Its text matrix places it
     /// (§9.4.4); its rendering mode (§9.3.6) decides whether the run fills with the nonstroking colour, strokes with the stroking
-    /// colour and line parameters, both, or neither (mode 3, kept for hit-testing).
+    /// colour and line parameters, both, or neither (mode 3, kept for hit-testing). A Pattern colour (§8.7.3.1, §8.7.4.1) paints the
+    /// glyph's outline as a path in that pattern, in the run's place in the order: the fill before the run, the stroke after it.
     /// </para>
     /// <para>
     /// A Type 3 glyph (§9.6.4) adds nothing here: its description enters the list as what it paints, through
@@ -57,10 +58,10 @@ internal sealed partial class DisplayListBuilder
         FontProgram? program = SelectGlyph(font, glyph.CharacterCode, glyph.SourceBytes[glyph.SourceIndex..], out int glyphId, out double scale, out int[]? components);
         ref readonly GraphicsState state = ref context.State;
         TextRenderingMode mode = glyph.RenderingMode;
-        bool fills = mode is TextRenderingMode.Fill or TextRenderingMode.FillStroke or TextRenderingMode.FillClip or TextRenderingMode.FillStrokeClip
-            && state.FillColor.ColorSpace.Family != PdfColorSpaceFamily.Pattern;
-        bool strokes = mode is TextRenderingMode.Stroke or TextRenderingMode.FillStroke or TextRenderingMode.StrokeClip or TextRenderingMode.FillStrokeClip
-            && state.StrokeColor.ColorSpace.Family != PdfColorSpaceFamily.Pattern;
+        bool fills = mode is TextRenderingMode.Fill or TextRenderingMode.FillStroke or TextRenderingMode.FillClip or TextRenderingMode.FillStrokeClip;
+        bool strokes = mode is TextRenderingMode.Stroke or TextRenderingMode.FillStroke or TextRenderingMode.StrokeClip or TextRenderingMode.FillStrokeClip;
+        bool fillsPattern = fills && state.FillColor.ColorSpace.Family == PdfColorSpaceFamily.Pattern;
+        bool strokesPattern = strokes && state.StrokeColor.ColorSpace.Family == PdfColorSpaceFamily.Pattern;
         ColorConversion conversion = ColorConversion.FromState(state, DeviceColorModel.Rgb);
 
         // §9.3.8: with text knockout on, the glyphs of a text object are the elements of one non-isolated knockout group.
@@ -72,6 +73,15 @@ internal sealed partial class DisplayListBuilder
         // §11.7.4.4: a glyph both filled and stroked is one object, as if in a non-isolated knockout group.
         int group = fills && strokes ? OpenFillAndStrokeGroup(state, context.DefaultColorSpaces, default) : -1;
         int firstGlyph = _glyphCount;
+        AddGlyphs(program, glyphId, scale, components, glyph.TextMatrix, context.Document.Caches);
+        if (fillsPattern)
+        {
+            PaintGlyphsInPattern(firstGlyph, program, stroke: false, context);
+        }
+
+        // A run's own paints are its plain colours; one painted in patterns only stays in the list for what reads positions from it.
+        fills &= !fillsPattern;
+        strokes &= !strokesPattern;
         SetCompositing(state, context);
         if (!ContinuesRun(program, mode, fills, strokes, state, context.DefaultColorSpaces, conversion))
         {
@@ -80,16 +90,28 @@ internal sealed partial class DisplayListBuilder
             SetTransform(state.Ctm);
             _runOperation = _operationCount;
             AddOperation(new DisplayOperation(DisplayOperationKind.DrawGlyphs, default, _glyphRunCount, 0));
-            Append(ref _glyphRuns, ref _glyphRunCount, new DisplayGlyphRun(program, program?.FontMatrix ?? Matrix.Identity, mode, _glyphCount, 0, fill, stroke));
+            Append(ref _glyphRuns, ref _glyphRunCount, new DisplayGlyphRun(program, program?.FontMatrix ?? Matrix.Identity, mode, firstGlyph, 0, fill, stroke));
         }
 
+        ref DisplayGlyphRun run = ref _glyphRuns[_glyphRunCount - 1];
+        run = run with { GlyphCount = run.GlyphCount + _glyphCount - firstGlyph };
+        if (strokesPattern)
+        {
+            PaintGlyphsInPattern(firstGlyph, program, stroke: true, context);
+        }
+
+        CloseGlyphGroup(group, firstGlyph, state);
+        NoteTextGroupGlyph(firstGlyph, state, strokes || strokesPattern);
+    }
+
+    /// <summary>Adds the glyph or glyphs a shown code draws to the glyph table, after those of the run recorded last.</summary>
+    private void AddGlyphs(FontProgram? program, int glyphId, double scale, int[]? components, in Matrix textMatrix, DocumentCaches caches)
+    {
         if (components is null)
         {
             // A substitute's missing glyph is not the font's: a code it has no glyph for draws nothing rather than its .notdef box.
-            int outline = _substitute is not null && glyphId == 0 ? InternPath(default) : InternOutline(program, glyphId, context.Document.Caches);
-            AppendGlyph(new DisplayGlyph(glyphId, glyph.TextMatrix, scale, outline));
-            CloseGlyphGroup(group, firstGlyph, state);
-            NoteTextGroupGlyph(firstGlyph, state, strokes);
+            int outline = _substitute is not null && glyphId == 0 ? InternPath(default) : InternOutline(program, glyphId, caches);
+            Append(ref _glyphs, ref _glyphCount, new DisplayGlyph(glyphId, textMatrix, scale, outline));
             return;
         }
 
@@ -98,13 +120,60 @@ internal sealed partial class DisplayListBuilder
         double offset = 0;
         foreach (int component in components)
         {
-            Matrix textMatrix = offset == 0 ? glyph.TextMatrix : Matrix.CreateTranslation(offset, 0) * glyph.TextMatrix;
-            AppendGlyph(new DisplayGlyph(component, textMatrix, scale, InternOutline(program, component, context.Document.Caches)));
+            Matrix placed = offset == 0 ? textMatrix : Matrix.CreateTranslation(offset, 0) * textMatrix;
+            Append(ref _glyphs, ref _glyphCount, new DisplayGlyph(component, placed, scale, InternOutline(program, component, caches)));
             offset += _substitute!.GetWidth(component) * scale / 1000;
         }
+    }
 
-        CloseGlyphGroup(group, firstGlyph, state);
-        NoteTextGroupGlyph(firstGlyph, state, strokes);
+    /// <summary>
+    /// Records the fill or the stroke of the glyphs from <paramref name="first"/> on in the pattern the nonstroking or the stroking
+    /// colour selects: each outline as a path painted with the pattern, like any path.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §8.7.3.1: text-showing operators "use the designated pattern to tile the areas to be painted"; §8.7.4.1: a shading
+    /// pattern paints them likewise. The pattern stays in its own space whatever the text matrix is (§8.7.2). A fill takes the
+    /// outline in glyph space, shared with the run's; a stroke takes it in user space, where the line width applies (§9.3.6). A
+    /// contour of a single point (a TrueType anchor) is left out, as it paints nothing in a glyph.
+    /// </para>
+    /// </remarks>
+    private void PaintGlyphsInPattern(int first, FontProgram? program, bool stroke, ContentContext context)
+    {
+        ref readonly GraphicsState state = ref context.State;
+        ref readonly PdfColor color = ref stroke ? ref state.StrokeColor : ref state.FillColor;
+        bool tiling = context.GetPattern(color) is PdfTilingPattern;
+        int paint = tiling ? AddTilingPaint(color, context) : AddPatternShading(color, context);
+        if (program is null || paint < 0)
+        {
+            return;
+        }
+
+        DisplayOperationKind kind = (stroke, tiling) switch
+        {
+            (false, false) => DisplayOperationKind.FillPathWithShading,
+            (false, true) => DisplayOperationKind.FillPathWithTilingPattern,
+            (true, false) => DisplayOperationKind.StrokePathWithShading,
+            (true, true) => DisplayOperationKind.StrokePathWithTilingPattern,
+        };
+        int second = stroke ? AddStroke(paint, state) : paint;
+        for (int index = first; index < _glyphCount; index++)
+        {
+            DisplayGlyph glyph = _glyphs[index];
+            Matrix toUser = program.FontMatrix * Matrix.CreateScale(glyph.HorizontalScale, 1) * glyph.TextMatrix;
+            _textClipVerbCount = 0;
+            _textClipPointCount = 0;
+            AppendTextClipOutline(glyph.Outline, stroke ? toUser : Matrix.Identity);
+            if (_textClipVerbCount == 0)
+            {
+                continue;
+            }
+
+            int path = InternPath(new PathView(_textClipVerbs.AsSpan(0, _textClipVerbCount), _textClipPoints.AsSpan(0, _textClipPointCount)));
+            SetPatternCompositing(color, context, stroke);
+            SetTransform(stroke ? state.Ctm : toUser * state.Ctm);
+            AddOperation(new DisplayOperation(kind, FillRule.NonZero, path, second));
+        }
     }
 
     /// <summary>Closes the implicit group of a filled and stroked glyph, bounded by the glyphs' outlines and the stroke's reach.</summary>
@@ -147,14 +216,6 @@ internal sealed partial class DisplayListBuilder
         return double.IsFinite(left + right + bottom + top)
             ? new PdfRectangle(left - reach, bottom - reach, right + reach, top + reach)
             : default;
-    }
-
-    /// <summary>Appends a glyph to the open run.</summary>
-    private void AppendGlyph(in DisplayGlyph entry)
-    {
-        ref DisplayGlyphRun run = ref _glyphRuns[_glyphRunCount - 1];
-        run = run with { GlyphCount = run.GlyphCount + 1 };
-        Append(ref _glyphs, ref _glyphCount, entry);
     }
 
     /// <summary>

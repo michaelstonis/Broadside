@@ -20,7 +20,8 @@ namespace Broadside.Rendering;
 /// even-odd (§8.5.3.3.3) folds it into 0..1 by parity. Where several edges cross one pixel, this is the area-weighted estimate every
 /// such rasterizer makes; a stroke, whose pieces may overlap, is sampled instead so that it paints their union (<see cref="Union"/>).
 /// A shape covering a pixel only partly gives it partial coverage rather than painting it whole; zero-area
-/// shapes paint nothing, except for degenerate subpaths, which <see cref="AddPixel"/> handles as §8.5.3.3.1 requires.
+/// shapes paint nothing, except for degenerate subpaths, which <see cref="AddPixel"/> handles as §8.5.3.3.1 requires, and, under
+/// <see cref="CoverageRule.AnyArea"/>, for subpaths that enclose no area, whose pixels <see cref="AddTouchedLine"/> marks (NOTE 1).
 /// </para>
 /// <para>
 /// Hot path (CLAUDE.md): after warm-up nothing is allocated per shape, segment, cell or scanline. Cells live in pooled arrays that
@@ -318,6 +319,85 @@ internal sealed class ScanlineRasterizer : IDisposable
     }
 
     /// <summary>
+    /// Adds every device pixel the line from (x0, y0) to (x1, y1) passes through as wholly covered, whatever the winding there:
+    /// what a subpath that encloses no area (a zero-width rectangle, a line closed back onto itself) paints under
+    /// <see cref="CoverageRule.AnyArea"/>. Under the other rules it adds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §10.7.4, NOTE 1 and the EXAMPLE: "a filling region is considered to intersect every pixel through which its
+    /// boundary passes, even if the interior of the filling region is empty", so "a zero-width or zero-height rectangle paints a
+    /// line 1 pixel wide". A point belongs to the pixel of its floor coordinates (the half-open pixel regions of the clause), and
+    /// the line, like every shape, is half-open along its length: it includes its floor end and not its ceiling end, so a line
+    /// ending exactly on a pixel boundary does not reach into the next pixel.
+    /// </para>
+    /// <para>
+    /// A marked pixel is a cell whose area is not a number: every sum it enters stays so, and <see cref="Coverage"/> paints such a
+    /// pixel whole under either fill rule. Its cover is zero, so the winding of the pixels to its right is untouched.
+    /// </para>
+    /// </remarks>
+    public void AddTouchedLine(double x0, double y0, double x1, double y1)
+    {
+        if (Rule != CoverageRule.AnyArea || !double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1))
+        {
+            return;
+        }
+
+        if (y1 < y0)
+        {
+            (x0, y0, x1, y1) = (x1, y1, x0, y0);
+        }
+
+        if (y0 == y1)
+        {
+            // Along a row: [min, max) in x, at least the pixel of its floor end.
+            double left = Math.Min(x0, x1);
+            MarkPixels((int)Math.Floor(Math.Clamp(y0, -1, _height)), left, Math.Max(left, Math.Max(x0, x1)), openRight: true);
+            return;
+        }
+
+        double slope = (x1 - x0) / (y1 - y0);
+        int first = Math.Max(0, (int)Math.Floor(Math.Max(y0, 0)));
+        int last = Math.Min(_height - 1, (int)Math.Ceiling(Math.Min(y1, _height)) - 1);
+        for (int row = first; row <= last; row++)
+        {
+            // The part of the line in this row runs from its floor side (included) to its ceiling side (not included).
+            double xa = x0 + ((Math.Max(y0, row) - y0) * slope);
+            double xb = x0 + ((Math.Min(y1, row + 1) - y0) * slope);
+            if (xb >= xa)
+            {
+                MarkPixels(row, xa, xb, openRight: true);
+            }
+            else
+            {
+                MarkPixels(row, xb, xa, openRight: false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Marks the pixels of <paramref name="row"/> that hold a point of <c>[left, right)</c> (<paramref name="openRight"/>) or
+    /// <c>(left, right]</c>, and at least one pixel: the one of the closed end.
+    /// </summary>
+    private void MarkPixels(int row, double left, double right, bool openRight)
+    {
+        if ((uint)row >= (uint)_height || right < 0 || left >= _width)
+        {
+            return;
+        }
+
+        int from = (int)Math.Floor(Math.Max(left, 0));
+        int to = openRight
+            ? Math.Max(from, (int)Math.Ceiling(Math.Min(right, _width)) - 1)
+            : (int)Math.Floor(Math.Min(right, _width));
+        to = Math.Min(to, _width - 1);
+        for (int column = from; column <= to; column++)
+        {
+            AddCell(column, row, 0, double.NaN);
+        }
+    }
+
+    /// <summary>
     /// Composites <paramref name="color"/> over <paramref name="bitmap"/> through <paramref name="compositor"/> (constant alpha and
     /// blend mode, ISO 32000-2 §11.3) by the coverage of the shape within <see cref="Clip"/>, then starts a new shape.
     /// </summary>
@@ -610,6 +690,10 @@ internal sealed class ScanlineRasterizer : IDisposable
     }
 
     /// <summary>Turns a winding value integrated over a pixel into the 8-bit coverage the fill rule and the coverage rule give it.</summary>
+    /// <remarks>
+    /// A value that is not a number is a pixel <see cref="AddTouchedLine"/> marked: it stays so through either fill rule and is
+    /// painted whole under <see cref="CoverageRule.AnyArea"/>, the only rule that marks pixels.
+    /// </remarks>
     private static int Coverage(double winding, FillRule rule, CoverageRule coverage)
     {
         double value = Math.Abs(winding);
@@ -628,7 +712,7 @@ internal sealed class ScanlineRasterizer : IDisposable
 
         return coverage switch
         {
-            CoverageRule.AnyArea => value > AreaResidue ? 255 : 0,
+            CoverageRule.AnyArea => value <= AreaResidue ? 0 : 255,
             CoverageRule.PixelCentre => value >= 0.5 ? 255 : 0,
             _ => (int)((value * 255) + 0.5),
         };

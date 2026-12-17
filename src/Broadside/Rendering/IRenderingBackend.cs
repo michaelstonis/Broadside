@@ -185,7 +185,9 @@ public interface IRenderingBackend
     /// <remarks>
     /// ISO 32000-2 §8.9.6.2 (stencil masking, <c>ImageMask true</c>): the mask's samples say where the current fill colour is painted
     /// and where the backdrop shows through; §8.9.5.3 (Interpolate) applies when it is enlarged. A stencil mask in a Pattern colour
-    /// is not in the list yet.
+    /// does not come here: it is in the list as the pattern filling the unit square (<see cref="FillPathWithShading"/>,
+    /// <see cref="FillPathWithTilingPattern"/>) under a soft mask (<see cref="SetSoftMask"/>) whose group paints the mask in black
+    /// and whose values are its shape.
     /// </remarks>
     void FillImageMask(DisplayImageMask mask, in DisplayColor color);
 

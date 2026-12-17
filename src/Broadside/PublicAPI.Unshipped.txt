@@ -339,6 +339,7 @@ Broadside.PdfDocument.AddOutputIntent(string! subtype, string! outputConditionId
 Broadside.PdfDocument.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
 Broadside.PdfPage.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
 Broadside.PdfPage.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
+static Broadside.Diagnostics.Type1Diagnostics.FontType1WeightVectorDerived.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long

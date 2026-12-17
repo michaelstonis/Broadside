@@ -214,7 +214,8 @@ internal sealed partial class DisplayListBuilder
     /// <summary>Returns a mask entry for a sub-list replay under <paramref name="delta"/>: mapped unless it is the mask the glyph inherited.</summary>
     /// <remarks>
     /// A mask the description inherited is part of the sub-list's key (<see cref="SameInheritedState"/>) and so the same at every show;
-    /// one set by a <c>gs</c> inside the description captured a CTM in the description's space and moves with the glyph.
+    /// one set by a <c>gs</c> inside the description captured a CTM in the description's space and moves with the glyph, as does
+    /// the mask of a stencil painted in a pattern (its space is the image's).
     /// </remarks>
     private int MoveSoftMask(int index, in Matrix delta, in GraphicsState inherited)
     {
@@ -224,7 +225,7 @@ internal sealed partial class DisplayListBuilder
         }
 
         DisplaySoftMaskEntry entry = _softMasks[index];
-        if (inherited.SoftMask is not null && entry.Matrix == Relative(inherited.SoftMaskMatrix))
+        if (!entry.IsStencil && inherited.SoftMask is not null && entry.Matrix == Relative(inherited.SoftMaskMatrix))
         {
             return index;
         }
