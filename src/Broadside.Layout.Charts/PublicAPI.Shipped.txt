@@ -2,9 +2,11 @@
 Broadside.Layout.Flow.ChartBuilderExtensions
 Broadside.Layout.Flow.ChartBuilderExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
 Broadside.Layout.Flow.ChartBuilderExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Chart(Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.Layout.Flow.Length width, Broadside.Layout.Flow.Length height, string! title, Broadside.Layout.Flow.ChartStyle? style = null, bool includeDataTable = false) -> Broadside.Layout.Flow.DrawingElement
+static Broadside.Layout.Flow.ChartBuilderExtensions.Chart(this Broadside.Layout.Flow.ContainerBuilder container, Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.Layout.Flow.Length width, Broadside.Layout.Flow.Length height, string! title, Broadside.Layout.Flow.ChartStyle? style = null, bool includeDataTable = false) -> Broadside.Layout.Flow.DrawingElement
 Broadside.Layout.Flow.ChartCanvasExtensions
 Broadside.Layout.Flow.ChartCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!)
 Broadside.Layout.Flow.ChartCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!).DrawChart(Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.PdfRectangle box, Broadside.Layout.Flow.ChartStyle! style) -> void
+static Broadside.Layout.Flow.ChartCanvasExtensions.DrawChart(this Broadside.Graphics.PdfCanvas! canvas, Broadside.Layout.Flow.ChartKind kind, Broadside.Layout.Flow.ChartData! data, Broadside.PdfRectangle box, Broadside.Layout.Flow.ChartStyle! style) -> void
 Broadside.Layout.Flow.ChartData
 Broadside.Layout.Flow.ChartData.AddSeries(string! name, System.Collections.Generic.IReadOnlyList<double>! values) -> Broadside.Layout.Flow.ChartData!
 Broadside.Layout.Flow.ChartData.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -28,6 +30,14 @@ Broadside.Layout.Flow.ChartSeries.Name.get -> string!
 Broadside.Layout.Flow.ChartSeries.Name.init -> void
 Broadside.Layout.Flow.ChartSeries.Values.get -> System.Collections.Generic.IReadOnlyList<double>!
 Broadside.Layout.Flow.ChartSeries.Values.init -> void
+Broadside.Layout.Flow.ChartSeries.<Clone>$() -> Broadside.Layout.Flow.ChartSeries!
+Broadside.Layout.Flow.ChartSeries.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<double>! Values) -> void
+Broadside.Layout.Flow.ChartSeries.Equals(Broadside.Layout.Flow.ChartSeries? other) -> bool
+override Broadside.Layout.Flow.ChartSeries.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.ChartSeries.GetHashCode() -> int
+override Broadside.Layout.Flow.ChartSeries.ToString() -> string!
+static Broadside.Layout.Flow.ChartSeries.operator !=(Broadside.Layout.Flow.ChartSeries? left, Broadside.Layout.Flow.ChartSeries? right) -> bool
+static Broadside.Layout.Flow.ChartSeries.operator ==(Broadside.Layout.Flow.ChartSeries? left, Broadside.Layout.Flow.ChartSeries? right) -> bool
 Broadside.Layout.Flow.ChartStyle
 Broadside.Layout.Flow.ChartStyle.CanvasFont.get -> Broadside.Fonts.PdfCanvasFont?
 Broadside.Layout.Flow.ChartStyle.ChartStyle() -> void

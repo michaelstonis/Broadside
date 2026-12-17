@@ -36,12 +36,27 @@ Broadside.Viewer.PageMetrics.Rotation.init -> void
 Broadside.Viewer.PageMetrics.UserUnit.get -> double
 Broadside.Viewer.PageMetrics.UserUnit.init -> void
 Broadside.Viewer.PageMetrics.Width.get -> double
+Broadside.Viewer.PageMetrics.Deconstruct(out int Index, out Broadside.PdfRectangle CropBox, out int Rotation, out double UserUnit) -> void
+Broadside.Viewer.PageMetrics.Equals(Broadside.Viewer.PageMetrics other) -> bool
+override Broadside.Viewer.PageMetrics.GetHashCode() -> int
+static Broadside.Viewer.PageMetrics.operator !=(Broadside.Viewer.PageMetrics left, Broadside.Viewer.PageMetrics right) -> bool
+static Broadside.Viewer.PageMetrics.operator ==(Broadside.Viewer.PageMetrics left, Broadside.Viewer.PageMetrics right) -> bool
+~override Broadside.Viewer.PageMetrics.Equals(object obj) -> bool
+~override Broadside.Viewer.PageMetrics.ToString() -> string
 Broadside.Viewer.PresentedTile
 Broadside.Viewer.PresentedTile.Pixels.get -> Broadside.Rendering.Bitmap!
 Broadside.Viewer.PresentedTile.Pixels.init -> void
 Broadside.Viewer.PresentedTile.PresentedTile(Broadside.Viewer.Tile Tile, Broadside.Rendering.Bitmap! Pixels) -> void
 Broadside.Viewer.PresentedTile.Tile.get -> Broadside.Viewer.Tile
 Broadside.Viewer.PresentedTile.Tile.init -> void
+Broadside.Viewer.PresentedTile.<Clone>$() -> Broadside.Viewer.PresentedTile!
+Broadside.Viewer.PresentedTile.Deconstruct(out Broadside.Viewer.Tile Tile, out Broadside.Rendering.Bitmap! Pixels) -> void
+Broadside.Viewer.PresentedTile.Equals(Broadside.Viewer.PresentedTile? other) -> bool
+override Broadside.Viewer.PresentedTile.Equals(object? obj) -> bool
+override Broadside.Viewer.PresentedTile.GetHashCode() -> int
+override Broadside.Viewer.PresentedTile.ToString() -> string!
+static Broadside.Viewer.PresentedTile.operator !=(Broadside.Viewer.PresentedTile? left, Broadside.Viewer.PresentedTile? right) -> bool
+static Broadside.Viewer.PresentedTile.operator ==(Broadside.Viewer.PresentedTile? left, Broadside.Viewer.PresentedTile? right) -> bool
 Broadside.Viewer.SessionStatistics
 Broadside.Viewer.SessionStatistics.PendingOperations.get -> int
 Broadside.Viewer.SessionStatistics.PendingOperations.init -> void
@@ -53,6 +68,13 @@ Broadside.Viewer.SessionStatistics.TilesCancelled.get -> long
 Broadside.Viewer.SessionStatistics.TilesCancelled.init -> void
 Broadside.Viewer.SessionStatistics.TilesPresented.get -> long
 Broadside.Viewer.SessionStatistics.TilesPresented.init -> void
+Broadside.Viewer.SessionStatistics.Deconstruct(out int PendingOperations, out long PixelBytes, out long TilesPresented, out long TilesCancelled) -> void
+Broadside.Viewer.SessionStatistics.Equals(Broadside.Viewer.SessionStatistics other) -> bool
+override Broadside.Viewer.SessionStatistics.GetHashCode() -> int
+static Broadside.Viewer.SessionStatistics.operator !=(Broadside.Viewer.SessionStatistics left, Broadside.Viewer.SessionStatistics right) -> bool
+static Broadside.Viewer.SessionStatistics.operator ==(Broadside.Viewer.SessionStatistics left, Broadside.Viewer.SessionStatistics right) -> bool
+~override Broadside.Viewer.SessionStatistics.Equals(object obj) -> bool
+~override Broadside.Viewer.SessionStatistics.ToString() -> string
 Broadside.Viewer.SoftwareTileBackend
 Broadside.Viewer.SoftwareTileBackend.Begin(Broadside.Rendering.DisplayList! list, Broadside.Rendering.Bitmap! target, in Broadside.Graphics.Matrix deviceTransform, System.Threading.CancellationToken cancellationToken) -> Broadside.Viewer.ITileRender!
 Broadside.Viewer.SoftwareTileBackend.Dispose() -> void
@@ -70,6 +92,13 @@ Broadside.Viewer.Tile.Scale.get -> double
 Broadside.Viewer.Tile.Scale.init -> void
 Broadside.Viewer.Tile.Tile() -> void
 Broadside.Viewer.Tile.Tile(int PageIndex, double Scale, Broadside.Rendering.PixelRectangle Region) -> void
+Broadside.Viewer.Tile.Deconstruct(out int PageIndex, out double Scale, out Broadside.Rendering.PixelRectangle Region) -> void
+Broadside.Viewer.Tile.Equals(Broadside.Viewer.Tile other) -> bool
+override Broadside.Viewer.Tile.GetHashCode() -> int
+static Broadside.Viewer.Tile.operator !=(Broadside.Viewer.Tile left, Broadside.Viewer.Tile right) -> bool
+static Broadside.Viewer.Tile.operator ==(Broadside.Viewer.Tile left, Broadside.Viewer.Tile right) -> bool
+~override Broadside.Viewer.Tile.Equals(object obj) -> bool
+~override Broadside.Viewer.Tile.ToString() -> string
 Broadside.Viewer.ViewerOptions
 Broadside.Viewer.ViewerOptions.Credentials.get -> Broadside.Security.PdfCredentials?
 Broadside.Viewer.ViewerOptions.Credentials.set -> void
@@ -128,6 +157,13 @@ Broadside.Viewer.LayoutRectangle.Height.init -> void
 Broadside.Viewer.LayoutRectangle.Bottom.get -> double
 Broadside.Viewer.LayoutRectangle.Right.get -> double
 Broadside.Viewer.LayoutRectangle.Contains(double x, double y) -> bool
+Broadside.Viewer.LayoutRectangle.Deconstruct(out double X, out double Y, out double Width, out double Height) -> void
+Broadside.Viewer.LayoutRectangle.Equals(Broadside.Viewer.LayoutRectangle other) -> bool
+override Broadside.Viewer.LayoutRectangle.GetHashCode() -> int
+static Broadside.Viewer.LayoutRectangle.operator !=(Broadside.Viewer.LayoutRectangle left, Broadside.Viewer.LayoutRectangle right) -> bool
+static Broadside.Viewer.LayoutRectangle.operator ==(Broadside.Viewer.LayoutRectangle left, Broadside.Viewer.LayoutRectangle right) -> bool
+~override Broadside.Viewer.LayoutRectangle.Equals(object obj) -> bool
+~override Broadside.Viewer.LayoutRectangle.ToString() -> string
 Broadside.Viewer.PagePoint
 Broadside.Viewer.PagePoint.PagePoint() -> void
 Broadside.Viewer.PagePoint.PagePoint(int PageIndex, double X, double Y) -> void
@@ -137,6 +173,13 @@ Broadside.Viewer.PagePoint.X.get -> double
 Broadside.Viewer.PagePoint.X.init -> void
 Broadside.Viewer.PagePoint.Y.get -> double
 Broadside.Viewer.PagePoint.Y.init -> void
+Broadside.Viewer.PagePoint.Deconstruct(out int PageIndex, out double X, out double Y) -> void
+Broadside.Viewer.PagePoint.Equals(Broadside.Viewer.PagePoint other) -> bool
+override Broadside.Viewer.PagePoint.GetHashCode() -> int
+static Broadside.Viewer.PagePoint.operator !=(Broadside.Viewer.PagePoint left, Broadside.Viewer.PagePoint right) -> bool
+static Broadside.Viewer.PagePoint.operator ==(Broadside.Viewer.PagePoint left, Broadside.Viewer.PagePoint right) -> bool
+~override Broadside.Viewer.PagePoint.Equals(object obj) -> bool
+~override Broadside.Viewer.PagePoint.ToString() -> string
 Broadside.Viewer.Viewport
 Broadside.Viewer.Viewport.Viewport() -> void
 Broadside.Viewer.Viewport.Viewport(double X, double Y, double Width, double Height, double Zoom) -> void
@@ -150,6 +193,13 @@ Broadside.Viewer.Viewport.Height.get -> double
 Broadside.Viewer.Viewport.Height.init -> void
 Broadside.Viewer.Viewport.Zoom.get -> double
 Broadside.Viewer.Viewport.Zoom.init -> void
+Broadside.Viewer.Viewport.Deconstruct(out double X, out double Y, out double Width, out double Height, out double Zoom) -> void
+Broadside.Viewer.Viewport.Equals(Broadside.Viewer.Viewport other) -> bool
+override Broadside.Viewer.Viewport.GetHashCode() -> int
+static Broadside.Viewer.Viewport.operator !=(Broadside.Viewer.Viewport left, Broadside.Viewer.Viewport right) -> bool
+static Broadside.Viewer.Viewport.operator ==(Broadside.Viewer.Viewport left, Broadside.Viewer.Viewport right) -> bool
+~override Broadside.Viewer.Viewport.Equals(object obj) -> bool
+~override Broadside.Viewer.Viewport.ToString() -> string
 Broadside.Viewer.VisiblePage
 Broadside.Viewer.VisiblePage.VisiblePage() -> void
 Broadside.Viewer.VisiblePage.VisiblePage(int PageIndex, Broadside.Rendering.PixelRectangle Region, double X, double Y) -> void
@@ -161,6 +211,13 @@ Broadside.Viewer.VisiblePage.X.get -> double
 Broadside.Viewer.VisiblePage.X.init -> void
 Broadside.Viewer.VisiblePage.Y.get -> double
 Broadside.Viewer.VisiblePage.Y.init -> void
+Broadside.Viewer.VisiblePage.Deconstruct(out int PageIndex, out Broadside.Rendering.PixelRectangle Region, out double X, out double Y) -> void
+Broadside.Viewer.VisiblePage.Equals(Broadside.Viewer.VisiblePage other) -> bool
+override Broadside.Viewer.VisiblePage.GetHashCode() -> int
+static Broadside.Viewer.VisiblePage.operator !=(Broadside.Viewer.VisiblePage left, Broadside.Viewer.VisiblePage right) -> bool
+static Broadside.Viewer.VisiblePage.operator ==(Broadside.Viewer.VisiblePage left, Broadside.Viewer.VisiblePage right) -> bool
+~override Broadside.Viewer.VisiblePage.Equals(object obj) -> bool
+~override Broadside.Viewer.VisiblePage.ToString() -> string
 Broadside.Viewer.PageLayoutMode
 Broadside.Viewer.PageLayoutMode.SinglePage = 0 -> Broadside.Viewer.PageLayoutMode
 Broadside.Viewer.PageLayoutMode.Continuous = 1 -> Broadside.Viewer.PageLayoutMode
@@ -285,6 +342,13 @@ Broadside.Viewer.TileSchedulerEvent.IsPlaceholder.get -> bool
 Broadside.Viewer.TileSchedulerEvent.IsPlaceholder.init -> void
 Broadside.Viewer.TileSchedulerEvent.Bytes.get -> long
 Broadside.Viewer.TileSchedulerEvent.Bytes.init -> void
+Broadside.Viewer.TileSchedulerEvent.Deconstruct(out Broadside.Viewer.TileEventKind Kind, out Broadside.Viewer.Tile Tile, out Broadside.Viewer.TilePriority Priority, out bool IsPlaceholder, out long Bytes) -> void
+Broadside.Viewer.TileSchedulerEvent.Equals(Broadside.Viewer.TileSchedulerEvent other) -> bool
+override Broadside.Viewer.TileSchedulerEvent.GetHashCode() -> int
+static Broadside.Viewer.TileSchedulerEvent.operator !=(Broadside.Viewer.TileSchedulerEvent left, Broadside.Viewer.TileSchedulerEvent right) -> bool
+static Broadside.Viewer.TileSchedulerEvent.operator ==(Broadside.Viewer.TileSchedulerEvent left, Broadside.Viewer.TileSchedulerEvent right) -> bool
+~override Broadside.Viewer.TileSchedulerEvent.Equals(object obj) -> bool
+~override Broadside.Viewer.TileSchedulerEvent.ToString() -> string
 Broadside.Viewer.TileSchedulerStatistics
 Broadside.Viewer.TileSchedulerStatistics.TileSchedulerStatistics() -> void
 Broadside.Viewer.TileSchedulerStatistics.TileSchedulerStatistics(long Budget, long Bytes, long PeakBytes, long TileBytes, int ResidentTiles, int PendingTiles, long TilesStarted, long TilesPresented, long TilesCancelled, long TilesEvicted, System.TimeSpan LongestFrame) -> void
@@ -310,6 +374,13 @@ Broadside.Viewer.TileSchedulerStatistics.TilesEvicted.get -> long
 Broadside.Viewer.TileSchedulerStatistics.TilesEvicted.init -> void
 Broadside.Viewer.TileSchedulerStatistics.LongestFrame.get -> System.TimeSpan
 Broadside.Viewer.TileSchedulerStatistics.LongestFrame.init -> void
+Broadside.Viewer.TileSchedulerStatistics.Deconstruct(out long Budget, out long Bytes, out long PeakBytes, out long TileBytes, out int ResidentTiles, out int PendingTiles, out long TilesStarted, out long TilesPresented, out long TilesCancelled, out long TilesEvicted, out System.TimeSpan LongestFrame) -> void
+Broadside.Viewer.TileSchedulerStatistics.Equals(Broadside.Viewer.TileSchedulerStatistics other) -> bool
+override Broadside.Viewer.TileSchedulerStatistics.GetHashCode() -> int
+static Broadside.Viewer.TileSchedulerStatistics.operator !=(Broadside.Viewer.TileSchedulerStatistics left, Broadside.Viewer.TileSchedulerStatistics right) -> bool
+static Broadside.Viewer.TileSchedulerStatistics.operator ==(Broadside.Viewer.TileSchedulerStatistics left, Broadside.Viewer.TileSchedulerStatistics right) -> bool
+~override Broadside.Viewer.TileSchedulerStatistics.Equals(object obj) -> bool
+~override Broadside.Viewer.TileSchedulerStatistics.ToString() -> string
 Broadside.Viewer.FramePart
 Broadside.Viewer.FramePart.FramePart() -> void
 Broadside.Viewer.FramePart.FramePart(Broadside.Viewer.FramePartKind Kind, Broadside.Viewer.Tile Tile, Broadside.Viewer.LayoutRectangle Destination) -> void
@@ -319,6 +390,13 @@ Broadside.Viewer.FramePart.Tile.get -> Broadside.Viewer.Tile
 Broadside.Viewer.FramePart.Tile.init -> void
 Broadside.Viewer.FramePart.Destination.get -> Broadside.Viewer.LayoutRectangle
 Broadside.Viewer.FramePart.Destination.init -> void
+Broadside.Viewer.FramePart.Deconstruct(out Broadside.Viewer.FramePartKind Kind, out Broadside.Viewer.Tile Tile, out Broadside.Viewer.LayoutRectangle Destination) -> void
+Broadside.Viewer.FramePart.Equals(Broadside.Viewer.FramePart other) -> bool
+override Broadside.Viewer.FramePart.GetHashCode() -> int
+static Broadside.Viewer.FramePart.operator !=(Broadside.Viewer.FramePart left, Broadside.Viewer.FramePart right) -> bool
+static Broadside.Viewer.FramePart.operator ==(Broadside.Viewer.FramePart left, Broadside.Viewer.FramePart right) -> bool
+~override Broadside.Viewer.FramePart.Equals(object obj) -> bool
+~override Broadside.Viewer.FramePart.ToString() -> string
 Broadside.Viewer.FramePartKind
 Broadside.Viewer.FramePartKind.Paper = 0 -> Broadside.Viewer.FramePartKind
 Broadside.Viewer.FramePartKind.Scaled = 1 -> Broadside.Viewer.FramePartKind
@@ -404,6 +482,13 @@ static Broadside.Viewer.TextPosition.operator <(Broadside.Viewer.TextPosition le
 static Broadside.Viewer.TextPosition.operator <=(Broadside.Viewer.TextPosition left, Broadside.Viewer.TextPosition right) -> bool
 static Broadside.Viewer.TextPosition.operator >(Broadside.Viewer.TextPosition left, Broadside.Viewer.TextPosition right) -> bool
 static Broadside.Viewer.TextPosition.operator >=(Broadside.Viewer.TextPosition left, Broadside.Viewer.TextPosition right) -> bool
+Broadside.Viewer.TextPosition.Deconstruct(out int PageIndex, out int Offset) -> void
+Broadside.Viewer.TextPosition.Equals(Broadside.Viewer.TextPosition other) -> bool
+override Broadside.Viewer.TextPosition.GetHashCode() -> int
+static Broadside.Viewer.TextPosition.operator !=(Broadside.Viewer.TextPosition left, Broadside.Viewer.TextPosition right) -> bool
+static Broadside.Viewer.TextPosition.operator ==(Broadside.Viewer.TextPosition left, Broadside.Viewer.TextPosition right) -> bool
+~override Broadside.Viewer.TextPosition.Equals(object obj) -> bool
+~override Broadside.Viewer.TextPosition.ToString() -> string
 Broadside.Viewer.TextSelection
 Broadside.Viewer.TextSelection.Anchor.get -> Broadside.Viewer.TextPosition
 Broadside.Viewer.TextSelection.Begin(in Broadside.Viewer.PagePoint point, Broadside.Viewer.SelectionGranularity granularity = Broadside.Viewer.SelectionGranularity.Character) -> bool
@@ -552,6 +637,14 @@ Broadside.Viewer.AnnotationNote.Subject.get -> string?
 Broadside.Viewer.AnnotationNote.Subject.init -> void
 Broadside.Viewer.AnnotationNote.Title.get -> string?
 Broadside.Viewer.AnnotationNote.Title.init -> void
+Broadside.Viewer.AnnotationNote.<Clone>$() -> Broadside.Viewer.AnnotationNote!
+Broadside.Viewer.AnnotationNote.Deconstruct(out Broadside.Annotations.PdfAnnotation! Annotation, out string? Contents, out string? RichText, out string? Title, out string? Subject, out string? Modified, out Broadside.PdfRectangle? PopupRectangle, out bool IsOpen, out System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfMarkupAnnotation!>! Replies) -> void
+Broadside.Viewer.AnnotationNote.Equals(Broadside.Viewer.AnnotationNote? other) -> bool
+override Broadside.Viewer.AnnotationNote.Equals(object? obj) -> bool
+override Broadside.Viewer.AnnotationNote.GetHashCode() -> int
+override Broadside.Viewer.AnnotationNote.ToString() -> string!
+static Broadside.Viewer.AnnotationNote.operator !=(Broadside.Viewer.AnnotationNote? left, Broadside.Viewer.AnnotationNote? right) -> bool
+static Broadside.Viewer.AnnotationNote.operator ==(Broadside.Viewer.AnnotationNote? left, Broadside.Viewer.AnnotationNote? right) -> bool
 Broadside.Viewer.AnnotationRole
 Broadside.Viewer.AnnotationRole.Annotation = 2 -> Broadside.Viewer.AnnotationRole
 Broadside.Viewer.AnnotationRole.Field = 1 -> Broadside.Viewer.AnnotationRole
@@ -563,6 +656,13 @@ Broadside.Viewer.AnnotationTarget.Index.get -> int
 Broadside.Viewer.AnnotationTarget.Index.init -> void
 Broadside.Viewer.AnnotationTarget.PageIndex.get -> int
 Broadside.Viewer.AnnotationTarget.PageIndex.init -> void
+Broadside.Viewer.AnnotationTarget.Deconstruct(out int PageIndex, out int Index) -> void
+Broadside.Viewer.AnnotationTarget.Equals(Broadside.Viewer.AnnotationTarget other) -> bool
+override Broadside.Viewer.AnnotationTarget.GetHashCode() -> int
+static Broadside.Viewer.AnnotationTarget.operator !=(Broadside.Viewer.AnnotationTarget left, Broadside.Viewer.AnnotationTarget right) -> bool
+static Broadside.Viewer.AnnotationTarget.operator ==(Broadside.Viewer.AnnotationTarget left, Broadside.Viewer.AnnotationTarget right) -> bool
+~override Broadside.Viewer.AnnotationTarget.Equals(object obj) -> bool
+~override Broadside.Viewer.AnnotationTarget.ToString() -> string
 Broadside.Viewer.PageInvalidatedEventArgs
 Broadside.Viewer.PageInvalidatedEventArgs.Area.get -> Broadside.PdfRectangle?
 Broadside.Viewer.PageInvalidatedEventArgs.Layers.get -> Broadside.Rendering.DisplayLayers
@@ -644,6 +744,13 @@ Broadside.Viewer.AccessibilityChange.Kind.get -> Broadside.Viewer.AccessibilityC
 Broadside.Viewer.AccessibilityChange.Kind.init -> void
 Broadside.Viewer.AccessibilityChange.Node.get -> Broadside.Viewer.AccessibleNode?
 Broadside.Viewer.AccessibilityChange.Node.init -> void
+Broadside.Viewer.AccessibilityChange.Deconstruct(out Broadside.Viewer.AccessibilityChangeKind Kind, out Broadside.Viewer.AccessibleNode? Node) -> void
+Broadside.Viewer.AccessibilityChange.Equals(Broadside.Viewer.AccessibilityChange other) -> bool
+override Broadside.Viewer.AccessibilityChange.GetHashCode() -> int
+static Broadside.Viewer.AccessibilityChange.operator !=(Broadside.Viewer.AccessibilityChange left, Broadside.Viewer.AccessibilityChange right) -> bool
+static Broadside.Viewer.AccessibilityChange.operator ==(Broadside.Viewer.AccessibilityChange left, Broadside.Viewer.AccessibilityChange right) -> bool
+~override Broadside.Viewer.AccessibilityChange.Equals(object obj) -> bool
+~override Broadside.Viewer.AccessibilityChange.ToString() -> string
 Broadside.Viewer.AccessibleElement
 Broadside.Viewer.AccessibleElement.AccessibleElement() -> void
 Broadside.Viewer.AccessibleElement.AccessibleElement(Broadside.Viewer.AccessibleRole Role, Broadside.PdfRectangle Bounds) -> void
@@ -659,6 +766,13 @@ Broadside.Viewer.AccessibleElement.States.get -> Broadside.Viewer.AccessibleStat
 Broadside.Viewer.AccessibleElement.States.init -> void
 Broadside.Viewer.AccessibleElement.Source.get -> object?
 Broadside.Viewer.AccessibleElement.Source.init -> void
+Broadside.Viewer.AccessibleElement.Deconstruct(out Broadside.Viewer.AccessibleRole Role, out Broadside.PdfRectangle Bounds) -> void
+Broadside.Viewer.AccessibleElement.Equals(Broadside.Viewer.AccessibleElement other) -> bool
+override Broadside.Viewer.AccessibleElement.GetHashCode() -> int
+static Broadside.Viewer.AccessibleElement.operator !=(Broadside.Viewer.AccessibleElement left, Broadside.Viewer.AccessibleElement right) -> bool
+static Broadside.Viewer.AccessibleElement.operator ==(Broadside.Viewer.AccessibleElement left, Broadside.Viewer.AccessibleElement right) -> bool
+~override Broadside.Viewer.AccessibleElement.Equals(object obj) -> bool
+~override Broadside.Viewer.AccessibleElement.ToString() -> string
 Broadside.Viewer.IAccessibleElementSource
 Broadside.Viewer.IAccessibleElementSource.GetElements(Broadside.PdfPage! page, int pageIndex, System.Collections.Generic.ICollection<Broadside.Viewer.AccessibleElement>! destination) -> void
 Broadside.Viewer.AccessibleNode
@@ -802,6 +916,13 @@ Broadside.Viewer.ViewTarget.Zoom.init -> void
 Broadside.Viewer.ViewTarget.GetViewport(Broadside.Viewer.PageLayout! layout, in Broadside.Viewer.Viewport viewport, double actualSize = 1, double minZoom = 0.1, double maxZoom = 64) -> Broadside.Viewer.Viewport
 static Broadside.Viewer.ViewTarget.FindNamedAsync(Broadside.Viewer.DocumentSession! session, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Broadside.Viewer.ViewTarget?>
 static Broadside.Viewer.ViewTarget.Resolve(Broadside.PdfDestination? destination) -> Broadside.Viewer.ViewTarget?
+Broadside.Viewer.ViewTarget.Deconstruct(out int PageIndex, out Broadside.PdfDestinationView View, out double? Left, out double? Top, out double? Right, out double? Bottom, out double? Zoom) -> void
+Broadside.Viewer.ViewTarget.Equals(Broadside.Viewer.ViewTarget other) -> bool
+override Broadside.Viewer.ViewTarget.GetHashCode() -> int
+static Broadside.Viewer.ViewTarget.operator !=(Broadside.Viewer.ViewTarget left, Broadside.Viewer.ViewTarget right) -> bool
+static Broadside.Viewer.ViewTarget.operator ==(Broadside.Viewer.ViewTarget left, Broadside.Viewer.ViewTarget right) -> bool
+~override Broadside.Viewer.ViewTarget.Equals(object obj) -> bool
+~override Broadside.Viewer.ViewTarget.ToString() -> string
 Broadside.Viewer.OutlineEntry
 Broadside.Viewer.OutlineEntry.ActionKind.get -> Broadside.PdfActionKind?
 Broadside.Viewer.OutlineEntry.Children.get -> System.Collections.Generic.IReadOnlyList<Broadside.Viewer.OutlineEntry!>!
@@ -915,6 +1036,14 @@ Broadside.Viewer.CompareChange.RevisedArea.get -> Broadside.PdfRectangle?
 Broadside.Viewer.CompareChange.RevisedArea.init -> void
 Broadside.Viewer.CompareChange.RevisedPage.get -> int?
 Broadside.Viewer.CompareChange.RevisedPage.init -> void
+Broadside.Viewer.CompareChange.<Clone>$() -> Broadside.Viewer.CompareChange!
+Broadside.Viewer.CompareChange.Deconstruct(out Broadside.Viewer.CompareChangeKind Kind, out int? OriginalPage, out int? RevisedPage, out string? OldText, out string? NewText, out Broadside.PdfRectangle? OriginalArea, out Broadside.PdfRectangle? RevisedArea) -> void
+Broadside.Viewer.CompareChange.Equals(Broadside.Viewer.CompareChange? other) -> bool
+override Broadside.Viewer.CompareChange.Equals(object? obj) -> bool
+override Broadside.Viewer.CompareChange.GetHashCode() -> int
+override Broadside.Viewer.CompareChange.ToString() -> string!
+static Broadside.Viewer.CompareChange.operator !=(Broadside.Viewer.CompareChange? left, Broadside.Viewer.CompareChange? right) -> bool
+static Broadside.Viewer.CompareChange.operator ==(Broadside.Viewer.CompareChange? left, Broadside.Viewer.CompareChange? right) -> bool
 Broadside.Viewer.CompareChangeKind
 Broadside.Viewer.CompareChangeKind.Deleted = 1 -> Broadside.Viewer.CompareChangeKind
 Broadside.Viewer.CompareChangeKind.Failed = 6 -> Broadside.Viewer.CompareChangeKind
@@ -972,6 +1101,14 @@ Broadside.Viewer.ContentEditResult.Diagnostics.get -> System.Collections.Generic
 Broadside.Viewer.ContentEditResult.Diagnostics.init -> void
 Broadside.Viewer.ContentEditResult.FontSubstituted.get -> bool
 Broadside.Viewer.ContentEditResult.FontSubstituted.init -> void
+Broadside.Viewer.ContentEditResult.<Clone>$() -> Broadside.Viewer.ContentEditResult!
+Broadside.Viewer.ContentEditResult.Deconstruct(out bool Applied, out bool FontSubstituted, out System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Broadside.Viewer.ContentEditResult.Equals(Broadside.Viewer.ContentEditResult? other) -> bool
+override Broadside.Viewer.ContentEditResult.Equals(object? obj) -> bool
+override Broadside.Viewer.ContentEditResult.GetHashCode() -> int
+override Broadside.Viewer.ContentEditResult.ToString() -> string!
+static Broadside.Viewer.ContentEditResult.operator !=(Broadside.Viewer.ContentEditResult? left, Broadside.Viewer.ContentEditResult? right) -> bool
+static Broadside.Viewer.ContentEditResult.operator ==(Broadside.Viewer.ContentEditResult? left, Broadside.Viewer.ContentEditResult? right) -> bool
 Broadside.Viewer.ContentEditing
 Broadside.Viewer.ContentEditing.BeginTextEdit(Broadside.Viewer.ContentItem! block) -> bool
 Broadside.Viewer.ContentEditing.CancelTextEdit() -> bool
@@ -1043,6 +1180,14 @@ Broadside.Viewer.TextEditStyle.Font.init -> void
 Broadside.Viewer.TextEditStyle.FontSize.get -> double?
 Broadside.Viewer.TextEditStyle.FontSize.init -> void
 Broadside.Viewer.TextEditStyle.TextEditStyle(Broadside.Fonts.PdfCanvasFont? Font, double? FontSize, Broadside.Annotations.PdfDeviceColor? Color) -> void
+Broadside.Viewer.TextEditStyle.<Clone>$() -> Broadside.Viewer.TextEditStyle!
+Broadside.Viewer.TextEditStyle.Deconstruct(out Broadside.Fonts.PdfCanvasFont? Font, out double? FontSize, out Broadside.Annotations.PdfDeviceColor? Color) -> void
+Broadside.Viewer.TextEditStyle.Equals(Broadside.Viewer.TextEditStyle? other) -> bool
+override Broadside.Viewer.TextEditStyle.Equals(object? obj) -> bool
+override Broadside.Viewer.TextEditStyle.GetHashCode() -> int
+override Broadside.Viewer.TextEditStyle.ToString() -> string!
+static Broadside.Viewer.TextEditStyle.operator !=(Broadside.Viewer.TextEditStyle? left, Broadside.Viewer.TextEditStyle? right) -> bool
+static Broadside.Viewer.TextEditStyle.operator ==(Broadside.Viewer.TextEditStyle? left, Broadside.Viewer.TextEditStyle? right) -> bool
 Broadside.Viewer.DataImportOptions
 Broadside.Viewer.DataImportOptions.Annotations.get -> bool
 Broadside.Viewer.DataImportOptions.Annotations.set -> void
@@ -1066,6 +1211,14 @@ Broadside.Viewer.DataImportResult.Diagnostics.get -> System.Collections.Generic.
 Broadside.Viewer.DataImportResult.Diagnostics.init -> void
 Broadside.Viewer.DataImportResult.FieldsSet.get -> int
 Broadside.Viewer.DataImportResult.FieldsSet.init -> void
+Broadside.Viewer.DataImportResult.<Clone>$() -> Broadside.Viewer.DataImportResult!
+Broadside.Viewer.DataImportResult.Deconstruct(out int AnnotationsAdded, out int AnnotationsReplaced, out int AnnotationsSkipped, out int FieldsSet, out System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Broadside.Viewer.DataImportResult.Equals(Broadside.Viewer.DataImportResult? other) -> bool
+override Broadside.Viewer.DataImportResult.Equals(object? obj) -> bool
+override Broadside.Viewer.DataImportResult.GetHashCode() -> int
+override Broadside.Viewer.DataImportResult.ToString() -> string!
+static Broadside.Viewer.DataImportResult.operator !=(Broadside.Viewer.DataImportResult? left, Broadside.Viewer.DataImportResult? right) -> bool
+static Broadside.Viewer.DataImportResult.operator ==(Broadside.Viewer.DataImportResult? left, Broadside.Viewer.DataImportResult? right) -> bool
 Broadside.Viewer.DocumentClosingEventArgs
 Broadside.Viewer.DocumentClosingEventArgs.CanCancel.get -> bool
 Broadside.Viewer.DocumentClosingEventArgs.DocumentClosingEventArgs(Broadside.Viewer.DocumentSession! session, bool canCancel) -> void
@@ -1153,6 +1306,14 @@ Broadside.Viewer.PagePair.OriginalPage.init -> void
 Broadside.Viewer.PagePair.PagePair(int? OriginalPage, int? RevisedPage) -> void
 Broadside.Viewer.PagePair.RevisedPage.get -> int?
 Broadside.Viewer.PagePair.RevisedPage.init -> void
+Broadside.Viewer.PagePair.<Clone>$() -> Broadside.Viewer.PagePair!
+Broadside.Viewer.PagePair.Deconstruct(out int? OriginalPage, out int? RevisedPage) -> void
+Broadside.Viewer.PagePair.Equals(Broadside.Viewer.PagePair? other) -> bool
+override Broadside.Viewer.PagePair.Equals(object? obj) -> bool
+override Broadside.Viewer.PagePair.GetHashCode() -> int
+override Broadside.Viewer.PagePair.ToString() -> string!
+static Broadside.Viewer.PagePair.operator !=(Broadside.Viewer.PagePair? left, Broadside.Viewer.PagePair? right) -> bool
+static Broadside.Viewer.PagePair.operator ==(Broadside.Viewer.PagePair? left, Broadside.Viewer.PagePair? right) -> bool
 Broadside.Viewer.RedactionConfirmation.MessageFor(Broadside.Viewer.IViewerStrings? strings, System.Globalization.CultureInfo? culture) -> string!
 Broadside.Viewer.RedactionConfirmation.TitleFor(Broadside.Viewer.IViewerStrings? strings, System.Globalization.CultureInfo? culture) -> string!
 Broadside.Viewer.RedactionResult.SummaryFor(Broadside.Viewer.IViewerStrings? strings, System.Globalization.CultureInfo? culture) -> string!
@@ -1180,6 +1341,14 @@ Broadside.Viewer.ReflowBlock.TableCells.get -> System.Collections.Generic.IReadO
 Broadside.Viewer.ReflowBlock.TableCells.init -> void
 Broadside.Viewer.ReflowBlock.Text.get -> string!
 Broadside.Viewer.ReflowBlock.Text.init -> void
+Broadside.Viewer.ReflowBlock.<Clone>$() -> Broadside.Viewer.ReflowBlock!
+Broadside.Viewer.ReflowBlock.Deconstruct(out int PageIndex, out Broadside.Viewer.ReflowBlockKind Kind, out int Level, out string! Text, out System.Collections.Generic.IReadOnlyList<Broadside.Viewer.ReflowSpan!>! Spans, out Broadside.PdfRectangle? Bounds, out string? AlternateText, out System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>? TableCells, out string? Language) -> void
+Broadside.Viewer.ReflowBlock.Equals(Broadside.Viewer.ReflowBlock? other) -> bool
+override Broadside.Viewer.ReflowBlock.Equals(object? obj) -> bool
+override Broadside.Viewer.ReflowBlock.GetHashCode() -> int
+override Broadside.Viewer.ReflowBlock.ToString() -> string!
+static Broadside.Viewer.ReflowBlock.operator !=(Broadside.Viewer.ReflowBlock? left, Broadside.Viewer.ReflowBlock? right) -> bool
+static Broadside.Viewer.ReflowBlock.operator ==(Broadside.Viewer.ReflowBlock? left, Broadside.Viewer.ReflowBlock? right) -> bool
 Broadside.Viewer.ReflowBlockKind
 Broadside.Viewer.ReflowBlockKind.Caption = 5 -> Broadside.Viewer.ReflowBlockKind
 Broadside.Viewer.ReflowBlockKind.Figure = 3 -> Broadside.Viewer.ReflowBlockKind
@@ -1344,6 +1513,14 @@ Broadside.Viewer.ViewerTheme.Shadow.get -> uint
 Broadside.Viewer.ViewerTheme.Shadow.init -> void
 Broadside.Viewer.ViewerTheme.ViewerTheme(uint Background, uint Paper, uint Shadow, uint Selection, uint SearchMatch, uint CurrentMatch, uint Focus, uint Chrome, uint ChromeText, uint Accent) -> void
 static Broadside.Viewer.ViewerTheme.WithAlpha(uint argb, byte alpha) -> uint
+Broadside.Viewer.ViewerTheme.<Clone>$() -> Broadside.Viewer.ViewerTheme!
+Broadside.Viewer.ViewerTheme.Deconstruct(out uint Background, out uint Paper, out uint Shadow, out uint Selection, out uint SearchMatch, out uint CurrentMatch, out uint Focus, out uint Chrome, out uint ChromeText, out uint Accent) -> void
+Broadside.Viewer.ViewerTheme.Equals(Broadside.Viewer.ViewerTheme? other) -> bool
+override Broadside.Viewer.ViewerTheme.Equals(object? obj) -> bool
+override Broadside.Viewer.ViewerTheme.GetHashCode() -> int
+override Broadside.Viewer.ViewerTheme.ToString() -> string!
+static Broadside.Viewer.ViewerTheme.operator !=(Broadside.Viewer.ViewerTheme? left, Broadside.Viewer.ViewerTheme? right) -> bool
+static Broadside.Viewer.ViewerTheme.operator ==(Broadside.Viewer.ViewerTheme? left, Broadside.Viewer.ViewerTheme? right) -> bool
 Broadside.Viewer.ViewerToggleCommand
 Broadside.Viewer.ViewerToggleCommand.IsChecked.get -> bool
 Broadside.Viewer.ViewerToggleCommand.IsChecked.set -> void
@@ -1421,6 +1598,14 @@ Broadside.Viewer.AnnotationListItem.Target.get -> Broadside.Viewer.AnnotationTar
 Broadside.Viewer.AnnotationListItem.Target.init -> void
 Broadside.Viewer.AnnotationListItem.Text.get -> string?
 Broadside.Viewer.AnnotationListItem.Text.init -> void
+Broadside.Viewer.AnnotationListItem.<Clone>$() -> Broadside.Viewer.AnnotationListItem!
+Broadside.Viewer.AnnotationListItem.Deconstruct(out Broadside.Viewer.AnnotationTarget Target, out Broadside.Viewer.AnnotationRole Role, out string! Kind, out string? Author, out string? Text, out string? Modified, out int ReplyCount, out Broadside.PdfRectangle Rectangle) -> void
+Broadside.Viewer.AnnotationListItem.Equals(Broadside.Viewer.AnnotationListItem? other) -> bool
+override Broadside.Viewer.AnnotationListItem.Equals(object? obj) -> bool
+override Broadside.Viewer.AnnotationListItem.GetHashCode() -> int
+override Broadside.Viewer.AnnotationListItem.ToString() -> string!
+static Broadside.Viewer.AnnotationListItem.operator !=(Broadside.Viewer.AnnotationListItem? left, Broadside.Viewer.AnnotationListItem? right) -> bool
+static Broadside.Viewer.AnnotationListItem.operator ==(Broadside.Viewer.AnnotationListItem? left, Broadside.Viewer.AnnotationListItem? right) -> bool
 Broadside.Viewer.CommentEditing
 Broadside.Viewer.CommentEditing.Author.get -> string?
 Broadside.Viewer.CommentEditing.CommentEditing(Broadside.Viewer.AnnotationLayer! layer, string? author = null) -> void
@@ -1450,6 +1635,14 @@ Broadside.Viewer.CommentItem.Target.get -> Broadside.Viewer.AnnotationTarget?
 Broadside.Viewer.CommentItem.Target.init -> void
 Broadside.Viewer.CommentItem.Text.get -> string?
 Broadside.Viewer.CommentItem.Text.init -> void
+Broadside.Viewer.CommentItem.<Clone>$() -> Broadside.Viewer.CommentItem!
+Broadside.Viewer.CommentItem.Deconstruct(out Broadside.Annotations.PdfAnnotation! Annotation, out int PageIndex, out Broadside.Viewer.AnnotationTarget? Target, out string? Author, out string? Text, out string? RichText, out Broadside.PdfDate? Created, out Broadside.PdfDate? Modified, out bool IsMine) -> void
+Broadside.Viewer.CommentItem.Equals(Broadside.Viewer.CommentItem? other) -> bool
+override Broadside.Viewer.CommentItem.Equals(object? obj) -> bool
+override Broadside.Viewer.CommentItem.GetHashCode() -> int
+override Broadside.Viewer.CommentItem.ToString() -> string!
+static Broadside.Viewer.CommentItem.operator !=(Broadside.Viewer.CommentItem? left, Broadside.Viewer.CommentItem? right) -> bool
+static Broadside.Viewer.CommentItem.operator ==(Broadside.Viewer.CommentItem? left, Broadside.Viewer.CommentItem? right) -> bool
 Broadside.Viewer.CommentThread
 Broadside.Viewer.CommentThread.Items.get -> System.Collections.Generic.IReadOnlyList<Broadside.Viewer.CommentItem!>!
 Broadside.Viewer.CommentThread.ReviewState.get -> string?
@@ -1481,6 +1674,14 @@ Broadside.Viewer.AttachmentItem.Size.get -> long?
 Broadside.Viewer.AttachmentItem.Size.init -> void
 Broadside.Viewer.AttachmentItem.Specification.get -> Broadside.PdfFileSpecification?
 Broadside.Viewer.AttachmentItem.Specification.init -> void
+Broadside.Viewer.AttachmentItem.<Clone>$() -> Broadside.Viewer.AttachmentItem!
+Broadside.Viewer.AttachmentItem.Deconstruct(out string! FileName, out string? Description, out string? MediaType, out long? Size, out int? PageIndex, out Broadside.Viewer.AnnotationTarget? Annotation, out Broadside.PdfCheckSumStatus CheckSum) -> void
+Broadside.Viewer.AttachmentItem.Equals(Broadside.Viewer.AttachmentItem? other) -> bool
+override Broadside.Viewer.AttachmentItem.Equals(object? obj) -> bool
+override Broadside.Viewer.AttachmentItem.GetHashCode() -> int
+override Broadside.Viewer.AttachmentItem.ToString() -> string!
+static Broadside.Viewer.AttachmentItem.operator !=(Broadside.Viewer.AttachmentItem? left, Broadside.Viewer.AttachmentItem? right) -> bool
+static Broadside.Viewer.AttachmentItem.operator ==(Broadside.Viewer.AttachmentItem? left, Broadside.Viewer.AttachmentItem? right) -> bool
 Broadside.Viewer.AttachmentOpeningEventArgs
 Broadside.Viewer.AttachmentOpeningEventArgs.Action.get -> Broadside.Viewer.AttachmentAction
 Broadside.Viewer.AttachmentOpeningEventArgs.AttachmentOpeningEventArgs(Broadside.Viewer.AttachmentItem! item, System.ReadOnlyMemory<byte> data, Broadside.Viewer.AttachmentAction action) -> void
@@ -1511,12 +1712,28 @@ Broadside.Viewer.LayerItem.IsVisible.init -> void
 Broadside.Viewer.LayerItem.LayerItem(string! Title, Broadside.PdfOptionalContentGroup? Group, System.Collections.Generic.IReadOnlyList<Broadside.Viewer.LayerItem!>! Children, bool IsVisible, bool IsLocked) -> void
 Broadside.Viewer.LayerItem.Title.get -> string!
 Broadside.Viewer.LayerItem.Title.init -> void
+Broadside.Viewer.LayerItem.<Clone>$() -> Broadside.Viewer.LayerItem!
+Broadside.Viewer.LayerItem.Deconstruct(out string! Title, out Broadside.PdfOptionalContentGroup? Group, out System.Collections.Generic.IReadOnlyList<Broadside.Viewer.LayerItem!>! Children, out bool IsVisible, out bool IsLocked) -> void
+Broadside.Viewer.LayerItem.Equals(Broadside.Viewer.LayerItem? other) -> bool
+override Broadside.Viewer.LayerItem.Equals(object? obj) -> bool
+override Broadside.Viewer.LayerItem.GetHashCode() -> int
+override Broadside.Viewer.LayerItem.ToString() -> string!
+static Broadside.Viewer.LayerItem.operator !=(Broadside.Viewer.LayerItem? left, Broadside.Viewer.LayerItem? right) -> bool
+static Broadside.Viewer.LayerItem.operator ==(Broadside.Viewer.LayerItem? left, Broadside.Viewer.LayerItem? right) -> bool
 Broadside.Viewer.SearchResultGroup
 Broadside.Viewer.SearchResultGroup.Items.get -> System.Collections.Generic.IReadOnlyList<Broadside.Viewer.SearchResultItem!>!
 Broadside.Viewer.SearchResultGroup.Items.init -> void
 Broadside.Viewer.SearchResultGroup.PageIndex.get -> int
 Broadside.Viewer.SearchResultGroup.PageIndex.init -> void
 Broadside.Viewer.SearchResultGroup.SearchResultGroup(int PageIndex, System.Collections.Generic.IReadOnlyList<Broadside.Viewer.SearchResultItem!>! Items) -> void
+Broadside.Viewer.SearchResultGroup.<Clone>$() -> Broadside.Viewer.SearchResultGroup!
+Broadside.Viewer.SearchResultGroup.Deconstruct(out int PageIndex, out System.Collections.Generic.IReadOnlyList<Broadside.Viewer.SearchResultItem!>! Items) -> void
+Broadside.Viewer.SearchResultGroup.Equals(Broadside.Viewer.SearchResultGroup? other) -> bool
+override Broadside.Viewer.SearchResultGroup.Equals(object? obj) -> bool
+override Broadside.Viewer.SearchResultGroup.GetHashCode() -> int
+override Broadside.Viewer.SearchResultGroup.ToString() -> string!
+static Broadside.Viewer.SearchResultGroup.operator !=(Broadside.Viewer.SearchResultGroup? left, Broadside.Viewer.SearchResultGroup? right) -> bool
+static Broadside.Viewer.SearchResultGroup.operator ==(Broadside.Viewer.SearchResultGroup? left, Broadside.Viewer.SearchResultGroup? right) -> bool
 Broadside.Viewer.SearchResultItem
 Broadside.Viewer.SearchResultItem.After.get -> string!
 Broadside.Viewer.SearchResultItem.After.init -> void
@@ -1528,6 +1745,14 @@ Broadside.Viewer.SearchResultItem.MatchIndex.get -> int
 Broadside.Viewer.SearchResultItem.MatchIndex.init -> void
 Broadside.Viewer.SearchResultItem.SearchResultItem(int MatchIndex, Broadside.Viewer.SearchMatch! Match, string! Before, string! After) -> void
 Broadside.Viewer.SearchResultItem.Text.get -> string!
+Broadside.Viewer.SearchResultItem.<Clone>$() -> Broadside.Viewer.SearchResultItem!
+Broadside.Viewer.SearchResultItem.Deconstruct(out int MatchIndex, out Broadside.Viewer.SearchMatch! Match, out string! Before, out string! After) -> void
+Broadside.Viewer.SearchResultItem.Equals(Broadside.Viewer.SearchResultItem? other) -> bool
+override Broadside.Viewer.SearchResultItem.Equals(object? obj) -> bool
+override Broadside.Viewer.SearchResultItem.GetHashCode() -> int
+override Broadside.Viewer.SearchResultItem.ToString() -> string!
+static Broadside.Viewer.SearchResultItem.operator !=(Broadside.Viewer.SearchResultItem? left, Broadside.Viewer.SearchResultItem? right) -> bool
+static Broadside.Viewer.SearchResultItem.operator ==(Broadside.Viewer.SearchResultItem? left, Broadside.Viewer.SearchResultItem? right) -> bool
 Broadside.Viewer.SearchResults
 Broadside.Viewer.SearchResults.Changed -> System.EventHandler?
 Broadside.Viewer.SearchResults.Count.get -> int
@@ -1649,6 +1874,13 @@ Broadside.Viewer.PageInvalidation.PageIndex.get -> int
 Broadside.Viewer.PageInvalidation.PageIndex.init -> void
 Broadside.Viewer.PageInvalidation.PageInvalidation() -> void
 Broadside.Viewer.PageInvalidation.PageInvalidation(int PageIndex, Broadside.PdfRectangle? Area, Broadside.Rendering.DisplayLayers Layers) -> void
+Broadside.Viewer.PageInvalidation.Deconstruct(out int PageIndex, out Broadside.PdfRectangle? Area, out Broadside.Rendering.DisplayLayers Layers) -> void
+Broadside.Viewer.PageInvalidation.Equals(Broadside.Viewer.PageInvalidation other) -> bool
+override Broadside.Viewer.PageInvalidation.GetHashCode() -> int
+static Broadside.Viewer.PageInvalidation.operator !=(Broadside.Viewer.PageInvalidation left, Broadside.Viewer.PageInvalidation right) -> bool
+static Broadside.Viewer.PageInvalidation.operator ==(Broadside.Viewer.PageInvalidation left, Broadside.Viewer.PageInvalidation right) -> bool
+~override Broadside.Viewer.PageInvalidation.Equals(object obj) -> bool
+~override Broadside.Viewer.PageInvalidation.ToString() -> string
 const Broadside.Viewer.ViewerCommandIds.EditRedo = "edit.redo" -> string!
 const Broadside.Viewer.ViewerCommandIds.EditUndo = "edit.undo" -> string!
 static Broadside.Viewer.ViewerCommandIds.Editing.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -1810,6 +2042,14 @@ Broadside.Viewer.FormFieldProperties.ExportValue.get -> string?
 Broadside.Viewer.FormFieldProperties.ExportValue.init -> void
 Broadside.Viewer.FormFieldProperties.DefaultValue.get -> string?
 Broadside.Viewer.FormFieldProperties.DefaultValue.init -> void
+Broadside.Viewer.FormFieldProperties.<Clone>$() -> Broadside.Viewer.FormFieldProperties!
+Broadside.Viewer.FormFieldProperties.Deconstruct(out string! Name, out string? Tooltip, out bool IsRequired, out bool IsReadOnly, out bool IsHidden, out double FontSize, out Broadside.Annotations.PdfDeviceColor? TextColor, out Broadside.Annotations.PdfDeviceColor? BorderColor, out Broadside.Annotations.PdfDeviceColor? Background, out double BorderWidth, out Broadside.Annotations.PdfTextJustification Alignment, out int? MaxLength, out System.Collections.Generic.IReadOnlyList<Broadside.Forms.PdfChoiceOption!>? Choices, out string? ExportValue, out string? DefaultValue) -> void
+Broadside.Viewer.FormFieldProperties.Equals(Broadside.Viewer.FormFieldProperties? other) -> bool
+override Broadside.Viewer.FormFieldProperties.Equals(object? obj) -> bool
+override Broadside.Viewer.FormFieldProperties.GetHashCode() -> int
+override Broadside.Viewer.FormFieldProperties.ToString() -> string!
+static Broadside.Viewer.FormFieldProperties.operator !=(Broadside.Viewer.FormFieldProperties? left, Broadside.Viewer.FormFieldProperties? right) -> bool
+static Broadside.Viewer.FormFieldProperties.operator ==(Broadside.Viewer.FormFieldProperties? left, Broadside.Viewer.FormFieldProperties? right) -> bool
 Broadside.Viewer.RedactionConfirmation
 Broadside.Viewer.RedactionConfirmation.CoversFormFields.get -> bool
 Broadside.Viewer.RedactionConfirmation.CoversFormFields.init -> void
@@ -1822,6 +2062,14 @@ Broadside.Viewer.RedactionConfirmation.PageIndexes.get -> System.Collections.Gen
 Broadside.Viewer.RedactionConfirmation.PageIndexes.init -> void
 Broadside.Viewer.RedactionConfirmation.RedactionConfirmation(int MarkCount, System.Collections.Generic.IReadOnlyList<int>! PageIndexes, bool InvalidatesSignatures, bool CoversFormFields) -> void
 Broadside.Viewer.RedactionConfirmation.Title.get -> string!
+Broadside.Viewer.RedactionConfirmation.<Clone>$() -> Broadside.Viewer.RedactionConfirmation!
+Broadside.Viewer.RedactionConfirmation.Deconstruct(out int MarkCount, out System.Collections.Generic.IReadOnlyList<int>! PageIndexes, out bool InvalidatesSignatures, out bool CoversFormFields) -> void
+Broadside.Viewer.RedactionConfirmation.Equals(Broadside.Viewer.RedactionConfirmation? other) -> bool
+override Broadside.Viewer.RedactionConfirmation.Equals(object? obj) -> bool
+override Broadside.Viewer.RedactionConfirmation.GetHashCode() -> int
+override Broadside.Viewer.RedactionConfirmation.ToString() -> string!
+static Broadside.Viewer.RedactionConfirmation.operator !=(Broadside.Viewer.RedactionConfirmation? left, Broadside.Viewer.RedactionConfirmation? right) -> bool
+static Broadside.Viewer.RedactionConfirmation.operator ==(Broadside.Viewer.RedactionConfirmation? left, Broadside.Viewer.RedactionConfirmation? right) -> bool
 Broadside.Viewer.RedactionConfirmationEventArgs
 Broadside.Viewer.RedactionConfirmationEventArgs.Confirmation.get -> Broadside.Viewer.RedactionConfirmation!
 Broadside.Viewer.RedactionConfirmationEventArgs.Confirmed.get -> bool
@@ -1841,6 +2089,14 @@ Broadside.Viewer.RedactionMark.Rectangle.init -> void
 Broadside.Viewer.RedactionMark.RedactionMark(Broadside.Viewer.AnnotationTarget Target, int PageIndex, System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfQuadrilateral>! Quads, Broadside.PdfRectangle Rectangle, string? OverlayText) -> void
 Broadside.Viewer.RedactionMark.Target.get -> Broadside.Viewer.AnnotationTarget
 Broadside.Viewer.RedactionMark.Target.init -> void
+Broadside.Viewer.RedactionMark.<Clone>$() -> Broadside.Viewer.RedactionMark!
+Broadside.Viewer.RedactionMark.Deconstruct(out Broadside.Viewer.AnnotationTarget Target, out int PageIndex, out System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfQuadrilateral>! Quads, out Broadside.PdfRectangle Rectangle, out string? OverlayText) -> void
+Broadside.Viewer.RedactionMark.Equals(Broadside.Viewer.RedactionMark? other) -> bool
+override Broadside.Viewer.RedactionMark.Equals(object? obj) -> bool
+override Broadside.Viewer.RedactionMark.GetHashCode() -> int
+override Broadside.Viewer.RedactionMark.ToString() -> string!
+static Broadside.Viewer.RedactionMark.operator !=(Broadside.Viewer.RedactionMark? left, Broadside.Viewer.RedactionMark? right) -> bool
+static Broadside.Viewer.RedactionMark.operator ==(Broadside.Viewer.RedactionMark? left, Broadside.Viewer.RedactionMark? right) -> bool
 Broadside.Viewer.RedactionResult
 Broadside.Viewer.RedactionResult.AnnotationsRemoved.get -> int
 Broadside.Viewer.RedactionResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>!
@@ -1875,7 +2131,23 @@ Broadside.Viewer.RedactionStyle.RedactionStyle(Broadside.Annotations.PdfDeviceCo
 Broadside.Viewer.RedactionStyle.RepeatOverlayText.get -> bool
 Broadside.Viewer.RedactionStyle.RepeatOverlayText.init -> void
 static Broadside.Viewer.AnnotationToolStyle.GetDefault(Broadside.Viewer.AnnotationToolKind kind) -> Broadside.Viewer.AnnotationToolStyle!
+Broadside.Viewer.AnnotationToolStyle.<Clone>$() -> Broadside.Viewer.AnnotationToolStyle!
+Broadside.Viewer.AnnotationToolStyle.Deconstruct(out Broadside.Annotations.PdfDeviceColor! Color, out Broadside.Annotations.PdfDeviceColor? Interior, out double Width, out double Opacity, out double FontSize, out string? Author, out Broadside.Annotations.PdfLineEnding LineEnd) -> void
+Broadside.Viewer.AnnotationToolStyle.Equals(Broadside.Viewer.AnnotationToolStyle? other) -> bool
+override Broadside.Viewer.AnnotationToolStyle.Equals(object? obj) -> bool
+override Broadside.Viewer.AnnotationToolStyle.GetHashCode() -> int
+override Broadside.Viewer.AnnotationToolStyle.ToString() -> string!
+static Broadside.Viewer.AnnotationToolStyle.operator !=(Broadside.Viewer.AnnotationToolStyle? left, Broadside.Viewer.AnnotationToolStyle? right) -> bool
+static Broadside.Viewer.AnnotationToolStyle.operator ==(Broadside.Viewer.AnnotationToolStyle? left, Broadside.Viewer.AnnotationToolStyle? right) -> bool
 static Broadside.Viewer.RedactionStyle.Default.get -> Broadside.Viewer.RedactionStyle!
+Broadside.Viewer.RedactionStyle.<Clone>$() -> Broadside.Viewer.RedactionStyle!
+Broadside.Viewer.RedactionStyle.Deconstruct(out Broadside.Annotations.PdfDeviceColor! Fill, out string? OverlayText, out bool RepeatOverlayText) -> void
+Broadside.Viewer.RedactionStyle.Equals(Broadside.Viewer.RedactionStyle? other) -> bool
+override Broadside.Viewer.RedactionStyle.Equals(object? obj) -> bool
+override Broadside.Viewer.RedactionStyle.GetHashCode() -> int
+override Broadside.Viewer.RedactionStyle.ToString() -> string!
+static Broadside.Viewer.RedactionStyle.operator !=(Broadside.Viewer.RedactionStyle? left, Broadside.Viewer.RedactionStyle? right) -> bool
+static Broadside.Viewer.RedactionStyle.operator ==(Broadside.Viewer.RedactionStyle? left, Broadside.Viewer.RedactionStyle? right) -> bool
 static Broadside.Viewer.AnnotationTools.StandardStampNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Broadside.Viewer.XfaFormEventArgs.ExplanationFor(Broadside.Viewer.IViewerStrings? strings, System.Globalization.CultureInfo? culture) -> string!
 static readonly Broadside.Viewer.AnnotationTools.InkJoinWindow -> System.TimeSpan
@@ -1891,6 +2163,14 @@ Broadside.Viewer.SignatureFieldItem.PageIndex.init -> void
 Broadside.Viewer.SignatureFieldItem.Rectangle.get -> Broadside.PdfRectangle
 Broadside.Viewer.SignatureFieldItem.Rectangle.init -> void
 Broadside.Viewer.SignatureFieldItem.SignatureFieldItem(string! Name, int PageIndex, Broadside.PdfRectangle Rectangle, bool IsLocked) -> void
+Broadside.Viewer.SignatureFieldItem.<Clone>$() -> Broadside.Viewer.SignatureFieldItem!
+Broadside.Viewer.SignatureFieldItem.Deconstruct(out string! Name, out int PageIndex, out Broadside.PdfRectangle Rectangle, out bool IsLocked) -> void
+Broadside.Viewer.SignatureFieldItem.Equals(Broadside.Viewer.SignatureFieldItem? other) -> bool
+override Broadside.Viewer.SignatureFieldItem.Equals(object? obj) -> bool
+override Broadside.Viewer.SignatureFieldItem.GetHashCode() -> int
+override Broadside.Viewer.SignatureFieldItem.ToString() -> string!
+static Broadside.Viewer.SignatureFieldItem.operator !=(Broadside.Viewer.SignatureFieldItem? left, Broadside.Viewer.SignatureFieldItem? right) -> bool
+static Broadside.Viewer.SignatureFieldItem.operator ==(Broadside.Viewer.SignatureFieldItem? left, Broadside.Viewer.SignatureFieldItem? right) -> bool
 Broadside.Viewer.SignaturePad
 Broadside.Viewer.SignaturePad.Changed -> System.EventHandler?
 Broadside.Viewer.SignaturePad.Clear() -> void
@@ -1918,6 +2198,14 @@ Broadside.Viewer.SignaturePlacement.FieldName.init -> void
 Broadside.Viewer.SignaturePlacement.PageIndex.get -> int
 Broadside.Viewer.SignaturePlacement.PageIndex.init -> void
 Broadside.Viewer.SignaturePlacement.SignaturePlacement(int PageIndex, Broadside.PdfRectangle Area, string? FieldName) -> void
+Broadside.Viewer.SignaturePlacement.<Clone>$() -> Broadside.Viewer.SignaturePlacement!
+Broadside.Viewer.SignaturePlacement.Deconstruct(out int PageIndex, out Broadside.PdfRectangle Area, out string? FieldName) -> void
+Broadside.Viewer.SignaturePlacement.Equals(Broadside.Viewer.SignaturePlacement? other) -> bool
+override Broadside.Viewer.SignaturePlacement.Equals(object? obj) -> bool
+override Broadside.Viewer.SignaturePlacement.GetHashCode() -> int
+override Broadside.Viewer.SignaturePlacement.ToString() -> string!
+static Broadside.Viewer.SignaturePlacement.operator !=(Broadside.Viewer.SignaturePlacement? left, Broadside.Viewer.SignaturePlacement? right) -> bool
+static Broadside.Viewer.SignaturePlacement.operator ==(Broadside.Viewer.SignaturePlacement? left, Broadside.Viewer.SignaturePlacement? right) -> bool
 Broadside.Viewer.SignaturePlacementEventArgs
 Broadside.Viewer.SignaturePlacementEventArgs.Field.get -> Broadside.Viewer.SignatureFieldItem?
 Broadside.Viewer.SignaturePlacementEventArgs.Placement.get -> Broadside.Viewer.SignaturePlacement!
@@ -1962,6 +2250,14 @@ Broadside.Viewer.SigningRequest.PageIndex.init -> void
 Broadside.Viewer.SigningRequest.Reason.get -> string?
 Broadside.Viewer.SigningRequest.Reason.init -> void
 Broadside.Viewer.SigningRequest.SigningRequest(string? FieldName, int PageIndex, Broadside.PdfRectangle Area, Broadside.Viewer.SignaturePad? Pad, System.ReadOnlyMemory<byte>? Image, string? Reason, string? Location, bool Certify = false) -> void
+Broadside.Viewer.SigningRequest.<Clone>$() -> Broadside.Viewer.SigningRequest!
+Broadside.Viewer.SigningRequest.Deconstruct(out string? FieldName, out int PageIndex, out Broadside.PdfRectangle Area, out Broadside.Viewer.SignaturePad? Pad, out System.ReadOnlyMemory<byte>? Image, out string? Reason, out string? Location, out bool Certify) -> void
+Broadside.Viewer.SigningRequest.Equals(Broadside.Viewer.SigningRequest? other) -> bool
+override Broadside.Viewer.SigningRequest.Equals(object? obj) -> bool
+override Broadside.Viewer.SigningRequest.GetHashCode() -> int
+override Broadside.Viewer.SigningRequest.ToString() -> string!
+static Broadside.Viewer.SigningRequest.operator !=(Broadside.Viewer.SigningRequest? left, Broadside.Viewer.SigningRequest? right) -> bool
+static Broadside.Viewer.SigningRequest.operator ==(Broadside.Viewer.SigningRequest? left, Broadside.Viewer.SigningRequest? right) -> bool
 const Broadside.Viewer.SignaturePad.MinimumSpacing = 0.75 -> double
 const Broadside.Viewer.SignaturePad.SimplificationTolerance = 0.35 -> double
 const Broadside.Viewer.SigningFlow.DefaultHeight = 60 -> double
@@ -2077,6 +2373,14 @@ Broadside.Viewer.MeasureReading.Unit.get -> string!
 Broadside.Viewer.MeasureReading.Unit.init -> void
 Broadside.Viewer.MeasureReading.Value.get -> double
 Broadside.Viewer.MeasureReading.Value.init -> void
+Broadside.Viewer.MeasureReading.<Clone>$() -> Broadside.Viewer.MeasureReading!
+Broadside.Viewer.MeasureReading.Deconstruct(out Broadside.Viewer.MeasureToolKind Kind, out double Value, out string! Unit, out string! Formatted) -> void
+Broadside.Viewer.MeasureReading.Equals(Broadside.Viewer.MeasureReading? other) -> bool
+override Broadside.Viewer.MeasureReading.Equals(object? obj) -> bool
+override Broadside.Viewer.MeasureReading.GetHashCode() -> int
+override Broadside.Viewer.MeasureReading.ToString() -> string!
+static Broadside.Viewer.MeasureReading.operator !=(Broadside.Viewer.MeasureReading? left, Broadside.Viewer.MeasureReading? right) -> bool
+static Broadside.Viewer.MeasureReading.operator ==(Broadside.Viewer.MeasureReading? left, Broadside.Viewer.MeasureReading? right) -> bool
 Broadside.Viewer.MeasureScale
 Broadside.Viewer.MeasureScale.MeasureScale(double PagePoints, double RealValue, string! Unit, int Precision = 2) -> void
 Broadside.Viewer.MeasureScale.PagePoints.get -> double
@@ -2119,6 +2423,14 @@ Broadside.Viewer.Measurement
 const Broadside.Viewer.ViewerCommandIds.Measure = "measure" -> string!
 static Broadside.Viewer.MeasureScale.OneToOne.get -> Broadside.Viewer.MeasureScale!
 static Broadside.Viewer.MeasureScale.TryParseLength(string? text, System.IFormatProvider? provider, out double length, out string! unit) -> bool
+Broadside.Viewer.MeasureScale.<Clone>$() -> Broadside.Viewer.MeasureScale!
+Broadside.Viewer.MeasureScale.Deconstruct(out double PagePoints, out double RealValue, out string! Unit, out int Precision) -> void
+Broadside.Viewer.MeasureScale.Equals(Broadside.Viewer.MeasureScale? other) -> bool
+override Broadside.Viewer.MeasureScale.Equals(object? obj) -> bool
+override Broadside.Viewer.MeasureScale.GetHashCode() -> int
+override Broadside.Viewer.MeasureScale.ToString() -> string!
+static Broadside.Viewer.MeasureScale.operator !=(Broadside.Viewer.MeasureScale? left, Broadside.Viewer.MeasureScale? right) -> bool
+static Broadside.Viewer.MeasureScale.operator ==(Broadside.Viewer.MeasureScale? left, Broadside.Viewer.MeasureScale? right) -> bool
 static Broadside.Viewer.Measurement.IsMeasurement(Broadside.Annotations.PdfAnnotation! annotation) -> bool
 static Broadside.Viewer.Measurement.Read(Broadside.Annotations.PdfAnnotation! annotation) -> Broadside.Viewer.MeasureReading!
 static Broadside.Viewer.ViewerCommandIds.Measuring.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -2132,6 +2444,14 @@ Broadside.Viewer.ContentEditing.RepairsFound -> System.EventHandler<Broadside.Vi
 Broadside.Viewer.ContentEditing.Zoom.get -> double
 Broadside.Viewer.ContentEditing.Zoom.set -> void
 Broadside.Viewer.ContentItem.CanResize.get -> bool
+Broadside.Viewer.ContentItem.<Clone>$() -> Broadside.Viewer.ContentItem!
+Broadside.Viewer.ContentItem.Deconstruct(out int PageIndex, out Broadside.Viewer.ContentItemKind Kind, out Broadside.PdfRectangle Bounds, out string? Text, out int FirstOperator, out int OperatorCount) -> void
+Broadside.Viewer.ContentItem.Equals(Broadside.Viewer.ContentItem? other) -> bool
+override Broadside.Viewer.ContentItem.Equals(object? obj) -> bool
+override Broadside.Viewer.ContentItem.GetHashCode() -> int
+override Broadside.Viewer.ContentItem.ToString() -> string!
+static Broadside.Viewer.ContentItem.operator !=(Broadside.Viewer.ContentItem? left, Broadside.Viewer.ContentItem? right) -> bool
+static Broadside.Viewer.ContentItem.operator ==(Broadside.Viewer.ContentItem? left, Broadside.Viewer.ContentItem? right) -> bool
 Broadside.Viewer.ContentRepairsEventArgs
 Broadside.Viewer.ContentRepairsEventArgs.ContentRepairsEventArgs(int pageIndex, System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>! diagnostics) -> void
 Broadside.Viewer.ContentRepairsEventArgs.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>!
@@ -2147,6 +2467,14 @@ Broadside.Viewer.ReflowSpan.Action.get -> Broadside.PdfAction?
 Broadside.Viewer.ReflowSpan.Action.init -> void
 Broadside.Viewer.ReflowSpan.Annotation.get -> Broadside.Annotations.PdfLinkAnnotation?
 Broadside.Viewer.ReflowSpan.Annotation.init -> void
+Broadside.Viewer.ReflowSpan.<Clone>$() -> Broadside.Viewer.ReflowSpan!
+Broadside.Viewer.ReflowSpan.Deconstruct(out int Start, out int Length, out bool IsBold, out bool IsItalic, out System.Uri? Link, out Broadside.Viewer.ViewTarget? Target) -> void
+Broadside.Viewer.ReflowSpan.Equals(Broadside.Viewer.ReflowSpan? other) -> bool
+override Broadside.Viewer.ReflowSpan.Equals(object? obj) -> bool
+override Broadside.Viewer.ReflowSpan.GetHashCode() -> int
+override Broadside.Viewer.ReflowSpan.ToString() -> string!
+static Broadside.Viewer.ReflowSpan.operator !=(Broadside.Viewer.ReflowSpan? left, Broadside.Viewer.ReflowSpan? right) -> bool
+static Broadside.Viewer.ReflowSpan.operator ==(Broadside.Viewer.ReflowSpan? left, Broadside.Viewer.ReflowSpan? right) -> bool
 Broadside.Viewer.ViewerActionEventArgs.ViewerActionEventArgs(Broadside.Annotations.PdfAnnotation? annotation, Broadside.PdfAction? action, Broadside.PdfExplicitDestination? destination) -> void
 Broadside.Viewer.DigitalIdDialogModel
 Broadside.Viewer.DigitalIdDialogModel.CanCreate.get -> bool
@@ -2202,6 +2530,14 @@ Broadside.Viewer.AnnotationChange.Timestamp.get -> System.DateTimeOffset
 Broadside.Viewer.AnnotationChange.Timestamp.init -> void
 Broadside.Viewer.AnnotationChange.Xfdf.get -> string?
 Broadside.Viewer.AnnotationChange.Xfdf.init -> void
+Broadside.Viewer.AnnotationChange.<Clone>$() -> Broadside.Viewer.AnnotationChange!
+Broadside.Viewer.AnnotationChange.Deconstruct(out string! AnnotationName, out Broadside.Viewer.AnnotationChangeKind Kind, out int PageIndex, out string? Xfdf, out string? Author, out System.DateTimeOffset Timestamp, out long Sequence, out string! Origin, out int PageCount) -> void
+Broadside.Viewer.AnnotationChange.Equals(Broadside.Viewer.AnnotationChange? other) -> bool
+override Broadside.Viewer.AnnotationChange.Equals(object? obj) -> bool
+override Broadside.Viewer.AnnotationChange.GetHashCode() -> int
+override Broadside.Viewer.AnnotationChange.ToString() -> string!
+static Broadside.Viewer.AnnotationChange.operator !=(Broadside.Viewer.AnnotationChange? left, Broadside.Viewer.AnnotationChange? right) -> bool
+static Broadside.Viewer.AnnotationChange.operator ==(Broadside.Viewer.AnnotationChange? left, Broadside.Viewer.AnnotationChange? right) -> bool
 Broadside.Viewer.AnnotationChangeKind
 Broadside.Viewer.AnnotationChangeKind.Added = 0 -> Broadside.Viewer.AnnotationChangeKind
 Broadside.Viewer.AnnotationChangeKind.Modified = 1 -> Broadside.Viewer.AnnotationChangeKind
@@ -2222,6 +2558,14 @@ Broadside.Viewer.AnnotationSyncResult.Diagnostics.get -> System.Collections.Gene
 Broadside.Viewer.AnnotationSyncResult.Diagnostics.init -> void
 Broadside.Viewer.AnnotationSyncResult.Status.get -> Broadside.Viewer.AnnotationSyncStatus
 Broadside.Viewer.AnnotationSyncResult.Status.init -> void
+Broadside.Viewer.AnnotationSyncResult.<Clone>$() -> Broadside.Viewer.AnnotationSyncResult!
+Broadside.Viewer.AnnotationSyncResult.Deconstruct(out Broadside.Viewer.AnnotationSyncStatus Status, out System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Broadside.Viewer.AnnotationSyncResult.Equals(Broadside.Viewer.AnnotationSyncResult? other) -> bool
+override Broadside.Viewer.AnnotationSyncResult.Equals(object? obj) -> bool
+override Broadside.Viewer.AnnotationSyncResult.GetHashCode() -> int
+override Broadside.Viewer.AnnotationSyncResult.ToString() -> string!
+static Broadside.Viewer.AnnotationSyncResult.operator !=(Broadside.Viewer.AnnotationSyncResult? left, Broadside.Viewer.AnnotationSyncResult? right) -> bool
+static Broadside.Viewer.AnnotationSyncResult.operator ==(Broadside.Viewer.AnnotationSyncResult? left, Broadside.Viewer.AnnotationSyncResult? right) -> bool
 Broadside.Viewer.AnnotationSyncSession
 Broadside.Viewer.AnnotationSyncSession.AnnotationSyncSession(Broadside.Viewer.AnnotationLayer! layer, Broadside.Viewer.IAnnotationSync! sync, Broadside.Viewer.EditHistory? history = null, System.TimeProvider? timeProvider = null) -> void
 Broadside.Viewer.AnnotationSyncSession.ApplyAsync(Broadside.Viewer.AnnotationChange! change, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.Viewer.AnnotationSyncResult!>!

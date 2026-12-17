@@ -135,12 +135,21 @@ internal static class PublicApiFiles
                 yield return new Violation($"{package}/{Path.GetFileName(file)}", "does not open with #nullable enable");
             }
 
-            foreach (string line in content.Where(l => l.TrimStart().StartsWith('~')))
+            foreach (string line in content.Where(l => l.TrimStart().StartsWith('~') && !IsSynthesizedRecordStructOverride(l.Trim())))
             {
                 yield return new Violation(line.Trim(), "an oblivious member (compiled without nullable annotations)");
             }
         }
     }
+
+    /// <summary>
+    /// The <c>Equals(object)</c> and <c>ToString()</c> overrides the compiler synthesizes for a record struct, which it emits without
+    /// nullable annotations whatever the context; PublicApiAnalyzers 5.x lists them, as <c>~</c> lines. The repository compiles
+    /// with nullable enabled everywhere, so a hand-written override of either has annotations and does not take this shape.
+    /// </summary>
+    private static bool IsSynthesizedRecordStructOverride(string line) =>
+        line.StartsWith("~override ", StringComparison.Ordinal)
+        && (line.EndsWith(".Equals(object obj) -> bool", StringComparison.Ordinal) || line.EndsWith(".ToString() -> string", StringComparison.Ordinal));
 
     /// <summary>The nullable rule over a package's files on disk.</summary>
     public static IEnumerable<Violation> Nullable(string package) =>
