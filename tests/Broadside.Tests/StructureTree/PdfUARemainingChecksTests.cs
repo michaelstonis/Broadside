@@ -502,7 +502,8 @@ public sealed class PdfUARemainingChecksTests
         Assert.DoesNotContain(Rules(labeled, 2), rule => rule is "8.10.1-2" or "8.10.2.3-1");
 
         byte[] untagged = Tagged(page: "/Annots [9 0 R] /Tabs /S", extra: [Widget(string.Empty)]);
-        byte[] artifact = Tagged(page: "/Annots [9 0 R] /Tabs /S", kids: "[10 0 R]", nums: "[1 10 0 R]", extra: [Widget(string.Empty), $"<< /Type /StructElem /S /Artifact /P 5 0 R /Pg 3 0 R /K [{first}] >>"]);
+        // Artifact is a standard type of the PDF 2.0 namespace only (ISO 32000-2 Annex M): object 11, after the extras.
+        byte[] artifact = Tagged(pdf2: true, page: "/Annots [9 0 R] /Tabs /S", kids: "[10 0 R]", nums: "[1 10 0 R]", extra: [Widget(string.Empty), $"<< /Type /StructElem /S /Artifact /NS 11 0 R /P 5 0 R /Pg 3 0 R /K [{first}] >>"]);
         Assert.Contains("8.10.2.3-1", Rules(untagged, 2));
         Assert.DoesNotContain("8.10.2.3-1", Rules(artifact, 2));
     }
