@@ -20,6 +20,7 @@ The [API reference](../api/readme.md) is generated from the XML documentation of
 | `Broadside.Layout` | `net10.0` | The whole public API. |
 | `Broadside.Layout.Hyphenation` | `net10.0` | The whole public API. |
 | `Broadside.Layout.Charts` | `net10.0` | The whole public API. |
+| `Broadside.Office.Docx` | `net10.0` | The whole public API. |
 | `Broadside.Signatures.TrustedLists` | `net10.0` | The whole public API. |
 | `Broadside.Signatures.EuTrust` | `net10.0` | The whole public API. Versioned on its own: the version is the date of the Official Journal notice it carries. |
 | `Broadside.AI` | `net10.0` | The whole public API. It depends on `Microsoft.Extensions.AI.Abstractions` only. |

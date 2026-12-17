@@ -382,5 +382,23 @@ Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedConten
 static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.OptionalContentDiagnostics.OptionalContentOrderInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ShadingDiagnostics.TilingPatternLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.Diagnostics.DiagnosticArea.Docx = 35 -> Broadside.Diagnostics.DiagnosticArea
+Broadside.Diagnostics.DocxDiagnostics
+static Broadside.Diagnostics.DocxDiagnostics.DocxPartMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxPartMalformed.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxContentDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxFloatPlacedInline.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxNotesDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxFormattingIgnored.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxTrackedChangesAccepted.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxCommentsDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxImageNotDecoded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxImageAlternateTextMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxStyleChainBroken.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxNumberingSimplified.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxSectionBreakApproximated.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxLinkDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxTitleMissing.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
