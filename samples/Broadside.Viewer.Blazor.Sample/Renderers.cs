@@ -292,8 +292,11 @@ public static partial class RenderStats
         }
 
         using var tile = new Bitmap(tileSize, tileSize);
-        using var rasterizer = new SoftwareRasterizer();
-        using WebGLBackend? gpu = webgl ? new WebGLBackend() : null;
+
+        // Configured as the viewer's tile backends are (SoftwareTileBackend, WebGLTileBackend): images decoded at the resolution
+        // they are drawn at (k = 2), and converted images shared (docs/benchmarks/text-and-image-pages.md).
+        using var rasterizer = new SoftwareRasterizer { ScaledImageDecode = true, ShareConvertedImages = true };
+        using WebGLBackend? gpu = webgl ? new WebGLBackend { ScaledImageDecode = true } : null;
         double total = 0, max = 0, first = 0;
         string codes = "";
         for (int pass = 0; pass < 2; pass++)
