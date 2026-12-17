@@ -202,7 +202,8 @@ public sealed class LinearizedSaveTests
     [Fact]
     public void Saving_linearized_twice_writes_the_same_bytes_and_a_compressed_hint_stream_reads_the_same_hints()
     {
-        using PdfDocument source = PdfDocument.Open(Corpus.Path("text-truetype-embedded.pdf"));
+        // A fixed clock: both saves write the same modification date whenever they run (#994).
+        using PdfDocument source = PdfDocument.Open(Corpus.Path("text-truetype-embedded.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance));
 
         byte[] first = Save(source, Linearized());
         byte[] second = Save(source, Linearized());

@@ -40,7 +40,8 @@ public sealed class ViewerFormSupportTests
     [Fact]
     public void The_form_field_layer_draws_a_transient_appearance_for_a_widget_without_one_and_leaves_the_document_unchanged()
     {
-        using PdfDocument document = PdfDocument.Open(Corpus.Bytes("acroform-fields.pdf"));
+        // A fixed clock: both saves write the same modification date whenever they run (#994).
+        using PdfDocument document = PdfDocument.Open(Corpus.Bytes("acroform-fields.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance));
         var name = (PdfTextField)document.AcroForm!.FindField("name")!;
         name.Widgets[0].Dictionary.Remove(AP);
         PdfPage page = document.Pages[0];
