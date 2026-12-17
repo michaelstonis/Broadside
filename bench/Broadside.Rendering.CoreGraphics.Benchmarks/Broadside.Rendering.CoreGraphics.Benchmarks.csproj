@@ -22,7 +22,7 @@
     <!-- BenchmarkDotNet needs the benchmark assembly to be optimized; a Debug build is refused by its validator. -->
     <Optimize>true</Optimize>
     <!--
-      Sign the bundle without a secure timestamp (codesign --timestamp=none, passed through the macOS SDK's CodesignExtraArgs). On
+      Sign the bundle without a secure timestamp (codesign with its timestamp option set to none, passed through the macOS SDK's CodesignExtraArgs). On
       the macos-26-arm64 runner image 20261215.0569 codesign rejects the re-signed libclrgc.dylib with "timestamps differ by 182
       seconds - check your system clock" (with SDK 10.0.404 as well as 10.0.405); image 20261207.0551 signs it. This app is never
       distributed, so a timestamp proves nothing here. Shipped packages and release.yml are unchanged.
