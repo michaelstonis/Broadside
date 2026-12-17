@@ -30,7 +30,7 @@ internal sealed class Type1FontProgram : FontProgram
         Context = context;
         Reporter = new CharStringReporter(context, "Type 1");
         _encoding = reader.Encoding;
-        WeightVector = reader.WeightVector ?? DeriveWeightVector(reader, context);
+        WeightVector = reader.WeightVector;
         PostScriptName = reader.FontName;
         FontMatrix = reader.FontMatrix is [var a, var b, var c, var d, var e, var f] && IsUsable(a, b, c, d, e, f)
             ? new Matrix(a, b, c, d, e, f)
@@ -101,35 +101,6 @@ internal sealed class Type1FontProgram : FontProgram
         reader.TryBuild(plain, out string[] names, out (int, int)[] glyphs, out (int, int)[] subrs, out byte[] pool)
             ? new Type1FontProgram(reader, names, glyphs, subrs, pool, context)
             : null;
-
-    /// <summary>
-    /// For a multiple master program without a <c>/WeightVector</c>: the weights of the instance its name gives the design
-    /// coordinates of, the font dictionary's <c>BaseFont</c> first (ISO 32000-2 §9.6.2.3), then the program's own
-    /// <c>/FontName</c> (TN 5015 §3.7); <see langword="null"/> for any other program or when neither name gives them.
-    /// </summary>
-    /// <remarks>
-    /// A font instance "contains a WeightVector array" (TN 5015 §3.2), and an embedded program is a snapshot of the instance
-    /// (ISO 32000-2 §9.6.2.3), so a WeightVector in the program always wins; computing one from the name repairs a program that
-    /// lacks it, with a diagnostic.
-    /// </remarks>
-    private static double[]? DeriveWeightVector(Type1ProgramReader reader, FontProgramContext context)
-    {
-        if (reader.BlendDesignPositions is not { } positions || reader.BlendDesignMap is not { } map)
-        {
-            return null;
-        }
-
-        double[]? weights = Type1DesignVector.FromName(context.FaceName, positions, map) ?? Type1DesignVector.FromName(reader.FontName, positions, map);
-        if (weights is not null)
-        {
-            context.Report(
-                Type1Diagnostics.FontType1WeightVectorDerived,
-                DiagnosticSeverity.Warning,
-                "The multiple master Type 1 program has no WeightVector (TN 5015 §3.2); it is computed from the design coordinates in the font's name (ISO 32000-2 §9.6.2.3, TN 5015 §3.7 to §3.9).");
-        }
-
-        return weights;
-    }
 
     /// <summary>The glyph a StandardEncoding code names, or −1.</summary>
     internal int StandardGlyph(int code) => code is >= 0 and < 256 ? _standardGlyphs[code] : -1;
