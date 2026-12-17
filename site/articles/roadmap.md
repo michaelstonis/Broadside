@@ -22,7 +22,7 @@ Capability order: Read, then Render, then Write and Edit, then the cross-cutting
 | 5. Cross-cutting | Text extraction, layout tree and auto-tagging, signatures, PDF/A and PDF/UA output, streaming sources. | done |
 | 6. Viewer | Viewer core, then one shell per UI framework. | done. The viewer core and the Blazor, MAUI, Avalonia, Uno, WinUI and WPF shells, with search, outline and thumbnails, form filling and smart dark mode. The viewer packages ship as 1.0.0 with the rest. |
 | 7. Hardening and v1 release | Coverage gaps, deferred hardening, release engineering. | 1.1.0 is the first stable release (`v1.0.0` was never tagged; 1.1.0 followed `1.0.0-rc.1`). Done: the API review and the v1 API freeze, the published diagnostic-code catalogue, versioning and release notes, package validation, the guides, the threat model and the security review, and the performance comparison. Open: the release-candidate gate (#276) and the [notes on getting to 1.0.0](https://github.com/michaelstonis/Broadside/blob/main/docs/release/ga-criteria.md). |
-| Post-v1 | Deferred and earmarked work (#232, the Post-v1 milestone). | Migration guides from PdfSharp, iText and PdfPig (#271), JBIG2 extended templates, shaping for complex scripts, and the gaps in the known limitations. |
+| Post-v1 | Deferred and earmarked work (#232, the Post-v1 milestone). | JBIG2 extended templates, shaping for complex scripts, and the gaps in the known limitations. |
 
 The dependency graph between tracks, and the exit criteria of each phase, are in the plan.
 
