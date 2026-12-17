@@ -59,7 +59,7 @@ internal sealed class NumberDetector
 
     /// <summary>
     /// The decimal and group separators of a language, from a built-in table rather than the host's culture data, so the same file
-    /// gives the same workbook on every machine (ADR 0021) and under invariant globalization; <see langword="null"/> when the language
+    /// gives the same workbook on every machine and under invariant globalization; <see langword="null"/> when the language
     /// writes numbers as the invariant culture does.
     /// </summary>
     private static NumberFormatInfo? Conventions(string? language)

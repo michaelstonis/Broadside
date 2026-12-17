@@ -6,10 +6,10 @@ using Broadside.Layout;
 namespace Broadside.Office;
 
 /// <summary>
-/// The content one export could not carry over, counted by kind while it writes and reported once the package is complete (ADR 0021):
+/// The content one export could not carry over, counted by kind while it writes and reported once the package is complete:
 /// one diagnostic per kind, with its count and the first pages affected, on the document the tree was built from.
 /// </summary>
-/// <remarks>ISO 32000-2 §7.5 (ADR 0005: a repair is recorded, never swallowed). Not thread-safe: one instance per export.</remarks>
+/// <remarks>ISO 32000-2 §7.5 (a repair is recorded, never swallowed). Not thread-safe: one instance per export.</remarks>
 internal sealed class ExportReport
 {
     private const int PagesListed = 5;

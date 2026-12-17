@@ -11,7 +11,7 @@ namespace Broadside.Office;
 /// </summary>
 /// <remarks>
 /// ISO 32000-2 §14.8.4.8.3 and §14.8.5.7; ISO/IEC 29500-1 §18 (SpreadsheetML). Cells are written as inline strings or numbers and never
-/// as formulas. Bounded (ADR 0021): Excel's limits of 1,048,576 rows, 16,384 columns and 32,767 characters a cell, at most
+/// as formulas. Bounded: Excel's limits of 1,048,576 rows, 16,384 columns and 32,767 characters a cell, at most
 /// <see cref="MaxSheets"/> worksheets and <see cref="MaxMerges"/> merged ranges a worksheet. Not thread-safe: one instance per export.
 /// </remarks>
 internal sealed class XlsxWriter

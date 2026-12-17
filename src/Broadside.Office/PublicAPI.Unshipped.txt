@@ -9,15 +9,16 @@ Broadside.Office.LayoutTreeOfficeExtensions
 Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!)
 Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
 Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
-Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.PdfDocument!)
-Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.PdfDocument!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
-Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.PdfDocument!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
 Broadside.Office.OfficeDiagnostics
 const Broadside.Office.OfficeDiagnostics.CharacterReplaced = "OfficeCharacterReplaced" -> string!
 const Broadside.Office.OfficeDiagnostics.ContentDropped = "OfficeContentDropped" -> string!
 const Broadside.Office.OfficeDiagnostics.FigureNotExported = "OfficeFigureNotExported" -> string!
 const Broadside.Office.OfficeDiagnostics.LimitExceeded = "OfficeLimitExceeded" -> string!
 const Broadside.Office.OfficeDiagnostics.LinkNotExported = "OfficeLinkNotExported" -> string!
+Broadside.Office.PdfDocumentOfficeExtensions
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!)
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
 Broadside.Office.XlsxSaveOptions
 Broadside.Office.XlsxSaveOptions.DetectNumbers.get -> bool
 Broadside.Office.XlsxSaveOptions.OneSheetPerTable.get -> bool

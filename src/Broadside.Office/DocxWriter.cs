@@ -21,7 +21,7 @@ namespace Broadside.Office;
 /// (DrawingML pictures). Reads only the public tree: the nodes, the glyphs and words of their pages' text, and the pages' images.
 /// </para>
 /// <para>
-/// Bounded (ADR 0021): nesting past <see cref="MaxDepth"/> is written as plain paragraphs, list levels past Word's nine share the last,
+/// Bounded: nesting past <see cref="MaxDepth"/> is written as plain paragraphs, list levels past Word's nine share the last,
 /// tables wider than Word's <see cref="MaxTableColumns"/> columns are written as paragraphs, and images stop at
 /// <see cref="MaxImageBytes"/>. Not thread-safe: one instance per export.
 /// </para>

@@ -7,7 +7,7 @@ namespace Broadside.Fuzz;
 
 /// <summary>
 /// The <c>office-export</c> target (issue #674): the input opened as a whole file in lenient mode, laid out (structure tree, else
-/// detection on every page), and written as a Word document and an Excel workbook (ADR 0021).
+/// detection on untagged pages), and written as a Word document and an Excel workbook.
 /// </summary>
 /// <remarks>
 /// ISO 32000-2 §14.8.4 and §14.8.4.8.3; ISO/IEC 29500-2 (packages). Invariants: neither export throws; each output is a ZIP archive

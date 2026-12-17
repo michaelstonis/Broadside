@@ -9,7 +9,7 @@ namespace Broadside.Office;
 /// through its own <see cref="XmlWriter"/>.
 /// </summary>
 /// <remarks>
-/// ISO/IEC 29500-2 (Open Packaging Conventions) §8 (parts, relationships, content types) and Annex C (ZIP). Deterministic (ADR 0021):
+/// ISO/IEC 29500-2 (Open Packaging Conventions) §8 (parts, relationships, content types) and Annex C (ZIP). Deterministic:
 /// every entry is dated 1980-01-01, the earliest date ZIP can hold, and the output stream is wrapped so it is written forward only,
 /// so a seekable and a non-seekable stream receive the same bytes. Not thread-safe.
 /// </remarks>

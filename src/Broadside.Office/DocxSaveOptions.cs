@@ -6,7 +6,7 @@ namespace Broadside.Office;
 /// </summary>
 /// <remarks>
 /// ISO 32000-2 §14.8.4 (the standard structure types the Word paragraphs, lists and tables stand for) and ISO/IEC 29500-1 §17
-/// (WordprocessingML). The export is semantic: page geometry is not kept (ADR 0021).
+/// (WordprocessingML). The export is semantic: page geometry is not kept.
 /// </remarks>
 public sealed class DocxSaveOptions
 {

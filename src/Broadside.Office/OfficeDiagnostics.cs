@@ -1,13 +1,13 @@
 namespace Broadside.Office;
 
 /// <summary>
-/// The codes of the diagnostics the Word and Excel export reports when it cannot carry content over faithfully (ADR 0021). Each kind
+/// The codes of the diagnostics the Word and Excel export reports when it cannot carry content over faithfully. Each kind
 /// that occurs is reported once per export, with a count and the first pages affected, through
 /// <see cref="PdfDocument.ReportDiagnostic"/> on the document the tree was built from, after the file is written; a document opened
 /// in strict mode then throws it.
 /// </summary>
 /// <remarks>
-/// ISO 32000-2 §7.5 (repairs are recorded, ADR 0005). The codes are outside the core's catalog, so a diagnostic's
+/// ISO 32000-2 §7.5 (repairs are recorded). The codes are outside the core's catalog, so a diagnostic's
 /// <see cref="Diagnostics.Diagnostic.Kind"/> has no area.
 /// </remarks>
 public static class OfficeDiagnostics
