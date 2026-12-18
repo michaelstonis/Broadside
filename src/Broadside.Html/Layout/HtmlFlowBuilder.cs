@@ -40,6 +40,7 @@ internal sealed class HtmlFlowBuilder
     private readonly double _rootFontSize;
     private readonly Dictionary<HtmlElement, LoadedImage?> _images = [];
     private readonly Dictionary<string, ImageSource?> _backgrounds = new(StringComparer.Ordinal);
+    private readonly Dictionary<HtmlElement, bool> _tableFrames = [];
     private double _pending;
     private double _available;
     private bool _emitted;
@@ -255,9 +256,67 @@ internal sealed class HtmlFlowBuilder
 
     /// <summary>
     /// Whether a table draws a box of its own around its cells: a background, or a border in the separated borders model (CSS 2.1
-    /// §17.5.1 table layers, §17.6.1); collapsed, the table's border is shared with its outer cells instead (§17.6.2).
+    /// §17.6.1) with padding inside it or that the edge cells cannot draw on their outer sides (<see cref="TableFrameFitsCells"/>). Laid out as a box, the table
+    /// is measured and laid out once more per page it spans, so a border the cells can draw is drawn by them.
     /// </summary>
-    private static bool IsBoxedTable(ComputedStyle style) => HasBackground(style) || (!style.BorderCollapse && HasBorder(style));
+    private bool IsBoxedTable(HtmlElement element, ComputedStyle style) =>
+        HasBackground(style) || (!style.BorderCollapse && HasBorder(style) && (style.Padding.Any(static p => p > 0) || !TableFrameFitsCells(element)));
+
+    /// <summary>
+    /// Whether, in the separated borders model, the table's border can be drawn as the outer sides of its edge cells: every row reaches
+    /// the last column and no edge cell has a border of its own on an outer side. Adjacent to the cells, as the converter has no
+    /// <c>border-spacing</c>, the two are drawn alike.
+    /// </summary>
+    private bool TableFrameFitsCells(HtmlElement element)
+    {
+        if (_tableFrames.TryGetValue(element, out bool fits))
+        {
+            return fits;
+        }
+
+        List<HtmlElement> rows = [];
+        int headerCount = 0;
+        foreach (string group in (string[])["thead", "tbody", "tfoot"])
+        {
+            foreach (HtmlElement child in element.Elements())
+            {
+                if (StyleOf(child).Display == CssDisplay.None)
+                {
+                    continue;
+                }
+
+                if (child.Name == group)
+                {
+                    rows.AddRange(Rows(child));
+                }
+                else if (group == "tbody" && child.Name == "tr")
+                {
+                    rows.Add(child);
+                }
+            }
+
+            if (group == "thead")
+            {
+                headerCount = rows.Count;
+            }
+        }
+
+        fits = true;
+        int columnCount = rows.Count == 0 ? 0 : CountColumns(rows);
+        if (columnCount > 0)
+        {
+            int[] spanLimits = [.. Enumerable.Range(0, rows.Count).Select(r => r < headerCount ? headerCount - r : rows.Count - r)];
+            List<GridCell> cells = PlaceCells(rows, columnCount, spanLimits, out GridCell?[][] owners);
+            fits = owners.All(row => row[columnCount - 1] is not null) && cells.All(cell =>
+                (cell.Row != 0 || cell.Style.UsedBorder(0) <= 0)
+                && (cell.Column + cell.ColumnSpan < columnCount || cell.Style.UsedBorder(1) <= 0)
+                && (cell.Row + cell.RowSpan < rows.Count || cell.Style.UsedBorder(2) <= 0)
+                && (cell.Column != 0 || cell.Style.UsedBorder(3) <= 0));
+        }
+
+        _tableFrames[element] = fits;
+        return fits;
+    }
 
     private static bool HasBorder(ComputedStyle style) => style.UsedBorder(0) + style.UsedBorder(1) + style.UsedBorder(2) + style.UsedBorder(3) > 0;
 
@@ -294,7 +353,7 @@ internal sealed class HtmlFlowBuilder
             _pending = Math.Max(_pending, Math.Max(0, style.Margin[0]));
         }
 
-        if (element.Name is "table" ? IsBoxedTable(style) : element.Name != "hr" && IsBoxed(element, style))
+        if (element.Name is "table" ? IsBoxedTable(element, style) : element.Name != "hr" && IsBoxed(element, style))
         {
             if (depth < MaxGroupDepth)
             {
@@ -1676,7 +1735,9 @@ internal sealed class HtmlFlowBuilder
         HtmlElement? firstCell = rows.SelectMany(static r => r.Elements()).FirstOrDefault(static c => c.Name is "td" or "th");
         // A row span ends with its row group: the header rows, or the body and footer rows the layout keeps as one (HTML Standard §4.9.12).
         int[] spanLimits = [.. Enumerable.Range(0, rows.Count).Select(r => r < header.Count ? header.Count - r : rows.Count - r)];
-        Dictionary<HtmlElement, CellBorders> borders = CellBordersOf(style, rows, columnCount, spanLimits);
+        // Separated, a table border the edge cells can draw is drawn by them rather than by a box around the table.
+        bool frame = !style.BorderCollapse && HasBorder(style) && !IsBoxedTable(element, style);
+        TableBorders borders = CellBordersOf(style, rows, columnCount, spanLimits, frame);
         TableElement table = container.Table(builder =>
         {
             builder.Columns(widths);
@@ -1820,18 +1881,23 @@ internal sealed class HtmlFlowBuilder
     /// The border of each cell, side by side. Separated (CSS 2.1 §17.6.1), a cell draws its own border; collapsed (§17.6.2), the border
     /// at each edge is the one that wins among the cells, the row and the table meeting there (§17.6.2.1): <c>hidden</c> turns it off,
     /// then the wider wins, then the style (double, solid, dashed, dotted, ridge, outset, groove, inset), then a cell over a row over the
-    /// table, then the element further left or up. Empty when no cell draws a border.
+    /// table, then the element further left or up. With <paramref name="frame"/>, separated, the edge cells draw the table's border on
+    /// their outer sides. Empty when no cell draws a border.
     /// </summary>
-    private Dictionary<HtmlElement, CellBorders> CellBordersOf(ComputedStyle table, List<HtmlElement> rows, int columnCount, int[] spanLimits)
+    private TableBorders CellBordersOf(ComputedStyle table, List<HtmlElement> rows, int columnCount, int[] spanLimits, bool frame)
     {
-        var result = new Dictionary<HtmlElement, CellBorders>();
+        var result = new TableBorders();
         List<GridCell> cells = PlaceCells(rows, columnCount, spanLimits, out GridCell?[][] owners);
         foreach (GridCell cell in cells)
         {
             CellBorders sides;
             if (!table.BorderCollapse)
             {
-                sides = new CellBorders(SideOf(cell.Style, 0), SideOf(cell.Style, 1), SideOf(cell.Style, 2), SideOf(cell.Style, 3));
+                sides = new CellBorders(
+                    frame && cell.Row == 0 ? SideOf(table, 0) : SideOf(cell.Style, 0),
+                    frame && cell.Column + cell.ColumnSpan >= columnCount ? SideOf(table, 1) : SideOf(cell.Style, 1),
+                    frame && cell.Row + cell.RowSpan >= rows.Count ? SideOf(table, 2) : SideOf(cell.Style, 2),
+                    frame && cell.Column == 0 ? SideOf(table, 3) : SideOf(cell.Style, 3));
             }
             else
             {
@@ -1848,7 +1914,7 @@ internal sealed class HtmlFlowBuilder
 
             if (sides.Top.Width > 0 || sides.Right.Width > 0 || sides.Bottom.Width > 0 || sides.Left.Width > 0)
             {
-                result[cell.Element] = sides;
+                result.Add(cell.Element, sides);
             }
         }
 
@@ -1938,6 +2004,38 @@ internal sealed class HtmlFlowBuilder
         };
     }
 
+    /// <summary>The border of each cell that has one, each distinct border kept once (a border is large, and cells mostly repeat a few).</summary>
+    private sealed class TableBorders
+    {
+        private readonly Dictionary<HtmlElement, int> _cells = [];
+        private readonly Dictionary<CellBorders, int> _indexes = [];
+        private readonly List<CellBorders> _distinct = [];
+
+        public void Add(HtmlElement cell, CellBorders borders)
+        {
+            if (!_indexes.TryGetValue(borders, out int index))
+            {
+                index = _distinct.Count;
+                _distinct.Add(borders);
+                _indexes[borders] = index;
+            }
+
+            _cells[cell] = index;
+        }
+
+        public bool TryGet(HtmlElement cell, out CellBorders borders)
+        {
+            if (_cells.TryGetValue(cell, out int index))
+            {
+                borders = _distinct[index];
+                return true;
+            }
+
+            borders = default;
+            return false;
+        }
+    }
+
     /// <summary>A cell placed on the table's grid.</summary>
     private sealed record GridCell(HtmlElement Element, ComputedStyle Style, int Row, int Column, int ColumnSpan, int RowSpan);
 
@@ -2006,7 +2104,7 @@ internal sealed class HtmlFlowBuilder
         }
     }
 
-    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth, Dictionary<HtmlElement, CellBorders> borders, int spanLimit)
+    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth, TableBorders borders, int spanLimit)
     {
         int written = 0;
         foreach (HtmlElement cellElement in CellsOf(element))
@@ -2061,7 +2159,7 @@ internal sealed class HtmlFlowBuilder
                 _ => cell.AlignLeft(),
             };
             _ = cell.Padding(Math.Clamp(Math.Max(style.Padding[3], style.Padding[0]), 0, 144));
-            if (borders.TryGetValue(cellElement, out CellBorders sides))
+            if (borders.TryGet(cellElement, out CellBorders sides))
             {
                 _ = cell.Borders(sides);
             }

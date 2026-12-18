@@ -91,6 +91,27 @@ public sealed class HtmlTableBorderTests
     }
 
     [Fact]
+    public void A_separated_table_border_without_padding_or_background_is_drawn_by_the_edge_cells()
+    {
+        using PdfDocument document = Convert("""
+            <style>@page { size: letter; margin: 1in } td { padding: 0 }</style>
+            <table style="border: 2pt solid #00f">
+              <tr><td>a</td><td>b</td></tr>
+              <tr><td>c</td><td style="border-top: 1pt solid #f00; border-left: 1pt solid #f00">d</td></tr>
+            </table>
+            """);
+
+        FlowContentRecorder page = Page(document);
+        PdfRectangle[] blue = [.. page.Fills.Where(f => f.Color == Blue).Select(f => f.Bounds)];
+
+        // Each corner cell draws the table's two outer sides; the red cell keeps its own inner sides and the table's outer ones.
+        Assert.Equal(8, blue.Length);
+        Assert.Equal(72, blue.Min(b => b.Left), 3);
+        Assert.Equal(2, page.Fills.Count(f => f.Color == Red));
+        Assert.Equal(72 + 2, page.Glyphs[0].X, 3);
+    }
+
+    [Fact]
     public void A_table_border_attribute_draws_shaded_inset_and_outset_borders_without_a_fallback()
     {
         using PdfDocument document = Convert("<table border=1><tr><td>a</td><td>b</td></tr></table>");

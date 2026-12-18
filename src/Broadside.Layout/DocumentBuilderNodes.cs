@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Broadside.Diagnostics;
 using Broadside.Forms;
 using Broadside.Graphics;
@@ -346,6 +347,24 @@ internal sealed class TableNode : BlockNode
 
     public bool? CollapseBorders { get; set; }
 
+    private Dictionary<CellBorders, StrongBox<CellBorders>>? _borders;
+
+    /// <summary>
+    /// One box for each distinct cell border: a border is large (four sides of colors), and a table's cells mostly repeat a few, so
+    /// its cells share them.
+    /// </summary>
+    public StrongBox<CellBorders> Share(CellBorders borders)
+    {
+        _borders ??= [];
+        if (!_borders.TryGetValue(borders, out StrongBox<CellBorders>? box))
+        {
+            box = new StrongBox<CellBorders>(borders);
+            _borders[borders] = box;
+        }
+
+        return box;
+    }
+
     public Length? Padding { get; set; }
 
     public PdfColor? HeaderBackground { get; set; }
@@ -422,7 +441,8 @@ internal sealed class CellNode
 
     public Length? Padding { get; set; }
 
-    public CellBorders? Borders { get; set; }
+    /// <summary>The cell's borders, boxed and shared among the table's cells with equal ones (<see cref="TableNode.Share"/>).</summary>
+    public StrongBox<CellBorders>? Borders { get; set; }
 }
 
 /// <summary>Vertical space, dropped at the top of a page.</summary>
