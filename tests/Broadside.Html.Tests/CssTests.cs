@@ -104,6 +104,36 @@ public sealed class CssTests
     }
 
     [Fact]
+    public void Page_selector_lists_split_into_rules_with_names_pseudo_classes_and_specificity()
+    {
+        (CssStyleSheet sheet, List<string> unsupported) = ParseSheet("@page Wide, :left:first { margin: 1in } @page a b { margin: 0 } @page :nth(1) { margin: 0 }");
+
+        Assert.Equal(2, sheet.PageRules.Count);
+        Assert.Equal(("Wide", 0x10000), (sheet.PageRules[0].Name, sheet.PageRules[0].Specificity));
+        Assert.Equal(["left", "first"], sheet.PageRules[1].PseudoClasses);
+        Assert.Equal(0x101, sheet.PageRules[1].Specificity);
+        Assert.Null(sheet.PageRules[1].PseudoClass);
+        Assert.Equal(sheet.PageRules[0].Order, sheet.PageRules[1].Order);
+        Assert.Contains("@page :nth", unsupported);
+    }
+
+    [Fact]
+    public void Orphans_widows_and_page_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=d><p id=p>x</p></div><p id=q>y</p>",
+            "#d { orphans: 3; widows: 4; page: Cover } #q { orphans: 0; widows: 2.5; page: auto }");
+
+        ComputedStyle parent = StyleOf(resolver, ById(document, "d"));
+        Assert.Equal((3, 4, "Cover"), (parent.Orphans, parent.Widows, parent.Page));
+        ComputedStyle child = StyleOf(resolver, ById(document, "p"));
+        Assert.Equal((3, 4, (string?)null), (child.Orphans, child.Widows, child.Page));
+        ComputedStyle initial = StyleOf(resolver, ById(document, "q"));
+        Assert.Equal((2, 2, (string?)null), (initial.Orphans, initial.Widows, initial.Page));
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
     public void Imports_load_through_the_context_and_stop_at_the_nesting_limit()
     {
         int loads = 0;

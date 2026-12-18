@@ -364,7 +364,16 @@ public sealed class Paragraph : FlowBlock
             var breaks = new List<BreakOpportunity>();
             services.LineBreaker.FindBreaks(Text, breaks);
             AddHyphenationPoints(breaks, levels, context);
-            LayOut(context, breaks, levels);
+            List<double>? advances = null;
+            if ((Style.Orphans > 1 || Style.Widows > 1) && !context.Vertical && !OneLine(context, breaks, levels))
+            {
+                // Orphans and widows look ahead: the lines are measured first, on one page as wide as this one (CSS 2.1 §13.3.2).
+                advances = [];
+                using var measure = new FlowContext(context, context.Left, context.Right, LineMeasureHeight, [LineMeasureHeight], -1, horizontal: true);
+                LayOut(measure, breaks, levels, advances, null);
+            }
+
+            LayOut(context, breaks, levels, null, advances);
         }
         finally
         {
@@ -397,12 +406,83 @@ public sealed class Paragraph : FlowBlock
         return null;
     }
 
-    private void LayOut(FlowContext context, List<BreakOpportunity> breaks, byte[]? levels)
+    /// <summary>Whether the paragraph is one line at the context's width: no forced break inside it and its whole text fits (no page breaks it).</summary>
+    private bool OneLine(FlowContext context, List<BreakOpportunity> breaks, byte[]? levels)
+    {
+        for (int index = 0; index < breaks.Count - 1; index++)
+        {
+            if (breaks[index].Mandatory)
+            {
+                return false;
+            }
+        }
+
+        return Measure(context.Services.Shaper, 0, TrimEnd(Text, 0, Text.Length), false, levels) <= context.Width - Style.FirstLineIndent + 1e-9;
+    }
+
+    /// <summary>The height of the one page the lines are measured on for orphans and widows.</summary>
+    private const double LineMeasureHeight = 1e9;
+
+    /// <summary>
+    /// The lines before which a page breaks so that no page keeps fewer than <paramref name="orphans"/> lines of the paragraph at its
+    /// bottom or <paramref name="widows"/> at its top (CSS 2.1 §13.3.2), given each line's advance; 0 moves the whole paragraph to the
+    /// next page. A page that cannot meet both breaks where the lines fill it.
+    /// </summary>
+    private static HashSet<int> PlanBreaks(FlowContext context, List<double> advances, int orphans, int widows)
+    {
+        const double tolerance = 1e-9;
+        var plan = new HashSet<int>();
+        context.EnsureRoom(0);
+        double room = context.CursorY - context.Bottom;
+        double fresh = context.NextPageHeight;
+        bool atTop = context.AtPageTop;
+        int count = advances.Count;
+        int pageStart = 0;
+        double used = 0;
+        for (int line = 0; line < count; line++)
+        {
+            if (used + advances[line] <= room + tolerance || (atTop && line == pageStart))
+            {
+                used += advances[line];
+                continue;
+            }
+
+            int split = line;
+            if (count - split < widows)
+            {
+                split = Math.Max(pageStart, count - widows);
+            }
+
+            if (split - pageStart is > 0 and var before && before < orphans)
+            {
+                split = pageStart;
+            }
+
+            if (split == pageStart && (pageStart > 0 || atTop))
+            {
+                // Nothing of the paragraph would stay on this page: the rules cannot both hold here.
+                split = line;
+            }
+
+            plan.Add(split);
+            pageStart = split;
+            line = split;
+            used = advances[split];
+            room = fresh;
+            atTop = true;
+        }
+
+        return plan;
+    }
+
+    private void LayOut(FlowContext context, List<BreakOpportunity> breaks, byte[]? levels, List<double>? record, List<double>? advances)
     {
         FlowServices services = context.Services;
         ParagraphStyle style = Style;
 
         context.AddSpace(style.SpaceBefore);
+        HashSet<int>? breakBefore = advances is { Count: > 1 } ? PlanBreaks(context, advances, style.Orphans, style.Widows) : null;
+        int lineIndex = 0;
         double strutAdvance = style.LineAdvance;
         double strutAscent = style.Font.Ascent * style.FontSize / 1000;
         double strutDescent = style.Font.Descent * style.FontSize / 1000;
@@ -418,6 +498,11 @@ public sealed class Paragraph : FlowBlock
         bool first = true;
         while (start < Text.Length && next < breaks.Count)
         {
+            if (breakBefore is not null && breakBefore.Remove(lineIndex) && !context.AtPageTop)
+            {
+                context.BreakPage();
+            }
+
             // Room first: the line is measured against the width of the page it lands on.
             context.EnsureRoom(strutAdvance);
             int page = context.PageCount;
@@ -522,6 +607,8 @@ public sealed class Paragraph : FlowBlock
 
             context.LastBaseline = baseline;
             context.Advance(lineAdvance);
+            record?.Add(lineAdvance);
+            lineIndex++;
             hyphenated = hyphen ? hyphenated + 1 : 0;
             continuationEnd = automatic ? WordAround(end).End : -1;
 

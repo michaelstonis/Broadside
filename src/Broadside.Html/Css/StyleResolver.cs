@@ -25,7 +25,7 @@ internal sealed class StyleResolver
         "page-break-before", "page-break-after", "page-break-inside", "break-before", "break-after", "break-inside", "content", "min-width",
         "max-width", "min-height", "max-height", "box-sizing", "vertical-align", "border-top-left-radius", "border-top-right-radius",
         "border-bottom-right-radius", "border-bottom-left-radius", "counter-reset", "counter-increment", "quotes", "background-image",
-        "background-repeat", "border-collapse");
+        "background-repeat", "border-collapse", "orphans", "widows", "page");
 
     /// <summary>The shorthands the resolver expands.</summary>
     public static readonly FrozenSet<string> Shorthands = FrozenSet.Create(StringComparer.Ordinal,
@@ -35,7 +35,7 @@ internal sealed class StyleResolver
     /// <summary>Properties that are valid but change nothing on paper here, and are not reported.</summary>
     private static readonly FrozenSet<string> Ignored = FrozenSet.Create(StringComparer.Ordinal,
         "print-color-adjust", "-webkit-print-color-adjust", "color-adjust", "size", "marks", "bleed", "font-variant", "font-kerning",
-        "text-rendering", "-webkit-font-smoothing", "-moz-osx-font-smoothing", "orphans", "widows");
+        "text-rendering", "-webkit-font-smoothing", "-moz-osx-font-smoothing");
 
     private static readonly string[] Sides = ["top", "right", "bottom", "left"];
 
@@ -428,7 +428,7 @@ internal sealed class StyleResolver
     }
 
     private static bool IsInherited(string property) => property is "font-family" or "font-style" or "font-weight" or "color" or "line-height"
-        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type" or "quotes" or "border-collapse";
+        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type" or "quotes" or "border-collapse" or "orphans" or "widows";
 
     private static void ApplyGlobal(string property, Keyword keyword, ComputedStyle style, ComputedStyle parent)
     {
@@ -481,6 +481,15 @@ internal sealed class StyleResolver
                 break;
             case "border-collapse":
                 style.BorderCollapse = source.BorderCollapse;
+                break;
+            case "orphans":
+                style.Orphans = source.Orphans;
+                break;
+            case "page":
+                style.Page = source.Page;
+                break;
+            case "widows":
+                style.Widows = source.Widows;
                 break;
             case "width":
                 style.Width = source.Width;
@@ -710,6 +719,31 @@ internal sealed class StyleResolver
                 if (value.Count == 1 && ident is "collapse" or "separate")
                 {
                     style.BorderCollapse = ident == "collapse";
+                }
+
+                return;
+            case "page":
+                // auto, or a page type name: a case-sensitive identifier (CSS Paged Media Module Level 3 §8.1).
+                if (value.Count == 1 && first.Token.Kind == CssTokenKind.Ident && !first.IsFunction && first.Block == '\0'
+                    && ident is not ("inherit" or "initial" or "unset" or "default"))
+                {
+                    style.Page = ident == "auto" ? null : first.Token.Value;
+                }
+
+                return;
+            case "orphans" or "widows":
+                // A positive integer (CSS 2.1 §13.3.2), at most 1000 lines here.
+                if (value.Count == 1 && first.Token.Kind == CssTokenKind.Number && !first.IsFunction && first.Token.IsInteger && first.Token.Number >= 1)
+                {
+                    int lines = (int)Math.Min(first.Token.Number, 1000);
+                    if (property == "orphans")
+                    {
+                        style.Orphans = lines;
+                    }
+                    else
+                    {
+                        style.Widows = lines;
+                    }
                 }
 
                 return;
