@@ -13,6 +13,9 @@ namespace Broadside;
 /// </remarks>
 public sealed class PdfNameDictionary
 {
+    private static readonly CosName UrlsKey = new("URLS");
+    private static readonly CosName IdsKey = new("IDS");
+
     private readonly PdfDocument _document;
 
     internal PdfNameDictionary(PdfDocument document, CosDictionary dictionary)
@@ -39,6 +42,20 @@ public sealed class PdfNameDictionary
     /// <summary>Gets the tree of document-level ECMAScript actions (<c>JavaScript</c>, PDF 1.3), or <see langword="null"/> when there is none.</summary>
     /// <remarks>ISO 32000-2 §7.7.4, Table 32, and §12.6.4.17: the actions a processor runs when the document opens; the names are arbitrary. See <see cref="JavaScriptActions"/>.</remarks>
     public PdfNameTree? JavaScript => GetTree(ActionNames.JavaScript);
+
+    /// <summary>Gets the tree that maps the URLs of Web Capture sources to content sets (<c>URLS</c>, PDF 1.3), or <see langword="null"/> when there is none.</summary>
+    /// <remarks>
+    /// ISO 32000-2 §7.7.4, Table 32, and §14.10.3: each value is a content set or an array of content sets; the keys are URLs in the
+    /// canonical form of §14.10.3.2. <see cref="PdfDocument.WebCaptureContentSets"/> lists the content sets typed.
+    /// </remarks>
+    public PdfNameTree? Urls => GetTree(UrlsKey);
+
+    /// <summary>Gets the tree that maps the digital identifiers of Web Capture sources to content sets (<c>IDS</c>, PDF 1.3), or <see langword="null"/> when there is none.</summary>
+    /// <remarks>
+    /// ISO 32000-2 §7.7.4, Table 32, and §14.10.3: each value is a content set or an array of content sets; the keys are MD5 digests
+    /// (§14.10.3.3). <see cref="PdfDocument.WebCaptureContentSets"/> lists the content sets typed.
+    /// </remarks>
+    public PdfNameTree? Ids => GetTree(IdsKey);
 
     /// <summary>
     /// Gets the document-level ECMAScript actions of the <c>JavaScript</c> tree, in key order. Never run. A value that is not an

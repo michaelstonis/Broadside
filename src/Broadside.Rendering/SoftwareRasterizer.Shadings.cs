@@ -91,7 +91,9 @@ public sealed partial class SoftwareRasterizer
 
             _scan.Reset(_width, _height);
             StrokeCulled(path, style);
+            UseShape(stroke: true);
             PaintShading(shading, inverse, geometry, background: true, _strokeCompositor, _deviceParameters.StrokeOverprint);
+            UseShape(stroke: false);
         }
 
         /// <summary>

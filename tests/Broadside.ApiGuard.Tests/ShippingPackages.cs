@@ -23,6 +23,7 @@ internal static class ShippingPackages
         "Broadside.Signatures.TrustedLists",
         "Broadside.Signatures.EuTrust",
         "Broadside.AI",
+        "Broadside.Office",
         "Broadside.Viewer",
         "Broadside.Viewer.Avalonia",
         "Broadside.Viewer.Blazor",
@@ -50,9 +51,9 @@ internal static class ShippingPackages
 
     /// <summary>
     /// Packages added since the last release, whose whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their
-    /// <c>PublicAPI.Shipped.txt</c> holds no member until the release moves it there. Empty after 1.1.0 moved every package's entries.
+    /// <c>PublicAPI.Shipped.txt</c> holds no member until the release moves it there: Broadside.Office (issue #674).
     /// </summary>
-    public static readonly string[] Unreleased = [];
+    public static readonly string[] Unreleased = ["Broadside.Office"];
 
     private static readonly Lazy<Assembly[]> LoadedAssemblies = new(() => [.. Reflected.Select(name => Assembly.Load(new AssemblyName(name)))]);
 

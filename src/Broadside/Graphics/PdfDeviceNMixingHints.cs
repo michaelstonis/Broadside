@@ -3,15 +3,19 @@ using Broadside.Objects;
 
 namespace Broadside.Graphics;
 
-/// <summary>The <c>MixingHints</c> dictionary of a DeviceN attributes dictionary: how the colourants combine on a printing press.</summary>
-/// <remarks>ISO 32000-2 §8.6.6.5, Table 72 (PDF 1.6). A live view; exposed for output devices, not used to paint on a display.</remarks>
+/// <summary>
+/// The <c>MixingHints</c> dictionary of a DeviceN attributes dictionary or of an output intent: how the colourants combine on a
+/// printing press.
+/// </summary>
+/// <remarks>
+/// ISO 32000-2 §8.6.6.5, Table 72 (PDF 1.6); §14.11.5, Table 401 (PDF 2.0: an output intent's, which shall not have <c>DotGain</c>).
+/// A live view; exposed for output devices, not used to paint on a display.
+/// </remarks>
 public sealed class PdfDeviceNMixingHints
 {
-    private readonly PdfColorSpace _owner;
-
-    internal PdfDeviceNMixingHints(PdfColorSpace owner, CosDictionary dictionary)
+    internal PdfDeviceNMixingHints(ColorSpaceCache cache, CosDictionary dictionary)
     {
-        _owner = owner;
+        Cache = cache;
         Dictionary = dictionary;
     }
 
@@ -66,5 +70,5 @@ public sealed class PdfDeviceNMixingHints
         }
     }
 
-    private ColorSpaceCache Cache => _owner.Cache!;
+    private ColorSpaceCache Cache { get; }
 }

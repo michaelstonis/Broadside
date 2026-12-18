@@ -39,6 +39,7 @@ render diagnostics on well-formed files (files, total):
   FunctionProgramStackInvalid: 7, 7
   IccComponentCountMismatch: 1, 1
   ImageComponentMismatch: 3, 3
+  TilingPatternLimitExceeded: 2, 2
   ToUnicodeCodeLengthMismatch: 1, 1
   ToUnicodeDestinationInvalid: 1, 1
   Type0IdentityNotEmbedded: 2, 2

@@ -17,6 +17,7 @@ internal sealed partial class DisplayListBuilder
     /// </remarks>
     public override void PaintShading(in ShadingEvent shading, ContentContext context)
     {
+        CloseTextGroup();
         if (shading.Model is not { IsValid: true } model)
         {
             return;

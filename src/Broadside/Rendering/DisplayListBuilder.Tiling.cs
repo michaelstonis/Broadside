@@ -119,6 +119,7 @@ internal sealed partial class DisplayListBuilder
                 context.RunPatternCell(color, this);
             }
 
+            _blends |= built?.Blends == true;
             return built;
         }
 
@@ -140,7 +141,9 @@ internal sealed partial class DisplayListBuilder
             child.Reset();
         }
 
-        return _cells.GetList(entry);
+        DisplayList? cell = _cells.GetList(entry);
+        _blends |= cell?.Blends == true;
+        return cell;
     }
 
     /// <summary>Returns <paramref name="matrix"/>, a matrix to the page's default space, as one to the space this builder records in.</summary>

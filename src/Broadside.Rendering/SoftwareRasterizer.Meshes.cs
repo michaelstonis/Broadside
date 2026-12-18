@@ -136,7 +136,9 @@ public sealed partial class SoftwareRasterizer
 
             _scan.Reset(_width, _height);
             StrokeCulled(path, style);
+            UseShape(stroke: true);
             PaintMeshShading(shading, toDevice, inverse, background: true, clipToBox: true, _strokeCompositor, _deviceParameters.StrokeOverprint);
+            UseShape(stroke: false);
         }
 
         /// <summary>The shading's transform to the device and back, and its colours; false when it cannot paint.</summary>

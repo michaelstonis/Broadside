@@ -133,6 +133,9 @@ internal sealed record VersionedFeature(string Name, string Clause, PdfVersion M
 /// <item><term><see cref="FieldAlternateName"/></term><description>1.3 (§12.7.4.1, Table 226, <c>TU</c>)</description></item>
 /// <item><term><see cref="FieldFlags14"/></term><description>1.4 (Tables 231 and 233: FileSelect, MultiSelect, DoNotSpellCheck, DoNotScroll)</description></item>
 /// <item><term><see cref="FieldFlags15"/></term><description>1.5 (Tables 229, 231 and 233: Comb, RichText, RadiosInUnison, CommitOnSelChange)</description></item>
+/// <item><term><see cref="RichTextValue"/></term><description>1.5 (§12.7.4.3, Table 228, <c>RV</c> and <c>DS</c>)</description></item>
+/// <item><term><see cref="PageTabOrder"/></term><description>1.5 (§7.7.3.3, Table 31, <c>Tabs</c> <c>R</c>, <c>C</c> and <c>S</c>)</description></item>
+/// <item><term><see cref="PageTabOrder20"/></term><description>2.0 (§7.7.3.3, Table 31, <c>Tabs</c> <c>A</c> and <c>W</c>)</description></item>
 /// <item><term><see cref="ByteRangeSignature"/></term><description>1.3 (§12.8.3.1, Table 260, <c>adbe.pkcs7.detached</c>)</description></item>
 /// <item><term><see cref="CadesSignature"/></term><description>2.0 (§12.8.3.4, <c>ETSI.CAdES.detached</c>)</description></item>
 /// <item><term><see cref="LongRsaKeySignature"/></term><description>1.5 (Table 260, RSA keys of 2048 and 4096 bits)</description></item>
@@ -144,6 +147,7 @@ internal sealed record VersionedFeature(string Name, string Clause, PdfVersion M
 /// <item><term><see cref="Sha2SignatureDigest"/></term><description>1.7 (Table 260, SHA-384 and SHA-512)</description></item>
 /// <item><term><see cref="Sha3SignatureDigest"/></term><description>2.0 and the ISO_ extension level 32001 (ISO/TS 32001, clause 4 and §5.1.4)</description></item>
 /// <item><term><see cref="SignatureTimestamp"/></term><description>1.6 (§12.8.3.3.1, timestamp information as an unsigned attribute)</description></item>
+/// <item><term><see cref="SignatureRevocationInformation"/></term><description>1.6 (§12.8.3.3.1, revocation information as a signed attribute)</description></item>
 /// <item><term><see cref="DocumentTimestamp"/></term><description>2.0 (§12.8.5; Table 255, <c>DocTimeStamp</c> and <c>ETSI.RFC3161</c>)</description></item>
 /// <item><term><see cref="DocumentSecurityStore"/></term><description>2.0 (§12.8.4.3; Table 29, <c>DSS</c>; Table 261)</description></item>
 /// <item><term><see cref="DeveloperExtension"/></term><description>The extension's <c>BaseVersion</c> (§7.12.4)</description></item>
@@ -210,6 +214,9 @@ internal static class VersionedFeatures
 
     /// <summary>An output intent (§14.11.5, Table 401).</summary>
     public static VersionedFeature OutputIntent { get; } = new("an output intent (OutputIntents)", "ISO 32000-2 §14.11.5", Pdf14);
+
+    /// <summary>A page's own output intents (§14.11.5; Table 31, <c>OutputIntents</c>): PDF 2.0.</summary>
+    public static VersionedFeature PageOutputIntent { get; } = new("a page's own output intent (OutputIntents)", "ISO 32000-2 §14.11.5; §7.7.3.3, Table 31", Pdf20);
 
     /// <summary>Gets what a PDF/A save writes, an output intent (§14.11.5) and a metadata stream (§14.3.2): PDF 1.4.</summary>
     public static VersionedFeature PdfAOutput { get; } = new("PDF/A output (an output intent and a metadata stream)", "ISO 32000-2 §14.11.5, §14.3.2", Pdf14);
@@ -469,6 +476,15 @@ internal static class VersionedFeatures
         "ISO 32000-2 §12.7.5.2.4, Table 229; §12.7.5.3, Table 231; §12.7.5.4, Table 233",
         Pdf15);
 
+    /// <summary>Gets a field's rich text value and default style (<c>RV</c>, <c>DS</c>): PDF 1.5.</summary>
+    public static VersionedFeature RichTextValue { get; } = new("a field's rich text value (RV, DS)", "ISO 32000-2 §12.7.4.3, Table 228", Pdf15);
+
+    /// <summary>Gets a page's tab order in rows, columns or structure order (<c>Tabs</c> <c>R</c>, <c>C</c>, <c>S</c>): PDF 1.5.</summary>
+    public static VersionedFeature PageTabOrder { get; } = new("a page's tab order (Tabs R, C or S)", "ISO 32000-2 §7.7.3.3, Table 31; §12.5.1", Pdf15);
+
+    /// <summary>Gets a page's tab order in annotations array or widget order (<c>Tabs</c> <c>A</c>, <c>W</c>): PDF 2.0.</summary>
+    public static VersionedFeature PageTabOrder20 { get; } = new("a page's tab order (Tabs A or W)", "ISO 32000-2 §7.7.3.3, Table 31; §12.5.1", Pdf20);
+
     /// <summary>Gets a byte range signature (a signature dictionary with <c>ByteRange</c> and a CMS <c>Contents</c>): PDF 1.3.</summary>
     public static VersionedFeature ByteRangeSignature { get; } = new("a byte range signature (adbe.pkcs7.detached)", "ISO 32000-2 §12.8.3.1, Table 260", new PdfVersion(1, 3));
 
@@ -509,6 +525,9 @@ internal static class VersionedFeatures
 
     /// <summary>Gets a signature time-stamp token as an unsigned attribute of a CMS signature (RFC 3161 Appendix A): PDF 1.6.</summary>
     public static VersionedFeature SignatureTimestamp { get; } = new("a signature time-stamp token", "ISO 32000-2 §12.8.3.3.1", Pdf16);
+
+    /// <summary>Gets revocation information as the adbe-revocationInfoArchival signed attribute of a CMS signature (§12.8.3.3.2): PDF 1.6.</summary>
+    public static VersionedFeature SignatureRevocationInformation { get; } = new("revocation information in a signature", "ISO 32000-2 §12.8.3.3.1 and §12.8.3.3.2", Pdf16);
 
     /// <summary>Gets a document timestamp, a <c>DocTimeStamp</c> signature dictionary with sub-filter <c>ETSI.RFC3161</c>: PDF 2.0.</summary>
     public static VersionedFeature DocumentTimestamp { get; } = new("a document timestamp (ETSI.RFC3161)", "ISO 32000-2 §12.8.5; §12.8.1, Table 255", Pdf20);
