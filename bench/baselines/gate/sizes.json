@@ -25,12 +25,12 @@
     "win-x64": {
       "empty": 933376,
       "extract-text": 6947840,
-      "fill-form": 8902656,
+      "fill-form": 8775680,
       "open-metadata": 4712960,
       "open-metadata-no-image-codecs": 3846656,
-      "render": 8427520,
-      "save": 8364032,
-      "sign": 9285120,
+      "render": 8516608,
+      "save": 8225280,
+      "sign": 9098752,
       "trusted-list": 6667776
     }
   }
