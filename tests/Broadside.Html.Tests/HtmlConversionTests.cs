@@ -123,6 +123,29 @@ public sealed class HtmlConversionTests
     }
 
     [Fact]
+    public void A_web_font_without_a_space_takes_its_missing_glyphs_from_the_next_family()
+    {
+        // Found while adding WOFF: the Bungee Color subset has only H and I, so the spaces come from the fallback family.
+        string font = "data:font/ttf;base64," + System.Convert.ToBase64String(Broadside.TestSupport.ColorFonts.BungeeColor.Span);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Bungee; src: url({font}) }} p {{ font-family: Bungee, serif }}</style><p>HI HI&shy;HI</p>");
+
+        Assert.Contains("HI HI", TextOf(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_font_program_that_cannot_be_embedded_is_reported_and_the_next_family_sets_the_text()
+    {
+        // Found by the html fuzz target: a TrueType header over damaged tables.
+        string font = "data:font/ttf;base64," + System.Convert.ToBase64String([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Broken; src: url({font}) }} p {{ font-family: Broken, sans-serif }}</style><p>Text</p>");
+
+        Assert.Contains("Text", TextOf(document), StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("cannot be embedded", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Nothing_is_loaded_without_a_resolver_and_the_alt_text_stands_in()
     {
         using PdfDocument document = Convert("<link rel=stylesheet href=s.css><img src='https://example.com/a.png' alt='Logo'><p style=\"background: url(x.png)\">x</p>");
