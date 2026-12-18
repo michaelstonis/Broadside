@@ -99,16 +99,13 @@ public sealed class WebFontTests
     }
 
     [Fact]
-    public void A_web_font_in_a_font_file_stream_is_read_through_the_default_parsers_with_a_format_mismatch()
+    public void A_decoded_web_font_is_read_by_the_TrueType_parser()
     {
-        var context = new FontProgramContext { Source = FontProgramSource.FontFile2 };
-
-        FontProgram? program = FontProgramParserRegistry.Default.Parse(Corpus.Bytes("web-font-composite.woff2"), context);
+        FontProgram? program = new TrueTypeFontProgramParser().Parse(WebFont.Decode(Corpus.Bytes("web-font-composite.woff2"))!, new FontProgramContext());
 
         Assert.NotNull(program);
         Assert.Equal(16, program.GlyphCount);
         Assert.Equal("BroadsideComposite", program.PostScriptName);
-        Assert.Equal(FontDiagnostics.FontProgramFormatMismatch, Assert.Single(context.Diagnostics).Kind);
     }
 
     [Fact]
