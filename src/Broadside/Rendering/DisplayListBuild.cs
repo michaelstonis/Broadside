@@ -65,6 +65,8 @@ public sealed class DisplayListBuild : IDisposable
     public DisplayList Result => _result ?? throw new InvalidOperationException("The display list is not built yet; continue the build until it completes.");
 
     private DisplayListKey Key => new(_page.Dictionary, _layers, _intent, _options.MaxOperands, _options.MaxSaveDepth, _options.MaxNestingDepth,
+        _options.MaxNestedContentLength,
+        TransientFieldAppearances: _options.TransientFieldAppearances && (_layers & DisplayLayers.FormFields) != 0,
         RedactionPreview: _options.RedactionPreview && (_layers & DisplayLayers.Annotations) != 0);
 
     /// <summary>

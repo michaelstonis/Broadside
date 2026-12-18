@@ -25,9 +25,8 @@
 
   <ItemGroup>
     <!--
-      The shared files (the controller, its frame and surface, the side panels' logic) are the WPF shell's with another namespace:
-      Broadside.Rendering.Bitmap and System.Drawing.Bitmap would collide, so the shell names System.Drawing and System.Windows.Forms
-      types explicitly where it needs them.
+      The shells' shared source (below) names Broadside.Rendering.Bitmap, which System.Drawing.Bitmap would collide with, so the
+      shell names System.Drawing and System.Windows.Forms types explicitly where it needs them.
     -->
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
@@ -35,6 +34,27 @@
 
   <ItemGroup>
     <ProjectReference Include="../Broadside.Viewer/Broadside.Viewer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Label="The shells' shared source (issue #851)">
+    <!--
+      The framework-free controller, its frame and surface, the flows and the side panels' logic are the shells' shared source, the
+      same files the WPF shell compiles. They are in the Broadside.Viewer namespace and name this shell's own types (PdfViewState,
+      SidebarKit's lists), so the shell's namespace is imported for them, and the side panels' element type is named here.
+    -->
+    <Compile Include="../Broadside.Viewer/Shells/ViewerController.cs" Link="Shells/ViewerController.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ViewerController.Frames.cs" Link="Shells/ViewerController.Frames.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ViewerFrame.cs" Link="Shells/ViewerFrame.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/TileImageSurface.cs" Link="Shells/TileImageSurface.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/IViewerHost.cs" Link="Shells/IViewerHost.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/FieldEditor.cs" Link="Shells/FieldEditor.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ReadingOrder.cs" Link="Shells/ReadingOrder.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/FileFlows.cs" Link="Shells/FileFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/DataFlows.cs" Link="Shells/DataFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ReflowFlow.cs" Link="Shells/ReflowFlow.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/SidebarPanels.Core.cs" Link="Shells/SidebarPanels.Core.cs" />
+    <Using Include="Broadside.Viewer.WinForms" />
+    <Using Include="System.Windows.Forms.Control" Alias="UiElement" />
   </ItemGroup>
 
 </Project>

@@ -408,6 +408,27 @@ public sealed class SvgBackendTests
         }
     }
 
+    [Fact]
+    public void An_svg_export_runs_no_more_nested_content_than_its_options_allow()
+    {
+        // ISO 32000-2 §8.10.1 (issue #956): a limit of 10 runs of the form writes 10 of its 100 bars, with one diagnostic; the default
+        // writes all of them, in the same document right after.
+        using PdfDocument document = PdfDocument.Open(ContentSamples.RepeatedForm());
+        SvgOptions limited = new SvgOptions().WithTransparentBackground(true).WithMaxNestedContentLength(10 * ContentSamples.RepeatedFormRunCost);
+
+        XElement bounded = Save(document.Pages[0], limited);
+        XElement all = Save(document.Pages[0], new SvgOptions().WithTransparentBackground(true));
+
+        // Each run writes the same elements (the bar and the clip of the form's BBox).
+        int perRun = all.Descendants(Svg + "path").Count() / 100;
+        Assert.InRange(perRun, 1, 2);
+        Assert.Equal(100 * perRun, all.Descendants(Svg + "path").Count());
+        Assert.Equal(10 * perRun, bounded.Descendants(Svg + "path").Count());
+        Assert.Single(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentNestedLengthExceeded");
+        Assert.Equal(Content.ContentOptions.DefaultMaxNestedContentLength, new SvgOptions().MaxNestedContentLength);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SvgOptions().WithMaxNestedContentLength(0));
+    }
+
     private static XElement Single(XElement root, string name) => Assert.Single(root.Descendants(Svg + name));
 
     private static XElement Write(string content, string resources = "", SvgOptions? options = null)

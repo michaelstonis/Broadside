@@ -12,13 +12,30 @@ namespace Broadside.Signatures.Validation;
 /// <remarks>ISO 32000-2 §12.8.3.3.2, §12.8.3.4.6 and §12.8.4.3; RFC 6960; RFC 5280 §5.</remarks>
 internal sealed class RevocationSources
 {
-    private RevocationSources(IReadOnlyList<OcspResponse> ocsp, IReadOnlyList<RevocationList> crls, RevocationFetcher? fetcher, bool required)
+    private RevocationSources(
+        IReadOnlyList<OcspResponse> ocsp,
+        IReadOnlyList<RevocationList> crls,
+        RevocationFetcher? fetcher,
+        bool required,
+        IReadOnlyList<OcspResponse>? preferredOcsp = null,
+        IReadOnlyList<RevocationList>? preferredCrls = null)
     {
         Ocsp = ocsp;
         Crls = crls;
         Fetcher = fetcher;
         Required = required;
+        PreferredOcsp = preferredOcsp ?? [];
+        PreferredCrls = preferredCrls ?? [];
     }
+
+    /// <summary>
+    /// Gets the OCSP responses searched before every other response and list: those the signature's VRI dictionary references
+    /// (ISO 32000-2 §12.8.4.5 a)).
+    /// </summary>
+    public IReadOnlyList<OcspResponse> PreferredOcsp { get; }
+
+    /// <summary>Gets the CRLs searched before every other response and list, as <see cref="PreferredOcsp"/>.</summary>
+    public IReadOnlyList<RevocationList> PreferredCrls { get; }
 
     /// <summary>Gets the OCSP responses that decoded.</summary>
     public IReadOnlyList<OcspResponse> Ocsp { get; }
@@ -38,7 +55,15 @@ internal sealed class RevocationSources
 
     /// <summary>These sources and the encoded responses and lists <paramref name="ocsp"/> and <paramref name="crls"/>.</summary>
     public RevocationSources Including(IEnumerable<byte[]> ocsp, IEnumerable<byte[]> crls) =>
-        new([.. Ocsp, .. DecodeOcsp(ocsp)], [.. Crls, .. DecodeCrls(crls)], Fetcher, Required);
+        new([.. Ocsp, .. DecodeOcsp(ocsp)], [.. Crls, .. DecodeCrls(crls)], Fetcher, Required, PreferredOcsp, PreferredCrls);
+
+    /// <summary>
+    /// These sources, with the encoded responses and lists <paramref name="ocsp"/> and <paramref name="crls"/> searched before them
+    /// (ISO 32000-2 §12.8.4.5: the data a signature's VRI dictionary references, before the rest). A status of "good" is taken
+    /// from the first data that establishes it; data that says "revoked" counts wherever it is.
+    /// </summary>
+    public RevocationSources Preferring(IEnumerable<byte[]> ocsp, IEnumerable<byte[]> crls) =>
+        new(Ocsp, Crls, Fetcher, Required, [.. DecodeOcsp(ocsp), .. PreferredOcsp], [.. DecodeCrls(crls), .. PreferredCrls]);
 
     private static IEnumerable<OcspResponse> DecodeOcsp(IEnumerable<byte[]> encoded)
     {
@@ -72,7 +97,11 @@ internal sealed class RevocationSources
 /// RFC 5280 §6.1.3 (a)(3) and §6.3 (CRL validation: issuer, signature with a key allowed to sign CRLs, scope, completeness); RFC 6960
 /// §2.2, §3.2 and §4.2.2.2 (OCSP: the response names the certificate by its issuer's name and key hashes and serial; it is signed by the
 /// issuer, or by a responder whose certificate the issuer issued with the OCSP-signing extended key usage). The trust anchor is not
-/// checked (RFC 5280 §6.1.1 (d)); neither is a delegated responder's own revocation.
+/// checked (RFC 5280 §6.1.1 (d)). A delegated responder's own certificate is checked against the CRLs its issuer signed, unless it
+/// carries the <c>id-pkix-ocsp-nocheck</c> extension (RFC 6960 §4.2.2.2.1): a response a responder signed at or after its certificate
+/// was revoked, or at any time when it was revoked for a key compromise or without a reason, is not used. A CRL whose issuing distribution point names a distribution point establishes that a certificate is good
+/// only when the certificate names that distribution point (RFC 5280 §6.3.3 (b)(2)(i)); a revoked entry of such a list counts for
+/// any certificate of the issuer, since an issuer's serial numbers are unique.
 /// </para>
 /// <para>
 /// When data applies (ISO 32000-2 §12.8.3.4.7 and §12.8.3.4.8): it must have been produced before the signer's (or time-stamping
@@ -86,6 +115,7 @@ internal sealed class RevocationSources
 internal static class RevocationChecker
 {
     private const string OcspSigningUsage = "1.3.6.1.5.5.7.3.9";
+    private const string OcspNoCheckOid = "1.3.6.1.5.5.7.48.1.5";
 
     private static readonly TimeSpan Skew = TimeSpan.FromMinutes(5);
 
@@ -168,14 +198,16 @@ internal static class RevocationChecker
             }
 
             var statements = new List<Statement>();
-            Collect(certificate, issuer, sources.Ocsp, sources.Crls, fetched: false, statements);
+            var known = new List<RevocationList>([.. sources.PreferredCrls, .. sources.Crls]);
+            Collect(certificate, issuer, sources.PreferredOcsp, sources.PreferredCrls, known, fetched: false, statements);
+            Collect(certificate, issuer, sources.Ocsp, sources.Crls, known, fetched: false, statements);
             Outcome outcome = Evaluate(statements, time, now, expiry);
             if (outcome.Status == PdfRevocationStatus.NotChecked && sources.Fetcher is { } fetcher)
             {
                 byte[]? ocsp = await fetcher.FetchOcspAsync(certificate, issuer, asynchronous, cancellationToken).ConfigureAwait(false);
                 if (ocsp is not null && OcspResponse.TryDecode(ocsp, out OcspResponse? response))
                 {
-                    Collect(certificate, issuer, [response!], [], fetched: true, statements);
+                    Collect(certificate, issuer, [response!], [], known, fetched: true, statements);
                     outcome = Evaluate(statements, time, now, expiry);
                 }
 
@@ -191,7 +223,8 @@ internal static class RevocationChecker
                         }
                     }
 
-                    Collect(certificate, issuer, [], lists, fetched: true, statements);
+                    known.AddRange(lists);
+                    Collect(certificate, issuer, [], lists, known, fetched: true, statements);
                     outcome = Evaluate(statements, time, now, expiry);
                 }
             }
@@ -283,6 +316,7 @@ internal static class RevocationChecker
         X509Certificate2 issuer,
         IReadOnlyList<OcspResponse> responses,
         IReadOnlyList<RevocationList> lists,
+        IReadOnlyList<RevocationList> known,
         bool fetched,
         List<Statement> statements)
     {
@@ -301,7 +335,7 @@ internal static class RevocationChecker
                     statements.Add(new(PdfRevocationStatus.Revoked, PdfRevocationSource.Crl, list.ThisUpdate, list.ThisUpdate, list.NextUpdate, date, reason, fetched, list.Encoded));
                 }
             }
-            else if (list.Complete)
+            else if (list.Complete && list.Covers(certificate))
             {
                 statements.Add(new(PdfRevocationStatus.Good, PdfRevocationSource.Crl, list.ThisUpdate, list.ThisUpdate, list.NextUpdate, null, null, fetched, list.Encoded));
             }
@@ -317,7 +351,7 @@ internal static class RevocationChecker
                     continue;
                 }
 
-                authentic ??= Authenticate(response, issuer);
+                authentic ??= Authenticate(response, issuer, known);
                 if (authentic != true)
                 {
                     break;
@@ -371,7 +405,7 @@ internal static class RevocationChecker
     /// Whether <paramref name="response"/> is signed by <paramref name="issuer"/>, or by a responder certificate it carries that
     /// <paramref name="issuer"/> issued for OCSP signing and that was valid when the response was produced (RFC 6960 §4.2.2.2).
     /// </summary>
-    private static bool Authenticate(OcspResponse response, X509Certificate2 issuer)
+    private static bool Authenticate(OcspResponse response, X509Certificate2 issuer, IReadOnlyList<RevocationList> known)
     {
         if (IsResponder(response, issuer) && Verifies(response, issuer))
         {
@@ -399,10 +433,39 @@ internal static class RevocationChecker
                     && produced <= responder.NotAfter.ToUniversalTime() + Skew
                     && responder.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(static usage => usage.EnhancedKeyUsages.Cast<Oid>().Any(static oid => oid.Value == OcspSigningUsage))
                     && CertificatePath.VerifyIssuedBy(responder, issuer) == SignatureCheck.Valid
-                    && Verifies(response, responder))
+                    && Verifies(response, responder)
+                    && !ResponderRevoked(responder, issuer, response.ProducedAt, known))
                 {
                     return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a CRL <paramref name="issuer"/> signed lists the delegated responder's certificate as revoked at or before the response
+    /// was produced, or at any time for a key compromise or without a reason, since the date a compromised key writes proves nothing
+    /// (RFC 6960 §4.2.2.2.1). A certificate with the <c>id-pkix-ocsp-nocheck</c> extension is not checked; one no list speaks of is
+    /// taken as not revoked.
+    /// </summary>
+    private static bool ResponderRevoked(X509Certificate2 responder, X509Certificate2 issuer, DateTimeOffset producedAt, IReadOnlyList<RevocationList> known)
+    {
+        if (responder.Extensions[OcspNoCheckOid] is not null)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> serial = OcspResponse.TrimLeadingZeros(responder.SerialNumberBytes).Span;
+        foreach (RevocationList list in known)
+        {
+            if (Covers(list, responder, issuer)
+                && list.TryFind(serial, out DateTimeOffset date, out X509RevocationReason? reason)
+                && reason != X509RevocationReason.RemoveFromCrl
+                && (date <= producedAt + Skew || reason is null or X509RevocationReason.Unspecified or X509RevocationReason.KeyCompromise or X509RevocationReason.CACompromise))
+            {
+                return true;
             }
         }
 

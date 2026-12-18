@@ -41,6 +41,8 @@ FileStructure	TrailerEntryFromOlderRevision	Warning	ISO 32000-2 §7.5.6
 FileStructure	LinearizationDictionaryInvalid	Warning	ISO 32000-2 Annex F
 FileStructure	LinearizationHintsInvalid	Warning	ISO 32000-2 Annex F
 FileStructure	LinearizationDropped	Information	ISO 32000-2 Annex F
+FileStructure	LinearizationStructureInvalid	Information	ISO 32000-2 Annex F.3
+FileStructure	LinearizationHintsOutdated	Information	ISO 32000-2 Annex G.7
 FileStructure	XrefEntryOffsetInvalid	Warning	ISO 32000-2 §7.3.10
 FileStructure	MissingEndobj	Warning	ISO 32000-2 §7.3.10
 FileStructure	ReferenceChainTooDeep	Error	ISO 32000-2 §7.3.10
@@ -126,6 +128,12 @@ Document	CatalogVersionNotName	Warning	ISO 32000-2 §7.7.2
 Document	CatalogVersionInvalid	Warning	ISO 32000-2 §7.7.2
 Document	PagesMissing	Error	ISO 32000-2 §7.7.2
 Document	InvoiceMetadataInvalid	Information	ISO 19005-3 §6.6; Factur-X 1.0 and ZUGFeRD 2.x
+Document	ArticleThreadInvalid	Warning	ISO 32000-2 §12.4.3
+Document	ThumbnailInvalid	Warning	ISO 32000-2 §12.3.4
+Document	GeospatialMeasureInvalid	Warning	ISO 32000-2 §12.10
+Document	PagePieceInvalid	Warning	ISO 32000-2 §14.5
+Document	WebCaptureInvalid	Warning	ISO 32000-2 §14.10
+Document	DocumentPartInvalid	Warning	ISO 32000-2 §14.12
 Page	PageTreeNodeTypeInvalid	Warning	ISO 32000-2 §7.7.3
 Page	PageTreeKidsInvalid	Error	ISO 32000-2 §7.7.3
 Page	PageTreeKidInvalid	Error	ISO 32000-2 §7.7.3
@@ -141,6 +149,7 @@ Page	PageResourcesMissing	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageResourcesInvalid	Error	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	PageUserUnitInvalid	Warning	ISO 32000-2 §7.7.3.3, §7.9.5
 Page	MeasureInvalid	Warning	ISO 32000-2 §12.9, Tables 265 to 268
+Page	PageTabsInvalid	Warning	ISO 32000-2 §7.7.3.3, §12.5.1
 Saving	VersionRaised	Warning	ISO 32000-2 §7.5.2, §7.7.2 Table 29
 Saving	VersionCeilingExceeded	Error	ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5.6, §7.12
 Saving	ObjectNumberOutOfRange	Warning	ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1
@@ -152,6 +161,8 @@ Saving	PdfUANonConformant	Warning	ISO 14289-1 (PDF/UA-1); veraPDF validation pro
 Saving	PdfUANotIdentified	Information	ISO 14289-1 (PDF/UA-1); veraPDF validation profiles
 Saving	WellTaggedNonConformant	Warning	Well-Tagged PDF 1.0; veraPDF validation profiles
 Saving	WellTaggedNotDeclared	Information	Well-Tagged PDF 1.0; veraPDF validation profiles
+Saving	PdfXNonConformant	Warning	ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions
+Saving	PdfXNotIdentified	Information	ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions
 Saving	ConformanceOverridden	Information	ISO 19005 (PDF/A); ISO 14289 (PDF/UA)
 Saving	InvoiceNotPdfA3	Warning	ISO 19005-3 §6.8; Factur-X 1.0 and ZUGFeRD 2.x
 Saving	DuplicateObjectsMerged	Information	ISO 32000-2 §7.3.10, §7.5.3
@@ -193,6 +204,7 @@ OptionalContent	OptionalContentGroupOnAndOff	Warning	ISO 32000-2 §8.11
 OptionalContent	VisibilityExpressionInvalid	Warning	ISO 32000-2 §8.11
 OptionalContent	VisibilityPolicyInvalid	Warning	ISO 32000-2 §8.11
 OptionalContent	OptionalContentInlineProperties	Warning	ISO 32000-2 §8.11
+OptionalContent	OptionalContentOrderInvalid	Warning	ISO 32000-2 §8.11.4.3, Table 99
 FileSpecification	FileSpecificationInvalid	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
 FileSpecification	EmbeddedFileMissing	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
 FileSpecification	EmbeddedFileSubtypeMissing	Warning	ISO 32000-2 §7.11, §12.3.5, §14.13
@@ -390,6 +402,7 @@ Type1	FontType1NotdefMissing	Warning	Type 1 Font Format chapters 2, 5 and 10
 Type1	FontType1CharstringTruncated	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1FlexMalformed	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1BlendUnavailable	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
+Type1	FontType1WeightVectorDerived	Warning	ISO 32000-2 §9.6.2.3; Adobe Technical Note #5015 §3.2 and §3.7 to §3.9
 Type1	FontType1NoWidth	Warning	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type1	FontType1GlyphTooComplex	Error	Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015
 Type3	FontType3FontMatrixInvalid	Warning	ISO 32000-2 §9.6.4 Table 110
@@ -432,6 +445,7 @@ Content	ContentFormInvalid	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentFormCycle	Warning	ISO 32000-2 §8.8, §8.10
 Content	ContentNestedLengthExceeded	Warning	ISO 32000-2 §8.10.1
 Content	ContentTextClipGlyphLimitExceeded	Warning	ISO 32000-2 §9.3.6
+Content	ContentTextClipPointLimitExceeded	Warning	ISO 32000-2 §9.3.6
 Content	ContentFormCopied	Information	ISO 32000-2 §8.10.1
 Content	ContentInlineImageLengthMissing	Information	ISO 32000-2 §8.9.7
 Content	ContentPropertiesMissing	Warning	ISO 32000-2 §14.6
@@ -484,6 +498,7 @@ Color	ContentPatternMissing	Warning	ISO 32000-2 §8.6.8 Table 73
 Color	ColorComponentLimitExceeded	Information	ISO 32000-2 §8.6.8 Table 73
 Color	ColorConversionImageKept	Warning	ISO 32000-2 §8.9.5
 Color	ColorConversionSpotKept	Warning	ISO 32000-2 §8.6.6.4, §8.6.6.5
+Color	OverprintSpotLimitExceeded	Information	ISO 32000-2 §8.6.7, §11.7.4
 Shading	ShadingTypeInvalid	Error	ISO 32000-2 §8.7.4, Tables 77 to 85
 Shading	ShadingColorSpaceInvalid	Error	ISO 32000-2 §8.7.4, Tables 77 to 85
 Shading	ShadingColorSpaceAbbreviated	Warning	ISO 32000-2 §8.7.4, Tables 77 to 85
@@ -508,6 +523,7 @@ Shading	PatternResourcesMissing	Warning	ISO 32000-2 §8.7.2, §8.7.3, Tables 74 
 Shading	ContentShadingMissing	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
 Shading	ContentPatternRecursion	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
 Shading	ContentNestingTooDeep	Warning	ISO 32000-2 §8.7.4.2, §8.7.3
+Shading	TilingPatternLimitExceeded	Warning	ISO 32000-2 §8.7.3.1
 Action	ActionEntryInvalid	Warning	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
 Action	ActionNextInvalid	Warning	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
 Action	ActionCycle	Information	ISO 32000-2 §12.6.2 Table 196, §12.6.4, §12.7.6
@@ -584,6 +600,7 @@ Form	DefaultAppearanceMissing	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	DefaultAppearanceInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	DefaultAppearanceFontMissing	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	TextCombInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
+Form	RichTextInvalid	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonValueStateMismatch	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonValueUnknownState	Warning	ISO 32000-2 §12.7.4, §12.7.5
 Form	ButtonStatesAmbiguous	Warning	ISO 32000-2 §12.7.4, §12.7.5
@@ -676,3 +693,19 @@ TextEdit	TextEditReplacementTextRemoved	Warning	ISO 32000-2 §14.9.4
 TextEdit	TextEditToUnicodeExtended	Warning	ISO 32000-2 §9.10.3
 TextEdit	TextEditMatchNotLocated	Warning	ISO 32000-2 §9.4.3
 TextEdit	TextEditNotEncodable	Warning	ISO 32000-2 §9.4.3
+Docx	DocxPartMissing	Warning	ISO/IEC 29500-2 §9.3
+Docx	DocxPartMalformed	Warning	ISO/IEC 29500-1 §17.2
+Docx	DocxLimitExceeded	Error	ISO/IEC 29500-2 §9.1
+Docx	DocxContentDropped	Warning	ISO/IEC 29500-1 §17.3.3
+Docx	DocxFloatPlacedInline	Warning	ISO/IEC 29500-1 §20.4.2.3
+Docx	DocxNotesDropped	Warning	ISO/IEC 29500-1 §17.11
+Docx	DocxFormattingIgnored	Information	ISO/IEC 29500-1 §17.3
+Docx	DocxTrackedChangesAccepted	Information	ISO/IEC 29500-1 §17.13.5
+Docx	DocxCommentsDropped	Information	ISO/IEC 29500-1 §17.13.4
+Docx	DocxImageNotDecoded	Warning	ISO/IEC 29500-1 §20.2.2.5
+Docx	DocxImageAlternateTextMissing	Warning	ISO 32000-2 §14.9.3
+Docx	DocxStyleChainBroken	Warning	ISO/IEC 29500-1 §17.7.4.3
+Docx	DocxNumberingSimplified	Information	ISO/IEC 29500-1 §17.9
+Docx	DocxSectionBreakApproximated	Information	ISO/IEC 29500-1 §17.6.22
+Docx	DocxLinkDropped	Warning	ISO/IEC 29500-1 §17.16.22
+Docx	DocxTitleMissing	Warning	ISO 32000-2 §14.3.3

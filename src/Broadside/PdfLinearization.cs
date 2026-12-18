@@ -23,14 +23,18 @@ namespace Broadside;
 public sealed class PdfLinearization
 {
     private readonly OnceCache<int, PdfLinearizationHints?> _hints = new();
+    private readonly OnceCache<int, IReadOnlyList<string>> _structure = new();
+    private readonly OnceCache<int, IReadOnlyList<int>> _outdated = new();
     private readonly Func<PdfLinearizationHints?> _readHints;
+    private readonly Parsing.LinearizationCheckContext? _checks;
 
-    internal PdfLinearization(CosDictionary dictionary, CosReference reference, IReadOnlyList<CosReference> firstPageObjects, Func<PdfLinearizationHints?> readHints)
+    internal PdfLinearization(CosDictionary dictionary, CosReference reference, IReadOnlyList<CosReference> firstPageObjects, Func<PdfLinearizationHints?> readHints, Parsing.LinearizationCheckContext? checks = null)
     {
         Dictionary = dictionary;
         Reference = reference;
         FirstPageObjects = firstPageObjects;
         _readHints = readHints;
+        _checks = checks;
     }
 
     /// <summary>Gets the linearization parameter dictionary, the first object in the file.</summary>
@@ -66,15 +70,49 @@ public sealed class PdfLinearization
     public IReadOnlyList<CosReference> FirstPageObjects { get; }
 
     /// <summary>
-    /// Gets the page offset and shared object hint tables, read on first use (hint streams are decoded through the document's
-    /// filters); <see langword="null"/> when the hint streams cannot be decoded or read (a diagnostic says why).
+    /// Gets the hint tables, read on first use (hint streams are decoded through the document's filters); <see langword="null"/>
+    /// when the hint streams cannot be decoded or read (a diagnostic says why).
     /// </summary>
-    /// <remarks>ISO 32000-2 F.3.6, F.4.1, F.4.2 and F.4.3.</remarks>
+    /// <remarks>
+    /// ISO 32000-2 F.3.6 and F.4.1 to F.4.7. The page offset and shared object tables are read here; the optional tables when one
+    /// of their properties is first read. The structure and update checks run only when <see cref="StructureProblems"/> and
+    /// <see cref="OutdatedObjects"/> are read, so an application that reads neither does not carry them.
+    /// </remarks>
     public PdfLinearizationHints? Hints => _hints.GetOrCreate(
         0,
         _readHints,
         static (_, read) => new Created<PdfLinearizationHints?>(read()),
         static (_, _) => null);
+
+    /// <summary>
+    /// Gets what does not hold in the file's linearized structure: the numbering and order of its parts against its first-page and
+    /// main cross-reference sections, and where its hint tables place the first page, the other pages and the shared object groups.
+    /// Empty when everything holds, and for an updated or hybrid-reference file, which is not checked. Each problem is also a
+    /// <c>LinearizationStructureInvalid</c> information diagnostic, reported when this is first read, since nothing read depends on
+    /// it. The check reads no object: only the cross-reference sections and the hints, and the main section is read for it if it
+    /// was not yet.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 F.3 (F.3.1 numbering, F.3.4 first-page section, F.3.6 hint stream number, F.3.7 and F.3.8 page order, F.3.9 shared
+    /// objects, F.3.11 main section, Table F.1 <c>E</c> and <c>T</c>). A problem never changes how the file is read: objects are found
+    /// through the cross-reference sections, and the hints only where their objects' headers are found in the ranges they give.
+    /// </remarks>
+    public IReadOnlyList<string> StructureProblems => _checks is null
+        ? []
+        : _structure.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<string>>(Parsing.LinearizationChecker.CheckAndReport(self, self._checks!)), static (_, _) => []);
+
+    /// <summary>
+    /// Gets the objects an update appended to the linearized file redefines that its first-page section or hint tables describe, in
+    /// number order; empty when the file has no update or the update leaves them alone, so the hints still describe the file. When
+    /// not empty, a <c>LinearizationHintsOutdated</c> information diagnostic, reported when this is first read, lists them.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 Annex G.7: a file longer than <c>L</c> has had an update appended; its hints stay valid only for the objects the
+    /// update leaves alone. The updated objects are read through the update's cross-reference section, as in any file.
+    /// </remarks>
+    public IReadOnlyList<int> OutdatedObjects => _checks is null
+        ? []
+        : _outdated.GetOrCreate(0, this, static (_, self) => new Created<IReadOnlyList<int>>(Parsing.LinearizationChecker.FindAndReportOutdated(self, self._checks!)), static (_, _) => []);
 
     private long ReadInteger(CosName key) => Dictionary.TryGetValue(key, out CosObject? value) && value is CosInteger integer ? integer.Value : 0;
 

@@ -32,6 +32,7 @@
     <Project Path="samples/guides/ExtractingText/ExtractingText.csproj" />
     <Project Path="samples/guides/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/guides/MailMerge/MailMerge.csproj" />
+    <Project Path="samples/guides/Migration/Migration.csproj" />
     <Project Path="samples/guides/ReadingConcurrency/ReadingConcurrency.csproj" />
     <Project Path="samples/guides/ReadingCos/ReadingCos.csproj" />
     <Project Path="samples/guides/ReadingDiagnostics/ReadingDiagnostics.csproj" />
@@ -60,6 +61,8 @@
     <Project Path="src/Broadside.Layout/Broadside.Layout.csproj" />
     <Project Path="src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" />
     <Project Path="src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
+    <Project Path="src/Broadside.Office/Broadside.Office.csproj" />
+    <Project Path="src/Broadside.Office.Docx/Broadside.Office.Docx.csproj" />
     <Project Path="src/Broadside.Html/Broadside.Html.csproj" />
     <Project Path="src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
     <Project Path="src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" />
@@ -89,6 +92,8 @@
     <Project Path="tests/Broadside.GoldenImages/Broadside.GoldenImages.csproj" />
     <Project Path="tests/Broadside.Layout.Tests/Broadside.Layout.Tests.csproj" />
     <Project Path="tests/Broadside.Layout.Charts.Tests/Broadside.Layout.Charts.Tests.csproj" />
+    <Project Path="tests/Broadside.Office.Tests/Broadside.Office.Tests.csproj" />
+    <Project Path="tests/Broadside.Office.Docx.Tests/Broadside.Office.Docx.Tests.csproj" />
     <Project Path="tests/Broadside.Html.Tests/Broadside.Html.Tests.csproj" />
     <Project Path="tests/Broadside.Viewer.Avalonia.Tests/Broadside.Viewer.Avalonia.Tests.csproj" />
     <Project Path="tests/Broadside.Viewer.Blazor.BrowserTests/Broadside.Viewer.Blazor.BrowserTests.csproj" />

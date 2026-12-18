@@ -32,4 +32,21 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
 
+  <ItemGroup Label="The shells' shared source (issue #851)">
+    <!--
+      The shells' shared source, compiled into this assembly: the part of the controller every shell has in common (the shell's own
+      part is Shell/ViewerController.cs), the form-field editor's description, the file, data and reading-mode flows and the side
+      panels' logic. The files are in the Broadside.Viewer namespace and name this shell's own types (IViewerHost, PdfViewState, the
+      frame, SidebarKit's lists), so the shell's namespace is imported for them, and the side panels' element type is named here.
+    -->
+    <Compile Include="../Broadside.Viewer/Shells/ViewerController.cs" Link="Shells/ViewerController.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/FieldEditor.cs" Link="Shells/FieldEditor.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/FileFlows.cs" Link="Shells/FileFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/DataFlows.cs" Link="Shells/DataFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ReflowFlow.cs" Link="Shells/ReflowFlow.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/SidebarPanels.Core.cs" Link="Shells/SidebarPanels.Core.cs" />
+    <Using Include="Broadside.Viewer.WinUI" />
+    <Using Include="Microsoft.UI.Xaml.FrameworkElement" Alias="UiElement" />
+  </ItemGroup>
+
 </Project>

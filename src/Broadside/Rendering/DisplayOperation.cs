@@ -143,10 +143,11 @@ internal readonly record struct DisplayGroupEntry(
     Matrix Matrix,
     int Start,
     int End,
-    int SoftMask = -1);
+    int SoftMask = -1,
+    bool AlphaIsShape = false);
 
 /// <summary>The alpha constants and blend mode a display list sets with <see cref="DisplayOperationKind.SetCompositing"/>.</summary>
-internal readonly record struct DisplayCompositing(double StrokeAlpha, double FillAlpha, BlendMode BlendMode)
+internal readonly record struct DisplayCompositing(double StrokeAlpha, double FillAlpha, BlendMode BlendMode, bool AlphaIsShape = false)
 {
     /// <summary>The compositing a replay starts with: both alphas 1, Normal (ISO 32000-2 §8.4.1, Table 52).</summary>
     public static DisplayCompositing Initial => new(1, 1, BlendMode.Normal);
@@ -158,6 +159,8 @@ internal readonly record struct DisplayTilingPaint(PdfTilingPattern Pattern, Mat
 /// <summary>
 /// A soft mask in a display list (ISO 32000-2 §11.6.5.1): how its values derive from its group, the group's own list in mask space,
 /// where mask space is, the luminosity backdrop and transfer function, whether it gives shape or opacity, and the group's bounds.
+/// <see cref="IsStencil"/> marks the mask the builder makes of a stencil mask painted in a Pattern colour (§8.9.6.2), whose mask
+/// space is the image's, never a <c>gs</c>'s.
 /// </summary>
 internal readonly record struct DisplaySoftMaskEntry(
     Graphics.PdfSoftMaskType Subtype,
@@ -170,4 +173,5 @@ internal readonly record struct DisplaySoftMaskEntry(
     PdfFunction? TransferFunction,
     bool IsShape,
     bool HasBoundingBox,
-    PdfRectangle BoundingBox);
+    PdfRectangle BoundingBox,
+    bool IsStencil = false);

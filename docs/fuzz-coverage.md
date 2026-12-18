@@ -46,7 +46,7 @@ Measured on macOS arm64 with the seeds `--seeds` writes from `tests/Corpus` (no 
 | Target | Seeds | Parser scope (types) | Scope lines | Scope coverage | Verdict | Library coverage |
 |---|---:|---|---:|---:|---|---:|
 | `cff-subset` | 190 | (owns no parser) | | | n/a | 10.0% |
-| `cmap` | 247 | CMapParser, Reader | 465 | 56.6% | below | 1.1% |
+| `cmap` | 277 | CMapParser, Reader | 465 | 63.9% | meets | 0.8% |
 | `cms` | 1 | CmsSignature | 188 | 63.8% | meets | 0.2% |
 | `colorspace` | 190 | (owns no parser) | | | n/a | 8.3% |
 | `content-interpreter` | 129 | (owns no parser) | | | n/a | 8.5% |
@@ -57,7 +57,7 @@ Measured on macOS arm64 with the seeds `--seeds` writes from `tests/Corpus` (no 
 | `decrypt` | 84 | (owns no parser) | | | n/a | 0.6% |
 | `default-appearance` | 4 | PdfDefaultAppearance | 161 | 92.5% | meets | 1.3% |
 | `display-list` | 129 | (owns no parser) | | | n/a | 14.3% |
-| `document` | 190 | AssociatedFileReader, EntryReader, NameTreeReader, NumberTreeReader, PageTreeReader, RevisionReader, TextStringDecoder, TreeReader, XrefTableReader | 1201 | 43.0% | below | 32.8% |
+| `document` | 234 | AssociatedFileReader, EntryReader, NameTreeReader, NumberTreeReader, PageTreeReader, RevisionReader, TextStringDecoder, TreeReader, XrefTableReader | 1201 | 66.0% | meets | 24.1% |
 | `encrypted-document` | 190 | (owns no parser) | | | n/a | 5.2% |
 | `figure-detection` | 190 | (owns no parser) | | | n/a | 11.6% |
 | `filter-ascii85` | 2 | Ascii85DecodeFilter | 50 | 98.0% | meets | 0.3% |
@@ -67,13 +67,13 @@ Measured on macOS arm64 with the seeds `--seeds` writes from `tests/Corpus` (no 
 | `filter-dct` | 46 | ArithmeticDecoder, DctDecodeFilter, JpegBitReader, JpegDecoder, JpegMarkerReader, JpegScanDecoder | 804 | 81.8% | meets | 2.8% |
 | `filter-dct-encode` | 190 | (owns no parser) | | | n/a | 2.1% |
 | `filter-encode` | 129 | (owns no parser) | | | n/a | 1.1% |
-| `filter-flate` | 10 | FlateDecodeFilter | 115 | 42.6% | below | 0.3% |
-| `filter-jbig2` | 5 | Jbig2BitReader, Jbig2DecodeFilter, Jbig2IntegerDecoder, Jbig2PageDecoder, MqDecoder | 838 | 55.3% | below | 2.6% |
+| `filter-flate` | 34 | FlateDecodeFilter | 115 | 85.2% | meets | 0.3% |
+| `filter-jbig2` | 88 | Jbig2BitReader, Jbig2DecodeFilter, Jbig2IntegerDecoder, Jbig2PageDecoder, MqDecoder | 843 | 70.7% | meets | 2.0% |
 | `filter-jpx` | 190 | JpxCodeBlockDecoder, JpxCodestreamReader, JpxDecodeFilter, JpxDecoder, JpxPacketHeaderReader, JpxRawDecoder, JpxTileDecoder | 1686 | 69.2% | meets | 2.8% |
 | `filter-lzw` | 1 | LzwDecodeFilter | 85 | 87.1% | meets | 0.4% |
 | `filter-predictor` | 1 | (owns no parser) | | | n/a | 0.4% |
 | `filter-runlength` | 1 | RunLengthDecodeFilter | 31 | 96.8% | meets | 0.3% |
-| `filter-sliced` | 190 | StreamDecoder | 346 | 44.8% | below | 0.8% |
+| `filter-sliced` | 268 | StreamDecoder | 361 | 74.0% | meets | 1.1% |
 | `first-page-first` | 190 | LinearizationReader | 84 | 81.0% | meets | 5.5% |
 | `flatten` | 190 | (owns no parser) | | | n/a | 10.5% |
 | `font-cff` | 190 | CffDictReader, CffFontProgramParser | 110 | 69.1% | meets | 1.5% |
@@ -107,43 +107,47 @@ Measured on macOS arm64 with the seeds `--seeds` writes from `tests/Corpus` (no 
 | `rasterize-page` | 190 | (owns no parser) | | | n/a | 40.1% |
 | `repair` | 190 | (owns no parser) | | | n/a | 1.5% |
 | `save` | 190 | (owns no parser) | | | n/a | 10.0% |
-| `shading-mesh` | 190 | MeshBitReader, MeshDecoder, ShadingReader | 261 | 51.7% | below | 0.2% |
+| `shading-mesh` | 257 | MeshBitReader, MeshDecoder, ShadingReader | 261 | 77.0% | meets | 0.2% |
 | `signature-validation` | 191 | (owns no parser) | | | n/a | 5.9% |
 | `svg` | 194 | SvgColorParser, SvgDocument, SvgPathParser, SvgTransformParser | 411 | 64.2% | meets | 8.6% |
 | `svg-css` | 194 | CssSelector, CssStyleSheet | 319 | 86.8% | meets | 0.4% |
-| `structure-tree` | 190 | AttributeReader, KidReader | 141 | 54.6% | below | 16.0% |
+| `structure-tree` | 216 | AttributeReader, KidReader | 141 | 97.2% | meets | 11.6% |
 | `table-detection` | 190 | (owns no parser) | | | n/a | 10.9% |
 | `text-extraction` | 129 | (owns no parser) | | | n/a | 11.4% |
-| `timestamp-response` | 1 | TimestampProtocol | 130 | 46.2% | below | 0.1% |
+| `timestamp-response` | 27 | TimestampProtocol | 130 | 83.1% | meets | 0.1% |
 | `tounicode` | 190 | (owns no parser) | | | n/a | 1.0% |
 | `truetype-subset` | 190 | (owns no parser) | | | n/a | 9.3% |
 | `type1-to-cff` | 190 | (owns no parser) | | | n/a | 10.5% |
 | `windowed-document` | 190 | CrossReferenceReader | 257 | 65.0% | meets | 5.3% |
 | `xmp` | 16 | XmpPacketReader | 113 | 68.1% | meets | 0.8% |
-| `xmp-xml` | 190 | XmpXmlReader | 360 | 14.4% | below | 0.1% |
+| `xmp-xml` | 234 | XmpXmlReader | 417 | 83.2% | meets | 0.4% |
 | `xref-stream` | 5 | XrefStreamReader | 186 | 69.9% | meets | 0.8% |
 
-**Summary.** 75 targets; 41 own a parser (or, for `filter-ccitt-encode`, measured 2026-11-28 for issue #656, a codec), of which 31 meet the threshold and 10 are below it; 34 own none. This pass added seeds
+**Summary.** 75 targets; 41 own a parser (or, for `filter-ccitt-encode`, measured 2026-11-28 for issue #656, a codec), of which 40 meet the threshold and 1 is below it (with the built seeds of issue #617, below); 34 own none. This pass added seeds
 where the corpus had none or too few, and the rows above include them: a signed file with its chain, its CMS signed data, a CRL and
 an OCSP response (`signature-validation`, `cms`, `crl`, `ocsp-response`: 4 to 9 % before, 64 to 74 % after), the JPEG and PNG test
 suites (`jpeg-reader` 51 to 61 %, `png-reader` 50 to 89 %, `filter-dct` 68 to 82 %), test fonts with layout tables (`gpos` 0 to
 78 %, `gsub` 43 to 82 %) and the predefined CMaps (`cmap` 54 to 57 %).
 
-**Below the threshold**, each with the seeds that would raise it (follow-up after v1.0; the scheduled libFuzzer run grows every
-corpus from these seeds, so these numbers are the floor):
+**Built seeds (issue #617).** `tests/Broadside.Fuzz/BuiltSeeds.cs` builds, in each target's own input format, the seeds the
+corpus lacked, and `--seeds` writes them with the rest; the rows above include them (measured 2026-12-14 as above). Embedded CMaps
+using every operator (`cmap` 57 to 64 %); XMP packets, valid and malformed (`xmp-xml` 62 to 83 %); zlib and raw deflate streams
+of every block type, level and kind of damage (`filter-flate` 46 to 85 %: the target also runs each input as a sliced inflation,
+which must write the same bytes); Flate, LZW and hex chains with predictors, and stream dictionaries with every repairable
+`Filter` and `DecodeParms` form (`filter-sliced` 53 to 74 %: an input that starts with `<<` is now a stream dictionary and its
+data); time-stamp responses with each PKIStatus and every rejection (`timestamp-response` 46 to 83 %, from
+`TimestampResponseTarget.Seeds`); mesh shadings of every type (`shading-mesh` 77 %); tagged files with attribute objects, class
+maps and kids of every kind (`structure-tree` 55 to 97 %); whole files with name and number trees, page trees with inheritance
+and damage, associated files and object metadata, damaged cross-reference tables and incremental updates (`document` 43 to 66 %:
+the target now also enumerates associated files and object metadata); and JBIG2 streams of each segment type with random coded
+data, which an MQ decoder reads as it reads any bytes (`filter-jbig2` 55 to 71 %). A smoke run of each of these targets
+(`--smoke <target> 25`) was clean.
+
+**Below the threshold**:
 
 | Target | Coverage | Why | Seeds to add |
 |---|---:|---|---|
 | `font-index` | 0 % | `HandleFontFileReader` reads font files from the host's disk through a handle; no fuzz input reaches it. The bytes it reads are parsed by `FontFaceScanner`, which `font-scanner` covers through `MemoryFontFileReader` (61 %) | none: input and output only |
-| `xmp-xml` | 14 % | the corpus has few XMP packets, and most are the library's own | XMP packets from the real-world corpora (`pdf20examples`, which CI already passes to `--seeds`) |
-| `document` | 43 % | name trees, number trees, associated files and embedded file entries are rare in `tests/Corpus` | files with name and number trees, embedded files and associated files (the CI seed corpora have them) |
-| `filter-flate` | 43 % | the corpus streams use few Flate block types and no dictionaries | stored, fixed-Huffman and preset-dictionary zlib streams |
-| `filter-sliced` | 45 % | the sliced decoder's resumption paths need long, multi-filter streams | multi-filter chains with predictors |
-| `timestamp-response` | 46 % | one valid response; the rejection paths are reached only by mutation | responses with each PKIStatus, with and without certificates and nonces |
-| `shading-mesh` | 52 % | few mesh shadings of types 6 and 7 in the corpus | mesh shadings of every type with flags 1 to 3 and Decode arrays |
-| `structure-tree` | 55 % | attribute objects and their classes are rare | tagged files with attribute objects, class maps and object references |
-| `filter-jbig2` | 55 % | five JBIG2 streams; halftone, pattern and refinement segments absent | streams of each segment type |
-| `cmap` | 57 % | `usecmap`, `cidchar` and `notdef` ranges are rare in the predefined CMaps | embedded CMaps using every operator |
 
 ## Full run
 

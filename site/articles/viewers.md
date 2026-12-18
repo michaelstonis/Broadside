@@ -616,7 +616,7 @@ The translations add about 36 KB per language to a desktop or mobile app. An app
 </PropertyGroup>
 ```
 
-A Blazor WebAssembly app downloads each satellite assembly it publishes (about 35 KB each, 315 KB for all nine). The Blazor demo ships English only: it turns the `UseTranslations` switch off and drops the satellite assemblies, which keeps it inside its 42 MiB size budget. A browser app that wants translations leaves the switch on (the default) and lists its languages:
+A Blazor WebAssembly app downloads each satellite assembly it publishes (about 35 KB each, 315 KB for all nine). A browser app that ships English only turns the `UseTranslations` switch off and drops the satellite assemblies. One that wants translations, as the Blazor demo does, leaves the switch on (the default) and lists its languages:
 
 ```xml
 <PropertyGroup>
@@ -626,6 +626,10 @@ A Blazor WebAssembly app downloads each satellite assembly it publishes (about 3
 ```
 
 Blazor WebAssembly loads the satellite assemblies of the culture the app starts in, so set `CultureInfo.DefaultThreadCurrentUICulture` at startup (before `RunAsync`), as ASP.NET Core's Blazor globalization guide describes; to change language, reload the app with the new culture. A browser app built with invariant globalization creates cultures by name only when `PredefinedCulturesOnly` is `false`.
+
+A browser app built with invariant globalization needs one more step for the two Chinese translations. Without culture data .NET names their cultures `zh-HANS` and `zh-HANT`, and Blazor downloads a satellite assembly only when its folder under `_framework` is spelled exactly as the culture's name, so the `zh-hans` and `zh-hant` folders are never fetched. Publish the two assemblies in folders named `zh-HANS` and `zh-HANT`; the viewer then finds the text in the loaded assembly whatever the case of its name. The Blazor demo does this with the `BroadsideNameChineseViewerTranslations` target of `samples/Broadside.Viewer.Blazor.Sample/Broadside.Viewer.Blazor.Sample.csproj`.
+
+With invariant globalization a culture has no parents either, so Blazor downloads a translation only for a culture named as its folder: start the app in `de`, not `de-AT`, and in `zh-Hans` or `zh-Hant`, not `zh-CN` or `zh-TW`.
 
 A right-to-left culture (Arabic, Hebrew, Persian, Urdu and others) lays the toolbar, the side panels, the page organizer and the dialogs out right to left. Pages are never mirrored. `ViewerStrings.IsRightToLeft(culture)` answers from the culture data, or from the language code in apps built with invariant globalization.
 

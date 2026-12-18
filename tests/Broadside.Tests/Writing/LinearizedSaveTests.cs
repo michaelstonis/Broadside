@@ -202,7 +202,8 @@ public sealed class LinearizedSaveTests
     [Fact]
     public void Saving_linearized_twice_writes_the_same_bytes_and_a_compressed_hint_stream_reads_the_same_hints()
     {
-        using PdfDocument source = PdfDocument.Open(Corpus.Path("text-truetype-embedded.pdf"));
+        // A fixed clock: both saves write the same modification date whenever they run (#994).
+        using PdfDocument source = PdfDocument.Open(Corpus.Path("text-truetype-embedded.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance));
 
         byte[] first = Save(source, Linearized());
         byte[] second = Save(source, Linearized());
@@ -397,7 +398,7 @@ public sealed class LinearizedSaveTests
     /// and nothing wrong with the linearization. A warning qpdf gives the source file too (name-tree-deep.pdf's keys are in byte
     /// order, which qpdf's comparison disagrees with) is allowed.
     /// </summary>
-    private static void AssertQpdfAcceptsLinearization(byte[] file, params string[] options)
+    internal static void AssertQpdfAcceptsLinearization(byte[] file, params string[] options)
     {
         AssertQpdfIsTheReferenceVersion();
         (int exitCode, string output) = ExternalTool.Run("qpdf", file, [.. options, "--check"]);

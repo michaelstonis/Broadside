@@ -41,8 +41,7 @@ internal sealed class SfntFile
     private const uint HmtxTag = 0x686D7478;
 
     /// <summary>The tables whose offsets are checked, those checked against others after them.</summary>
-    private static readonly uint[] RecoveryOrder = [HeadTag, MaxpTag, HheaTag, PostTag, CmapTag, Os2Tag, NameTag, LocaTag, HmtxTag, GlyfTag];
-
+    private static readonly uint[] RecoveryOrder = [HeadTag, MaxpTag, HheaTag, PostTag, CmapTag, Os2Tag, NameTag, LocaTag, GlyfTag, HmtxTag];
 
     private readonly Table[] _tables;
 
@@ -321,14 +320,20 @@ internal sealed class SfntFile
     /// starts one byte before its offset): a table whose start can be recognized, not found at its offset but one byte before or
     /// after it, is read there. Recognized: the "head" magic number; the versions of "maxp", "hhea", "post", "cmap" and "OS/2"
     /// (with plausible weight and width classes); the "name" format and record count; "loca" offsets that start at 0 and ascend
-    /// within "glyf"; "hmtx" advances within the "hhea" maximum; a plausible header for the first "glyf" glyph.
+    /// within "glyf"; a plausible header for the first "glyf" glyph; "hmtx" advances and bearings within the "hhea" limits.
     /// </summary>
+    /// <remarks>
+    /// "hmtx" has no start of its own to recognize, and a font subsetter may leave limits in "hhea" that its intact "hmtx" does not
+    /// keep. It is moved only when another table was found one byte away in the same direction, as a lost or added byte makes it.
+    /// </remarks>
     private static void RecoverShiftedOffsets(ReadOnlySpan<byte> span, List<Table> tables, FontProgramContext? context)
     {
         List<string>? moved = null;
 
         // One byte before, then one byte after; once "head" (whose magic number is unambiguous) has moved, its way first.
         int preferred = -1;
+        bool anyBefore = false;
+        bool anyAfter = false;
         foreach (uint tag in RecoveryOrder)
         {
             int index = tables.FindIndex(table => table.Tag == tag);
@@ -339,8 +344,15 @@ internal sealed class SfntFile
 
             foreach (int shift in (int[])[preferred, -preferred])
             {
+                if (tag == HmtxTag && !(shift < 0 ? anyBefore : anyAfter))
+                {
+                    continue;
+                }
+
                 if (StartsAt(span, tables, tag, tables[index].Offset + shift) == true)
                 {
+                    anyBefore |= shift < 0;
+                    anyAfter |= shift > 0;
                     if (tag == HeadTag)
                     {
                         preferred = shift;
@@ -409,6 +421,12 @@ internal sealed class SfntFile
                 }
 
                 int maximum = BinaryPrimitives.ReadUInt16BigEndian(hhea[10..]);
+                if (maximum == 0)
+                {
+                    // Not filled in (some subsetters write 0 for every limit): it says nothing about where the table starts.
+                    return null;
+                }
+
                 int minimumBearing = BinaryPrimitives.ReadInt16BigEndian(hhea[12..]);
                 int metrics = Math.Min(BinaryPrimitives.ReadUInt16BigEndian(hhea[34..]), length / 4);
                 for (int index = 0; index < metrics; index++)

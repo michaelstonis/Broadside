@@ -1,4 +1,5 @@
 using Broadside.GoldenImages;
+using Broadside.Graphics;
 using Broadside.Objects;
 using Broadside.Rendering;
 using Broadside.Tests.Document;
@@ -129,6 +130,41 @@ public sealed partial class DocumentSessionTests
         Assert.Equal(new SessionStatistics(0, 0, 0, 1), session.Statistics);
         await session.RenderTileAsync(tile, surface, Token);
         Assert.Single(surface.Tiles);
+    }
+
+    [Fact]
+    public async Task A_list_asked_for_after_an_edit_does_not_join_a_build_started_before()
+    {
+        const string fileName = "paths-fill-rules.pdf";
+        var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int yields = 0;
+        ViewerOptions options = ViewerTestSupport.OptionsFor(fileName, ViewerThreading.Cooperative)
+            .WithSliceBudget(TimeSpan.FromTicks(1))
+            .UseYield(async cancellationToken =>
+            {
+                // The second yield is between two slices of the first build: the page's content is already being read.
+                if (++yields == 2)
+                {
+                    paused.SetResult();
+                    await resume.Task.WaitAsync(cancellationToken);
+                }
+            });
+        await using DocumentSession session = DocumentSession.Open(Corpus.Bytes(fileName), options);
+        Task<DisplayList> before = session.GetDisplayListAsync(0, DisplayLayers.Content, Token).AsTask();
+        await paused.Task.WaitAsync(Token);
+
+        using (session.BeginEdit())
+        {
+            using PdfCanvas canvas = session.Document.Pages[0].CreateCanvas();
+            canvas.Rectangle(10, 10, 20, 20);
+            canvas.Fill();
+        }
+
+        Task<DisplayList> after = session.GetDisplayListAsync(0, DisplayLayers.Content, Token).AsTask();
+        resume.SetResult();
+
+        Assert.True((await after).OperationCount > (await before).OperationCount);
     }
 
     [Fact]

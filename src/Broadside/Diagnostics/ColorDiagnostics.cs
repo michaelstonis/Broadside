@@ -116,6 +116,11 @@ public static class ColorDiagnostics
     public static DiagnosticCode ColorConversionSpotKept { get; } = new(nameof(ColorConversionSpotKept), DiagnosticArea.Color, DiagnosticSeverity.Warning, "ISO 32000-2 §8.6.6.4, §8.6.6.5",
         "PdfDocument.ConvertColors kept a Separation or DeviceN color space, so its colorants still print on their own plates. Pass PdfColorConversionOptions.WithConvertSpotColors(true) to convert them through their alternate space. A Separation of the colorant None, which paints nothing, is always kept.");
 
+    /// <summary>Gets the <c>OverprintSpotLimitExceeded</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.6.7, §11.7.4</remarks>
+    public static DiagnosticCode OverprintSpotLimitExceeded { get; } = new(nameof(OverprintSpotLimitExceeded), DiagnosticArea.Color, DiagnosticSeverity.Information, "ISO 32000-2 §8.6.7, §11.7.4",
+        "An overprint preview render met more spot colorants than it keeps planes for. This is recorded only; the further spot colorants are painted through their process equivalents, so they overprint as process inks.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -141,5 +146,6 @@ public static class ColorDiagnostics
         ColorComponentLimitExceeded,
         ColorConversionImageKept,
         ColorConversionSpotKept,
+        OverprintSpotLimitExceeded,
     ];
 }

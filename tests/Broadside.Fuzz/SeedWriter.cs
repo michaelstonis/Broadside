@@ -134,9 +134,9 @@ internal static class SeedWriter
             "colr" => [ColorTableBuilder.Font(("COLR", ColorTableBuilder.ColrV1()), ("CPAL", ColorTableBuilder.Cpal())), .. ColorFontFiles("bungee-color-colrv0.ttf", "noto-color-emoji-colrv1.ttf")],
             "sbix" => [ColorTableBuilder.Font(("sbix", ColorTableBuilder.Sbix(ColorTableBuilder.GlyphCount))), .. ColorFontFiles("noto-color-emoji-sbix.ttf")],
             "cbdt" => [ColorTableBuilder.Font(("CBLC", ColorTableBuilder.Cbdt().Cblc), ("CBDT", ColorTableBuilder.Cbdt().Cbdt)), .. ColorFontFiles("noto-color-emoji-cbdt.ttf")],
-            "cmap" => [.. PredefinedCMaps()],
-            "epub-container" => [EpubSamples.Epub3().Build(), EpubSamples.Epub2().Build()],
-            _ => [],
+            "cmap" => [.. PredefinedCMaps(), .. BuiltSeeds.For(target)],
+            "epub-container" => [EpubSamples.Epub3().Build(), EpubSamples.Epub2().Build(), .. BuiltSeeds.For(target)],
+            _ => [.. BuiltSeeds.For(target)],
         };
 
         foreach (byte[] seed in built.Concat(files.Select(File.ReadAllBytes)))
@@ -182,7 +182,7 @@ internal static class SeedWriter
         "hint-tables" => Streams(file).Select(stream => HintSeed(stream.Document, stream.Value)).OfType<byte[]>(),
         "mac-token" => MacTokens(file),
         "cms" => SignatureContents(file),
-        "timestamp-response" => [TimestampResponseTarget.ValidResponse()],
+        "timestamp-response" => TimestampResponseTarget.Seeds(),
         "prepared-signature-state" => [PreparedSignatureStateTarget.ValidState()],
         "ocsp-response" => SignatureContents(file).SelectMany(static contents => Revocation(contents, ocsp: true)),
         "crl" => SignatureContents(file).SelectMany(static contents => Revocation(contents, ocsp: false)),

@@ -31,6 +31,13 @@ internal static class ImageReducer
     private const int BandRows = 64;
 
     /// <summary>
+    /// The most values the horizontal pass of an upright resampling may keep at a time: the sums of <see cref="MaxPixels"/> pixels of
+    /// four channels and a weight. A band whose one pixel row reads sample rows far apart (a very tall image drawn into a short strip)
+    /// needs more, and the image is left to the platform's sampling instead (security review R1, issue #617).
+    /// </summary>
+    private const long MaxAcross = MaxPixels * 5;
+
+    /// <summary>
     /// Whether <paramref name="imageToDevice"/> (samples, y down from the first row, to device pixels) maps the image onto few enough
     /// pixels to resample here; then <paramref name="pixels"/> is the block of device pixels its outline touches and
     /// <paramref name="upright"/> tells whether the transform has neither rotation nor skew.
@@ -88,7 +95,10 @@ internal static class ImageReducer
             var grid = new Grid(source.Width, source.Height, source.Data, source.Width * channels, channels, inverse, interpolate);
             if (imageToDevice.B == 0 && imageToDevice.C == 0)
             {
-                Upright(grid, imageToDevice, inverse, pixels, output);
+                if (!Upright(grid, imageToDevice, inverse, pixels, output))
+                {
+                    return null;
+                }
             }
             else
             {
@@ -104,10 +114,11 @@ internal static class ImageReducer
     }
 
     /// <summary>
-    /// An upright image, separably: v per row (B is 0, so it does not step along a span); u per column stepped along the spans the
+    /// An upright image, separably (or <see langword="false"/> when its horizontal pass would keep more than <see cref="MaxAcross"/>
+    /// values): v per row (B is 0, so it does not step along a span); u per column stepped along the spans the
     /// rasterizer's scan converter emits (the pixel of each edge cell alone, the pixels between them).
     /// </summary>
-    private static void Upright(in Grid grid, in Matrix imageToDevice, in Matrix inverse, PixelRect pixels, byte[] output)
+    private static bool Upright(in Grid grid, in Matrix imageToDevice, in Matrix inverse, PixelRect pixels, byte[] output)
     {
         int channels = grid.Channels;
         int outWidth = pixels.Width;
@@ -138,6 +149,11 @@ internal static class ImageReducer
         {
             y = NextBand(rows, y, out int low, out int high);
             span = Math.Max(span, high - low + 1);
+        }
+
+        if ((long)stride * span > MaxAcross)
+        {
+            return false;
         }
 
         double[] across = ArrayPool<double>.Shared.Rent(stride * span);
@@ -203,6 +219,8 @@ internal static class ImageReducer
         {
             ArrayPool<double>.Shared.Return(across);
         }
+
+        return true;
     }
 
     /// <summary>

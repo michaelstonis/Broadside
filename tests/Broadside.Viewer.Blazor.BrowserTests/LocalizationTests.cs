@@ -50,6 +50,22 @@ public sealed class LocalizationTests(BrowserHost host)
         Assert.StartsWith("[", tab, StringComparison.Ordinal);
     }
 
+    // The demo runs with invariant globalization, where .NET names the Chinese cultures zh-HANS and zh-HANT (#903): Blazor must
+    // download the satellite assembly under that name, and the viewer must find its text although the assembly says zh-hans.
+    [Theory]
+    [InlineData("de", "Nächste Seite")]
+    [InlineData("zh-Hans", "下一页")]
+    [InlineData("zh-Hant", "下一頁")]
+    public async Task A_shipped_translation_reaches_the_toolbar(string culture, string nextPage)
+    {
+        IPage page = await OpenViewPanelAsync(culture);
+        ILocator toolbar = page.Locator("[data-sheet=view] .bs-toolbar");
+        await toolbar.WaitForAsync();
+
+        Assert.Equal(nextPage, await toolbar.Locator("[data-command='page.next']").GetAttributeAsync("aria-label"));
+        Assert.Equal(culture, await page.Locator("[data-sheet=view] select[data-input=language]").InputValueAsync());
+    }
+
     private async Task<IPage> OpenViewPanelAsync(string culture)
     {
         BrowserHost.RequireApp();

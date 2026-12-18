@@ -34,7 +34,7 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
     private int _savedAtCount;
 
     /// <inheritdoc/>
-    public override ContentEvents Events => ContentEvents.Paths | ContentEvents.StateStack | ContentEvents.Clips | ContentEvents.Images | ContentEvents.Glyphs | ContentEvents.Shadings | ContentEvents.Type3GlyphContent | ContentEvents.Forms;
+    public override ContentEvents Events => ContentEvents.Paths | ContentEvents.StateStack | ContentEvents.Clips | ContentEvents.Images | ContentEvents.Text | ContentEvents.Glyphs | ContentEvents.Shadings | ContentEvents.Type3GlyphContent | ContentEvents.Forms;
 
     /// <summary>Builds the display list of <paramref name="page"/>.</summary>
     /// <param name="page">The page.</param>
@@ -111,12 +111,16 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
         Annotations = _annotations.AsSpan(0, _annotationCount).ToArray(),
         SoftMasks = _softMasks.AsSpan(0, _softMaskCount).ToArray(),
         DeviceParameters = _deviceParameters.AsSpan(0, _deviceParameterCount).ToArray(),
+        Blends = _blends,
     };
 
     /// <summary>Forgets everything built, keeping the tables' capacity and no reference into a document.</summary>
     public void Reset()
     {
         SharedNestedContentLength = null;
+        _textClipPointTotal = 0;
+        _textClipPointsSpent = false;
+        _textClipPointsReported = false;
         _operationCount = 0;
         _transformCount = 0;
         _current = Matrix.Identity;
@@ -135,13 +139,22 @@ internal sealed partial class DisplayListBuilder : ContentProcessor
         ResetAnnotations();
         ResetType3();
         ResetSoftMasks();
+        ResetStencils();
     }
 
     /// <inheritdoc/>
-    public override void SaveState(ContentContext context) => Save();
+    public override void SaveState(ContentContext context)
+    {
+        CloseTextGroup();
+        Save();
+    }
 
     /// <inheritdoc/>
-    public override void RestoreState(ContentContext context) => Restore();
+    public override void RestoreState(ContentContext context)
+    {
+        CloseTextGroup();
+        Restore();
+    }
 
     /// <summary>Records a save of the state (§8.4.2 <c>q</c>).</summary>
     private void Save()

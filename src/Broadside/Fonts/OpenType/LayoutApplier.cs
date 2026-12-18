@@ -12,8 +12,8 @@ namespace Broadside.Fonts.OpenType;
 /// OpenType specification, "GSUB — Glyph Substitution Table", lookup types 1–8, "GPOS — Glyph Positioning Table", lookup types
 /// 1–9, and "Lookup Table" (LookupFlag: glyphs a lookup skips while matching). A lookup applies to a glyph whose feature mask it
 /// shares; the glyphs of a context are matched whatever their mask, a ligature's components only when they share it. Nested
-/// lookups go at most <see cref="MaxNesting"/> deep, and a budget of subtable applications bounds the work a damaged or hostile
-/// table can cause.
+/// lookups go at most <see cref="MaxNesting"/> deep, and a budget of subtable applications, glyph steps, contextual rules and lookup
+/// records examined bounds the work a damaged or hostile table can cause (issue #989).
 /// </remarks>
 internal ref partial struct LayoutApplier
 {
@@ -31,6 +31,7 @@ internal ref partial struct LayoutApplier
     private readonly double _scale;
     private readonly bool _rightToLeft;
     private int _budget;
+    private int _steps;
 
     /// <summary>Creates an applier of <paramref name="table"/>'s lookups.</summary>
     /// <param name="table">The GSUB or GPOS table.</param>
@@ -57,6 +58,12 @@ internal ref partial struct LayoutApplier
         Class,
         Coverage,
     }
+
+    /// <summary>
+    /// Gets how many contextual rules and lookup records the lookups examined: each is charged to the budget, so this stays within it
+    /// however many a damaged table names.
+    /// </summary>
+    public readonly int Steps => _steps;
 
     /// <summary>Applies lookup <paramref name="lookupIndex"/> across the run to every glyph with a bit of <paramref name="mask"/>.</summary>
     public void Apply(int lookupIndex, uint mask)
@@ -124,6 +131,13 @@ internal ref partial struct LayoutApplier
 
         next = index + 1;
         return false;
+    }
+
+    /// <summary>Charges one rule or record examined to the budget; returns whether the budget had it.</summary>
+    private bool Spend()
+    {
+        _steps++;
+        return --_budget >= 0;
     }
 
     private static bool Fail(out int next)
@@ -325,7 +339,7 @@ internal ref partial struct LayoutApplier
         int set = Offset16(_data, subtable, setsAt + 2 + (setIndex * 2));
         int rules = set < 0 ? 0 : U16(_data, set);
         Match kind = format == 2 ? Match.Class : Match.Glyph;
-        for (int rule = 0; rule < rules; rule++)
+        for (int rule = 0; rule < rules && Spend(); rule++)
         {
             int table = Offset16(_data, set, set + 2 + (rule * 2));
             int inputCount = table < 0 ? 0 : U16(_data, table);
@@ -387,7 +401,7 @@ internal ref partial struct LayoutApplier
         int set = Offset16(_data, subtable, setsAt + 2 + (setIndex * 2));
         int rules = set < 0 ? 0 : U16(_data, set);
         Match kind = format == 2 ? Match.Class : Match.Glyph;
-        for (int rule = 0; rule < rules; rule++)
+        for (int rule = 0; rule < rules && Spend(); rule++)
         {
             int table = Offset16(_data, set, set + 2 + (rule * 2));
             if (table < 0)
@@ -501,7 +515,7 @@ internal ref partial struct LayoutApplier
     private int ApplyRecords(int records, int count, scoped Span<int> positions, int inputCount, int depth, int index)
     {
         int end = positions[inputCount - 1];
-        for (int record = 0; record < count && depth < MaxNesting && _budget > 0; record++)
+        for (int record = 0; record < count && depth < MaxNesting && Spend(); record++)
         {
             int at = records + (record * 4);
             int sequenceIndex = U16(_data, at);

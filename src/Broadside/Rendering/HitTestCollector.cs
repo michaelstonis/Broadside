@@ -9,7 +9,7 @@ namespace Broadside.Rendering;
 /// <remarks>
 /// ISO 32000-2 §8.4.2 (the state stack), §8.3.2 (transforms), §8.5.3 (paths), §8.5.4 (clips), §8.9.4 (the image unit square) and
 /// §8.4.3 (line width, caps, joins, miter limit). Glyphs come from the list's text positions, not from its runs, so a code is one
-/// glyph whatever draws it; shadings painted with <c>sh</c> fill the clip and are not collected.
+/// glyph whatever draws it (a glyph painted in a pattern is also a path, as the list paints its outline); shadings painted with <c>sh</c> fill the clip and are not collected.
 /// </remarks>
 internal sealed class HitTestCollector : IRenderingBackend
 {

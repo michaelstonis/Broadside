@@ -81,8 +81,7 @@ internal sealed partial class GeometryLayout
     private readonly List<Fragment> _pending = [];
     private int[] _parents = [];
     private int[] _counts = [];
-    private int[] _lineStarts = [];
-    private Word[] _wordsByLine = [];
+    private int[] _lineKinds = [];
     private int[] _grid = [];
     private bool[] _edges = [];
     private int _fragmentCount;
@@ -1009,10 +1008,15 @@ internal sealed partial class GeometryLayout
     /// <paramref name="modal"/> fragments and, in each of them, the words before it are all dates (or all numbers) and those after it
     /// text, or the other way round: a date set a few points before a description is two columns.
     /// </summary>
+    /// <remarks>
+    /// Each column is swept once in order of the words' left edges. Every row keeps the number of its words of each kind on either
+    /// side of the gap, and a histogram counts the rows by the kinds of their two sides, so a candidate gap is judged in constant time
+    /// whatever the number of words and rows (fuzz run 50101753899, layout-detection: judging each gap by reading every word of
+    /// every row cost the words squared).
+    /// </remarks>
     private void KindGutters(Span<int> items, Span<int> counts, int modal)
     {
         _words.Clear();
-        Span<int> lineStarts = Grow(ref _lineStarts, counts.Length + 1);
         int lines = 0;
         for (int row = 0; row < counts.Length; row++)
         {
@@ -1021,7 +1025,6 @@ internal sealed partial class GeometryLayout
                 continue;
             }
 
-            lineStarts[lines] = _words.Count;
             (int start, int count) = _tableRows[row];
             foreach (int item in items.Slice(start, count))
             {
@@ -1031,31 +1034,62 @@ internal sealed partial class GeometryLayout
             lines++;
         }
 
-        // The words line by line, as added, for KindsChange to read each line's words alone (fuzz run 48654281359,
-        // layout-detection: reading every word for every line made each candidate gap cost the words times the lines).
-        lineStarts[lines] = _words.Count;
-        Span<Word> byLine = Grow(ref _wordsByLine, _words.Count);
-        CollectionsMarshal.AsSpan(_words).CopyTo(byLine);
+        if (lines == 0)
+        {
+            return;
+        }
+
         _words.Sort(static (x, y) => x.Low.CompareTo(y.Low));
         ReadOnlySpan<Word> words = CollectionsMarshal.AsSpan(_words);
+
+        // Per row, the words of each kind left of the gap, then those right of it: KindSlots counts each.
+        Span<int> sides = Grow(ref _lineKinds, lines * 2 * KindSlots);
+        Span<int> states = stackalloc int[KindSlots * KindSlots];
         int gutters = _tableGutters.Count;
         for (int column = 0; column <= gutters; column++)
         {
             double low = column == 0 ? double.NegativeInfinity : _tableGutters[column - 1].High;
             double high = column == gutters ? double.PositiveInfinity : _tableGutters[column].Low;
-            double reach = double.NaN;
-            foreach (Word word in words)
+
+            // The column's words: from the first whose left edge reaches low to the last whose left edge is within high.
+            int first = FirstAtOrAfter(words, low);
+            int end = first;
+            sides.Clear();
+            while (end < words.Length && words[end].Low <= high)
             {
-                if (word.Low < low || word.High > high)
+                KindGutterSteps++;
+                Word word = words[end++];
+                if (word.High <= high)
+                {
+                    sides[Side(word.Line, right: true, word.Kind)]++;
+                }
+            }
+
+            states.Clear();
+            for (int line = 0; line < lines; line++)
+            {
+                states[State(sides, line)]++;
+            }
+
+            double reach = double.NaN;
+            foreach (Word word in words[first..end])
+            {
+                if (word.High > high)
                 {
                     continue;
                 }
 
-                if (!double.IsNaN(reach) && word.Low > reach && KindsChange(byLine, lineStarts[..(lines + 1)], low, reach, word.Low, high))
+                KindGutterSteps++;
+                if (!double.IsNaN(reach) && word.Low > reach && KindsChange(states, lines))
                 {
                     _tableGutters.Add((reach, word.Low));
                 }
 
+                // The word passes to the left of every later gap.
+                states[State(sides, word.Line)]--;
+                sides[Side(word.Line, right: true, word.Kind)]--;
+                sides[Side(word.Line, right: false, word.Kind)]++;
+                states[State(sides, word.Line)]++;
                 reach = double.IsNaN(reach) ? word.High : Math.Max(reach, word.High);
             }
         }
@@ -1066,47 +1100,77 @@ internal sealed partial class GeometryLayout
         }
     }
 
-    /// <summary>
-    /// Whether, in each row, the words of <c>[low, from]</c> are of one kind and those of <c>[to, high]</c> of another, the same in
-    /// every row, one side text and the other dates or numbers. <paramref name="words"/> holds the rows' words row by row, row
-    /// <c>i</c> from <c>lineStarts[i]</c> to <c>lineStarts[i + 1]</c>; the rows are the entries of <paramref name="lineStarts"/> but
-    /// its last.
-    /// </summary>
-    private static bool KindsChange(ReadOnlySpan<Word> words, ReadOnlySpan<int> lineStarts, double low, double from, double to, double high)
+    /// <summary>The number of word kinds a row side counts, <see cref="WordKind.None"/> included as the kind of an empty side.</summary>
+    private const int KindSlots = (int)WordKind.Date + 1;
+
+    /// <summary>The index of the first word whose left edge is at least <paramref name="low"/> in words sorted by left edge.</summary>
+    private static int FirstAtOrAfter(ReadOnlySpan<Word> words, double low)
     {
-        int lines = lineStarts.Length - 1;
-        WordKind before = WordKind.None;
-        WordKind after = WordKind.None;
-        for (int line = 0; line < lines; line++)
+        int lo = 0;
+        int hi = words.Length;
+        while (lo < hi)
         {
-            WordKind left = WordKind.None;
-            WordKind right = WordKind.None;
-            foreach (Word word in words[lineStarts[line]..lineStarts[line + 1]])
+            int middle = lo + ((hi - lo) / 2);
+            if (words[middle].Low >= low)
             {
-                if (word.Low < low || word.High > high)
-                {
-                    continue;
-                }
-
-                if (word.High <= from)
-                {
-                    left = left == WordKind.None || left == word.Kind ? word.Kind : WordKind.Text;
-                }
-                else if (word.Low >= to)
-                {
-                    right = right == WordKind.None || right == word.Kind ? word.Kind : WordKind.Text;
-                }
+                hi = middle;
             }
-
-            if (left == WordKind.None || right == WordKind.None || (line > 0 && (left != before || right != after)))
+            else
             {
-                return false;
+                lo = middle + 1;
             }
-
-            (before, after) = (left, right);
         }
 
-        return lines > 0 && before != after && (before == WordKind.Text || after == WordKind.Text);
+        return lo;
+    }
+
+    /// <summary>The slot of <see cref="_lineKinds"/> counting the words of a kind on one side of a row.</summary>
+    private static int Side(int line, bool right, WordKind kind) => (((line * 2) + (right ? 1 : 0)) * KindSlots) + (int)kind;
+
+    /// <summary>What the words of one side of a row read as: none, the one kind they all are, or text when their kinds differ.</summary>
+    private static WordKind SideKind(ReadOnlySpan<int> sides, int line, bool right)
+    {
+        int slot = Side(line, right, WordKind.None);
+        WordKind kind = WordKind.None;
+        for (int candidate = (int)WordKind.Text; candidate < KindSlots; candidate++)
+        {
+            if (sides[slot + candidate] > 0)
+            {
+                if (kind != WordKind.None)
+                {
+                    return WordKind.Text;
+                }
+
+                kind = (WordKind)candidate;
+            }
+        }
+
+        return kind;
+    }
+
+    /// <summary>The state of a row: the kind of its left side times <see cref="KindSlots"/> plus the kind of its right side.</summary>
+    private static int State(ReadOnlySpan<int> sides, int line) =>
+        ((int)SideKind(sides, line, right: false) * KindSlots) + (int)SideKind(sides, line, right: true);
+
+    /// <summary>
+    /// Whether every row has words of one kind left of the gap and of another right of it, the same in every row, one side text and
+    /// the other dates or numbers. <paramref name="states"/> counts the rows by <see cref="State"/>.
+    /// </summary>
+    private static bool KindsChange(ReadOnlySpan<int> states, int lines)
+    {
+        for (int state = 0; state < states.Length; state++)
+        {
+            if (states[state] != lines)
+            {
+                continue;
+            }
+
+            var before = (WordKind)(state / KindSlots);
+            var after = (WordKind)(state % KindSlots);
+            return before != WordKind.None && after != WordKind.None && before != after && (before == WordKind.Text || after == WordKind.Text);
+        }
+
+        return false;
     }
 
     /// <summary>Adds the words of a fragment, split at white space or at a gap of a fifth of a glyph's height, to <see cref="_words"/>.</summary>
@@ -1127,7 +1191,7 @@ internal sealed partial class GeometryLayout
                 {
                     if (!double.IsNaN(left))
                     {
-                        _words.Add(new Word(line, left, right, shape.Kind));
+                        _words.Add(new Word(line, Math.Min(left, right), Math.Max(left, right), shape.Kind));
                     }
 
                     (left, right, shape) = (double.NaN, double.NaN, default);
@@ -1145,7 +1209,7 @@ internal sealed partial class GeometryLayout
 
         if (!double.IsNaN(left))
         {
-            _words.Add(new Word(line, left, right, shape.Kind));
+            _words.Add(new Word(line, Math.Min(left, right), Math.Max(left, right), shape.Kind));
         }
     }
 

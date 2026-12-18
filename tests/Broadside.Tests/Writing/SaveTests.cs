@@ -306,7 +306,8 @@ public sealed class SaveTests
     [InlineData(PdfCrossReferenceLayout.StreamWithObjectStreams)]
     public async Task SaveAsync_writes_the_same_bytes_as_Save(PdfCrossReferenceLayout layout)
     {
-        using PdfDocument source = await PdfDocument.OpenAsync(Corpus.Path("object-stream.pdf"), TestContext.Current.CancellationToken);
+        // A fixed clock: both saves write the same modification date whenever they run (#994).
+        using PdfDocument source = await PdfDocument.OpenAsync(Corpus.Path("object-stream.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance), TestContext.Current.CancellationToken);
         var options = new PdfSaveOptions().WithCrossReferenceLayout(layout);
         using var synchronous = new MemoryStream();
         using var asynchronous = new MemoryStream();
@@ -322,7 +323,7 @@ public sealed class SaveTests
     [Fact]
     public void Saving_to_a_path_writes_the_same_bytes_as_saving_to_a_stream()
     {
-        using PdfDocument source = PdfDocument.Open(Corpus.Path("flate-stream.pdf"));
+        using PdfDocument source = PdfDocument.Open(Corpus.Path("flate-stream.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance));
         string path = Path.Combine(Path.GetTempPath(), $"broadside-{Guid.NewGuid():N}.pdf");
         try
         {
@@ -339,7 +340,7 @@ public sealed class SaveTests
     [Fact]
     public void Saving_twice_writes_the_same_bytes_and_keeps_the_first_file_identifier()
     {
-        using PdfDocument source = PdfDocument.Open(Corpus.Path("linearized.pdf"));
+        using PdfDocument source = PdfDocument.Open(Corpus.Path("linearized.pdf"), new PdfOptions().UseTimeProvider(FixedTimeProvider.Instance));
         var sourceId = (CosArray)source.Trailer[new CosName("ID")];
 
         byte[] first = Save(source, PdfCrossReferenceLayout.Table);
