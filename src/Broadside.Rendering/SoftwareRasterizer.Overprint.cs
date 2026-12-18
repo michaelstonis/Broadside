@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 using Broadside.Objects;
 
@@ -17,10 +19,16 @@ public sealed partial class SoftwareRasterizer
         private static readonly CosName[] ProcessNames = [new("Cyan"), new("Magenta"), new("Yellow"), new("Black")];
         private static readonly CosName NoneName = new("None");
 
+        /// <summary>The plane <see cref="PlaneOf"/> returns for a spot colorant beyond <see cref="ColorantPlanes.MaxSpots"/>.</summary>
+        private const int SpotFallback = -2;
+
         private readonly ColorantPlanes _planes = new();
         private readonly Ink _fillInk = new();
         private readonly Ink _strokeInk = new();
-        private readonly Dictionary<PdfColorSpace, int[]> _deviceNPlanes = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<PdfColorSpace, (int[] Planes, float[]? Equivalents)> _deviceNPlanes = new(ReferenceEqualityComparer.Instance);
+
+        // Whether this render has recorded that it met more spot colorants than ColorantPlanes.MaxSpots (security review R3).
+        private bool _spotLimitReported;
 
         // The overprint parameters of the paints that follow (§8.6.7), saved and restored with the compositors.
         private DisplayDeviceParameters _deviceParameters;
@@ -86,6 +94,7 @@ public sealed partial class SoftwareRasterizer
         {
             _previewing = preview;
             _previewOutputIntent = null;
+            _spotLimitReported = false;
             if (preview)
             {
                 _planes.Begin(_width, _height);
@@ -152,6 +161,7 @@ public sealed partial class SoftwareRasterizer
             Backend child = _groupPreviewBackend ??= new Backend();
             child.UseGlyphsOf(this);
             child.Begin(_document!, _groupPreviewBitmap, _device * Matrix.CreateTranslation(-left, -top), box.Width, box.Height, preview: false, _antiAliasing);
+            child.UseWork(_work);
             try
             {
                 child.SetTransform(_ctm);
@@ -212,21 +222,39 @@ public sealed partial class SoftwareRasterizer
                     return;
                 case PdfSeparationColorSpace separation:
                     {
-                        int plane = PlaneOf(separation.ColorantName, color, 0, 1);
+                        Span<float> equivalent = stackalloc float[ColorantPlanes.ProcessCount];
+                        int plane = PlaneOf(separation.ColorantName, color, 0, 1, equivalent);
                         ink.Reset(_planes.Count, mark: !overprint);
-                        ink.Set(plane, Tint(components, 0));
+                        if (plane >= 0)
+                        {
+                            ink.Set(plane, Tint(components, 0));
+                        }
+                        else
+                        {
+                            ink.AddProcess(Tint(components, 0), equivalent);
+                        }
+
                         return;
                     }
 
                 case PdfDeviceNColorSpace deviceN:
                     {
-                        int[] planes = DeviceNPlanes(deviceN, color);
+                        (int[] planes, float[]? equivalents) = DeviceNPlanes(deviceN, color);
                         ink.Reset(_planes.Count, mark: !overprint);
                         for (int index = 0; index < planes.Length; index++)
                         {
                             if (planes[index] >= 0)
                             {
                                 ink.Set(planes[index], Tint(components, index));
+                            }
+                        }
+
+                        // Spot colorants beyond the planes' limit, after the named ones: their process equivalents add to the process tints.
+                        for (int index = 0; index < planes.Length; index++)
+                        {
+                            if (planes[index] == SpotFallback)
+                            {
+                                ink.AddProcess(Tint(components, index), equivalents.AsSpan(index * ColorantPlanes.ProcessCount, ColorantPlanes.ProcessCount));
                             }
                         }
 
@@ -249,8 +277,12 @@ public sealed partial class SoftwareRasterizer
 
         private static float Tint(ReadOnlySpan<float> components, int index) => index < components.Length ? components[index] : 0;
 
-        /// <summary>Returns the plane of a colourant named by a Separation or DeviceN space, adding a spot plane the first time.</summary>
-        private int PlaneOf(CosName name, in DisplayColor color, int component, int components)
+        /// <summary>
+        /// Returns the plane of a colorant named by a Separation or DeviceN space, adding a spot plane the first time; or, once the render
+        /// has <see cref="ColorantPlanes.MaxSpots"/> spot planes, <see cref="SpotFallback"/> with the colorant's process equivalent at
+        /// tint 1 in <paramref name="equivalent"/>, recorded once per render as <see cref="ColorDiagnostics.OverprintSpotLimitExceeded"/>.
+        /// </summary>
+        private int PlaneOf(CosName name, in DisplayColor color, int component, int components, Span<float> equivalent)
         {
             for (int c = 0; c < ProcessNames.Length; c++)
             {
@@ -269,30 +301,55 @@ public sealed partial class SoftwareRasterizer
             Span<float> unit = stackalloc float[Math.Max(components, 1)];
             unit.Clear();
             unit[component] = 1;
-            Span<float> cmyk = stackalloc float[ColorantPlanes.ProcessCount];
             PdfColorConverter converter = _document!.GetColorConverter(
                 color.ColorSpace, color.Conversion with { Target = DeviceColorModel.Cmyk, TransferFunction = null }, color.DefaultColorSpaces);
-            converter.Convert(unit, cmyk);
-            return _planes.AddSpot(name, cmyk);
+            converter.Convert(unit, equivalent);
+            if (_planes.SpotCount < ColorantPlanes.MaxSpots)
+            {
+                return _planes.AddSpot(name, equivalent);
+            }
+
+            if (!_spotLimitReported)
+            {
+                _spotLimitReported = true;
+                DiagnosticCode code = ColorDiagnostics.OverprintSpotLimitExceeded;
+                _document.ReportDiagnostic(new Diagnostic(
+                    code.Name,
+                    code.DefaultSeverity,
+                    string.Create(CultureInfo.InvariantCulture, $"An overprint preview met more than {ColorantPlanes.MaxSpots} spot colorants; the colorant {name} and later ones are painted through their process equivalents.")));
+            }
+
+            return SpotFallback;
         }
 
-        /// <summary>Returns the plane of each component of a DeviceN space (−1 for <c>None</c>), worked out once per space and render.</summary>
-        private int[] DeviceNPlanes(PdfDeviceNColorSpace space, in DisplayColor color)
+        /// <summary>
+        /// Returns the plane of each component of a DeviceN space (−1 for <c>None</c>, <see cref="SpotFallback"/> for a spot colorant
+        /// beyond the planes' limit, whose process equivalent is then in the second array, four values per component), worked out once
+        /// per space and render.
+        /// </summary>
+        private (int[] Planes, float[]? Equivalents) DeviceNPlanes(PdfDeviceNColorSpace space, in DisplayColor color)
         {
-            if (_deviceNPlanes.TryGetValue(space, out int[]? planes))
+            if (_deviceNPlanes.TryGetValue(space, out (int[] Planes, float[]? Equivalents) known))
             {
-                return planes;
+                return known;
             }
 
             IReadOnlyList<CosName> names = space.ColorantNames;
-            planes = new int[names.Count];
+            int[] planes = new int[names.Count];
+            float[]? equivalents = null;
+            Span<float> equivalent = stackalloc float[ColorantPlanes.ProcessCount];
             for (int index = 0; index < planes.Length; index++)
             {
-                planes[index] = names[index].Equals(NoneName) ? -1 : PlaneOf(names[index], color, index, planes.Length);
+                planes[index] = names[index].Equals(NoneName) ? -1 : PlaneOf(names[index], color, index, planes.Length, equivalent);
+                if (planes[index] == SpotFallback)
+                {
+                    equivalents ??= new float[planes.Length * ColorantPlanes.ProcessCount];
+                    equivalent.CopyTo(equivalents.AsSpan(index * ColorantPlanes.ProcessCount));
+                }
             }
 
-            _deviceNPlanes.Add(space, planes);
-            return planes;
+            _deviceNPlanes.Add(space, (planes, equivalents));
+            return (planes, equivalents);
         }
 
         private PdfColorConverter InkConverter(in DisplayColor color)
@@ -640,6 +697,23 @@ public sealed partial class SoftwareRasterizer
             {
                 Tints[plane] = Byte(tint);
                 Marked[plane] = true;
+            }
+
+            /// <summary>
+            /// Marks the process planes a spot colorant's process equivalent has ink in with that equivalent at <paramref name="tint"/>,
+            /// added to what this paint already gives them (each sum clipped at 1): a spot colorant without a plane paints as a process
+            /// color, which replaces the process colorants it marks where a spot plane would have added to them at the end.
+            /// </summary>
+            public void AddProcess(float tint, ReadOnlySpan<float> equivalent)
+            {
+                for (int c = 0; c < ColorantPlanes.ProcessCount; c++)
+                {
+                    float ink = Math.Clamp(tint, 0f, 1f) * Math.Clamp(equivalent[c], 0f, 1f);
+                    if (ink > 0)
+                    {
+                        Set(c, (Marked[c] ? Tints[c] / 255f : 0f) + ink);
+                    }
+                }
             }
 
             private static byte Byte(float tint) => (byte)((Math.Clamp(tint, 0f, 1f) * 255f) + 0.5f);

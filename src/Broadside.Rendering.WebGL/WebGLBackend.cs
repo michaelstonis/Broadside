@@ -27,6 +27,8 @@ public sealed partial class WebGLBackend : IDisposable
     private static Task<bool>? _initializing;
 
     private readonly CommandList _commands = new();
+    private static readonly Content.ContentOptions DefaultContentOptions = new();
+
     private readonly List<Diagnostic> _diagnostics = [];
     private readonly Recorder _recorder;
     private SoftwareRasterizer? _software;
@@ -76,6 +78,15 @@ public sealed partial class WebGLBackend : IDisposable
     /// <summary>Gets the diagnostics of the last render: fallbacks to the software rasterizer and groups it rasterized.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
+    /// <summary>
+    /// The content options of a page render's display-list build: the shared defaults, or a copy with
+    /// <see cref="RenderOptions.MaxNestedContentLength"/> when the options lower or raise it (ISO 32000-2 §8.10.1).
+    /// </summary>
+    private static Content.ContentOptions ContentOptionsFor(RenderOptions options) =>
+        options.MaxNestedContentLength == Content.ContentOptions.DefaultMaxNestedContentLength
+            ? DefaultContentOptions
+            : new Content.ContentOptions().WithMaxNestedContentLength(options.MaxNestedContentLength);
+
     /// <summary>Loads the backend's JavaScript module and creates the WebGL 2 context; completes with false when WebGL 2 is unavailable.</summary>
     /// <param name="cancellationToken">Stops waiting for the initialization; the shared initialization itself runs to completion, so a later call can still await it.</param>
     /// <returns>Whether WebGL 2 is available.</returns>
@@ -105,7 +116,7 @@ public sealed partial class WebGLBackend : IDisposable
         var target = new Bitmap(size.Width, size.Height);
         target.Pixels.Fill(0xFF);
         double samplesPerPixel = options.ScaledImageDecode && !options.OverprintPreview ? options.ImageSamplesPerPixel : 0;
-        using WebGLRender render = Begin(page.CreateDisplayList(), target, options.GetDeviceTransform(page), readBack: true, samplesPerPixel, CancellationToken.None);
+        using WebGLRender render = Begin(page.CreateDisplayList(ContentOptionsFor(options)), target, options.GetDeviceTransform(page), readBack: true, samplesPerPixel, CancellationToken.None);
         while (!render.Continue(Timeout.InfiniteTimeSpan))
         {
         }

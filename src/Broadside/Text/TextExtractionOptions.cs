@@ -33,18 +33,22 @@ public sealed class TextExtractionOptions
     public TextReadingOrder ReadingOrder { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether, in structure order, the alternate description (<c>Alt</c>) of a structure element
-    /// replaces the text of the glyphs it covers, as a whole word or phrase, flagged <see cref="TextGlyphFlags.AlternateDescription"/>.
-    /// Default <see langword="false"/>: the text is what the page shows; <c>ActualText</c>, a replacement for what a person sees,
-    /// always applies.
+    /// Gets or sets a value indicating whether an alternate description (<c>Alt</c>) replaces the text of the glyphs it covers, as a
+    /// whole word or phrase, flagged <see cref="TextGlyphFlags.AlternateDescription"/>: that of a marked-content sequence's property
+    /// list, in any order, and in structure order that of a structure element. Default <see langword="false"/>: the text is what the
+    /// page shows; <c>ActualText</c>, a replacement for what a person sees, always applies.
     /// </summary>
-    /// <remarks>ISO 32000-2 §14.9.3 and §14.8.2.2.1 (a processor may substitute an element with its alternate description).</remarks>
+    /// <remarks>
+    /// ISO 32000-2 §14.9.3 and §14.8.2.2.1 (a processor may substitute an element with its alternate description). The outermost
+    /// replacement wins: an element's over its content's, an enclosing sequence's over a nested one's.
+    /// </remarks>
     public bool ApplyAlternateDescriptions { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether, in structure order, the expansion (<c>E</c>) of a structure element that is an
-    /// abbreviation or acronym replaces the text of the glyphs it covers, as a whole word, flagged
-    /// <see cref="TextGlyphFlags.Expansion"/>. Default <see langword="false"/>: the abbreviation is extracted as shown.
+    /// Gets or sets a value indicating whether the expansion (<c>E</c>) of an abbreviation or acronym replaces the text of the
+    /// glyphs it covers, as a whole word, flagged <see cref="TextGlyphFlags.Expansion"/>: that of a marked-content sequence's
+    /// property list, in any order, and in structure order that of a structure element. Default <see langword="false"/>: the
+    /// abbreviation is extracted as shown.
     /// </summary>
     /// <remarks>ISO 32000-2 §14.9.5.</remarks>
     public bool ApplyExpansions { get; set; }
@@ -86,7 +90,7 @@ public sealed class TextExtractionOptions
     }
 
     /// <summary>Sets <see cref="ApplyAlternateDescriptions"/>.</summary>
-    /// <param name="apply">Whether structure elements' alternate descriptions replace their text.</param>
+    /// <param name="apply">Whether the alternate descriptions of structure elements and marked-content sequences replace their text.</param>
     /// <returns>These options.</returns>
     /// <remarks>ISO 32000-2 §14.9.3.</remarks>
     public TextExtractionOptions WithAlternateDescriptions(bool apply = true)
@@ -96,7 +100,7 @@ public sealed class TextExtractionOptions
     }
 
     /// <summary>Sets <see cref="ApplyExpansions"/>.</summary>
-    /// <param name="apply">Whether structure elements' expansions replace their text.</param>
+    /// <param name="apply">Whether the expansions of structure elements and marked-content sequences replace their text.</param>
     /// <returns>These options.</returns>
     /// <remarks>ISO 32000-2 §14.9.5.</remarks>
     public TextExtractionOptions WithExpansions(bool apply = true)

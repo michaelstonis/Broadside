@@ -296,7 +296,7 @@ public abstract class PdfChoiceField : PdfTerminalField
     /// <summary>Stores the selection (or typed text) and the appearances that show it; <paramref name="topIndex"/> sets a list box's first visible option.</summary>
     private protected void Store(IReadOnlyList<int> selected, string? text, int? topIndex)
     {
-        TextFieldAppearance appearances = TextFieldAppearance.BuildChoice(this, selected, text, topIndex, scrollToSelection: topIndex is null);
+        TextFieldAppearance appearances = TextFieldAppearance.BuildChoice(this, selected, text, topIndex, scrollToSelection: topIndex is null, transient: false, update: Form.UpdateExistingAppearances);
         IReadOnlyList<PdfChoiceOption> options = Options;
         if (topIndex is null)
         {

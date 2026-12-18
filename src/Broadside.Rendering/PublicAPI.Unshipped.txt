@@ -2,3 +2,7 @@
 Broadside.Rendering.RenderOptions.MaxNestedContentLength.get -> long
 Broadside.Rendering.RenderOptions.MaxNestedContentLength.set -> void
 Broadside.Rendering.RenderOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.RenderOptions!
+const Broadside.Rendering.SoftwareRasterizer.CoverageBudgetExceededCode = "RenderCoverageBudgetExceeded" -> string!
+const Broadside.Rendering.SoftwareRasterizer.FlatteningBudgetExceededCode = "RenderFlatteningBudgetExceeded" -> string!
+Broadside.Rendering.SvgOptions.MaxNestedContentLength.get -> long
+Broadside.Rendering.SvgOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.SvgOptions!

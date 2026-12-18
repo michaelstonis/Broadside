@@ -86,8 +86,11 @@ internal sealed class TestRevocationAuthority(X509Certificate2 authority) : Http
         return builder.Build(authority, BigInteger.One, nextUpdate ?? issued.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, issued);
     }
 
-    /// <summary>A certificate the authority issues for its own OCSP responder, with the OCSP-signing extended key usage when <paramref name="ocspSigning"/>.</summary>
-    public X509Certificate2 IssueResponder(bool ocspSigning = true)
+    /// <summary>
+    /// A certificate the authority issues for its own OCSP responder, with the OCSP-signing extended key usage when
+    /// <paramref name="ocspSigning"/> and the id-pkix-ocsp-nocheck extension (RFC 6960 §4.2.2.2.1) when <paramref name="noCheck"/>.
+    /// </summary>
+    public X509Certificate2 IssueResponder(bool ocspSigning = true, bool noCheck = false)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=Broadside test OCSP responder", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -97,7 +100,15 @@ internal sealed class TestRevocationAuthority(X509Certificate2 authority) : Http
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(OcspSigningUsage)], critical: false));
         }
 
-        using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(3), RandomNumberGenerator.GetBytes(8));
+        if (noCheck)
+        {
+            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.5", [0x05, 0x00], critical: false));
+        }
+
+        // A positive serial number without a leading zero byte, so the CRL builder takes it when the responder is revoked.
+        byte[] serial = RandomNumberGenerator.GetBytes(8);
+        serial[0] = (byte)((serial[0] & 0x7F) | 0x01);
+        using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(3), serial);
         return issued.CopyWithPrivateKey(rsa);
     }
 

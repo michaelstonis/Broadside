@@ -71,11 +71,15 @@ public sealed class HintedPageTreeTests
         Assert.Same(linked, explicitDestination.Page);
         Assert.Equal(TaggedLinearizedFile.LinkedPage, document.Pages.IndexOf(linked));
 
-        // The name tree lies after the pages: its synchronous read misses, the asynchronous one fetches it.
+        // The name tree lies after the pages: its synchronous read misses, the asynchronous one fetches it. The named destination
+        // hint table places it (Annex G, G.3), so the main cross-reference section at the end of the file stays unread.
         var named = Assert.IsType<PdfNamedDestination>(links[1].Destination);
         Assert.Throws<PdfRangeNotLoadedException>(() => named.Resolve());
+        Assert.NotNull(document.Linearization!.Hints!.NamedDestinations);
         Assert.Equal(TaggedLinearizedFile.NamedPage, await document.ReadAsync(_ => named.Resolve()!.PageIndex, Token));
         AssertPageTreeUnread(document);
+        using PdfDocument local = await PdfDocument.OpenAsync(file, Token);
+        Assert.False(server.AnyServed(RoundUp(MainCrossReference(local)), file.Length), $"The main cross-reference section was fetched: {server}");
         Assert.Empty(document.Diagnostics);
     }
 

@@ -285,6 +285,37 @@ public sealed partial class PdfPage
         ContentInterpreter.RunPage(this, _document, processor, options);
     }
 
+    /// <summary>Tells whether the page involves transparency, by the method of Annex Q.</summary>
+    /// <returns><see langword="true"/> when a graphical element of the page or of one of its annotations is involved in transparency.</returns>
+    /// <exception cref="Diagnostics.DiagnosticException">In strict mode, for the first deviation found in the content.</exception>
+    /// <remarks>As <see cref="UsesTransparency(ContentOptions)"/> with default limits. ISO 32000-2 Annex Q.</remarks>
+    public bool UsesTransparency() => UsesTransparency(ContentInterpreter.DefaultOptions);
+
+    /// <summary>Tells whether the page involves transparency, by the method of Annex Q, with limits and cancellation.</summary>
+    /// <param name="options">Limits and cancellation for the content runs.</param>
+    /// <returns><see langword="true"/> when a graphical element of the page or of one of its annotations is involved in transparency.</returns>
+    /// <exception cref="Diagnostics.DiagnosticException">In strict mode, for the first deviation found in the content.</exception>
+    /// <exception cref="OperationCanceledException">The options' cancellation token was canceled.</exception>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 Annex Q. The page's content is interpreted, and every graphical element's graphics state is checked (Q.2): a soft
+    /// mask dictionary, a <c>ca</c> or <c>CA</c> below 1, or a blend mode other than Normal. A form XObject with a transparency
+    /// <c>Group</c> counts wherever it is placed and its content is checked in turn (Q.3), a tiling pattern's cell likewise; an image
+    /// counts with an <c>SMask</c> stream or an <c>SMaskInData</c> above 0 (Q.4); every glyph description of a Type 3 font that text
+    /// is drawn with is checked (Q.5); and every appearance stream of every annotation in <c>Annots</c> is checked as a form XObject.
+    /// </para>
+    /// <para>
+    /// The method looks at nothing else: the page's own <c>Group</c> entry, an annotation's <c>CA</c> and <c>ca</c> entries and
+    /// explicit or color key image masks do not count. Content hidden by optional content is checked like the rest, so the answer
+    /// does not depend on which layers are shown. Reads the page live, on every call.
+    /// </para>
+    /// </remarks>
+    public bool UsesTransparency(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return TransparencyDetector.Detect(this, _document, options);
+    }
+
     /// <summary>Returns a canvas that draws on the page, after its existing content; dispose it to store what was drawn.</summary>
     /// <returns>The canvas.</returns>
     /// <remarks>

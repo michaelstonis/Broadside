@@ -283,6 +283,14 @@ public static class GoldenThresholds
             new GoldenThreshold(0.5, 0.1, 0),
             "The page group's DeviceCMYK blending space (#657): SVG blends in sRGB, so the half-transparent cyan and magenta discs and " +
             "the multiplied yellow one composite as RGB colours, up to 0.08 from the CMYK composite onto white; the shapes match."),
+        new(
+            "svg",
+            "pdfx-rgb-transparency.pdf",
+            0,
+            new GoldenThreshold(0.5, 0.12, 0),
+            "The page group's DeviceCMYK blending space (#671), as on page 1 of transparency-groups: SVG blends in sRGB, so the ICC RGB " +
+            "square at ca 0.5 composites over white and over the CMYK square as RGB colours, up to 0.115 from the CMYK composite; the " +
+            "opaque CMYK square and the shapes match."),
     ];
 
     /// <summary>Returns the threshold a backend's render of one corpus page must meet.</summary>

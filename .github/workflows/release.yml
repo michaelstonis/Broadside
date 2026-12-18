@@ -199,10 +199,27 @@ jobs:
       - name: Set up .NET
         # Pinned on macOS to SDK 10.0.404: the 10.0.405 patch (2026-12-09) ships a libclrgc.dylib that codesign refuses to re-sign
         # inside the macOS test and benchmark app bundles ("timestamps differ by 182 seconds - check your system clock"), which
-        # failed the v1.1.0-rc.1 release. Return to global.json once a later patch fixes it.
+        # failed the v1.1.0-rc.1 release (#897; --timestamp=none and single-architecture bundles did not help). Runner images from
+        # 20261215 ship 10.0.405, which global.json's latestPatch picks over a 10.0.404 installed beside it (#998), so on macOS the
+        # SDK goes into a folder of its own under the runner's temp folder, where nothing newer can win; setup-dotnet puts that
+        # folder on PATH and in DOTNET_ROOT. The next step fails the job if the pin does not hold. Return to global.json once a
+        # later patch fixes it.
         uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-pinned
         with:
           dotnet-version: 10.0.404
+
+      - name: Check the pinned .NET SDK
+        shell: bash
+        run: |
+          dotnet --list-sdks
+          version=$(dotnet --version)
+          if [ "${version}" != 10.0.404 ]; then
+            echo "::error title=.NET SDK pin::dotnet resolves SDK ${version}, not the pinned 10.0.404, whose libclrgc.dylib codesign accepts (#897, #998)."
+            exit 1
+          fi
+          echo "dotnet resolves SDK ${version}."
 
       - name: Cache NuGet packages
         uses: actions/cache@v6

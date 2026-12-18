@@ -35,6 +35,7 @@ internal sealed partial class DisplayListBuilder
     /// </remarks>
     public override void PaintPath(in PathEvent path, ContentContext context)
     {
+        CloseTextGroup();
         if (path.Paint == PathPaint.FillAndStroke)
         {
             // §11.7.4.4: one object, as if in a non-isolated knockout group, when transparency makes that differ.

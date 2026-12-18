@@ -125,6 +125,12 @@ internal sealed class Stroker
     public Stroker(ScanlineRasterizer scan) => _scan = scan;
 
     /// <summary>
+    /// Gets or sets the render's work budget (issue #992): every curve and round join or cap adds the points it is flattened into,
+    /// and once the budget is spent each is flattened into at most <see cref="RenderWork.DegradedSegments"/>.
+    /// </summary>
+    public RenderWork? Work { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a subpath whose stroke covers the whole scan converter's area is drawn as that area
     /// (<see cref="CoversArea"/>); on by default, off only to compare with the outlined stroke.
     /// </summary>
@@ -640,6 +646,8 @@ internal sealed class Stroker
                 return;
         }
 
+        Work?.AddPoints(n);
+
         for (int i = 1; i <= n; i++)
         {
             double t = (double)i / n;
@@ -682,6 +690,8 @@ internal sealed class Stroker
                 Cubic(middle, p123, p23, to, smoothEnd, depth + 1);
                 return;
         }
+
+        Work?.AddPoints(n);
 
         for (int i = 1; i <= n; i++)
         {
@@ -736,8 +746,12 @@ internal sealed class Stroker
         return depth < MaxSplits && extent > 4 * (Math.Max(width, height) + _curveReach) ? CurveCulling.Split : CurveCulling.None;
     }
 
-    private static int Segments(double squared) =>
-        double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, MaxSegments) : MaxSegments;
+    /// <summary>The segments a curve is flattened into: enough for the tolerance, at most <see cref="MaxSegments"/>, or <see cref="RenderWork.DegradedSegments"/> once the render's points are spent.</summary>
+    private int Segments(double squared)
+    {
+        int limit = Work?.SegmentLimit(MaxSegments) ?? MaxSegments;
+        return double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, limit) : limit;
+    }
 
     private static double Length(double x, double y) => Math.Sqrt((x * x) + (y * y));
 
@@ -1276,13 +1290,16 @@ internal sealed class Stroker
         double step = _arcStep;
         if (!double.IsNaN(step))
         {
-            n = step > 0 ? (int)Math.Clamp(Math.Ceiling(sweep / step), 1, MaxSegments) : MaxSegments;
+            int limit = Work?.SegmentLimit(MaxSegments) ?? MaxSegments;
+            n = step > 0 ? (int)Math.Clamp(Math.Ceiling(sweep / step), 1, limit) : limit;
         }
 
         if (n == 1 || (cull && n > CulledArcSegments && ArcMissesBitmap(center, from, sweep)))
         {
             return;
         }
+
+        Work?.AddPoints(n);
 
         double angle = -sweep / n;
         (double sin, double cos) = DeterministicMath.SinCos(angle);

@@ -20,4 +20,19 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
+  <ItemGroup Label="The shells' shared source (issue #851)">
+    <!--
+      The shell's framework-free sources name the shells' shared source (the common part of the controller, its host contract, the
+      form-field editor's description, the file, data and reading-mode flows), which the shell compiles into its assembly: so does
+      this one, with the shell's namespace imported for it as in the shell's project.
+    -->
+    <Compile Include="../../src/Broadside.Viewer/Shells/ViewerController.cs" Link="Shells/ViewerController.cs" />
+    <Compile Include="../../src/Broadside.Viewer/Shells/IViewerHost.cs" Link="Shells/IViewerHost.cs" />
+    <Compile Include="../../src/Broadside.Viewer/Shells/FieldEditor.cs" Link="Shells/FieldEditor.cs" />
+    <Compile Include="../../src/Broadside.Viewer/Shells/FileFlows.cs" Link="Shells/FileFlows.cs" />
+    <Compile Include="../../src/Broadside.Viewer/Shells/DataFlows.cs" Link="Shells/DataFlows.cs" />
+    <Compile Include="../../src/Broadside.Viewer/Shells/ReflowFlow.cs" Link="Shells/ReflowFlow.cs" />
+    <Using Include="Broadside.Viewer.Uno" />
+  </ItemGroup>
+
 </Project>

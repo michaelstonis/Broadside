@@ -284,7 +284,7 @@ public sealed partial class PdfDocument
     /// program is found, when the program lacks a glyph the content shows (6.2.11.8-1) or when its widths differ from the font's
     /// (6.2.11.5-1). Not converted: composite fonts without a program, device colour the output intent does not cover (6.2.4.3),
     /// annotations without appearance streams (6.3.3-1), PostScript XObjects (6.2.9-3), inline images (6.1.10-1), external streams
-    /// (6.1.7.1-3) and embedded files PDF/A-2 and PDF/A-4 cannot verify (6.8-5, ISO 19005-4 6.9-3).
+    /// (6.1.7.1-3) and embedded files that are not PDF/A themselves (6.8-5, ISO 19005-4 6.9-3).
     /// </para>
     /// <para>
     /// Level A (PDF/A-2a, PDF/A-3a, issue #650; ISO 19005-2 §6.7 and ISO 19005-3 §6.7): an untagged document is tagged first with

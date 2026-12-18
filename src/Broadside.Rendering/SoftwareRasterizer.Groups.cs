@@ -170,6 +170,7 @@ public sealed partial class SoftwareRasterizer
                 sameModel ? null : group.ColorSpace,
                 group.DefaultColorSpaces,
                 group.Conversion);
+            layer.OpacityIsShape = group.AlphaIsShape;
             // Both passes of a CMYK group: the first draws its patch meshes' black layers too, for the second to use.
             bool twoPasses = lastPass > firstPass;
             MeshTwins? outerTwins = twoPasses ? BeginTwins() : null;
@@ -228,6 +229,7 @@ public sealed partial class SoftwareRasterizer
             Backend child = _cellBackend ??= new Backend();
             child.UseGlyphsOf(this);
             child.Begin(_document!, _groundBitmap, Matrix.Identity, width, height, preview: false, _antiAliasing);
+            child.UseWork(_work);
             child._pixelModel = _pixelModel;
             try
             {
@@ -418,6 +420,7 @@ public sealed partial class SoftwareRasterizer
             _scan.Hook = layer.Knockout || layer.TracksAlpha || layer.TracksShape ? layer : null;
             _fillCompositor = _fillCompositor.WithKnockout(layer.Knockout);
             _strokeCompositor = _strokeCompositor.WithKnockout(layer.Knockout);
+            UseShape(stroke: false);
             SetTransform(in _ctm);
         }
 
@@ -437,6 +440,7 @@ public sealed partial class SoftwareRasterizer
             bool knockout = _layerDepth > 1 && _layers[_layerDepth - 2].Knockout;
             _fillCompositor = _fillCompositor.WithKnockout(knockout);
             _strokeCompositor = _strokeCompositor.WithKnockout(knockout);
+            UseShape(stroke: false);
             SetTransform(in _ctm);
         }
 
@@ -771,7 +775,7 @@ public sealed partial class SoftwareRasterizer
             {
                 if (_mask is null)
                 {
-                    Composite(row, x, count, coverage, coverage);
+                    Composite(row, x, count, coverage, Shape(coverage));
                     return;
                 }
 
@@ -781,10 +785,13 @@ public sealed partial class SoftwareRasterizer
                 {
                     int next = _mask.Run(row + _originY, x + _originX, end + _originX, out byte value) - _originX;
                     int masked = value == 255 ? coverage : Compositor.Divide255(coverage * value);
-                    Composite(row, x, next - x, masked, _maskIsShape ? masked : coverage);
+                    Composite(row, x, next - x, masked, Shape(_maskIsShape ? masked : coverage));
                     x = next;
                 }
             }
+
+            /// <summary>The group's shape over a run: scaled by its alpha constant when that is shape (§11.6.4.4, AIS at <c>Do</c>).</summary>
+            private int Shape(int coverage) => _layer.OpacityIsShape ? _layer.Compositor.Scale(coverage) : coverage;
 
             /// <summary>Composites a run whose opacity is <paramref name="coverage"/> and shape <paramref name="shapeCoverage"/>.</summary>
             private void Composite(int row, int x, int count, int coverage, int shapeCoverage)

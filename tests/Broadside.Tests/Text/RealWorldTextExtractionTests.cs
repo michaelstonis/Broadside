@@ -114,8 +114,9 @@ public sealed class RealWorldTextExtractionTests(ITestOutputHelper output)
 
         int nextWord = 0;
         int plainStart = 0;
-        foreach (TextLine line in lines)
+        for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
         {
+            TextLine line = lines[lineIndex];
             if (line.WordStart != nextWord || line.WordCount < 1 || line.PlainTextStart != plainStart)
             {
                 return $"line of words {line.WordStart}+{line.WordCount} at plain text {line.PlainTextStart}, expected word {nextWord} at {plainStart}";
@@ -127,13 +128,25 @@ public sealed class RealWorldTextExtractionTests(ITestOutputHelper output)
                 joined.Append(index == line.WordStart ? string.Empty : " ").Append(extractor.GetWordText(words[index]));
             }
 
+            // A line whose last word a soft hyphen divides is joined to the next (ISO 32000-2 §14.8.2.3): its plain text leaves the
+            // soft hyphen out, and the next line starts where it ends, with no line feed.
+            bool joinsNext = lineIndex + 1 < lines.Length && lines[lineIndex + 1].PlainTextStart == line.PlainTextStart + line.PlainTextLength;
+            if (joinsNext && joined.Length > 0 && joined[^1] == '\u00AD')
+            {
+                joined.Length--;
+            }
+            else if (joinsNext)
+            {
+                return $"line text '{extractor.GetLineText(line)}' runs into the next line with no soft hyphen";
+            }
+
             if (!extractor.GetLineText(line).SequenceEqual(joined.ToString()))
             {
                 return $"line text '{extractor.GetLineText(line)}' is not its words '{joined}'";
             }
 
             nextWord += line.WordCount;
-            plainStart += line.PlainTextLength + 1;
+            plainStart += line.PlainTextLength + (joinsNext ? 0 : 1);
         }
 
         return nextWord != words.Length || Math.Max(0, plainStart - 1) != plain.Length

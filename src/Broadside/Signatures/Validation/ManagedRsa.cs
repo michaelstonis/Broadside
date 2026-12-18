@@ -92,6 +92,47 @@ internal static class ManagedRsa
         return check.GetHashAndReset().AsSpan().SequenceEqual(hash);
     }
 
+    /// <summary>
+    /// Opens an RSASSA-PKCS1-v1_5 signature with the public key and reads the digest algorithm its <c>DigestInfo</c> names (RFC 8017
+    /// §9.2: <c>00 01 FF..FF 00 DigestInfo</c>, at least eight padding bytes). Nothing is verified: the caller verifies the signature
+    /// with the algorithm found.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.8.3.2 and §12.8.3.1, Table 260, footnote a: the PKCS #1 object of an <c>adbe.x509.rsa_sha1</c> signature
+    /// "contains an identifier that indicates which algorithm shall be used".
+    /// </remarks>
+    public static bool TryReadPkcs1DigestOid(byte[] modulus, byte[] exponent, ReadOnlySpan<byte> signature, out string digestOid)
+    {
+        digestOid = string.Empty;
+        if (!TryOpen(modulus, exponent, signature, modulus.Length, out byte[] encoded) || encoded.Length < 11 || encoded[0] != 0x00 || encoded[1] != 0x01)
+        {
+            return false;
+        }
+
+        int index = 2;
+        while (index < encoded.Length && encoded[index] == 0xFF)
+        {
+            index++;
+        }
+
+        if (index < 10 || index >= encoded.Length || encoded[index] != 0x00)
+        {
+            return false;
+        }
+
+        try
+        {
+            var reader = new AsnReader(encoded.AsMemory(index + 1), AsnEncodingRules.DER);
+            AsnReader info = reader.ReadSequence();
+            digestOid = info.ReadSequence().ReadObjectIdentifier();
+            return true;
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>RSAVP1 (RFC 8017 §5.2.2): the signature as an integer below the modulus, raised to the exponent, as <paramref name="length"/> bytes.</summary>
     private static bool TryOpen(byte[] modulus, byte[] exponent, ReadOnlySpan<byte> signature, int length, out byte[] encoded)
     {
