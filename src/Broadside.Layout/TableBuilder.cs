@@ -600,7 +600,7 @@ public readonly ref struct CellElement
     /// <remarks>CSS 2.1 §17.6; ISO 32000-2 §14.8.5.4.2 (<c>BorderThickness</c>, <c>BorderColor</c>, <c>BorderStyle</c>).</remarks>
     public CellElement Borders(CellBorders borders)
     {
-        Node.Borders = borders;
+        Node.Borders = _table!.Share(borders);
         return this;
     }
 

@@ -707,7 +707,7 @@ internal sealed partial class DocumentAssembler
             RowSpan = cell.RowSpan,
             Background = cell.Background,
             Padding = cell.Padding is { } padding ? new CellPadding(padding.ToPoints()) : null,
-            Borders = cell.Borders,
+            SharedBorders = cell.Borders,
             Scope = cell.Header && !headerRow ? TableHeaderScope.Row : TableHeaderScope.None,
         };
     }
