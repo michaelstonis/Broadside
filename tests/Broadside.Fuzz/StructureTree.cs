@@ -26,14 +26,16 @@ namespace Broadside.Fuzz;
 /// an input whose forms paint each other many times would otherwise spend ten times the default limit, more than a fuzzer's
 /// per-input timeout allows. Every extraction of one input runs under the same limit, so the reading-order and layout invariants
 /// compare like with like; form fan-out at the default limit is the business of the content and layout-detection targets.
+/// At 1 MiB a page of forms painted many times showed 650,000 glyphs per run, 3.2 s for the ten runs uninstrumented and past the
+/// timeout instrumented (fuzz run 50101753899, issue #1020); the work is linear in the budget, so the budget is 128 KiB.
 /// </para>
 /// </remarks>
 internal static class StructureTree
 {
     private const int MaxObjects = 256;
 
-    /// <summary>The nested content one content run of this target may execute: 1 MiB, far more than a tagged page's forms hold.</summary>
-    private const long NestedContentBudget = 1L << 20;
+    /// <summary>The nested content one content run of this target may execute: 128 KiB, far more than a tagged page's forms hold.</summary>
+    private const long NestedContentBudget = 1L << 17;
     private static readonly CosName Layout = new("Layout");
     private static readonly CosName TextAlign = new("TextAlign");
 
