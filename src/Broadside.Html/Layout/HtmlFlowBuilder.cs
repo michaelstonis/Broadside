@@ -996,14 +996,19 @@ internal sealed class HtmlFlowBuilder
         TableElement table = container.Table(builder =>
         {
             builder.Columns(widths);
-            foreach (HtmlElement row in header)
+            // A row span ends with its row group: the header rows, or the body and footer rows the layout keeps as one (HTML Standard
+            // §4.9.12); the layout refuses a span past them.
+            foreach ((HtmlElement row, int index) in header.Select(static (row, index) => (row, index)))
             {
-                Row(builder.Header(r => Cells(r, row, columnCount, depth)), row);
+                int limit = header.Count - index;
+                Row(builder.Header(r => Cells(r, row, columnCount, depth, limit)), row);
             }
 
-            foreach (HtmlElement row in body.Concat(footer))
+            List<HtmlElement> rest = [.. body, .. footer];
+            foreach ((HtmlElement row, int index) in rest.Select(static (row, index) => (row, index)))
             {
-                Row(builder.Row(r => Cells(r, row, columnCount, depth)), row);
+                int limit = rest.Count - index;
+                Row(builder.Row(r => Cells(r, row, columnCount, depth, limit)), row);
             }
         });
 
@@ -1172,7 +1177,7 @@ internal sealed class HtmlFlowBuilder
         }
     }
 
-    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth)
+    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth, int spanLimit)
     {
         int written = 0;
         foreach (HtmlElement cellElement in CellsOf(element))
@@ -1198,7 +1203,7 @@ internal sealed class HtmlFlowBuilder
                 _ = cell.ColumnSpan(colspan);
             }
 
-            int rowspan = Span(cellElement, "rowspan", 1000);
+            int rowspan = Span(cellElement, "rowspan", spanLimit);
             if (rowspan > 1)
             {
                 _ = cell.RowSpan(rowspan);
