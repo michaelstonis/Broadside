@@ -74,6 +74,18 @@ public sealed class HtmlConversionTests
     }
 
     [Fact]
+    public void A_row_span_past_its_row_group_ends_with_the_group()
+    {
+        // Found by the html fuzz target: a span past the last row, or out of the header rows, made the layout throw.
+        using PdfDocument document = Convert("""
+            <table><thead><tr><th rowspan=4>h</th></tr></thead>
+            <tr><td rowspan=3>a</td><td>b</td></tr><tr><td>c</td></tr></table>
+            """);
+
+        Assert.Contains("c", TextOf(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Table_cells_span_columns_and_rows_and_header_rows_repeat()
     {
         string rows = string.Concat(Enumerable.Range(1, 80).Select(n => $"<tr><td>r{n}</td><td>v</td><td>w</td></tr>"));
