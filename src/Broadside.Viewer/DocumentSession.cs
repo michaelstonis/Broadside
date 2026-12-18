@@ -831,10 +831,12 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
         Interlocked.Increment(ref _edits); // nor a paused extraction (issue #546)
         if (_reads is not { } reads)
         {
+            ForgetPendingBuilds();
             return EditScope.None;
         }
 
         reads.BeginEdit();
+        ForgetPendingBuilds(); // once the reads have stopped: a list read before the edit may still wait to be handed over
         return new EditScope(reads.EndEdit);
     }
 
@@ -1347,7 +1349,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
     /// <summary>
     /// Gets or sets whether display lists draw Redact annotations as they will look once applied (<see cref="ContentOptions.RedactionPreview"/>);
     /// set by <see cref="RedactionSession.IsPreviewing"/>, which then redraws the annotation tiles. A change stops the paused list builds
-    /// and the lists kept for an optional-content state, as an edit does.
+    /// and the lists kept for an optional-content state, as an edit does, and no new request joins a build under way.
     /// </summary>
     internal bool RedactionPreview
     {
@@ -1361,6 +1363,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
 
             _redactionPreview = value;
             DropSlicedBuilds(-1);
+            ForgetPendingBuilds();
             Interlocked.Increment(ref _edits);
         }
     }
@@ -1388,8 +1391,7 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
             ObjectDisposedException.ThrowIf(_closed, this);
             if (!_slicedBuilds.TryGetValue(key, out build))
             {
-                build = page.BeginDisplayList(layers, _intent, new ContentOptions().WithCancellation(_closing.Token).WithOptionalContentState(_optionalContentState)
-                    .WithRedactionPreview(_redactionPreview));
+                build = page.BeginDisplayList(layers, _intent, ListOptions(_closing.Token));
                 if (!build.IsCompleted)
                 {
                     while (_slicedBuilds.Count >= MaxSlicedBuilds && _slicedOrder.Count > 0)
@@ -1505,6 +1507,19 @@ public sealed class DocumentSession : IDisposable, IAsyncDisposable
             {
                 build.Dispose();
             }
+        }
+    }
+
+    /// <summary>
+    /// Keeps new requests from joining the builds under way, whose lists show what the document or the options were: the builds finish
+    /// for whoever waits on them. A build stays joinable until its own thread has removed it, shortly after its list was handed over,
+    /// so even a request made after the old list arrived could join it otherwise.
+    /// </summary>
+    private void ForgetPendingBuilds()
+    {
+        lock (_gate)
+        {
+            _builds.Clear();
         }
     }
 
