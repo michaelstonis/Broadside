@@ -105,6 +105,8 @@ internal sealed class DisplayListEntry(CosOwner owner, long epoch, DisplayList l
 /// <param name="MaxOperands">The content limit on operands.</param>
 /// <param name="MaxSaveDepth">The content limit on the graphics state stack.</param>
 /// <param name="MaxNestingDepth">The content limit on nested streams.</param>
+/// <param name="MaxNestedContentLength">The content limit on the nested content one run executes: a list built under a lower limit may
+/// lack streams a higher one runs, so lists built under different limits are kept apart.</param>
 /// <param name="TransientFieldAppearances">Whether widgets without an appearance were drawn with a display-only one.</param>
 /// <param name="RedactionPreview">Whether Redact annotations were drawn as they will look once applied.</param>
 internal readonly record struct DisplayListKey(
@@ -114,5 +116,28 @@ internal readonly record struct DisplayListKey(
     int MaxOperands,
     int MaxSaveDepth,
     int MaxNestingDepth,
+    long MaxNestedContentLength,
     bool TransientFieldAppearances = false,
-    bool RedactionPreview = false);
+    bool RedactionPreview = false)
+{
+    /// <summary>
+    /// Compares field by field, the page first. A viewer looks its list up for every tile it draws, and the equality the compiler writes
+    /// for a record goes through a default comparer for each field.
+    /// </summary>
+    /// <param name="other">The other key.</param>
+    /// <returns>Whether both name the same list.</returns>
+    public bool Equals(DisplayListKey other) =>
+        ReferenceEquals(Page, other.Page)
+        && Layers == other.Layers
+        && Intent == other.Intent
+        && MaxOperands == other.MaxOperands
+        && MaxSaveDepth == other.MaxSaveDepth
+        && MaxNestingDepth == other.MaxNestingDepth
+        && MaxNestedContentLength == other.MaxNestedContentLength
+        && TransientFieldAppearances == other.TransientFieldAppearances
+        && RedactionPreview == other.RedactionPreview;
+
+    /// <summary>Hashes what tells a document's kept lists apart in practice; the limits, nearly always the defaults, are only compared.</summary>
+    /// <returns>The hash code.</returns>
+    public override int GetHashCode() => (((RuntimeHelpers.GetHashCode(Page) * 397) ^ (int)Layers) * 397) ^ (int)Intent;
+}

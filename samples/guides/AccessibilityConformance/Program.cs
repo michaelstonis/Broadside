@@ -16,6 +16,7 @@ WriteArchivalFile();
 AttachAnInvoice();
 ConvertToPdfA();
 ValidatePdfA();
+WritePdfX();
 Sample.Finish();
 
 static void WriteAccessibleReport()
@@ -215,9 +216,40 @@ static void ValidatePdfA()
     Sample.Expect(validation.IsClaimed && validation.IsConformant, $"the converted file validates as PDF/A-2b: {string.Join("; ", validation.Violations.Select(v => v.Rule))}");
 }
 
-// What a PDF/A or PDF/UA save reports when the file does not conform.
+static void WritePdfX()
+{
+    #region pdfx-write
+    using PdfDocument document = PdfDocument.Create();
+    document.Properties.Title = "Spring catalog";
+    PdfPage page = document.Pages[0];
+    page.TrimBox = new PdfRectangle(36, 36, 576, 756); // the finished size; printers want a trim (or art) box on every page
+    page.BleedBox = new PdfRectangle(27, 27, 585, 765);
+    using (PdfCanvas canvas = page.CreateCanvas())
+    {
+        canvas.SetFillColor(PdfColor.FromCmyk(0, 0.6f, 1, 0)); // PDF/X-1a: CMYK, gray and spot colour only
+        canvas.Rectangle(27, 600, 558, 165);
+        canvas.Fill();
+    }
+
+    // A registered printing condition needs no profile for PDF/X-1a; PDF/X-4 always needs the press's ICC output profile
+    // (DestinationProfile = File.ReadAllBytes("press.icc")).
+    var press = new PdfXOutputIntent { OutputConditionIdentifier = "FOGRA39", OutputCondition = "Coated FOGRA39" };
+    document.Save("catalog-pdfx1a.pdf", new PdfSaveOptions().WithPdfXConformance(PdfXConformance.PdfX1a2003, press));
+
+    using PdfDocument printed = PdfDocument.Open("catalog-pdfx1a.pdf");
+    PdfXValidation validation = printed.ValidatePdfX(); // the level the file claims (GTS_PDFXVersion)
+    foreach (PdfXRuleViolation violation in validation.Violations)
+    {
+        Console.WriteLine($"Rule {violation.Rule}: {violation.Message}");
+    }
+    #endregion
+
+    Sample.Expect(!Problems(document).Any() && validation.IsClaimed && validation.IsConformant, $"a PDF/X-1a file: {string.Join("; ", Problems(document).Concat(validation.Violations.Select(v => v.Rule)))}");
+}
+
+// What a PDF/A, PDF/UA or PDF/X save reports when the file does not conform.
 static IEnumerable<string> Problems(PdfDocument document) =>
-    document.Diagnostics.Where(d => d.Code is "PdfANonConformant" or "PdfUANonConformant" or "PdfUANotIdentified" or "InvoiceNotPdfA3").Select(d => d.Message);
+    document.Diagnostics.Where(d => d.Code is "PdfANonConformant" or "PdfUANonConformant" or "PdfUANotIdentified" or "InvoiceNotPdfA3" or "PdfXNonConformant" or "PdfXNotIdentified").Select(d => d.Message);
 
 // A small chart image for the report.
 static Broadside.Images.PdfImage Chart(PdfDocument document) => document.CreateImage(

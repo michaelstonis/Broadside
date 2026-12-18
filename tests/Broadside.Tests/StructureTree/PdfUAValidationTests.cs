@@ -14,11 +14,15 @@ public sealed class PdfUAValidationTests
 {
     private const string Catalog = "/Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> /Metadata 7 0 R";
 
-    /// <summary>The ISO 14289-1 clauses issue #527 still has to cover.</summary>
-    private static readonly string[] Issue527PdfUA1 = ["7.1", "7.2", "7.7", "7.10", "7.11", "7.12", "7.13", "7.14", "7.16", "7.17", "7.18", "7.19", "7.20", "7.21"];
+    /// <summary>
+    /// The Matterhorn conditions left after issue #527: Ruby and Warichu nesting (issue #528), annotations of an undefined
+    /// subtype, a printer's mark's appearance stream, a composite font's Supplement, glyphs missing from a font program and the
+    /// cmap subtables of a TrueType program.
+    /// </summary>
+    private static readonly string[] Issue527PdfUA1 = ["09-007", "09-008", "28-006", "28-018", "31-003", "31-011", "31-017", "31-018", "31-025", "31-026"];
 
-    /// <summary>The ISO 14289-2 clauses issue #527 still has to cover.</summary>
-    private static readonly string[] Issue527PdfUA2 = ["8.2", "8.4", "8.5", "8.6", "8.7", "8.8", "8.9", "8.10", "8.12", "8.13", "8.14"];
+    /// <summary>The ISO 14289-2 clauses not checked in full after issue #527.</summary>
+    private static readonly string[] Issue527PdfUA2 = ["8.2", "8.4", "8.6", "8.9", "8.10"];
 
     [Fact]
     public void A_document_that_meets_every_rule_checked_and_claims_PDF_UA_1_validates_with_no_violations()
@@ -286,12 +290,7 @@ public sealed class PdfUAValidationTests
         PdfUAValidation part2 = document.ValidatePdfUA(PdfUAConformance.PdfUA2);
 
         Assert.Equal(MatterhornProtocol.NotChecked, part1.RulesNotChecked);
-        Assert.Equal(43, part1.RulesNotChecked.Count);
-        Assert.All(part1.RulesNotChecked, index =>
-        {
-            string clause = MatterhornProtocol.Conditions.Single(condition => condition.Index == index).Clause;
-            Assert.Contains(Issue527PdfUA1, issue => clause == issue || clause.StartsWith(issue + ".", StringComparison.Ordinal));
-        });
+        Assert.Equal(Issue527PdfUA1, part1.RulesNotChecked);
         Assert.Equal(Issue527PdfUA2, part2.RulesNotChecked);
         Assert.Equal(MatterhornProtocol.Human, part1.MachineUncheckable);
         Assert.Contains("13-008", part1.MachineUncheckable);
@@ -310,7 +309,7 @@ public sealed class PdfUAValidationTests
         HashSet<string> machine = [.. conditions.Where(condition => condition.How == MatterhornProtocol.How.Machine).Select(condition => condition.Index)];
         Assert.Subset(machine, MatterhornProtocol.Checked.ToHashSet());
         Assert.Subset(machine, MatterhornProtocol.CheckpointOfRule.Values.OfType<string>().ToHashSet());
-        Assert.Contains("11-001", MatterhornProtocol.NotChecked);
+        Assert.Contains("31-011", MatterhornProtocol.NotChecked);
     }
 
     /// <summary>

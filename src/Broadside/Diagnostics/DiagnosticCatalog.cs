@@ -69,6 +69,7 @@ public static class DiagnosticCatalog
             .. RedactionDiagnostics.Codes,
             .. SvgDiagnostics.Codes,
             .. TextEditDiagnostics.Codes,
+            .. DocxDiagnostics.Codes,
             .. WebFontDiagnostics.Codes,
         ];
 

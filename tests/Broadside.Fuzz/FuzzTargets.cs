@@ -41,8 +41,12 @@ internal static class FuzzTargets
         ["woff2"] = "*.woff2",
     };
 
-    /// <summary>The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format (Markdown, issue #645).</summary>
-    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "html", "css" };
+    /// <summary>
+    /// The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format
+    /// (Markdown, issue #645; rich text XHTML, issue #532; DOCX packages and documents, issue #655; HTML and CSS, issue #635) or
+    /// holds what the seeds do (ICC profiles with DToB and BToD tags, issue #522).
+    /// </summary>
+    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "icc-profile", "rich-text", "docx-package", "docx-document", "html", "css" };
 
     /// <summary>The corpus files that seed <paramref name="target"/>: every PDF file, then the files of its own format.</summary>
     public static string[] SeedFiles(string target)
@@ -73,7 +77,7 @@ internal static class FuzzTargets
         ["filter-asciihex"] = data => Filter(new AsciiHexDecodeFilter(), data, parameters: null, maxRatio: 1),
         ["filter-ascii85"] = data => Filter(new Ascii85DecodeFilter(), data, parameters: null, maxRatio: 4),
         ["filter-lzw"] = Lzw,
-        ["filter-flate"] = data => Filter(new FlateDecodeFilter(), data, parameters: null, maxRatio: 1100),
+        ["filter-flate"] = Flate,
         ["filter-runlength"] = data => Filter(new RunLengthDecodeFilter(), data, parameters: null, maxRatio: 128),
         ["filter-predictor"] = PredictorTarget,
         ["filter-sliced"] = SlicedChainTarget.Target,
@@ -105,6 +109,7 @@ internal static class FuzzTargets
         ["woff2"] = WebFontTargets.Woff2,
         ["fdf-import"] = FormDataTarget.Fdf,
         ["xfdf-import"] = FormDataTarget.Xfdf,
+        ["rich-text"] = RichTextTarget.Target,
         ["xfa-datasets"] = XfaDatasetsTarget.Target,
         ["hocr"] = OcrTarget.Hocr,
         ["alto"] = OcrTarget.Alto,
@@ -112,6 +117,7 @@ internal static class FuzzTargets
         ["structure-tree"] = StructureTree.Target,
         ["layout-detection"] = LayoutDetectionTarget.Target,
         ["table-detection"] = TableDetectionTarget.Target,
+        ["office-export"] = OfficeExportTarget.Target,
         ["figure-detection"] = FigureDetectionTarget.Target,
         ["function-type4"] = FunctionType4,
         ["function-sampled"] = FunctionSampled,
@@ -156,7 +162,10 @@ internal static class FuzzTargets
         ["cms"] = SignatureValidationTarget.Cms,
         ["ocsp-response"] = SignatureValidationTarget.OcspResponse,
         ["crl"] = SignatureValidationTarget.Crl,
+        ["eddsa-verify"] = EdDsaTarget.Target,
         ["markdown"] = MarkdownTarget.Target,
+        ["docx-package"] = DocxTargets.Package,
+        ["docx-document"] = DocxTargets.Document,
         ["hyphenation-patterns"] = HyphenationTarget.Patterns,
         ["hyphenation-compiled"] = HyphenationTarget.Compiled,
         ["tsl-parse"] = TrustedListTarget.Target,
@@ -276,6 +285,45 @@ internal static class FuzzTargets
 
         _ = ActionWalker.Walk(document);
         Annotations(document);
+        AssociatedFiles(document);
+    }
+
+    /// <summary>
+    /// Every associated file and object-level metadata stream, from the known locations and then from every object (issue #617):
+    /// each read twice must give the same files, and a deep walk finds at least what a shallow one does.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.3.2, §14.13.</remarks>
+    private static void AssociatedFiles(PdfDocument document)
+    {
+        foreach (bool deep in (ReadOnlySpan<bool>)[false, true])
+        {
+            PdfAssociatedFile[] files = [.. document.EnumerateAssociatedFiles(deep)];
+            if (files.Length != document.EnumerateAssociatedFiles(deep).Count())
+            {
+                throw new InvalidOperationException("Two walks for associated files found different numbers of them.");
+            }
+
+            foreach (PdfAssociatedFile file in files)
+            {
+                PdfFileSpecification specification = file.File;
+                _ = (file.Location, file.PageIndex, file.PropertyName, specification.FileName, specification.SafeFileName, specification.Description);
+                _ = (specification.Relationship, specification.IsUrl, specification.IsVolatile, specification.AssociatedFiles.Count);
+                if (specification.EmbeddedFile is { } embedded)
+                {
+                    _ = (embedded.MediaType, embedded.Parameters, embedded.Decode().Length, embedded.VerifyCheckSum());
+                }
+            }
+
+            foreach (PdfObjectMetadata metadata in document.EnumerateObjectMetadata(deep))
+            {
+                _ = (metadata.Location, metadata.PageIndex, metadata.Packet?.Properties.Count);
+            }
+        }
+
+        if (document.EnumerateAssociatedFiles(deep: true).Count() < document.EnumerateAssociatedFiles().Count())
+        {
+            throw new InvalidOperationException("The deep walk for associated files found fewer than the shallow one.");
+        }
     }
 
     /// <summary>
@@ -1191,6 +1239,35 @@ internal static class FuzzTargets
     /// bytes per input byte (plus one group), the most any encoding of that filter can expand.
     /// </summary>
     /// <remarks>ISO 32000-2 §7.4.2 to §7.4.5.</remarks>
+    /// <summary>
+    /// FlateDecode, as <see cref="Filter"/>, and again as an inflation in slices of one chunk (issue #566), which must write the same
+    /// bytes (issue #617: the sliced inflation is part of the filter the target owns).
+    /// </summary>
+    /// <remarks>ISO 32000-2 §7.4.4.1; RFC 1950, RFC 1951.</remarks>
+    private static void Flate(ReadOnlySpan<byte> data)
+    {
+        byte[] encoded = data.ToArray();
+        var whole = new ArrayBufferWriter<byte>();
+        new FlateDecodeFilter().Decode(encoded, whole, new FilterContext());
+        if (whole.WrittenCount > (data.Length * 1100L) + 8)
+        {
+            throw new InvalidOperationException($"FlateDecode decoded {data.Length} bytes to {whole.WrittenCount}, more than the encoding allows.");
+        }
+
+        var sliced = new ArrayBufferWriter<byte>();
+        using (FlateDecodeFilter.Inflation inflation = FlateDecodeFilter.BeginInflate(encoded, new FilterContext()))
+        {
+            while (!inflation.Continue(sliced, deadline: 0))
+            {
+            }
+        }
+
+        if (!whole.WrittenSpan.SequenceEqual(sliced.WrittenSpan))
+        {
+            throw new InvalidOperationException($"The sliced inflation wrote {sliced.WrittenCount} bytes where the one-step decode wrote {whole.WrittenCount}.");
+        }
+    }
+
     private static void Filter(IStreamFilter filter, ReadOnlySpan<byte> data, CosDictionary? parameters, long maxRatio)
     {
         var output = new ArrayBufferWriter<byte>();
@@ -1442,9 +1519,10 @@ internal static class FuzzTargets
     /// <summary>
     /// Decodes the input as linearization hint data: byte 0 gives the page count (1 to 16), bytes 1 and 2 the position of the shared
     /// object table, the rest is the hint stream. Decoding either fails with a reason or yields one entry per page, groups of at
-    /// least one object, and never throws.
+    /// least one object, and never throws; the optional tables, read at positions taken from the data, are bounded by the file
+    /// and the pages and never change whether the required tables decode.
     /// </summary>
-    /// <remarks>ISO 32000-2 F.4.1 to F.4.3.</remarks>
+    /// <remarks>ISO 32000-2 F.4.1 to F.4.7.</remarks>
     private static void HintTables(ReadOnlySpan<byte> data)
     {
         if (data.Length < 4)
@@ -1470,6 +1548,31 @@ internal static class FuzzTargets
                 || decoded.Pages.Any(page => page.ObjectCount < 0 || page.Length < 0)))
         {
             throw new InvalidOperationException("Decoded hint tables are inconsistent with the layout.");
+        }
+
+        // The optional tables (F.4.4 to F.4.7), each at a position taken from the data after the shared object table's, so the
+        // seeds stay valid: decoding them never throws and never drops the required tables.
+        Span<long> at = stackalloc long[11];
+        for (int index = 1; index < at.Length; index++)
+        {
+            at[index] = (shared + (index * 11) + (hints.Length > index ? hints[index] : 0)) % Math.Max(1, hints.Length);
+        }
+
+        var positions = new HintTablePositions(shared, at[1], at[2], at[3], at[4], at[5], at[6], at[7], at[8], at[9], at[10]);
+        PdfLinearizationHints.UseOptionalTables();
+        var warnings = new List<string>();
+        PdfLinearizationHints? all = HintTableReader.Parse(hints, positions, layout, out string? allError, warnings);
+        if ((all is null) != (decoded is null) || allError != error)
+        {
+            throw new InvalidOperationException("The optional hint tables changed whether the required tables decode.");
+        }
+
+        if (all is not null
+            && (all.OptionalGroups().Any(group => group.ObjectCount < 1 || group.Length < group.ObjectCount || group.Offset + group.Length > layout.FileLength)
+                || (all.Thumbnails?.Thumbnails.Any(thumbnail => thumbnail.PageIndex >= pages) ?? false)
+                || (all.InteractiveForm?.SharedObjects.Any(identifier => identifier >= all.SharedObjects.Count) ?? false)))
+        {
+            throw new InvalidOperationException("Decoded optional hint tables are inconsistent with the layout.");
         }
     }
 

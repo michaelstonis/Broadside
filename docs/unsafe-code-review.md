@@ -35,12 +35,12 @@ finds what a hostile input does; this review argues, line by line, what it canno
 | P3 | `Predictor.Run.Begin` | With empty predicted data the row buffers were sized from `Columns` alone: two rentals of up to the decoded-length limit (1 GiB by default) from a 20-byte stream | hostile file | **Fixed**: empty data has no rows and rents nothing |
 | P4 | `StandardSecurityHandler.HashRevision6` | The revision 6 hash buffers (64 copies of the password, and AES output derived from it) went back to the shared pool unclear; they were also rented before a call that can throw | any AES-256 file opened or saved with a password | **Fixed**: both are returned with `clearArray: true`, the stack key is zeroed, and the rentals follow the cipher's creation |
 | P5 | `ObjectEncryptor.EncryptCbc` | The plaintext of a stream being encrypted went back to the pool unclear | saving an encrypted document | **Fixed**: cleared before it is returned |
-| P6 | `CosParser.ParseLiteralString`, `ContentInterpreter.SetDash`, `Jbig2SegmentList.Parse`, `WicCodec` (Direct2D), `Paragraph` (Layout) | A rented array is not returned when the code between rent and return throws (strict mode, or out of memory) | strict mode with a malformed string, dash array or JBIG2 header | **Listed**: the array falls to the garbage collector; a performance cost only, no safety issue |
-| R1 | Direct2D and CoreGraphics `ImageReducer.Upright` | The horizontal pass rents `outWidth × (channels + 1) × source height` doubles with no limit (about 10 GB for a 4096 × 65536 RGB image drawn into a 4096 × 1 strip); a larger product overflows `int` and throws. Skia and Android already band this pass (issue #432) | hostile file rendered on those backends | **Listed** (advisory, follow-up): port the banded pass; managed and bounds-checked, so denial of service only |
-| R2 | Direct2D, CoreGraphics, Android mesh and radial shading textures | When one side of the texture is under a pixel, the other side is not limited: a shading `BBox [0 0 5e8 1e-6]` asks for a texture of about 2 GB | hostile file, after the raster cache declines the shading | **Listed** (advisory, follow-up): clamp each side to the device's largest bitmap and the area to `MeshRasterizer.MaxPixels`; denial of service only |
-| R3 | `ColorantPlanes` (software rasterizer, overprint preview) | Each distinct Separation or DeviceN colorant adds one page-sized plane for the rest of the render, with no limit | hostile file, only with `RenderOptions.OverprintPreview` | **Listed** (advisory, follow-up): cap the spot planes and paint further spots through their process equivalent with a diagnostic |
+| P6 | `CosParser.ParseLiteralString`, `ContentInterpreter.SetDash`, `Jbig2SegmentList.Parse`, `WicCodec` (Direct2D), `Paragraph` (Layout) | A rented array is not returned when the code between rent and return throws (strict mode, or out of memory) | strict mode with a malformed string, dash array or JBIG2 header | **Fixed** (issue #617): each rental is returned in a `finally` (or a `catch` that rethrows) on every path |
+| R1 | Direct2D and CoreGraphics `ImageReducer.Upright` | The horizontal pass rents `outWidth × (channels + 1) × source height` doubles with no limit (about 10 GB for a 4096 × 65536 RGB image drawn into a 4096 × 1 strip); a larger product overflows `int` and throws. Skia and Android already band this pass (issue #432) | hostile file rendered on those backends | **Fixed** (issue #617): both backends use the banded pass, and on all four the pass refuses (and the backend samples the image itself) when one output row would span more than `MaxPixels × 5` doubles. Tests `ResourceLimitTests` (CoreGraphics, Direct2D), `SkiaImageReducerLimitTests` |
+| R2 | Direct2D, CoreGraphics, Android mesh and radial shading textures | When one side of the texture is under a pixel, the other side is not limited: a shading `BBox [0 0 5e8 1e-6]` asks for a texture of about 2 GB | hostile file, after the raster cache declines the shading | **Fixed** (issue #617): `MeshRasterizer.TextureScale` limits each side to `MaxTextureSide` (8,192) and the area to `MaxPixels` on all three backends. Tests `ResourceLimitTests` (CoreGraphics, Direct2D) |
+| R3 | `ColorantPlanes` (software rasterizer, overprint preview) | Each distinct Separation or DeviceN colorant adds one page-sized plane for the rest of the render, with no limit | hostile file, only with `RenderOptions.OverprintPreview` | **Fixed** (issue #617): at most `ColorantPlanes.MaxSpots` (32) spot planes; further spots paint their process equivalent, and `OverprintSpotLimitExceeded` is reported once per render. Tests `OverprintSpotLimitTests` |
 | V1 | WPF viewer `FrameRenderer.CreateImage` | `BitmapSource.Create` was told the buffer holds `Stride × Height` bytes; a tile over caller memory (a third-party `IRemoteTileRenderer`) with a padded stride only holds `(Height − 1) × Stride + Width × 4`, so WIC could read past the pinned buffer | an application's remote renderer, not a document | **Fixed**: such a buffer is packed to `Width × 4` rows first |
-| R4 | `ImageSource`, `MaskSource` (software rasterizer) | A conversion that throws partway leaves the previous cache key valid over a partly overwritten buffer | a converter or ICC evaluation that throws | **Listed** (low): invalidate the key before converting |
+| R4 | `ImageSource`, `MaskSource` (software rasterizer) | A conversion that throws partway leaves the previous cache key valid over a partly overwritten buffer | a converter or ICC evaluation that throws | **Fixed** (issue #617): the key is cleared before converting, so a failed conversion is converted again next time. Tests `ImageSourceFailureTests` |
 
 Hardening notes without a current bug: in the Blazor viewer, a throw between a browser decode and its release leaves the decoded
 samples in the JavaScript decode map until the page goes, and a short decode result would leave stale pool bytes at the end of the
@@ -121,7 +121,7 @@ command list, the Unicode line breaker) and every variable `stackalloc` of color
 | `Filters/Predictor.cs` | two rows | `Run.Release` (idempotent) from every exit | the decoded-length limit; the data (P3) | ok after fix |
 | `Filters/CcittFaxDecodeFilter.cs`, `Ccitt/MmrDecoder.cs` | changing-element arrays, row bytes | `finally` | `Columns` within the decoded-length limit; the caller's bitmap | ok |
 | `Filters/DctDecodeFilter.cs`, `Dct/JpegComponent.cs`, `Dct/JpegEncoder.cs` | pooled decoder, coefficient planes, strips | `finally` through `JpegDecoder.Return` and `JpegFrame.Reset`; `finally` | coefficients within the decoded-length limit; JPEG dimensions | ok |
-| `Filters/Jbig2/*` (statistics, refinement, region buffers, halftone planes, segment list) | contexts, bitmaps, segments | `Dispose`, `using`, `finally` | region and symbol limits, `Array.MaxLength` | ok (the segment list leaks to the GC if strict-mode parsing throws, P6) |
+| `Filters/Jbig2/*` (statistics, refinement, region buffers, halftone planes, segment list) | contexts, bitmaps, segments | `Dispose`, `using`, `finally` | region and symbol limits, `Array.MaxLength` | ok (P6, fixed) |
 | `Filters/Jpx/*` (block job, joined tile parts, tile buffers, planes, wavelet lines, code-block state) | bytes, ints, floats, segments | `EndTile`, `Dispose` (idempotent), `finally`; old arrays on growth | tile samples within `MaxPixels` and `Array.MaxLength` (U2); code blocks within `MaxBlockSamples` | ok after fix |
 | `Forms/PdfDefaultAppearance.cs` | two buffers of the DA length | `finally` | the DA string | ok |
 | `Security/StandardSecurityHandler.cs` `HashRevision6` | two buffers of `(password + 64 + U) × 64` | `finally`, now cleared (P4) | password ≤ 127 bytes | ok after fix |
@@ -131,12 +131,12 @@ command list, the Unicode line breaker) and every variable `stackalloc` of color
 | `Images/Png/PngReader.cs`, `PngImage.cs` | IDAT, profile chunk, rows, planes | `finally`; `Dispose` | IDAT and rows within `Array.MaxLength`; pixels within the limit; profile within `MaxProfileLength` | ok |
 | `Images/ImageReducer.cs` | rows | `finally` | source geometry | ok |
 | `Signatures/Validation/SignatureValidator.cs` | gap and digest windows | `finally` | `Contents` length + 4,098; 64 KiB | ok |
-| `Objects/CosParser.cs` | literal string output | after use, not in `finally` | the token | ok (P6) |
+| `Objects/CosParser.cs` | literal string output | `finally` | the token | ok (P6, fixed) |
 | `VisibilityProgram.cs` | evaluation stack | `finally` | program size | ok |
 | `Content/PathBuilder.cs`, `OperandArena.cs` | verbs, points, operands | `Trim`, growth | content length; operand limit | ok |
 | `Content/ClipArena.cs` | nodes, verbs, points | outgrown arrays at `Reset` (P2) | content length | ok after fix |
 | `Content/ContentInterpreter` graphics state stack | states | outgrown stacks at `Release` (P1), cleared | `MaxSaveDepth` (4,096) | ok after fix |
-| `Content/ContentInterpreter.State.cs` `SetDash` | dash values over 32 | after use, not in `finally` | operand limit | ok (P6) |
+| `Content/ContentInterpreter.State.cs` `SetDash` | dash values over 32 | `finally` | operand limit | ok (P6, fixed) |
 | `Parsing/FileHeader.cs`, `FileScan.cs` | 64 KiB windows | `finally` | constants; reads sliced to what was read | ok |
 | `Fonts/OpenType/OpenTypeShaper.cs`, `GlyphBuffer.cs` | joining forms, glyph buffer | `finally`; old buffer on growth | glyph count | ok |
 | `Fonts/TrueType/TrueTypeFontProgram.Glyphs.cs` | glyph loader arrays | `Dispose` in `finally` | `MaxComponentsPerGlyph`; 65,535 points | ok |
@@ -147,20 +147,20 @@ command list, the Unicode line breaker) and every variable `stackalloc` of color
 | Site | Rented | Returned | Size bound | Verdict |
 |---|---|---|---|---|
 | `Broadside.Rendering/Pooled.cs` and its owners (color filter, image footprints, groups, patches, meshes, soft masks, tiling, overprint) | grow-only field buffers | the owner's `Dispose`; the field reset to empty, so never returned twice | render and area sizes; `MaxPatchTriangles` | ok (each buffer filled or cleared before it is read) |
-| `ColorantPlanes.cs` | one plane per colorant | `Dispose` | the render size per plane; the plane count is not limited (R3) | listed |
+| `ColorantPlanes.cs` | one plane per colorant | `Dispose` | the render size per plane; at most `MaxSpots` spot planes (R3) | ok (R3, fixed) |
 | `MeshLayer.cs`, `GroupLayer.cs` | pixels, twin, alpha, shape | `Dispose`; ownership moves by swapping fields | `checked(w × h)` | ok |
-| `ImageSource.cs`, `MaskSource.cs` | samples, masks, counts | `Dispose`; `finally` | image limits | ok (R4) |
+| `ImageSource.cs`, `MaskSource.cs` | samples, masks, counts | `Dispose`; `finally` | image limits | ok (R4, fixed) |
 | `Bitmap.cs` | pixels | `Dispose` | `w × h × 4 ≤ Array.MaxLength` | ok (`Pixels` exposes only the requested length) |
 | `BitmapJpegEncoder.cs`, `PngEncoder.cs`, `PdfImageRenderingExtensions.cs` | rows and planes | `finally` | JPEG and image limits | ok |
 | `GlyphCache.cs`, `RasterClip.cs`, `ScanlineRasterizer.cs` | glyph scratch and arena, clip masks, cells | `Dispose`, free list, growth | glyph masks ≤ 512; the clip box; cell counts | ok (clip masks fully written) |
 | Backend `ImageConverter.cs` (Direct2D, CoreGraphics, Android, Skia, WebGL) | pixels, rows, floats | `finally` (WebGL: the texture cache's `finally`) | `w × h × 4 ≤ Array.MaxLength` | ok (every row written; native code receives exact spans) |
 | Backend `ImageReducer.cs` output | reduced pixels | `finally` | `MaxPixels` (2^22) × channels | ok |
-| Direct2D and CoreGraphics `ImageReducer.cs` horizontal pass | `outWidth × (channels + 1) × source height` doubles | `finally` | not limited (R1) | listed |
+| Direct2D and CoreGraphics `ImageReducer.cs` horizontal pass | `outWidth × (channels + 1) × source height` doubles | `finally` | banded; one output row of at most `MaxPixels × 5` doubles (R1) | ok (R1, fixed) |
 | Skia and Android `ImageReducer.cs` horizontal pass | banded | `finally` | `stride × span` | ok |
 | Skia `SkiaImageDecoder.cs` band, `SkiaBackend.Transparency.cs` values | band, mask values | `finally` | `4 × 65,535 × 16`; `MaxRasterPixels` | ok |
-| Direct2D `WicCodec.cs` | planes, pixels | `finally` | JPEG ≤ 65,535 a side; `checked` | ok (P6 on an overflow) |
+| Direct2D `WicCodec.cs` | planes, pixels | `finally` | JPEG ≤ 65,535 a side; `checked` | ok (P6, fixed) |
 | WebGL `Recorder.cs`, `WebGLBackend.cs` | read-back pixels | `finally` | the viewport and target | ok |
-| Layout `Paragraph.cs`, `UnicodeBidi.cs`, `UnicodeLineBreaker.cs`, `Seams.cs` | levels, classes, breaks | `finally` | application text | ok (P6 in `Paragraph`) |
+| Layout `Paragraph.cs`, `UnicodeBidi.cs`, `UnicodeLineBreaker.cs`, `Seams.cs` | levels, classes, breaks | `finally` | application text | ok (P6 in `Paragraph`, fixed) |
 
 ## Viewers
 
@@ -187,5 +187,5 @@ exactly `Stride × Height` and whose size the tile scheduler's memory budget (`T
 Unsafe constructs: 44 rows in the core (about 450 call sites, identical patterns grouped) and 37 in rendering, layout and the
 backends (the 218 Direct2D vtable calls as one row), and 15 sites in the viewers. Pooled buffers: 54 rows in the core (about 115
 rentals and 8 wrapper types), 33 in rendering, layout and the backends, and 8 in the viewers. Findings: 3 unsafe (U1 to U3, fixed),
-6 pooled (P1 to P5 fixed, P6 listed), 1 in the viewers (V1, fixed) and 4 in the renderers (R1 to R4, listed as advisories for after
-v1.0: all denial of service or robustness, none memory corruption).
+6 pooled (P1 to P6 fixed; P6 in issue #617), 1 in the viewers (V1, fixed) and 4 in the renderers (R1 to R4, listed as advisories for
+after v1.0, all denial of service or robustness, none memory corruption; fixed in issue #617).

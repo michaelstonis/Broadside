@@ -47,6 +47,7 @@ internal static class XmpPacketWriter
         ["http://ns.adobe.com/xap/1.0/sType/ResourceRef#"] = "stRef",
         ["http://ns.adobe.com/xap/1.0/sType/ResourceEvent#"] = "stEvt",
         ["http://ns.adobe.com/pdfx/1.3/"] = "pdfx",
+        ["http://www.npes.org/pdfx/ns/id/"] = "pdfxid",
         ["http://www.aiim.org/pdfa/ns/extension/"] = "pdfaExtension",
         ["http://www.aiim.org/pdfa/ns/schema#"] = "pdfaSchema",
         ["http://www.aiim.org/pdfa/ns/property#"] = "pdfaProperty",

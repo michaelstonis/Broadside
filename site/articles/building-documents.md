@@ -563,6 +563,42 @@ PdfDocument.Create(doc => doc.WithTitle("Status").WithLanguage("en").Content(c =
 
 Markdown has no invalid input: every string converts, and what cannot be shown is a diagnostic. Raw HTML blocks and tags are dropped (`MarkdownHtmlIgnored`, once per document). Images are never fetched from the network: the resolver is asked first with the destination as written, then a PNG or JPEG under the base directory is read; a path that leaves the directory is refused. An image that does not resolve is its alternate text in italics (`MarkdownImageNotFound`); one with empty alternate text is a `Figure` without `Alt` (`FigureWithoutAlternateText`). Nesting deeper than 12 block quotes and lists is laid out at that depth. Footnotes, math, front matter and syntax highlighting are not supported.
 
+## Word documents (DOCX)
+
+`DocxConverter.Create` in the `Broadside.Office.Docx` package converts a Word document to PDF through the document builder, so the result is laid out, tagged and accessible like content described in C#. The reader is managed code with no dependency beyond `Broadside.Layout`.
+
+```csharp
+using Broadside.Office;
+
+using PdfDocument pdf = DocxConverter.Create("report.docx");
+pdf.Save("report.pdf");
+
+using PdfDocument checkedPdf = DocxConverter.Create(stream, new DocxOptions()
+    .WithPdfUAConformance(PdfUAConformance.PdfUA2)          // saved as PDF/UA-2
+    .WithFontResolver(name => name == "Corporate Sans" ? FontFamily.Resolve("Inter") : null)
+    .WithPdfOptions(new PdfOptions().UseStrict()));        // throw on the first warning
+foreach (Diagnostic diagnostic in checkedPdf.Diagnostics) { /* what was approximated or left out */ }
+```
+
+| Word | Becomes |
+|---|---|
+| Styles, with `basedOn` chains, document defaults and theme fonts | the resolved font, size, bold, italic, underline, strikethrough, color, caps and language of each run; alignment, spacing, line height and first-line indent of each paragraph |
+| Heading 1 to 6, or an outline level | `Heading(level, ...)`, tagged `H1` to `H6` |
+| Numbered and bulleted paragraphs | nested `List` elements with each level's format (decimal, letters, Roman numerals, bullets), start value and text around the number |
+| Tables | `Table` with grid column widths, `gridSpan` and `vMerge` spans, header rows (tagged `TH` and repeated on each page), shading and borders; nested tables |
+| Inline pictures (PNG, JPEG, GIF, BMP, TIFF) | `Image` with the picture's alternate text, tagged `Figure`; a picture marked decorative is an artifact |
+| Hyperlinks and bookmarks | external `http`, `https` and `mailto` links, and links to bookmarks in the document |
+| Sections | page size, orientation and margins; headers and footers (default, first page and even pages) with `PAGE` and `NUMPAGES` fields |
+| Fields in the body | their last computed result, as Word saved it |
+| Tracked changes, comments, content controls | shown as if accepted; comments left out; content controls show their content |
+| Document properties | the title and language |
+
+Pagination is Broadside's: line and page breaks do not always fall where Word puts them. Content that is not converted is left out and reported in the `Docx` diagnostic area, one diagnostic per kind of content: floating pictures are placed inline, and text boxes, shapes, VML, equations, charts, SmartArt, embedded objects, footnotes and endnotes are left out; side indents, tab stops, columns and other layout properties are reported once each as ignored. Headers and footers are one line of text, left, center or right.
+
+The input is treated as untrusted: the package size, the bytes inflated from it, the number of parts, the size of each part, the XML nesting depth and the number of XML elements are bounded (`DocxOptions.WithMax*`), DTDs are refused, and nothing outside the package is fetched, including linked pictures. A bound that is reached stops reading and is an `Error` diagnostic; what was read before it is still converted. Input that is not a ZIP package, or has no main document, throws `InvalidDataException`; a legacy `.doc` file or an encrypted package throws `NotSupportedException`.
+
+For Excel, PowerPoint, RTF and legacy Office files, convert to PDF first, with LibreOffice in headless mode (`soffice --headless --convert-to pdf`) or the PDF conversion of Microsoft Graph for files in OneDrive or SharePoint, then open the result in Broadside to merge, stamp, tag, convert to PDF/A or sign it.
+
 ## Accessible by default
 
 - **Tagged.** The structure is `Document`, then a `Sect` for each section after the first, then each element's type: `H1` to `H6`, `P`, `L`/`LI`/`Lbl`/`LBody`, `Table`/`THead`/`TBody`/`TR`/`TH`/`TD`, `Figure` with `Alt` and `BBox`, `Caption`, `Link`, a `Div` per column. Headers, footers, backgrounds, watermarks, decorations, rules and decorative images and drawings are artifacts. `WithTagging(false)` writes untagged output.

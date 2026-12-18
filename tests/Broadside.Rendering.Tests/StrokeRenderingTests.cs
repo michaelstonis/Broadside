@@ -440,22 +440,22 @@ public sealed class StrokeRenderingTests
         using var rasterizer = new SoftwareRasterizer();
         using var bitmap = new Bitmap(48, 48);
 
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         rasterizer.Render(list, bitmap, new Matrix(4e-8, 0, 0, -4e-8, 20.3, 20.6));
-        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
 
         // The specks land around device (20.3, 20.6) less a few millionths of a pixel, as a pixel-wide mark.
         Assert.NotEqual(0, bitmap.At(20, 20).A);
         Assert.Equal(0, bitmap.At(0, 0).A);
         Assert.Equal(0, bitmap.At(30, 30).A);
 
-        // Before the fix this took about 12 seconds here; after it, a few hundredths of a second. The bound leaves room for a busy
-        // CI runner.
-        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+        // The cost is counted, not timed (issue #839): a clock on a runner busy with the parallel test collections says little about
+        // the stroker. Before the fix this took about 12 seconds here, a million dashes a stroke; after it, a few hundredths of a
+        // second. Each triangle is under 500 units around, so the pattern (a period of 18) cuts it into at most 31 dashes, and a dash
+        // costs a handful of edges: 13,163 in all here, against millions a stroke before.
+        Assert.InRange(rasterizer.EdgesScanned, 1, 100L * 31 * 8);
     }
 
     [Fact]
-    public void A_stroke_outlined_left_of_the_bitmap_renders_in_a_bounded_time()
+    public void A_stroke_outlined_left_of_the_bitmap_keeps_at_most_one_piece_a_row_on_the_left_border()
     {
         // Issue #620 (third fuzz run on 1.1.0-rc.1, rasterize timeouts): glyphs stroked under a CTM that stretches them a million
         // times put most of their outlines' edges left of the 48-pixel bitmap, where each became a vertical edge on its left border,
@@ -481,9 +481,7 @@ public sealed class StrokeRenderingTests
         using var bitmap = new Bitmap(48, 4000);
         var device = new Matrix(0.0784, 0, 0, -5.05, 0, 4000);
 
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         rasterizer.Render(list, bitmap, device);
-        TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
 
         // Only the last piece of each stroke reaches the bitmap. The pixels are those the pieces in column 0 painted before the fix.
         Assert.Equal(0, bitmap.At(0, 0).A);
@@ -492,8 +490,11 @@ public sealed class StrokeRenderingTests
             "6CD2E891AEF32EC5FE03E5DE3F0ACDB8C70B9AB0FD6F6DE2A6FE0EF2CA61456D",
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bitmap.Pixels)));
 
-        // Before the fix this took about 19 seconds here; after it, about 50 milliseconds. The bound leaves room for a busy CI runner.
-        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Stroking took {elapsed}.");
+        // The cost is counted, not timed (issue #839): the edges reach the scan converter either way, so it is the pieces it keeps
+        // for the sweep that are counted. Before the fix this took about 19 seconds here (with the chain and the border sums switched
+        // off, 163,704,897 pieces); after it, about 50 milliseconds: the left border keeps one piece a row and the pieces that reach
+        // the bitmap add a few hundred (4,324 here).
+        Assert.InRange(rasterizer.PiecesScanned, 1, 2L * bitmap.Height);
     }
 
     [Theory]

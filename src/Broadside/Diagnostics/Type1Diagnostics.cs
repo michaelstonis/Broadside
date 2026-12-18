@@ -76,6 +76,11 @@ public static class Type1Diagnostics
     public static DiagnosticCode FontType1BlendUnavailable { get; } = new(nameof(FontType1BlendUnavailable), DiagnosticArea.Type1, DiagnosticSeverity.Warning, "Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015",
         "A multiple master blend in a Type 1 charstring has no matching WeightVector. The first master's values are used.");
 
+    /// <summary>Gets the <c>FontType1WeightVectorDerived</c> code.</summary>
+    /// <remarks>ISO 32000-2 §9.6.2.3; Adobe Technical Note #5015 §3.2 and §3.7 to §3.9</remarks>
+    public static DiagnosticCode FontType1WeightVectorDerived { get; } = new(nameof(FontType1WeightVectorDerived), DiagnosticArea.Type1, DiagnosticSeverity.Warning, "ISO 32000-2 §9.6.2.3; Adobe Technical Note #5015 §3.2 and §3.7 to §3.9",
+        "A multiple master Type 1 program has no WeightVector. It is computed from the design coordinates in the font's name.");
+
     /// <summary>Gets the <c>FontType1NoWidth</c> code.</summary>
     /// <remarks>Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015</remarks>
     public static DiagnosticCode FontType1NoWidth { get; } = new(nameof(FontType1NoWidth), DiagnosticArea.Type1, DiagnosticSeverity.Warning, "Type 1 Font Format chapters 6 and 8; Adobe Technical Note #5015",
@@ -103,6 +108,7 @@ public static class Type1Diagnostics
         FontType1CharstringTruncated,
         FontType1FlexMalformed,
         FontType1BlendUnavailable,
+        FontType1WeightVectorDerived,
         FontType1NoWidth,
         FontType1GlyphTooComplex,
     ];
