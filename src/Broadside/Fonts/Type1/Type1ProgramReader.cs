@@ -45,7 +45,11 @@ internal sealed class Type1ProgramReader
     /// <summary>Gets the four numbers of <c>/FontBBox</c>, or <see langword="null"/>.</summary>
     public double[]? FontBBox { get; private set; }
 
-    /// <summary>Gets the multiple master <c>/WeightVector</c>, or <see langword="null"/>.</summary>
+    /// <summary>
+    /// Gets the multiple master weight vector: the program's <c>/WeightVector</c>, else the one its instance name gives (see
+    /// <see cref="DeriveWeightVector"/>), else <see langword="null"/>.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §9.6.2.3; TN 5015 §3.2 and §3.7.</remarks>
     public double[]? WeightVector { get; private set; }
 
     /// <summary>Gets the built-in encoding: 256 glyph names, <c>.notdef</c> where none is given.</summary>
@@ -210,6 +214,10 @@ internal sealed class Type1ProgramReader
     {
         var tokenizer = new PostScriptTokenizer(clear);
         bool encodingRead = false;
+
+        // Multiple master (TN 5015 §3.5): each master design's place on each axis, and each axis's design and blend coordinates in turn.
+        double[][]? positions = null;
+        double[][]? map = null;
         while (true)
         {
             PostScriptToken token = tokenizer.Next();
@@ -252,6 +260,14 @@ internal sealed class Type1ProgramReader
             {
                 WeightVector = ReadNumbers(ref tokenizer, 1, 16);
             }
+            else if (key.SequenceEqual("BlendDesignPositions"u8) && positions is null)
+            {
+                positions = ReadRows(ref tokenizer, 1, Type1DesignVector.MaxAxes, Type1DesignVector.MaxMasters);
+            }
+            else if (key.SequenceEqual("BlendDesignMap"u8) && map is null)
+            {
+                map = ReadDesignMap(ref tokenizer);
+            }
             else if (key.SequenceEqual("Encoding"u8) && !encodingRead)
             {
                 encodingRead = true;
@@ -267,6 +283,35 @@ internal sealed class Type1ProgramReader
         {
             FontMatrix = null;
         }
+
+        if (WeightVector is null && positions is not null && map is not null)
+        {
+            WeightVector = DeriveWeightVector(positions, map);
+        }
+    }
+
+    /// <summary>
+    /// For a multiple master program without a <c>/WeightVector</c>: the weights of the instance its name gives the design
+    /// coordinates of, the font dictionary's <c>BaseFont</c> first (ISO 32000-2 §9.6.2.3), then the program's own
+    /// <c>/FontName</c> (TN 5015 §3.7); <see langword="null"/> when neither name gives them.
+    /// </summary>
+    /// <remarks>
+    /// A font instance "contains a WeightVector array" (TN 5015 §3.2), and an embedded program is a snapshot of the instance
+    /// (ISO 32000-2 §9.6.2.3), so a WeightVector in the program always wins; computing one from the name repairs a program that
+    /// lacks it, with a diagnostic.
+    /// </remarks>
+    private double[]? DeriveWeightVector(double[][] positions, double[][] map)
+    {
+        double[]? weights = Type1DesignVector.FromName(_context.FaceName, positions, map) ?? Type1DesignVector.FromName(FontName, positions, map);
+        if (weights is not null)
+        {
+            _context.Report(
+                Type1Diagnostics.FontType1WeightVectorDerived,
+                DiagnosticSeverity.Warning,
+                "The multiple master Type 1 program has no WeightVector (TN 5015 §3.2); it is computed from the design coordinates in the font's name (ISO 32000-2 §9.6.2.3, TN 5015 §3.7 to §3.9).");
+        }
+
+        return weights;
     }
 
     /// <summary>An array or procedure of numbers; <see langword="null"/> when it holds anything else or a count out of range (the value is skipped).</summary>
@@ -308,6 +353,110 @@ internal sealed class Type1ProgramReader
         }
 
         return count >= minimum && count <= maximum ? values[..count].ToArray() : null;
+    }
+
+    /// <summary>
+    /// Reads an array of arrays of numbers (TN 5015 §3.5: <c>[[0 0] [1 0] [0 1] [1 1]]</c>), consuming it whole either way.
+    /// </summary>
+    /// <returns>The rows, or <see langword="null"/> when the value is not such an array or a row or the row count is out of range.</returns>
+    private static double[][]? ReadRows(ref PostScriptTokenizer tokenizer, int minimumNumbers, int maximumNumbers, int maximumRows)
+    {
+        if (tokenizer.Peek().Kind is not (PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart))
+        {
+            return null;
+        }
+
+        tokenizer.Next();
+        var rows = new List<double[]>();
+        bool valid = true;
+        while (true)
+        {
+            PostScriptToken token = tokenizer.Peek();
+            if (token.Kind == PostScriptTokenKind.EndOfInput)
+            {
+                return null;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayEnd or PostScriptTokenKind.ProcedureEnd)
+            {
+                tokenizer.Next();
+                break;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart)
+            {
+                // ReadNumbers consumes the row through its closing bracket whether it fits or not.
+                if (ReadNumbers(ref tokenizer, minimumNumbers, maximumNumbers) is { } row && rows.Count < maximumRows)
+                {
+                    rows.Add(row);
+                    continue;
+                }
+            }
+            else
+            {
+                tokenizer.Next();
+            }
+
+            valid = false;
+        }
+
+        return valid && rows.Count > 0 ? [.. rows] : null;
+    }
+
+    /// <summary>
+    /// Reads <c>/BlendDesignMap</c> (TN 5015 §3.5): one array per axis of two to twelve <c>[design blend]</c> points, as
+    /// <c>[[[200 0] [500 .5] [900 1]] [[300 0] [700 1]]]</c>, each axis flattened to its numbers in order.
+    /// </summary>
+    /// <returns>The axes, or <see langword="null"/> when the value is not such a map or its design coordinates do not ascend.</returns>
+    private static double[][]? ReadDesignMap(ref PostScriptTokenizer tokenizer)
+    {
+        if (tokenizer.Peek().Kind is not (PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart))
+        {
+            return null;
+        }
+
+        tokenizer.Next();
+        var axes = new List<double[]>();
+        bool valid = true;
+        while (true)
+        {
+            PostScriptToken token = tokenizer.Peek();
+            if (token.Kind == PostScriptTokenKind.EndOfInput)
+            {
+                return null;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayEnd or PostScriptTokenKind.ProcedureEnd)
+            {
+                tokenizer.Next();
+                break;
+            }
+
+            if (token.Kind is PostScriptTokenKind.ArrayStart or PostScriptTokenKind.ProcedureStart)
+            {
+                if (ReadRows(ref tokenizer, 2, 2, Type1DesignVector.MaxMapPoints) is { Length: >= 2 } points && axes.Count < Type1DesignVector.MaxAxes)
+                {
+                    var axis = new double[points.Length * 2];
+                    for (int point = 0; point < points.Length; point++)
+                    {
+                        axis[point * 2] = points[point][0];
+                        axis[(point * 2) + 1] = points[point][1];
+                        valid &= point == 0 || points[point][0] >= points[point - 1][0];
+                    }
+
+                    axes.Add(axis);
+                    continue;
+                }
+            }
+            else
+            {
+                tokenizer.Next();
+            }
+
+            valid = false;
+        }
+
+        return valid && axes.Count > 0 ? [.. axes] : null;
     }
 
     /// <summary>

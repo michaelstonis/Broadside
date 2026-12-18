@@ -165,7 +165,9 @@ public sealed partial class SoftwareRasterizer
                             NoteFlattening();
                         }
 
+                        UseShape(stroke: true);
                         PaintSolid(FillRule.NonZero, stroke, _strokeCompositor, _strokeInk);
+                        UseShape(stroke: false);
                     }
                 }
             }

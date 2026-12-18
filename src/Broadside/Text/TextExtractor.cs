@@ -31,6 +31,12 @@ namespace Broadside.Text;
 /// allocates nothing per glyph once its buffers have grown. Not thread-safe: use one extractor per thread.
 /// </para>
 /// <para>ISO 32000-2 §14.8.2.4.</para>
+/// <para>
+/// Marked content: the glyphs of each show string in a <c>ReversedChars</c> sequence are given in reading order, flagged
+/// <see cref="TextGlyphFlags.Reversed"/> (§14.8.2.5.3); a property list's <c>Lang</c> is the language of the glyphs its sequence
+/// shows (§14.9.2, <see cref="TextGlyph.Language"/>); its <c>Alt</c> and <c>E</c> replace their text when the options ask (§14.9.3,
+/// §14.9.5), as <c>ActualText</c> always does. These are read on any tag, not only <c>Span</c>.
+/// </para>
 /// </remarks>
 public sealed class TextExtractor : ContentProcessor
 {
@@ -102,6 +108,36 @@ public sealed class TextExtractor : ContentProcessor
 
     /// <summary>The first glyph shown inside that sequence.</summary>
     private int _actualTextGlyphStart;
+
+    /// <summary>What that sequence's text is: <c>ActualText</c>, or on request an alternate description or an expansion (§14.9.3 to §14.9.5).</summary>
+    private TextGlyphFlags _replacementFlag;
+
+    /// <summary>The language a language escape at the start of that text gives it (§7.9.2.2.2), or <see langword="null"/>.</summary>
+    private string? _replacementLanguage;
+
+    private bool _applyAlternates;
+    private bool _applyExpansions;
+
+    /// <summary>The depth of the outermost open <c>ReversedChars</c> sequence, 0 for none (§14.8.2.5.3).</summary>
+    private int _reversedDepth;
+
+    /// <summary>The first glyph of the show string being shown inside that sequence.</summary>
+    private int _reversedStart;
+
+    /// <summary>The open marked-content sequences whose property list has <c>Lang</c>, innermost last (§14.9.2.3).</summary>
+    private LanguageScope[] _languages = new LanguageScope[4];
+    private int _languageCount;
+
+    /// <summary>
+    /// For each glyph, whether its <see cref="TextGlyph.Language"/> comes from a sequence nested in its content item (or in none),
+    /// so it overrides the language of the item's structure element; a sequence that encloses the item gives way to it (§14.9.2.3).
+    /// </summary>
+    private bool[] _glyphLanguageNested = new bool[64];
+
+    /// <summary>The bytes and text of the last <c>Lang</c> read, so the sequences of one language share one string.</summary>
+    private readonly byte[] _languageBytes = new byte[16];
+    private int _languageLength = -1;
+    private string? _languageText;
 
     /// <summary>Creates an extractor with the default options.</summary>
     public TextExtractor()
@@ -206,6 +242,11 @@ public sealed class TextExtractor : ContentProcessor
         extractor.Clear();
         extractor._extents.Clear();
         extractor._actualText = null;
+        extractor._replacementLanguage = null;
+        Array.Clear(extractor._languages);
+        extractor._languageCount = 0;
+        extractor._languageLength = -1;
+        extractor._languageText = null;
         if (extractor._glyphs.Length <= SharedGlyphLimit && extractor._text.Length <= SharedGlyphLimit * 2 && extractor._items.Length <= SharedGlyphLimit)
         {
             _shared = extractor;
@@ -218,11 +259,20 @@ public sealed class TextExtractor : ContentProcessor
     /// <summary>The content items glyphs were shown in since the last <see cref="Clear"/>.</summary>
     internal ReadOnlySpan<ContentItemKey> ContentItems => _items.AsSpan(0, _itemCount);
 
+    /// <summary>
+    /// For each glyph of <see cref="Glyphs"/>, whether a marked-content <c>Lang</c> nested in its content item gave its language,
+    /// which then overrides the language of the item's structure element (§14.9.2.3).
+    /// </summary>
+    internal ReadOnlySpan<bool> GlyphLanguageNested => _glyphLanguageNested.AsSpan(0, _glyphCount);
+
     /// <inheritdoc/>
     public override void BeginRun(ContentContext context)
     {
         _extents.Clear();
         _markedDepth = 0;
+        _reversedDepth = 0;
+        _languageCount = 0;
+        _replacementLanguage = null;
         _artifactDepth = 0;
         _actualTextDepth = 0;
         _actualText = null;
@@ -259,6 +309,7 @@ public sealed class TextExtractor : ContentProcessor
     public override void BeginMarkedContent(in MarkedContentEvent mc, ContentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ReverseString();
         _markedDepth++;
         if (mc.Mcid is { } mcid && ((CosObject?)mc.ContentStream ?? context.Page?.Dictionary) is { } streamKey)
         {
@@ -272,12 +323,34 @@ public sealed class TextExtractor : ContentProcessor
             _artifactDepth = _markedDepth;
         }
 
-        if (_actualTextDepth == 0 && ReadActualText(mc, context.Document) is { } replacement)
+        if (_reversedDepth == 0 && mc.Tag.SequenceEqual("ReversedChars"u8))
+        {
+            // §14.8.2.5.3: each show string in the sequence gives its characters in reverse order.
+            _reversedDepth = _markedDepth;
+            _reversedStart = _glyphCount;
+        }
+
+        var properties = default(SequenceProperties);
+        ReadProperties(mc, context.Document, ref properties);
+        if (properties.Language is { } language)
+        {
+            // §14.9.2.3: the language of the text the sequence shows, until a nested sequence or a structure element says otherwise.
+            if (_languageCount == _languages.Length)
+            {
+                Array.Resize(ref _languages, _languages.Length * 2);
+            }
+
+            _languages[_languageCount++] = new LanguageScope(_markedDepth, _openItemCount, language);
+        }
+
+        if (_actualTextDepth == 0 && properties.Replacement is { } replacement)
         {
             // §14.9.4: the replacement stands for everything the sequence shows, nested replacements included.
             _actualTextDepth = _markedDepth;
             _actualText = replacement;
             _actualTextGlyphStart = _glyphCount;
+            _replacementFlag = properties.ReplacementFlag;
+            _replacementLanguage = properties.ReplacementLanguage;
         }
     }
 
@@ -287,6 +360,17 @@ public sealed class TextExtractor : ContentProcessor
         if (_markedDepth == 0)
         {
             return;
+        }
+
+        ReverseString();
+        if (_markedDepth == _reversedDepth)
+        {
+            _reversedDepth = 0;
+        }
+
+        if (_languageCount > 0 && _languages[_languageCount - 1].Depth == _markedDepth)
+        {
+            _languages[--_languageCount] = default;
         }
 
         if (_markedDepth == _actualTextDepth)
@@ -311,6 +395,12 @@ public sealed class TextExtractor : ContentProcessor
     public override void ShowGlyph(in GlyphEvent glyph, ContentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (_reversedDepth != 0 && glyph.SourceIndex == 0)
+        {
+            // §14.8.2.5.3: a new show string starts, so the one before it is complete; only the characters within a string are reversed.
+            ReverseString();
+        }
+
         PdfFont? font = glyph.Font;
         if (font is null)
         {
@@ -350,14 +440,31 @@ public sealed class TextExtractor : ContentProcessor
 
         if (_actualTextDepth != 0)
         {
-            flags |= TextGlyphFlags.ActualText;
+            flags |= _replacementFlag;
+        }
+
+        if (_reversedDepth != 0)
+        {
+            flags |= TextGlyphFlags.Reversed;
         }
 
         if (_glyphCount == _glyphs.Length)
         {
             Array.Resize(ref _glyphs, _glyphs.Length * 2);
             Array.Resize(ref _glyphItems, _glyphs.Length);
+            Array.Resize(ref _glyphLanguageNested, _glyphs.Length);
         }
+
+        string? language = null;
+        bool languageNested = false;
+        if (_languageCount != 0)
+        {
+            ref readonly LanguageScope scope = ref _languages[_languageCount - 1];
+            language = scope.Language;
+            languageNested = scope.OpenItems == _openItemCount;
+        }
+
+        _glyphLanguageNested[_glyphCount] = languageNested;
 
         // The interpreter shows only glyphs whose origin, advance and end are finite (§9.4.4), but the font's extent (its Ascent,
         // Descent or FontBBox) can still carry a corner past the largest number: such a glyph keeps the line from its origin to its end
@@ -389,6 +496,7 @@ public sealed class TextExtractor : ContentProcessor
             Adjustment = glyph.Adjustment,
             IsVertical = glyph.IsVertical,
             Flags = flags,
+            Language = language,
             TextRenderingMatrix = toPage,
         };
         _textLength += written;
@@ -417,54 +525,154 @@ public sealed class TextExtractor : ContentProcessor
         && double.IsFinite(quad.TopRight.X) && double.IsFinite(quad.TopRight.Y) && double.IsFinite(quad.TopLeft.X) && double.IsFinite(quad.TopLeft.Y);
 
     /// <summary>
-    /// The <c>ActualText</c> of a <c>BDC</c> property list, inline or named in the resources (§14.9.4, Table 352a); allocates the
-    /// string, once per sequence that has one.
+    /// Reads what a <c>BDC</c> property list, inline or named in the resources, says about the text its sequence shows: the
+    /// replacement (<c>ActualText</c>, §14.9.4, Table 352a; else, when the options ask, <c>Alt</c>, §14.9.3, else <c>E</c>, §14.9.5)
+    /// and the language (<c>Lang</c>, §14.9.2). Allocates a string for a replacement, once per sequence that has one, and for a
+    /// language only when it differs from the last one read.
     /// </summary>
-    private static string? ReadActualText(in MarkedContentEvent mc, PdfDocument document)
+    private void ReadProperties(in MarkedContentEvent mc, PdfDocument document, ref SequenceProperties result)
     {
         if (mc.Properties is { } properties)
         {
-            return properties.TryGetValue(StructureNames.ActualText, out CosObject? value) && document.Resolve(value) is CosString text
-                ? text.DecodeText()
-                : null;
+            if (properties.TryGetValue(StructureNames.Lang, out CosObject? lang) && document.Resolve(lang) is CosString langText)
+            {
+                result.Language = ReadLanguage(langText.Bytes);
+            }
+
+            if (_actualTextDepth != 0)
+            {
+                // The outermost replacement stands; a nested one is not read.
+                return;
+            }
+
+            if (properties.TryGetValue(StructureNames.ActualText, out CosObject? value) && document.Resolve(value) is CosString actual)
+            {
+                result.SetReplacement(actual.Bytes, TextGlyphFlags.ActualText, emptyAllowed: true);
+            }
+            else if (_applyAlternates && properties.TryGetValue(StructureNames.Alt, out value) && document.Resolve(value) is CosString { Bytes.Length: > 0 } alternate)
+            {
+                result.SetReplacement(alternate.Bytes, TextGlyphFlags.AlternateDescription, emptyAllowed: false);
+            }
+            else if (_applyExpansions && properties.TryGetValue(StructureNames.E, out value) && document.Resolve(value) is CosString { Bytes.Length: > 0 } expansion)
+            {
+                result.SetReplacement(expansion.Bytes, TextGlyphFlags.Expansion, emptyAllowed: false);
+            }
+
+            return;
         }
 
         ContentOperand inline = mc.InlineProperties;
         if (inline.Kind != ContentOperandKind.Dictionary)
         {
-            return null;
+            return;
         }
 
+        // The strings are decoded from the operands' bytes: a CosString here would copy them, and only an optimizing JIT that proves
+        // it does not escape keeps it off the heap, so what the sequence allocates would depend on the JIT tier (CI saw it).
         bool isKey = true;
-        bool matched = false;
+        int key = 0;
+        int rank = _actualTextDepth != 0 ? 0 : int.MaxValue;
         foreach (ContentOperand item in inline.Items)
         {
             if (isKey)
             {
-                matched = item.IsName("ActualText"u8);
+                key = item.Kind != ContentOperandKind.Name ? 0
+                    : item.Bytes.SequenceEqual("ActualText"u8) ? 1
+                    : _applyAlternates && item.Bytes.SequenceEqual("Alt"u8) ? 2
+                    : _applyExpansions && item.Bytes.SequenceEqual("E"u8) ? 3
+                    : item.Bytes.SequenceEqual("Lang"u8) ? 4
+                    : 0;
             }
-            else if (matched)
+            else if (key == 4)
             {
-                // Decoded from the operand's bytes: a CosString here would copy them, and only an optimizing JIT that proves it
-                // does not escape keeps it off the heap, so what the sequence allocates would depend on the JIT tier (CI saw it).
-                return item.Kind == ContentOperandKind.String ? TextStringDecoder.Decode(item.Bytes) : null;
+                if (item.Kind == ContentOperandKind.String)
+                {
+                    result.Language = ReadLanguage(item.Bytes);
+                }
+            }
+            else if (key != 0 && key < rank && item.Kind == ContentOperandKind.String && (key == 1 || item.Bytes.Length > 0))
+            {
+                // ActualText before Alt before E, whatever the order of the entries.
+                TextGlyphFlags flag = key == 1 ? TextGlyphFlags.ActualText : key == 2 ? TextGlyphFlags.AlternateDescription : TextGlyphFlags.Expansion;
+                if (result.SetReplacement(item.Bytes, flag, emptyAllowed: key == 1))
+                {
+                    rank = key;
+                }
             }
 
             isKey = !isKey;
         }
+    }
 
-        return null;
+    /// <summary>The language identifier a <c>Lang</c> text string holds (§14.9.2.2), the string of the last one read when it is the same.</summary>
+    private string ReadLanguage(ReadOnlySpan<byte> bytes)
+    {
+        if (_languageText is { } known && _languageLength == bytes.Length && bytes.SequenceEqual(_languageBytes.AsSpan(0, _languageLength)))
+        {
+            return known;
+        }
+
+        string language = TextStringDecoder.Decode(bytes);
+        if (bytes.Length <= _languageBytes.Length)
+        {
+            bytes.CopyTo(_languageBytes);
+            _languageLength = bytes.Length;
+            _languageText = language;
+        }
+
+        return language;
     }
 
     /// <summary>
-    /// Ends the outermost <c>ActualText</c> sequence (§14.9.4): when it showed glyphs, their text is replaced by the replacement,
+    /// Ends the show string being shown in a <c>ReversedChars</c> sequence (§14.8.2.5.3): its glyphs, shown last character first,
+    /// are put in reading order, each keeping its position and its text. Nothing to do outside such a sequence.
+    /// </summary>
+    private void ReverseString()
+    {
+        if (_reversedDepth == 0)
+        {
+            return;
+        }
+
+        int first = _reversedStart;
+        int count = _glyphCount - first;
+        _reversedStart = _glyphCount;
+        if (count < 2)
+        {
+            return;
+        }
+
+        // The glyphs' text is one run of the buffer, in glyph order: reversing the run and then each glyph's part of it leaves every
+        // glyph its own text, in the new order.
+        Span<TextGlyph> glyphs = _glyphs.AsSpan(first, count);
+        int start = glyphs[0].TextStart;
+        _text.AsSpan(start, _textLength - start).Reverse();
+        glyphs.Reverse();
+        _glyphItems.AsSpan(first, count).Reverse();
+        _glyphLanguageNested.AsSpan(first, count).Reverse();
+        int position = start;
+        for (int index = 0; index < glyphs.Length; index++)
+        {
+            int length = glyphs[index].TextLength;
+            _text.AsSpan(position, length).Reverse();
+            glyphs[index] = glyphs[index] with { TextStart = position };
+            position += length;
+        }
+
+        _layoutCurrent = false;
+    }
+
+    /// <summary>
+    /// Ends the outermost sequence with a replacement (<c>ActualText</c>, §14.9.4; <c>Alt</c> or <c>E</c> on request): when it showed glyphs, their text is replaced by the replacement,
     /// carried by the first of them; a sequence that showed none adds nothing, as no position stands for it.
     /// </summary>
     private void ApplyActualText()
     {
         string replacement = _actualText!;
+        string? language = _replacementLanguage;
         _actualTextDepth = 0;
         _actualText = null;
+        _replacementLanguage = null;
         int first = _actualTextGlyphStart;
         if (first >= _glyphCount)
         {
@@ -477,6 +685,13 @@ public sealed class TextExtractor : ContentProcessor
         replacement.CopyTo(_text.AsSpan(start));
         _textLength = start + replacement.Length;
         _glyphs[first] = _glyphs[first] with { TextLength = replacement.Length };
+        if (language is not null)
+        {
+            // §7.9.2.2.2: a language escape at the start of the replacement overrides the prevailing language for its text.
+            _glyphs[first] = _glyphs[first] with { Language = language };
+            _glyphLanguageNested[first] = true;
+        }
+
         _layoutCurrent = false;
         for (int index = first + 1; index < _glyphCount; index++)
         {
@@ -549,6 +764,8 @@ public sealed class TextExtractor : ContentProcessor
     {
         _includeHidden = options.IncludeHiddenContent;
         _includeArtifacts = options.IncludeArtifacts;
+        _applyAlternates = options.ApplyAlternateDescriptions;
+        _applyExpansions = options.ApplyExpansions;
     }
 
     private TextLayout Assemble()
@@ -589,4 +806,34 @@ public sealed class TextExtractor : ContentProcessor
 
     /// <summary>A content item that is open: its index in <see cref="_items"/> and the depth that closes it.</summary>
     private readonly record struct OpenItem(int Item, int Depth);
+
+    /// <summary>
+    /// An open marked-content sequence with <c>Lang</c>: the depth that closes it, the number of content items open when it began
+    /// (those it is nested in), and its language identifier.
+    /// </summary>
+    private readonly record struct LanguageScope(int Depth, int OpenItems, string Language);
+
+    /// <summary>What a property list says about its sequence's text; the strings are decoded as they are set.</summary>
+    private ref struct SequenceProperties
+    {
+        public string? Language;
+        public string? Replacement;
+        public string? ReplacementLanguage;
+        public TextGlyphFlags ReplacementFlag;
+
+        /// <summary>Takes a replacement; an empty one only when <paramref name="emptyAllowed"/> (<c>ActualText</c> may stand for no text).</summary>
+        public bool SetReplacement(ReadOnlySpan<byte> bytes, TextGlyphFlags flag, bool emptyAllowed)
+        {
+            string text = TextStringDecoder.Decode(bytes, out string? language);
+            if (text.Length == 0 && !emptyAllowed)
+            {
+                return false;
+            }
+
+            Replacement = text;
+            ReplacementLanguage = language;
+            ReplacementFlag = flag;
+            return true;
+        }
+    }
 }

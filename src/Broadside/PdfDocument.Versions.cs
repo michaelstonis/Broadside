@@ -41,7 +41,8 @@ public sealed partial class PdfDocument
     /// What the save writes of PDF/UA (#204) and WTPDF (#205): any adds <see cref="VersionedFeatures.PdfUAOutput"/>, PDF/UA-2 and WTPDF
     /// also <see cref="VersionedFeatures.PdfUA2Output"/>.
     /// </param>
-    private VersionedSave CheckVersionedSave(PdfSaveOptions options, bool archival = false, AccessibleSave accessible = default)
+    /// <param name="print">Whether the save writes a PDF/X conformance (#671), which adds <see cref="VersionedFeatures.PdfXOutput"/> (and, for PDF/X-4, <see cref="VersionedFeatures.PdfX4Output"/>).</param>
+    private VersionedSave CheckVersionedSave(PdfSaveOptions options, bool archival = false, AccessibleSave accessible = default, bool print = false)
     {
         var features = new List<VersionedFeature>();
         FileWriter writer = PlanWriter(options, features);
@@ -49,6 +50,11 @@ public sealed partial class PdfDocument
         if (archival)
         {
             AddArchivalFeatures(features, options);
+        }
+
+        if (print)
+        {
+            options.PrintSave!.AddFeatures(features, options.PdfXConformance);
         }
 
         AddAccessibleFeatures(features, accessible.Any, accessible.Pdf20);
@@ -191,12 +197,18 @@ public sealed partial class PdfDocument
             bool archival = features.Contains(VersionedFeatures.PdfAOutput);
             bool accessible = features.Contains(VersionedFeatures.PdfUAOutput);
             bool pdf20 = features.Contains(VersionedFeatures.PdfUA2Output);
+            bool print = features.Contains(VersionedFeatures.PdfXOutput);
             features.Clear();
             writer = PlanWriter(options, features);
             AddDocumentFeatures(features);
             if (archival)
             {
                 AddArchivalFeatures(features, options);
+            }
+
+            if (print)
+            {
+                options.PrintSave!.AddFeatures(features, options.PdfXConformance);
             }
 
             AddAccessibleFeatures(features, accessible, pdf20);

@@ -1,0 +1,244 @@
+namespace Broadside.Html.Css;
+
+/// <summary>The computed <c>display</c> of an element, reduced to the boxes the layout mapping builds.</summary>
+/// <remarks>CSS 2.1 §9.2.4 and §17.2.</remarks>
+internal enum CssDisplay : byte
+{
+    /// <summary>An inline box.</summary>
+    Inline,
+
+    /// <summary>A block box.</summary>
+    Block,
+
+    /// <summary>A block box with a list marker.</summary>
+    ListItem,
+
+    /// <summary>An inline-level block container, laid out inline in this milestone.</summary>
+    InlineBlock,
+
+    /// <summary>No box at all.</summary>
+    None,
+
+    /// <summary>A table.</summary>
+    Table,
+
+    /// <summary>A group of body rows.</summary>
+    TableRowGroup,
+
+    /// <summary>A group of header rows.</summary>
+    TableHeaderGroup,
+
+    /// <summary>A group of footer rows.</summary>
+    TableFooterGroup,
+
+    /// <summary>A table row.</summary>
+    TableRow,
+
+    /// <summary>A table cell.</summary>
+    TableCell,
+
+    /// <summary>A table caption.</summary>
+    TableCaption,
+
+    /// <summary>A table column or column group.</summary>
+    TableColumn,
+}
+
+/// <summary>How white space is handled.</summary>
+/// <remarks>CSS 2.1 §16.6.</remarks>
+internal enum CssWhiteSpace : byte
+{
+    /// <summary>Collapse white space; wrap lines.</summary>
+    Normal,
+
+    /// <summary>Collapse white space; do not wrap.</summary>
+    NoWrap,
+
+    /// <summary>Preserve white space and line feeds; do not wrap.</summary>
+    Pre,
+
+    /// <summary>Preserve white space and line feeds; wrap.</summary>
+    PreWrap,
+
+    /// <summary>Collapse spaces, preserve line feeds; wrap.</summary>
+    PreLine,
+}
+
+/// <summary>Text alignment.</summary>
+/// <remarks>CSS 2.1 §16.2.</remarks>
+internal enum CssTextAlign : byte
+{
+    /// <summary>The start edge (left for left-to-right text).</summary>
+    Start,
+
+    /// <summary>Left.</summary>
+    Left,
+
+    /// <summary>Right.</summary>
+    Right,
+
+    /// <summary>Centered.</summary>
+    Center,
+
+    /// <summary>Justified.</summary>
+    Justify,
+}
+
+/// <summary>Case transformation.</summary>
+/// <remarks>CSS 2.1 §16.5.</remarks>
+internal enum CssTextTransform : byte
+{
+    /// <summary>None.</summary>
+    None,
+
+    /// <summary>Uppercase.</summary>
+    Uppercase,
+
+    /// <summary>Lowercase.</summary>
+    Lowercase,
+
+    /// <summary>The first letter of each word uppercase.</summary>
+    Capitalize,
+}
+
+/// <summary>A page break request.</summary>
+/// <remarks>CSS 2.1 §13.3.1.</remarks>
+internal enum CssBreak : byte
+{
+    /// <summary>Neither forced nor forbidden.</summary>
+    Auto,
+
+    /// <summary>Forced.</summary>
+    Page,
+
+    /// <summary>Avoided.</summary>
+    Avoid,
+}
+
+/// <summary>
+/// The computed style of an element: the values of the supported properties after the cascade, inheritance and value computation,
+/// lengths in points.
+/// </summary>
+/// <remarks>CSS 2.1 §6.1 (specified, computed and actual values) and §6.2 (inheritance).</remarks>
+internal sealed class ComputedStyle
+{
+    // Inherited properties.
+
+    /// <summary>Gets or sets the font family list, generic families lowercase.</summary>
+    public string[] FontFamilies { get; set; } = ["serif"];
+
+    /// <summary>Gets or sets the font size in points.</summary>
+    public double FontSize { get; set; } = 12;
+
+    /// <summary>Gets or sets the font weight, 1 to 1000.</summary>
+    public int FontWeight { get; set; } = 400;
+
+    /// <summary>Gets or sets a value indicating whether the font is italic or oblique.</summary>
+    public bool Italic { get; set; }
+
+    /// <summary>Gets or sets the text color.</summary>
+    public CssColor Color { get; set; } = CssColor.Black;
+
+    /// <summary>Gets or sets the line height as a multiple of the font size; 0 for <c>normal</c>.</summary>
+    public double LineHeight { get; set; }
+
+    /// <summary>Gets or sets the alignment.</summary>
+    public CssTextAlign TextAlign { get; set; }
+
+    /// <summary>Gets or sets the first-line indent in points.</summary>
+    public double TextIndent { get; set; }
+
+    /// <summary>Gets or sets the case transformation.</summary>
+    public CssTextTransform TextTransform { get; set; }
+
+    /// <summary>Gets or sets the white-space handling.</summary>
+    public CssWhiteSpace WhiteSpace { get; set; }
+
+    /// <summary>Gets or sets the list marker type, lowercase.</summary>
+    public string ListStyleType { get; set; } = "disc";
+
+    /// <summary>Gets or sets a value indicating whether the text is underlined (decorations propagate to descendants).</summary>
+    public bool Underline { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the text is struck through.</summary>
+    public bool LineThrough { get; set; }
+
+    /// <summary>Gets or sets the language from the nearest <c>lang</c> attribute, or null.</summary>
+    public string? Language { get; set; }
+
+    /// <summary>Gets or sets the custom properties in effect, or null for none.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<CssComponent>>? Custom { get; set; }
+
+    // Properties that are not inherited.
+
+    /// <summary>Gets or sets the display.</summary>
+    public CssDisplay Display { get; set; }
+
+    /// <summary>Gets or sets the original <c>display</c> keyword when it was laid out as another (flex, grid), or null.</summary>
+    public string? DisplayFallback { get; set; }
+
+    /// <summary>Gets the margins in points: top, right, bottom, left.</summary>
+    public double[] Margin { get; } = new double[4];
+
+    /// <summary>Gets the paddings in points: top, right, bottom, left.</summary>
+    public double[] Padding { get; } = new double[4];
+
+    /// <summary>Gets the border widths in points: top, right, bottom, left (0 when the style is none).</summary>
+    public double[] BorderWidth { get; } = [3 * 0.75, 3 * 0.75, 3 * 0.75, 3 * 0.75];
+
+    /// <summary>Gets the border styles: top, right, bottom, left, lowercase.</summary>
+    public string[] BorderStyle { get; } = ["none", "none", "none", "none"];
+
+    /// <summary>Gets the border colors: top, right, bottom, left; null for the text color.</summary>
+    public CssColor?[] BorderColor { get; } = new CssColor?[4];
+
+    /// <summary>Gets or sets the background color.</summary>
+    public CssColor Background { get; set; } = new(0, 0, 0, 0);
+
+    /// <summary>Gets or sets the width in points, or NaN for auto (see <see cref="WidthPercent"/>).</summary>
+    public double Width { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets the width as a percentage of the containing block, or NaN.</summary>
+    public double WidthPercent { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets the height in points, or NaN for auto.</summary>
+    public double Height { get; set; } = double.NaN;
+
+    /// <summary>Gets or sets the break before the box.</summary>
+    public CssBreak BreakBefore { get; set; }
+
+    /// <summary>Gets or sets the break after the box.</summary>
+    public CssBreak BreakAfter { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether breaks inside the box are avoided.</summary>
+    public bool AvoidBreakInside { get; set; }
+
+    /// <summary>Gets or sets the text of a page-margin box's <c>content</c>: strings and the page counters, or null.</summary>
+    public IReadOnlyList<CssComponent>? Content { get; set; }
+
+    /// <summary>Gets a value indicating whether the face is bold (weight 600 or more).</summary>
+    public bool Bold => FontWeight >= 600;
+
+    /// <summary>Gets the used border width of side <paramref name="side"/>: 0 when its style is none or hidden.</summary>
+    public double UsedBorder(int side) => BorderStyle[side] is "none" or "hidden" ? 0 : BorderWidth[side];
+
+    /// <summary>Creates the style a child starts from: the inherited properties of this one, the others initial.</summary>
+    public ComputedStyle Inherit() => new()
+    {
+        FontFamilies = FontFamilies,
+        FontSize = FontSize,
+        FontWeight = FontWeight,
+        Italic = Italic,
+        Color = Color,
+        LineHeight = LineHeight,
+        TextAlign = TextAlign,
+        TextIndent = TextIndent,
+        TextTransform = TextTransform,
+        WhiteSpace = WhiteSpace,
+        ListStyleType = ListStyleType,
+        Underline = Underline,
+        LineThrough = LineThrough,
+        Language = Language,
+        Custom = Custom,
+    };
+}

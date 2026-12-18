@@ -246,6 +246,7 @@ internal sealed partial class DocumentAssembler
                         IsTagged = group.Role is not null,
                         StructureType = group.Role ?? "Div",
                         Indent = group.Indent?.ToPoints() ?? 0,
+                        RightIndent = group.RightIndent?.ToPoints() ?? 0,
                     });
                     break;
                 case SpacerNode spacer:
@@ -416,14 +417,27 @@ internal sealed partial class DocumentAssembler
             }
 
             current = font;
-            if (font.CanEncode(character) || Skipped(rune))
+            if (rune.Value == 0xAD && !font.CanEncode("-"))
+            {
+                // A soft hyphen shows a hyphen at a break; a font without one cannot break there.
+                _context.Report(
+                    LayoutDiagnostics.CharacterNotEncodable,
+                    $"The font family {family.Name} cannot encode the hyphen a soft hyphen shows at a break; the soft hyphen is left out.");
+            }
+            else if (font.CanEncode(character) || Skipped(rune))
             {
                 segment.Append(character);
             }
-            else
+            else if (font.CanEncode("?"))
             {
-                segment.Append(font.CanEncode("?") ? '?' : ' ');
+                segment.Append('?');
             }
+            else if (font.CanEncode(" "))
+            {
+                segment.Append(' ');
+            }
+
+            // A face that encodes neither a question mark nor a space draws nothing for the character (reported by FontFor).
         }
 
         if (segment.Length > 0)
@@ -467,6 +481,11 @@ internal sealed partial class DocumentAssembler
 
     private static bool Encodes(PdfCanvasFont font, string text)
     {
+        if (text.Contains('\u00AD', StringComparison.Ordinal) && !font.CanEncode("-"))
+        {
+            return false;
+        }
+
         if (font.CanEncode(text))
         {
             return true;

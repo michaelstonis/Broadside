@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Word (DOCX) to PDF for Broadside: reads WordprocessingML (styles, paragraphs and runs, lists, tables, pictures, sections with headers and footers) and lays it out through Broadside's document builder as tagged PDF, with headings, lists, tables and figures with alternate text in the structure tree. Treats its input as untrusted: bounded expansion, part count and XML depth, no DTDs, no external content fetched. No native dependencies.</Description>
+    <RootNamespace>Broadside.Office</RootNamespace>
+    <!-- Not published yet: nothing to validate against until its first release. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Broadside.Layout/Broadside.Layout.csproj" />
+  </ItemGroup>
+
+</Project>

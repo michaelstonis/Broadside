@@ -80,6 +80,12 @@ internal sealed partial class CoreGraphicsReplayer
             context.SetTextDrawingMode(CGTextDrawingMode.Fill);
         }
 
+        // A run crosses many tiles: a filled glyph wholly outside the clip draws nothing, so it is neither shown nor filled. A stroked
+        // run is drawn whole, as its strokes interleave with the fills glyph by glyph.
+        Matrix toPixels = default;
+        double left = 0, top = 0, right = 0, bottom = 0;
+        bool culls = fills && !strokes && TryGetCullFrame(context, out toPixels, out left, out top, out right, out bottom);
+
         for (int index = 0; index < run.Glyphs.Length; index++)
         {
             PathView outline = run.GetOutline(index);
@@ -89,6 +95,11 @@ internal sealed partial class CoreGraphicsReplayer
             }
 
             Matrix glyphToUser = run.GetGlyphTransform(index);
+            if (culls && _culler.MissesGlyph(outline, glyphToUser * toPixels, left, top, right, bottom))
+            {
+                continue;
+            }
+
             if (fills && (font is null || !TryShowGlyph(context, font, run.Glyphs[index].GlyphId, glyphToUser)))
             {
                 context.BeginPath();

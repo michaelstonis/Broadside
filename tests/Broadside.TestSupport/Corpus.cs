@@ -35,6 +35,7 @@ public static class Corpus
         "text-cid-identity-v.pdf",
         "text-lines-rotated.pdf",
         "text-tagged-replacements.pdf",
+        "text-tagged-sequences.pdf",
         "text-tagged-spanning.pdf",
         "text-tagged-spanning-image.pdf",
         "text-cid-embedded-cmap.pdf",
@@ -85,6 +86,7 @@ public static class Corpus
         "number-tree-deep.pdf",
         "tagged-structure.pdf",
         "layout-tagged.pdf",
+        "layout-tagged-attributes.pdf",
         "layout-two-column-tagged.pdf",
         "layout-two-column-untagged.pdf",
         "layout-three-column.pdf",
@@ -122,6 +124,8 @@ public static class Corpus
         "icc-rgb-matrix.pdf",
         "icc-lut.pdf",
         "output-intent-cmyk.pdf",
+        "pdfx-cmyk-trimbox.pdf",
+        "pdfx-rgb-transparency.pdf",
         "rendering-intents.pdf",
         "form-xobject-nested.pdf",
         "extgstate-params.pdf",
@@ -193,6 +197,13 @@ public static class Corpus
         "text-replace.pdf",
         "pdfa4e-3d.pdf",
         "measure-viewport.pdf",
+        "article-threads.pdf",
+        "page-thumbnail.pdf",
+        "measure-geospatial.pdf",
+        "page-piece-info.pdf",
+        "web-capture.pdf",
+        "document-parts.pdf",
+        "output-intent-profile-ref.pdf",
     ];
 
     private static readonly string[] Malformed =

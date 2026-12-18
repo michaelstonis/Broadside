@@ -17,7 +17,11 @@ namespace Broadside.Parsing;
 /// <see cref="FileStructureDiagnostics.LinearizationDictionaryInvalid"/> diagnostic (pdf.js and qpdf ignore it too). The <c>L</c> check
 /// against the file length is the caller's: a mismatch is not a deviation, it is what appending an update does (G.7).
 /// </para>
-/// <para>ISO 32000-2 Annex G.2 and Annex G.7.</para>
+/// <para>
+/// The structure of the parts (F.3) and an appended update's effect on the hints (G.7) are checked by <see cref="LinearizationChecker"/>
+/// once the hints are read and the cross-reference sections are all known; neither check changes what is read.
+/// </para>
+/// <para>ISO 32000-2 Annex F.3, Annex G.2 and Annex G.7.</para>
 /// </remarks>
 internal static class LinearizationReader
 {
@@ -67,11 +71,13 @@ internal static class LinearizationReader
         }
 
         IReadOnlyList<CosReference> firstPageObjects = FirstPageObjects(loader.CrossReference.FirstPageSection);
+        var checks = new LinearizationCheckContext(loader.CrossReference, source.Length, headerOffset, reference, diagnostics);
         return new PdfLinearization(
             dictionary,
             reference,
             firstPageObjects,
-            () => HintTableReader.Read(source, loader, dictionary, hintStreams, streams, diagnostics));
+            () => HintTableReader.Read(source, loader, dictionary, hintStreams, streams, diagnostics),
+            checks);
     }
 
     /// <summary>Checks the entries of Table F.1: all required ones present, direct and of the right type and range.</summary>

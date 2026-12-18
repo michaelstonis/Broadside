@@ -1509,14 +1509,22 @@ public sealed partial class PdfDocument : IDisposable
         ReportBeforeSave();
         CheckDuplicateMerge(options);
         bool archival = CheckArchivalSave(options);
+        PrintConformanceSave? printSave = options.PrintSave;
+        bool print = printSave?.Check(this, options) ?? false;
         AccessibleSave accessible = CheckAccessibleSave(options);
-        VersionedSave planned = CheckVersionedSave(options, archival, accessible);
+        VersionedSave planned = CheckVersionedSave(options, archival, accessible, print);
         ReportDeprecatedEncryption(options);
         archival = archival && CheckArchivalVersion(options, planned);
+        print = print && printSave!.CheckVersion(this, options, planned.Features);
         accessible = CheckAccessibleVersion(planned, accessible);
         if (options.PdfAConformance != PdfAConformance.None && !archival)
         {
             ReportNotIdentified(options);
+        }
+
+        if (printSave is not null && !print)
+        {
+            printSave.ReportNotIdentified(this, options);
         }
 
         ReportAccessibilityNotWritten(options, accessible);
@@ -1530,7 +1538,7 @@ public sealed partial class PdfDocument : IDisposable
         try
         {
             using CosChangeLog.Recording recording = log.Record();
-            FileWriter writer = ApplySaveChanges(options, planned, archival, accessible);
+            FileWriter writer = ApplySaveChanges(options, planned, archival, accessible, print);
             ReportDuplicateMerge(writer);
             return writer;
         }
@@ -1545,7 +1553,7 @@ public sealed partial class PdfDocument : IDisposable
     /// The second half of <see cref="PlanSave"/>, once every check has passed: what the save changes in the document (font subsets,
     /// dates, the metadata layout, a PDF/A or PDF/UA save's additions), then the writer planned again over the changed document.
     /// </summary>
-    private FileWriter ApplySaveChanges(PdfSaveOptions options, VersionedSave planned, bool archival, AccessibleSave accessible)
+    private FileWriter ApplySaveChanges(PdfSaveOptions options, VersionedSave planned, bool archival, AccessibleSave accessible, bool print)
     {
         // Issue #258: pages recovered from the page objects of a file without a usable page tree are written under a page tree,
         // so the saved file has the pages the document reads.
@@ -1564,8 +1572,16 @@ public sealed partial class PdfDocument : IDisposable
         // PDF/A-1 (#672) is based on PDF 1.4, PDF/A-2 and -3 on 1.7: the part's base is the save's ceiling, as MaximumVersion is.
         PdfVersion? archivalCeiling = archival && options.PdfAConformance.Part() != 4 ? options.PdfAConformance.BaseVersion() : null;
         PdfVersion? ceiling = LowestCeiling(LowestCeiling(options.MaximumVersion, archivalCeiling), accessible.Conformance == PdfUAConformance.PdfUA1 ? PdfA2Version : null);
+        ceiling = LowestCeiling(ceiling, print ? options.PdfXConformance.Ceiling() : null);
         PdfVersion written = !options.IncrementalUpdate && ceiling is { } latest && planned.Needed > latest ? latest : planned.Needed;
         changed |= LayOutMetadataFor(Version, written);
+
+        // Issue #671: the PDF/X output intent goes in before the PDF/A one, which then shares its profile.
+        if (print)
+        {
+            options.PrintSave!.AddOutputIntent(this, options);
+            changed = true;
+        }
 
         // Issue #201: what a conformant PDF/A save adds, an output intent and the identified XMP packet, PDF 1.4 features the check
         // step already counted (VersionedFeatures.PdfAOutput); the file is written as PDF 1.7, PDF/A-2's base, as PDF 1.4 for
@@ -1580,6 +1596,12 @@ public sealed partial class PdfDocument : IDisposable
         if (accessible.Any)
         {
             changed |= ApplyAccessibleSave(archival, accessible);
+        }
+
+        // Issue #671: the PDF/X identification, once the PDF/A and PDF/UA packets are written.
+        if (print)
+        {
+            changed |= options.PrintSave!.Identify(this, options, archival, written);
         }
 
         return ApplyVersionedSave(options, planned, changed, ceiling);

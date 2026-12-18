@@ -222,7 +222,8 @@ internal sealed partial class FileWriter
     {
         if (Linearized is { } layout)
         {
-            foreach (ReadOnlyMemory<byte> chunk in WriteLinearized(layout))
+            // Through the delegate PdfSaveOptions.Linearize sets, so an application that never linearizes does not carry the writer.
+            foreach (ReadOnlyMemory<byte> chunk in _writeLinearized!(this, layout))
             {
                 yield return chunk;
             }

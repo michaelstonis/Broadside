@@ -106,9 +106,16 @@ public readonly record struct TextGlyph
     public PdfStructureElement? StructureElement { get; internal init; }
 
     /// <summary>
-    /// Gets the natural language of the glyph's text: the <c>Lang</c> of <see cref="StructureElement"/>, else of its nearest
-    /// ancestor that has one, else the document's; <see langword="null"/> when there is no structure element or no language is given.
+    /// Gets the natural language of the glyph's text: the <c>Lang</c> of a marked-content sequence nested in the glyph's content
+    /// item, else the <c>Lang</c> of <see cref="StructureElement"/>, else of its nearest ancestor that has one, else the document's,
+    /// else that of a marked-content sequence around the content item. Without a structure element (content order, artifacts
+    /// outside the tree) it is the <c>Lang</c> of the innermost marked-content sequence that has one. <see langword="null"/> when
+    /// none of these gives a language; empty when the language is given as unknown.
     /// </summary>
-    /// <remarks>ISO 32000-2 §14.9.2 (Table 355 <c>Lang</c>, Table 29 <c>Lang</c>).</remarks>
+    /// <remarks>
+    /// ISO 32000-2 §14.9.2.3 (Table 355 <c>Lang</c>, Table 29 <c>Lang</c>, and <c>Lang</c> in a property list). The glyph that
+    /// carries a replacement (<c>ActualText</c>, <c>Alt</c>, <c>E</c>) whose text string starts with a language escape (§7.9.2.2.2)
+    /// has that language. The document's language is not given to glyphs that are in no structure element.
+    /// </remarks>
     public string? Language { get; internal init; }
 }
