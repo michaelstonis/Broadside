@@ -59,6 +59,30 @@ Nothing outside the subset throws. Each kind of thing the converter leaves out i
 
 Templates often hold user data, so the converter treats every input as untrusted. It reads at most `MaxInputLength` characters (16 Mi), nests at most `MaxNestingDepth` elements (256) and keeps at most `MaxElements` (100,000); set them with `WithLimits`. The style engine keeps at most 10,000 rules, follows `@import` four deep, bounds `var()` substitution and `calc()` nesting, and stops matching selectors when a work budget proportional to the document runs out. Resources load only through your resolver, at most 256 per conversion. See [Processing untrusted files](untrusted-files.md).
 
+## EPUB
+
+`EpubConverter.Create` converts an EPUB 2 or EPUB 3 publication through the same engine. The content documents of the spine are laid out in reading order, each from a new page; the package metadata gives the title (`dc:title`), author (`dc:creator`), language (`dc:language`), subject (`dc:description`, else `schema:accessibilitySummary`) and keywords (`dc:subject`); the table of contents (the EPUB 3 navigation document, else the EPUB 2 NCX, else the headings) becomes the outline; and links between content documents go to their targets inside the PDF.
+
+```csharp
+using Broadside.Html;
+
+using FileStream epub = File.OpenRead("book.epub");
+using PdfDocument pdf = EpubConverter.Create(epub, EpubOptions.Default,
+    doc => doc.WithPdfUAConformance(PdfUAConformance.PdfUA2));   // the language comes from dc:language
+pdf.Save("book.pdf");
+```
+
+Style sheets, images and fonts load from the container only, including fonts protected by EPUB font obfuscation; nothing is fetched from outside it. `EpubOptions.Html` carries the HTML options (a user style sheet, a default page, tagging, the HTML bounds); its resolver and base URI are replaced by the container's. The container is untrusted input too: `WithLimits` bounds the entry count (10,000), the bytes one entry may inflate to (64 MiB), the bytes all entries may inflate to (1 GiB) and the path depth (32), and entry names that are not plain relative paths are skipped.
+
+| Diagnostic | When |
+|---|---|
+| `EpubPackageRepaired` | A broken container or package rule that is worked around: no `mimetype` file, a spine item missing from the manifest or with no XHTML in its fallback chain, an unsafe entry name, a link to a missing fragment, a navigation entry outside the spine. |
+| `EpubFixedLayoutUnsupported` | A fixed-layout (`pre-paginated`) publication or content document, laid out as reflowable content. |
+| `EpubScriptedContentIgnored` | Scripted content documents; scripts are never run. |
+| `EpubInputLimitExceeded` | Container input past a bound, not read. |
+
+Input that is not an EPUB publication throws `InvalidDataException`; an encrypted (DRM) publication throws `NotSupportedException`. SVG content documents, media overlays and fixed layouts are not converted ([#1007](https://github.com/michaelstonis/Broadside/issues/1007)).
+
 ## Outside the subset
 
 Pages built for screens, with flexbox or grid layouts, positioned elements, script or web fonts in WOFF, print best from a browser engine. Print them to PDF with a headless browser (for example through Playwright's `page.pdf()`), then open the result with Broadside to add what the browser does not write: tags with auto-tagging, PDF/A conversion, metadata, signatures.

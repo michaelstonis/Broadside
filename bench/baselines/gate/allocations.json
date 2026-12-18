@@ -239,7 +239,7 @@
     "Broadside.Benchmarks.HitTestBenchmarks.FindPoint(Glyphs: 2000)": 0,
     "Broadside.Benchmarks.HitTestBenchmarks.FindSmallRectangle(Glyphs: 10000)": 0,
     "Broadside.Benchmarks.HitTestBenchmarks.FindSmallRectangle(Glyphs: 2000)": 0,
-    "Broadside.Benchmarks.HtmlBenchmarks.Convert": 28917624,
+    "Broadside.Benchmarks.HtmlBenchmarks.Convert": 28917632,
     "Broadside.Benchmarks.HtmlBenchmarks.Parse": 197728,
     "Broadside.Benchmarks.HtmlBenchmarks.ParseStyleSheet": 68032,
     "Broadside.Benchmarks.HtmlBenchmarks.Tokenize": 240,

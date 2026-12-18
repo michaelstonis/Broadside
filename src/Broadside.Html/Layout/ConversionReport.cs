@@ -13,7 +13,8 @@ internal sealed class ConversionReport
 
     private static readonly DiagnosticCode[] Order =
     [
-        LayoutDiagnostics.HtmlInputLimitExceeded, LayoutDiagnostics.HtmlResourceNotLoaded, LayoutDiagnostics.HtmlLayoutFallback,
+        LayoutDiagnostics.EpubInputLimitExceeded, LayoutDiagnostics.EpubPackageRepaired, LayoutDiagnostics.EpubFixedLayoutUnsupported,
+        LayoutDiagnostics.EpubScriptedContentIgnored, LayoutDiagnostics.HtmlInputLimitExceeded, LayoutDiagnostics.HtmlResourceNotLoaded, LayoutDiagnostics.HtmlLayoutFallback,
         LayoutDiagnostics.HtmlElementIgnored, LayoutDiagnostics.HtmlCssRuleUnsupported, LayoutDiagnostics.HtmlCssPropertyUnsupported,
     ];
 
@@ -60,6 +61,10 @@ internal sealed class ConversionReport
         nameof(LayoutDiagnostics.HtmlElementIgnored) => "HTML elements with no print rendering in the subset were left out: ",
         nameof(LayoutDiagnostics.HtmlLayoutFallback) => "Layout fell back to a simpler arrangement for: ",
         nameof(LayoutDiagnostics.HtmlResourceNotLoaded) => "Resources were not loaded (no resolver, refused, or unreadable): ",
+        nameof(LayoutDiagnostics.EpubPackageRepaired) => "The EPUB container or package document was repaired: ",
+        nameof(LayoutDiagnostics.EpubFixedLayoutUnsupported) => "Fixed-layout content documents were laid out as reflowable content: ",
+        nameof(LayoutDiagnostics.EpubScriptedContentIgnored) => "Scripted content documents were converted without running their scripts: ",
+        nameof(LayoutDiagnostics.EpubInputLimitExceeded) => "EPUB container limits were reached, and what is past them was not read: ",
         _ => "Input limits were reached, and content past them was left out: ",
     };
 }
