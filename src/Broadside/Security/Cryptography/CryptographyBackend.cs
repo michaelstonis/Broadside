@@ -11,7 +11,7 @@ namespace Broadside.Security.Cryptography;
 /// facades here (<see cref="Md5"/>, <see cref="AesCipher"/>, <see cref="AesGcmCipher"/>, <see cref="AesKeyWrap"/>, <see cref="Rc4"/>,
 /// <see cref="IncrementalDigest"/>), which use the base class library where the platform supports it and the managed implementation
 /// elsewhere. SHA-3 (FIPS 202) is missing from the base class library on macOS, iOS and the browser, so <see cref="IncrementalDigest"/>
-/// falls back to <see cref="ManagedSha3"/> there. SHA-2, HMAC and HKDF are available on every platform and are called directly.
+/// falls back to <see cref="ManagedSha3"/> there, as it does for SHAKE256. SHA-2, HMAC and HKDF are available on every platform and are called directly.
 /// <para>ISO 32000-2 §7.6.3.</para>
 /// <para>ISO/TS 32001 §5.1.1.</para>
 /// </remarks>
@@ -33,6 +33,9 @@ internal static class CryptographyBackend
         || !(algorithm == HashAlgorithmName.SHA3_256 ? SHA3_256.IsSupported
             : algorithm == HashAlgorithmName.SHA3_384 ? SHA3_384.IsSupported
             : algorithm == HashAlgorithmName.SHA3_512 && SHA3_512.IsSupported);
+
+    /// <summary>Gets a value indicating whether SHAKE256 uses the managed implementation: the platform lacks it, or the managed ones are forced.</summary>
+    public static bool UseManagedShake256 => UseManaged || !Shake256.IsSupported;
 
     /// <summary>Makes the current asynchronous flow use the managed implementations until the result is disposed (tests).</summary>
     /// <returns>The scope.</returns>

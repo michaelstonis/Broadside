@@ -20,6 +20,8 @@ namespace Broadside.Rendering;
 /// <item>Knockout (b = 0): E is the paint composited over B0 (shape fs, so E = (1 − fs) B0 + Ct), and the plane becomes
 /// (1 − fs) × plane + E − (1 − fs) × B0, which is (1 − fs) αi−1 Ci−1 + Ct; the group alpha αg = (1 − fs) αg + αs.</item>
 /// <item>Shape: fg = Union(fg, fs).</item>
+/// <item>Alpha is shape (§11.6.4.4): the alpha constant is part of fs (<see cref="ShapeAlpha"/>) instead of the opacity, so a
+/// knockout group keeps (1 − fs) of what earlier elements left, and the shape recorded is scaled by it.</item>
 /// </list>
 /// <para>
 /// The plane always holds the complete result αi Ci (backdrop included for a non-isolated group); αg and fg are kept only when the
@@ -88,6 +90,18 @@ internal sealed class GroupLayer : IDisposable
     /// <summary>Gets the conversion from the group's space to its parent's (intent and black point compensation at the group).</summary>
     public ColorConversion Conversion { get; private set; }
 
+    /// <summary>
+    /// Gets or sets the constant shape of the paints that follow, 0 to 255: their alpha constant when alpha is shape (AIS), else 255.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §11.6.4.4 and §11.3.7.2: f<sub>s</sub> = f<sub>j</sub> × f<sub>m</sub> × f<sub>k</sub>.</remarks>
+    public int ShapeAlpha { get; set; } = 255;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the alpha the group's result composites with is a shape constant (AIS where the group
+    /// is painted), which scales the group's shape in its parent.
+    /// </summary>
+    public bool OpacityIsShape { get; set; }
+
     /// <summary>Gets or sets what the backend held before the group: restored when it ends.</summary>
     public SavedState Saved { get; set; }
 
@@ -112,6 +126,7 @@ internal sealed class GroupLayer : IDisposable
         (Isolated, Knockout, TracksAlpha, TracksShape) = (isolated, knockout, tracksAlpha, tracksShape);
         (Model, Compositor, OntoWhite) = (model, compositor, ontoWhite);
         (ColorSpace, DefaultColorSpaces, Conversion) = (colorSpace, defaults, conversion);
+        (ShapeAlpha, OpacityIsShape) = (255, false);
         int planes = model.Model == DeviceColorModel.Cmyk ? 2 : 1;
         for (int plane = 0; plane < planes; plane++)
         {
@@ -163,13 +178,20 @@ internal sealed class GroupLayer : IDisposable
     /// <param name="row">The row, in group pixels.</param>
     /// <param name="x">The first pixel of the run.</param>
     /// <param name="count">The pixels in the run.</param>
-    /// <param name="coverage">The paint's shape over the run (coverage, clip, and a soft mask that is shape).</param>
+    /// <param name="coverage">The paint's shape over the run (coverage, clip, and a soft mask that is shape), before <see cref="ShapeAlpha"/>.</param>
     /// <param name="inner">The paint's sink.</param>
     /// <param name="opacity">A soft mask's opacity over the run (§11.6.4.3), which scales what the paint composites but not its shape.</param>
     public void Span<TSink>(int row, int x, int count, int coverage, ref TSink inner, int opacity = 255)
         where TSink : ICoverageSink, allows ref struct
     {
         int paint = opacity >= 255 ? coverage : Compositor.Divide255(coverage * opacity);
+
+        // The paint composites with the alpha constant itself, whatever it is; as shape, the constant is part of fs here.
+        if (ShapeAlpha < 255)
+        {
+            coverage = Compositor.Divide255(coverage * ShapeAlpha);
+        }
+
         Span<uint> line = PlaneRow(Pass, row, x, count);
         bool alpha = TracksAlpha && Records;
         if (Knockout)

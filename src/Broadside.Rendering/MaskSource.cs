@@ -50,6 +50,8 @@ internal sealed class MaskSource : IDisposable
             return;
         }
 
+        // Forgotten first: a conversion that throws partway leaves the buffer partly overwritten (security review R4, issue #617).
+        _mask = null;
         if (reduction > 0)
         {
             PrepareReduced(mask, reduction);
@@ -75,6 +77,7 @@ internal sealed class MaskSource : IDisposable
             return;
         }
 
+        _mask = null;
         Pooled.Ensure(ref _alpha, mask.Width * mask.Height);
         Pooled.Ensure(ref _raw, mask.Width);
         Pooled.Ensure(ref _values, mask.Width);

@@ -23,6 +23,9 @@ public class LayoutNode
     private List<PdfAnnotation>? _annotations;
     private string? _text;
 
+    /// <summary>The node's category once found: a <see cref="PdfStructureCategory"/> plus one, 0 while it is not known.</summary>
+    private int _category;
+
     private protected LayoutNode(LayoutNodeKind kind, PdfStructureElement? element)
     {
         Kind = kind;
@@ -47,12 +50,45 @@ public class LayoutNode
     /// <remarks>ISO 32000-2 §14.7.2.</remarks>
     public PdfStructureElement? StructureElement { get; }
 
+    /// <summary>
+    /// Gets the node's category in the basic layout model: grouping, block level, inline level, a part internal to a list or table,
+    /// or a document. A node built from a structure element has that element's category
+    /// (<see cref="PdfStructureElement.Category"/>); a node detected from a page's geometry has the category of the structure
+    /// type its kind stands for, a list, figure, link or note being inline level inside a block-level or inline-level node and
+    /// block level elsewhere.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §14.8.3.2 and §14.8.4.1: "If the structure element is used inside a block level element, it is an inline level
+    /// structure element. In all other cases it is a block level structure element." Found on first use and kept.
+    /// </remarks>
+    public PdfStructureCategory Category
+    {
+        get
+        {
+            int known = Volatile.Read(ref _category);
+            if (known == 0)
+            {
+                known = (int)(StructureElement?.Category ?? CategoryOfKind()) + 1;
+                Volatile.Write(ref _category, known);
+            }
+
+            return (PdfStructureCategory)(known - 1);
+        }
+    }
+
     /// <summary>Gets the natural language of the node's content: its element's <c>Lang</c>, else the nearest ancestor's, else the document's; <see langword="null"/> when none is given.</summary>
     /// <remarks>ISO 32000-2 §14.9.2 (Table 355 <c>Lang</c>, Table 29 <c>Lang</c>).</remarks>
     public string? Language { get; internal set; }
 
-    /// <summary>Gets the alternate description of the node's content (<c>Alt</c>), such as a figure's, or <see langword="null"/>.</summary>
-    /// <remarks>ISO 32000-2 §14.9.3; §14.8.4.8.5 (a figure should have one).</remarks>
+    /// <summary>
+    /// Gets the alternate description of the node's content: its element's <c>Alt</c>, such as a figure's, else the <c>Contents</c>
+    /// of the first of its <see cref="Annotations"/> that has one (a link's or a widget's description); <see langword="null"/> when
+    /// there is none.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §14.9.3 (an alternate description may be specified for a structure element through <c>Alt</c>, and for an
+    /// annotation through <c>Contents</c>); §14.8.4.8.5 (a figure should have one).
+    /// </remarks>
     public string? AlternateDescription { get; internal set; }
 
     /// <summary>Gets the annotations the node's content includes on the tree's pages: a link's link annotation, a form field's widgets.</summary>
@@ -103,6 +139,23 @@ public class LayoutNode
             _annotations.Add(annotation);
         }
     }
+
+    /// <summary>The category of the structure type the node's kind stands for (Tables 364 to 375), for a node made from no element.</summary>
+    private PdfStructureCategory CategoryOfKind() => Kind switch
+    {
+        LayoutNodeKind.Document => PdfStructureCategory.Document,
+        LayoutNodeKind.Section => PdfStructureCategory.Grouping,
+        LayoutNodeKind.Paragraph or LayoutNodeKind.Heading or LayoutNodeKind.Table or LayoutNodeKind.Caption => PdfStructureCategory.Block,
+        LayoutNodeKind.Label or LayoutNodeKind.Span => PdfStructureCategory.Inline,
+        LayoutNodeKind.ListItem or LayoutNodeKind.ListBody or LayoutNodeKind.TableRow or LayoutNodeKind.TableCell => PdfStructureCategory.Internal,
+
+        // List, Figure, Link, Note: block level or inline level by where they are used (§14.8.4.1). A parent of one of these kinds
+        // is block level or inline level itself, so what is inside it is inline level.
+        _ => Parent?.Kind is LayoutNodeKind.Paragraph or LayoutNodeKind.Heading or LayoutNodeKind.Table or LayoutNodeKind.Caption
+            or LayoutNodeKind.Label or LayoutNodeKind.Span or LayoutNodeKind.List or LayoutNodeKind.Figure or LayoutNodeKind.Link or LayoutNodeKind.Note
+            ? PdfStructureCategory.Inline
+            : PdfStructureCategory.Block,
+    };
 
     private string AssembleText()
     {

@@ -95,6 +95,15 @@ public sealed partial class SkiaBackend : IDisposable
     private static readonly RenderOptions DefaultOptions = new();
     private static readonly Content.ContentOptions DefaultContentOptions = new();
 
+    /// <summary>
+    /// The content options of a page render's display-list build: the shared defaults, or a copy with
+    /// <see cref="RenderOptions.MaxNestedContentLength"/> when the options lower or raise it (ISO 32000-2 §8.10.1).
+    /// </summary>
+    private static Content.ContentOptions ContentOptionsFor(RenderOptions options) =>
+        options.MaxNestedContentLength == Content.ContentOptions.DefaultMaxNestedContentLength
+            ? DefaultContentOptions
+            : new Content.ContentOptions().WithMaxNestedContentLength(options.MaxNestedContentLength);
+
     private readonly Replayer _replayer = new();
     private readonly ReadOnlyCollection<Diagnostic> _diagnostics;
 
@@ -183,7 +192,7 @@ public sealed partial class SkiaBackend : IDisposable
         PixelSize size = options.GetPixelSize(page);
         Matrix device = options.GetDeviceTransform(page);
         double samplesPerPixel = options.ScaledImageDecode && !options.OverprintPreview ? options.ImageSamplesPerPixel : 0;
-        Draw(page.CreateDisplayList(options.Layers, options.Intent, DefaultContentOptions), canvas, device, new SKRect(0, 0, size.Width, size.Height), options.ForceOutlines, samplesPerPixel);
+        Draw(page.CreateDisplayList(options.Layers, options.Intent, ContentOptionsFor(options)), canvas, device, new SKRect(0, 0, size.Width, size.Height), options.ForceOutlines, samplesPerPixel);
     }
 
     /// <summary>

@@ -75,7 +75,7 @@ public static class PdfPageSvgExtensions
 
     private static void WriteSvg(PdfPage page, TextWriter writer, SvgOptions options)
     {
-        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, new ContentOptions());
+        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, new ContentOptions().WithMaxNestedContentLength(options.MaxNestedContentLength));
         Matrix device = new RenderOptions().GetDeviceTransform(page);
         PdfRectangle crop = page.CropBox;
         double k = page.UserUnit;

@@ -66,6 +66,61 @@ internal static class IccProfiles
     public static byte[] Parametric(ushort function, params double[] parameters) =>
         [.. "para"u8, 0, 0, 0, 0, .. UInt16(function), 0, 0, .. parameters.SelectMany(Fixed)];
 
+    /// <summary>A multiProcessElementsType tag (§10.16, Table 55): the elements in processing order, each on a 4-byte boundary.</summary>
+    public static byte[] MultiProcess(int inputs, int outputs, params byte[][] elements)
+    {
+        var positions = new List<byte>();
+        var body = new List<byte>();
+        int offset = 16 + (8 * elements.Length);
+        foreach (byte[] element in elements)
+        {
+            positions.AddRange(UInt32(offset + body.Count));
+            positions.AddRange(UInt32(element.Length));
+            body.AddRange(element);
+            body.AddRange(new byte[(4 - (element.Length % 4)) % 4]);
+        }
+
+        return [.. "mpet"u8, 0, 0, 0, 0, .. UInt16(inputs), .. UInt16(outputs), .. UInt32(elements.Length), .. positions, .. body];
+    }
+
+    /// <summary>A curve set element (§10.16.2.2, Table 57) of the given curves, one per channel.</summary>
+    public static byte[] CurveSet(params byte[][] curves)
+    {
+        var positions = new List<byte>();
+        var body = new List<byte>();
+        int offset = 12 + (8 * curves.Length);
+        foreach (byte[] curve in curves)
+        {
+            positions.AddRange(UInt32(offset + body.Count));
+            positions.AddRange(UInt32(curve.Length));
+            body.AddRange(curve);
+        }
+
+        return [.. "cvst"u8, 0, 0, 0, 0, .. UInt16(curves.Length), .. UInt16(curves.Length), .. positions, .. body];
+    }
+
+    /// <summary>A one-segment curve (Table 58) of a formula segment (Tables 59 and 60).</summary>
+    public static byte[] FormulaCurve(ushort function, params float[] parameters) => SegmentedCurve([], Formula(function, parameters));
+
+    /// <summary>A curve (Table 58) of the given segments between the given break-points.</summary>
+    public static byte[] SegmentedCurve(float[] breakPoints, params byte[][] segments) =>
+        [.. "curf"u8, 0, 0, 0, 0, .. UInt16(segments.Length), 0, 0, .. breakPoints.SelectMany(Float), .. segments.SelectMany(static s => s)];
+
+    /// <summary>A formula segment (Tables 59 and 60).</summary>
+    public static byte[] Formula(ushort function, params float[] parameters) =>
+        [.. "parf"u8, 0, 0, 0, 0, .. UInt16(function), 0, 0, .. parameters.SelectMany(Float)];
+
+    /// <summary>A sampled segment (Table 61).</summary>
+    public static byte[] Sampled(params float[] entries) => [.. "samf"u8, 0, 0, 0, 0, .. UInt32(entries.Length), .. entries.SelectMany(Float)];
+
+    /// <summary>A matrix element (§10.16.2.3, Table 62): q rows of p values, then q offsets.</summary>
+    public static byte[] MatrixElement(int inputs, int outputs, params float[] values) =>
+        [.. "matf"u8, 0, 0, 0, 0, .. UInt16(inputs), .. UInt16(outputs), .. values.SelectMany(Float)];
+
+    /// <summary>A CLUT element (§10.16.2.4, Table 63) with the given grid points per input and float32Number values.</summary>
+    public static byte[] ClutElement(byte[] grid, int outputs, params float[] values) =>
+        [.. "clut"u8, 0, 0, 0, 0, .. UInt16(grid.Length), .. UInt16(outputs), .. grid, .. new byte[16 - grid.Length], .. values.SelectMany(Float)];
+
     /// <summary>A direct <c>[/ICCBased stream]</c> array holding <paramref name="profile"/>, with extra stream dictionary entries.</summary>
     public static CosArray Space(byte[] profile, int components, string? alternate = null)
     {
@@ -90,6 +145,13 @@ internal static class IccProfiles
     {
         byte[] bytes = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(bytes, (int)Math.Round(value * 65536));
+        return bytes;
+    }
+
+    private static byte[] Float(float value)
+    {
+        byte[] bytes = new byte[4];
+        BinaryPrimitives.WriteSingleBigEndian(bytes, value);
         return bytes;
     }
 

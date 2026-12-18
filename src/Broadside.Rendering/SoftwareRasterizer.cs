@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Broadside.Content;
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 
 namespace Broadside.Rendering;
@@ -42,6 +44,33 @@ namespace Broadside.Rendering;
 /// </remarks>
 public sealed partial class SoftwareRasterizer : IDisposable
 {
+    /// <summary>
+    /// The diagnostic code recorded, once per render, when a render has flattened more curve and round join or cap points than its
+    /// budget allows (8,388,608, many times what real pages need); the rest of its curves, joins and caps are flattened into at most
+    /// 16 segments, so the shapes are still painted, more coarsely.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.5.3.2 and §10.7.4 (flatness). Issue #992: a huge glyph stroked with a huge pen flattened every curve near the
+    /// bitmap into a thousand segments.</remarks>
+    public const string FlatteningBudgetExceededCode = "RenderFlatteningBudgetExceeded";
+
+    /// <summary>
+    /// The diagnostic code recorded, once per render, when a render has scan converted more coverage cells than its budget allows
+    /// (16,777,216 plus 2 per pixel, many times what real pages need); later fills, strokes and glyphs are left out, and a later clip
+    /// path clips everything.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.5.3 and §10.7.4. Issue #992: tens of thousands of glyphs far larger than the bitmap, each crossing all of it.</remarks>
+    public const string CoverageBudgetExceededCode = "RenderCoverageBudgetExceeded";
+
+    private static readonly Diagnostic FlatteningBudgetExceeded = new(
+        FlatteningBudgetExceededCode,
+        DiagnosticSeverity.Information,
+        "The render flattened more curve, round join and round cap points than its budget allows (ISO 32000-2 §10.7.4); the rest were flattened into at most 16 segments each.");
+
+    private static readonly Diagnostic CoverageBudgetExceeded = new(
+        CoverageBudgetExceededCode,
+        DiagnosticSeverity.Warning,
+        "The render scan converted more coverage cells than its budget allows (ISO 32000-2 §8.5.3); later fills, strokes and glyphs were left out, and later clip paths clip everything.");
+
     private static readonly RenderOptions DefaultOptions = new();
     private static readonly Content.ContentOptions DefaultContentOptions = new();
 
@@ -97,6 +126,25 @@ public sealed partial class SoftwareRasterizer : IDisposable
     /// (<see cref="ScanlineRasterizer.EdgesAdded"/>): the work of filling and stroking, for tests that bound it without a clock.
     /// </summary>
     internal long EdgesScanned => _backend.EdgesScanned;
+
+    /// <summary>Gets the curve and arc points this rasterizer's last render flattened (issue #992), for tests that bound it without a clock.</summary>
+    internal long PointsFlattened => _backend.Work.Points;
+
+    /// <summary>Gets the coverage cells this rasterizer's last render swept (issue #992).</summary>
+    internal long CellsSwept => _backend.Work.Cells;
+
+    /// <summary>Lowers this rasterizer's work budgets (issue #992) for tests, which count what a budget does without spending millions of points.</summary>
+    /// <param name="points">The point budget.</param>
+    /// <param name="cells">The cell budget's base.</param>
+    /// <param name="cellsPerPixel">The cell budget's term per pixel.</param>
+    internal void SetWorkBudgets(long points, long cells, long cellsPerPixel) => _backend.Work.SetBudgets(points, cells, cellsPerPixel);
+
+    /// <summary>
+    /// Gets the number of cells and pieces this rasterizer's own paints have kept in its scan converter for the sweep since it was
+    /// made (<see cref="ScanlineRasterizer.PiecesKept"/>): what the edges that reached the bitmap cost to sort and walk, for tests
+    /// that bound it without a clock.
+    /// </summary>
+    internal long PiecesScanned => _backend.PiecesScanned;
 
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
@@ -630,6 +678,8 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         private readonly ScanlineRasterizer _scan = new();
         private readonly Stroker _stroker;
+        private readonly RenderWork _ownWork = new();
+        private RenderWork _work;
         private readonly PathCuller _culler = new();
         private readonly RasterClip _clip = new();
         private Matrix[] _stack = new Matrix[16];
@@ -647,7 +697,15 @@ public sealed partial class SoftwareRasterizer : IDisposable
         private PdfDefaultColorSpaces? _defaults;
         private PdfColorConverter? _converter;
 
-        public Backend() => _stroker = new Stroker(_scan);
+        public Backend()
+        {
+            _stroker = new Stroker(_scan);
+            _work = _ownWork;
+            UseWork(_ownWork);
+        }
+
+        /// <summary>Gets the work budget of the render this backend takes part in (issue #992).</summary>
+        public RenderWork Work => _work;
 
         /// <summary>Gets the culler of this backend's paths.</summary>
         public PathCuller Culler => _culler;
@@ -658,9 +716,14 @@ public sealed partial class SoftwareRasterizer : IDisposable
         /// <summary>Gets the number of edges the scan converter of this backend was given.</summary>
         public long EdgesScanned => _scan.EdgesAdded;
 
+        /// <summary>Gets the number of cells and pieces the scan converter of this backend kept for its sweeps.</summary>
+        public long PiecesScanned => _scan.PiecesKept;
+
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {
             SetAntiAliasing(antiAliasing);
+            _ownWork.Reset(width, height);
+            UseWork(_ownWork);
             BeginGlyphs(document);
             BeginColorFilter(preview ? ColorFilter.None : colorFilter, width, height);
             _imageSamplesPerPixel = preview ? 0 : imageSamplesPerPixel;
@@ -800,7 +863,9 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
             _scan.Reset(_width, _height);
             StrokeCulled(path, style);
+            UseShape(stroke: true);
             PaintSolid(FillRule.NonZero, pixel, _strokeCompositor, _strokeInk);
+            UseShape(stroke: false);
         }
 
         /// <summary>
@@ -819,7 +884,18 @@ public sealed partial class SoftwareRasterizer : IDisposable
                 if (_pathRule != CoverageRule.Exact)
                 {
                     // Whole pixels: every pixel the rectangle reaches into (§10.7.4: the clip is the pixels a fill would paint).
+                    // A rectangle of no width or height is the line of pixels it lies in, as a fill of it paints (NOTE 1).
+                    (double thinLeft, double thinTop) = (left == right ? Math.Floor(left) : double.NaN, top == bottom ? Math.Floor(top) : double.NaN);
                     (left, top, right, bottom) = (Math.Floor(left + PixelResidue), Math.Floor(top + PixelResidue), Math.Ceiling(right - PixelResidue), Math.Ceiling(bottom - PixelResidue));
+                    if (!double.IsNaN(thinLeft))
+                    {
+                        (left, right) = (thinLeft, thinLeft + 1);
+                    }
+
+                    if (!double.IsNaN(thinTop))
+                    {
+                        (top, bottom) = (thinTop, thinTop + 1);
+                    }
                 }
 
                 _clip.IntersectRectangle(left, top, right, bottom);
@@ -919,17 +995,94 @@ public sealed partial class SoftwareRasterizer : IDisposable
         /// Outlines the pieces of the stroke of <paramref name="path"/> that can reach the bitmap into the scan converter
         /// (<see cref="PathCuller.Stroke"/>: subpaths and runs of segments whose outline lies wholly outside are left out).
         /// </summary>
-        private void StrokeCulled(PathView path, in StrokeStyle style) =>
-            _stroker.Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _scan.Width, _scan.Height), style, _toDevice);
+        private void StrokeCulled(PathView path, in StrokeStyle style)
+        {
+            if (!CoverageSpent())
+            {
+                _stroker.Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _scan.Width, _scan.Height), style, _toDevice);
+                NoteFlattening();
+            }
+        }
+
+        /// <summary>
+        /// Makes this backend count its work against <paramref name="work"/>: a backend rendering a group, soft mask, tiling cell or
+        /// overprint preview for another shares that render's budget (issue #992). <see cref="Begin"/> starts the backend's own.
+        /// </summary>
+        /// <param name="work">The budget.</param>
+        public void UseWork(RenderWork work)
+        {
+            _work = work;
+            _scan.Work = work;
+            _stroker.Work = work;
+        }
+
+        /// <summary>
+        /// Whether the render has swept as many cells as its budget allows (issue #992), so that the shape about to be scan converted
+        /// is left empty: a fill, stroke or glyph paints nothing and a clip path clips everything. The first time, records
+        /// <see cref="CoverageBudgetExceededCode"/> on the document.
+        /// </summary>
+        private bool CoverageSpent() => _work.CellsSpent && ReportCoverageSpent();
+
+        /// <summary>The cold half of <see cref="CoverageSpent"/>: records the diagnostic the first time, and returns true.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ReportCoverageSpent()
+        {
+            if (_work.ClaimCellsReport())
+            {
+                _document?.ReportDiagnostic(CoverageBudgetExceeded);
+            }
+
+            return true;
+        }
+
+        /// <summary>Records <see cref="FlatteningBudgetExceededCode"/> on the document once the render's flattened points pass their budget (issue #992).</summary>
+        private void NoteFlattening()
+        {
+            if (_work.PointsSpent)
+            {
+                ReportFlattening();
+            }
+        }
+
+        /// <summary>The cold half of <see cref="NoteFlattening"/>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ReportFlattening()
+        {
+            if (_work.ClaimPointsReport())
+            {
+                _document?.ReportDiagnostic(FlatteningBudgetExceeded);
+            }
+        }
 
         /// <summary>Adds every subpath of <paramref name="path"/> to the scan converter, applying the filling rules of §8.5.3.3.1.</summary>
         /// <param name="path">The path, mapped to the device by the current transform.</param>
         /// <param name="degenerateDots">Whether a degenerate subpath paints the pixel under it (path objects do; glyph outlines do not).</param>
         private void AddPath(PathView path, bool degenerateDots = true)
         {
+            if (CoverageSpent())
+            {
+                return;
+            }
+
+            AddSubpaths(path, degenerateDots);
+            NoteFlattening();
+        }
+
+        /// <summary>
+        /// The body of <see cref="AddPath"/>, compiled on its own so the budget checks around it (issue #992) do not change the code
+        /// of its loop: with them inlined, soft mask replay ran up to twice as slow on Intel Xeon in PR #993's bench gate.
+        /// </summary>
+        /// <param name="path">The path, mapped to the device by the current transform.</param>
+        /// <param name="degenerateDots">Whether a degenerate subpath paints the pixel under it.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void AddSubpaths(PathView path, bool degenerateDots)
+        {
             ReadOnlySpan<PathVerb> verbs = path.Verbs;
             ReadOnlySpan<PathPoint> points = path.Points;
             var subpath = default(Subpath);
+
+            // Without anti-aliasing a subpath that encloses no area still paints the pixels it passes through (§10.7.4 NOTE 1).
+            bool flat = degenerateDots && _scan.Rule == CoverageRule.AnyArea;
             int p = 0;
             foreach (PathVerb verb in verbs)
             {
@@ -937,7 +1090,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
                 {
                     case PathVerb.MoveTo:
                         Finish(ref subpath, degenerateDots);
-                        subpath = new Subpath(points[p], Map(points[p]));
+                        subpath = new Subpath(points[p], Map(points[p]), flat);
                         p++;
                         break;
                     case PathVerb.LineTo:
@@ -962,7 +1115,10 @@ public sealed partial class SoftwareRasterizer : IDisposable
             Finish(ref subpath, degenerateDots);
         }
 
-        /// <summary>Ends a subpath: closes it if open, and gives a degenerate one the pixel under its point (§8.5.3.3.1).</summary>
+        /// <summary>
+        /// Ends a subpath: closes it if open, gives a degenerate one the pixel under its point (§8.5.3.3.1) and, without
+        /// anti-aliasing, one that encloses no area the pixels it passes through (§10.7.4 NOTE 1).
+        /// </summary>
         private void Finish(ref Subpath subpath, bool degenerateDots)
         {
             if (!subpath.IsOpen)
@@ -974,6 +1130,11 @@ public sealed partial class SoftwareRasterizer : IDisposable
             if (degenerateDots && subpath.HasSegments && subpath.IsDegenerate)
             {
                 _scan.AddPixel(subpath.Start.X, subpath.Start.Y);
+            }
+            else if (subpath.IsFlat && subpath.HasSegments)
+            {
+                // Every point is on one line, so the subpath is the segment between its two extreme points.
+                _scan.AddTouchedLine(subpath.Least.X, subpath.Least.Y, subpath.Most.X, subpath.Most.Y);
             }
 
             subpath.IsOpen = false;
@@ -994,6 +1155,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             Device end = Map(to);
             _scan.AddLine(subpath.Current.X, subpath.Current.Y, end.X, end.Y);
             subpath.Current = end;
+            subpath.Reach(end);
         }
 
         private void Quad(ref Subpath subpath, PathPoint control, PathPoint to)
@@ -1005,6 +1167,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             Device p2 = Map(to);
             double d = Length(p0.X - (2 * p1.X) + p2.X, p0.Y - (2 * p1.Y) + p2.Y);
             int n = Outside(p0, p1, p2, p2) ? 1 : Segments(d / (4 * Tolerance));
+            _work.AddPoints(n);
             Device previous = p0;
             for (int i = 1; i <= n; i++)
             {
@@ -1014,6 +1177,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
                     (u * u * p0.X) + (2 * u * t * p1.X) + (t * t * p2.X),
                     (u * u * p0.Y) + (2 * u * t * p1.Y) + (t * t * p2.Y));
                 _scan.AddLine(previous.X, previous.Y, point.X, point.Y);
+                subpath.Reach(point);
                 previous = point;
             }
 
@@ -1036,6 +1200,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
                 Length(p0.X - (2 * p1.X) + p2.X, p0.Y - (2 * p1.Y) + p2.Y),
                 Length(p1.X - (2 * p2.X) + p3.X, p1.Y - (2 * p2.Y) + p3.Y));
             int n = Outside(p0, p1, p2, p3) ? 1 : Segments(3 * d / (4 * Tolerance));
+            _work.AddPoints(n);
             Device previous = p0;
             for (int i = 1; i <= n; i++)
             {
@@ -1049,14 +1214,19 @@ public sealed partial class SoftwareRasterizer : IDisposable
                     (a * p0.X) + (b * p1.X) + (c * p2.X) + (e * p3.X),
                     (a * p0.Y) + (b * p1.Y) + (c * p2.Y) + (e * p3.Y));
                 _scan.AddLine(previous.X, previous.Y, point.X, point.Y);
+                subpath.Reach(point);
                 previous = point;
             }
 
             subpath.Current = p3;
         }
 
-        private static int Segments(double squared) =>
-            double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, MaxCurveSegments) : MaxCurveSegments;
+        /// <summary>The segments a curve is flattened into: enough for the tolerance, at most <see cref="MaxCurveSegments"/>, or <see cref="RenderWork.DegradedSegments"/> once the render's points are spent (issue #992).</summary>
+        private int Segments(double squared)
+        {
+            int limit = _work.SegmentLimit(MaxCurveSegments);
+            return double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, limit) : limit;
+        }
 
         private static double Length(double x, double y) => Math.Sqrt((x * x) + (y * y));
 
@@ -1083,16 +1253,28 @@ public sealed partial class SoftwareRasterizer : IDisposable
     /// <summary>A point in device pixels.</summary>
     private readonly record struct Device(double X, double Y);
 
-    /// <summary>The subpath being added: where it started and is now, and whether every point so far is its first point.</summary>
+    /// <summary>
+    /// The subpath being added: where it started and is now, whether every point so far is its first point, and, when asked to
+    /// track it, whether every point so far lies on one line and how far along it the subpath reaches.
+    /// </summary>
     private struct Subpath
     {
-        public Subpath(PathPoint first, Device start)
+        /// <summary>The largest sine of the angle between two directions from the first point that still counts as one line.</summary>
+        private const double FlatTolerance = 1e-12;
+
+        private PathPoint _second;
+        private bool _hasSecond;
+
+        public Subpath(PathPoint first, Device start, bool trackFlat)
         {
             First = first;
             Start = start;
             Current = start;
             IsOpen = true;
             IsDegenerate = true;
+            IsFlat = trackFlat;
+            Least = start;
+            Most = start;
         }
 
         public PathPoint First { get; }
@@ -1107,11 +1289,64 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         public bool IsDegenerate { get; private set; }
 
-        /// <summary>Records a point of a segment: the subpath has a segment, and is degenerate only while every point is its first.</summary>
+        /// <summary>
+        /// Gets a value indicating whether the subpath is tracked and every point so far (control points included: a curve lies
+        /// within its control polygon) is on one line through its first point, so it encloses no area (§10.7.4 NOTE 1).
+        /// </summary>
+        public bool IsFlat { get; private set; }
+
+        /// <summary>Gets the device point of a flat subpath that comes first by x, then y: one end of the segment it covers.</summary>
+        public Device Least { get; private set; }
+
+        /// <summary>Gets the device point of a flat subpath that comes last by x, then y: the other end of the segment it covers.</summary>
+        public Device Most { get; private set; }
+
+        /// <summary>
+        /// Records a point of a segment: the subpath has a segment, is degenerate only while every point is its first, and is flat
+        /// only while every point is on the line through its first two distinct points (decided in user space, where a rectangle of
+        /// no width has exactly equal coordinates whatever the transform).
+        /// </summary>
         public void Touch(PathPoint point)
         {
             HasSegments = true;
             IsDegenerate &= point == First;
+            if (!IsFlat || point == First)
+            {
+                return;
+            }
+
+            if (!_hasSecond)
+            {
+                _second = point;
+                _hasSecond = true;
+                return;
+            }
+
+            double ax = _second.X - First.X;
+            double ay = _second.Y - First.Y;
+            double bx = point.X - First.X;
+            double by = point.Y - First.Y;
+            double cross = Math.Abs((ax * by) - (ay * bx));
+            IsFlat = cross <= FlatTolerance * Math.Sqrt(((ax * ax) + (ay * ay)) * ((bx * bx) + (by * by)));
+        }
+
+        /// <summary>Records a device point the outline of a flat subpath reaches.</summary>
+        public void Reach(Device point)
+        {
+            if (!IsFlat)
+            {
+                return;
+            }
+
+            if (point.X < Least.X || (point.X == Least.X && point.Y < Least.Y))
+            {
+                Least = point;
+            }
+
+            if (point.X > Most.X || (point.X == Most.X && point.Y > Most.Y))
+            {
+                Most = point;
+            }
         }
     }
 }

@@ -16,7 +16,6 @@ public sealed class TransparencyTests
     private const string ColorSpace = "BackendGroupColorSpaceRasterized";
     private const string Blending = "BackendBlendingGroupRasterized";
     private const string SoftMask = "BackendSoftMaskRasterized";
-    private const string Page = "BackendPageRasterized";
 
     [Theory]
     [MemberData(nameof(TransparencyPages))]
@@ -36,9 +35,10 @@ public sealed class TransparencyTests
     public void Each_kind_of_group_or_page_the_software_rasterizer_draws_is_reported_once_per_render(string fileName, int page, string codes)
     {
         // transparency-blend-modes and extgstate-params paint in blend modes other than Normal, and transparency-groups page 1 holds
-        // non-isolated groups whose discs multiply: Direct2D cannot blend with the backdrop, so the software rasterizer draws those
-        // pages (the soft mask extgstate-params sets is drawn with them). Page 2's page group is isolated and DeviceCMYK, and its
-        // discs multiply. Soft-mask values always come from the software rasterizer.
+        // non-isolated groups whose discs multiply. None of these pages has a Group, so their content blends inside the isolated
+        // page group (ISO 32000-2 §11.4.7), which the software rasterizer draws as a bitmap (the soft mask extgstate-params sets is
+        // drawn with it). Page 2's page group is isolated and DeviceCMYK, and its discs multiply. Soft-mask values always come from
+        // the software rasterizer.
         using PdfDocument document = GoldenCorpus.Open(fileName);
         using var renderer = new Direct2DBackend(Direct2DDeviceType.Warp);
 
@@ -121,11 +121,11 @@ public sealed class TransparencyTests
     /// <summary>The pages and the diagnostics (comma-separated codes) a render of each reports.</summary>
     public static TheoryData<string, int, string> ReportedPages() => new()
     {
-        { "transparency-blend-modes.pdf", 0, Page },
-        { "transparency-groups.pdf", 0, Page },
+        { "transparency-blend-modes.pdf", 0, Blending },
+        { "transparency-groups.pdf", 0, Blending },
         { "transparency-groups.pdf", 1, ColorSpace },
         { "transparency-soft-masks.pdf", 0, SoftMask },
-        { "extgstate-params.pdf", 0, Page },
+        { "extgstate-params.pdf", 0, Blending },
     };
 
     /// <summary>The single-group pages (see <see cref="GroupSample"/>) and what a render of each reports.</summary>
@@ -135,8 +135,8 @@ public sealed class TransparencyTests
         { "masked-layer", SoftMask },
         { "isolated-blending", Blending },
         { "knockout", Knockout },
-        { "non-isolated-blending", Page },
-        { "group-blend-mode", Page },
+        { "non-isolated-blending", Blending },
+        { "group-blend-mode", Blending },
     };
 
     /// <summary>The synthetic pages and the threshold each meets against the rasterizer.</summary>

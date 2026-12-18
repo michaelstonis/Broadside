@@ -1,0 +1,45 @@
+%PDF-2.0
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OutputIntents [6 0 R] >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << >> >>
+endobj
+4 0 obj
+<<  /Length 31 >>
+stream
+0 0.5 1 0 k 72 600 120 120 re f
+endstream
+endobj
+5 0 obj
+<<  /Length 319 >>
+stream
+<?xml version="1.0" encoding="UTF-8"?>
+<cc:CxF xmlns:cc="http://colorexchangeformat.com/CxF3-core" xmlns:sic="http://colorexchangeformat.com/CxF3-SpotInkCharacterisation">
+ <cc:Resources><cc:CustomResources>
+  <sic:SpotInkCharacterisation SpotInkName="BroadsideOrange"/>
+ </cc:CustomResources></cc:Resources>
+</cc:CxF>
+
+endstream
+endobj
+6 0 obj
+<< /Type /OutputIntent /S /GTS_PDFX /OutputCondition (Offset printing on coated paper) /OutputConditionIdentifier (FOGRA39) /RegistryName (http://www.color.org) /DestOutputProfileRef << /CheckSum <5A00FAF46C95B68FE19A69315226EC0F> /ColorantTable [/Cyan /Magenta /Yellow /Black] /ICCVersion <04200000> /ProfileCS (CMYK) /ProfileName (Coated FOGRA39) /URLs [<< /Type /Filespec /FS /URL /F (http://www.example.com/profiles/coated-fogra39.icc) >>] >> /MixingHints << /Solidities << /Gold 0.8 /Default 0.5 >> /PrintingOrder [/Gold] >> /SpectralData << /BroadsideOrange 5 0 R >> >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000081 00000 n 
+0000000138 00000 n 
+0000000242 00000 n 
+0000000324 00000 n 
+0000000695 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R /ID [<647ce483ccf3be81ffaea3c0268386b8> <647ce483ccf3be81ffaea3c0268386b8>] >>
+startxref
+1286
+%%EOF
