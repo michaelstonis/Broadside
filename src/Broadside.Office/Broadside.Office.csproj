@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Semantic Word (DOCX) and Excel (XLSX) export for Broadside: headings, paragraphs, lists, tables and figures of a PDF's layout tree become their Word equivalents, and its tables become worksheets. Page geometry is not kept. Writes Office Open XML with the BCL only (ZipArchive and XmlWriter); no Open XML SDK. No native dependencies.</Description>
+    <RootNamespace>Broadside.Office</RootNamespace>
+    <!-- Not published yet: nothing to validate against until its first release. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Broadside/Broadside.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -4,14 +4,15 @@ using System.Runtime.InteropServices;
 namespace Broadside.Rendering.Icc;
 
 /// <summary>
-/// The multi-dimensional colour lookup table of a lookup-table tag: a grid over [0, 1] in each input, each grid point holding the
-/// outputs, interpolated tetrahedrally for three inputs and multilinearly otherwise. Immutable; interpolates without allocating.
+/// The multi-dimensional color lookup table of a lookup-table tag or a processing element: a grid over [0, 1] in each input, each
+/// grid point holding the outputs, interpolated tetrahedrally for three inputs and multilinearly otherwise. Immutable; interpolates without allocating.
 /// </summary>
 /// <remarks>
 /// ICC.1:2022 §10.10 and §10.11 (one grid-point count for every input), §10.12.3 and §10.13.5 (one per input, Tables 46 and 48):
 /// the first input varies least rapidly, each grid point holds the outputs in order, values normalized to [0, 1]. The interpolation
 /// method is the CMM's choice; tetrahedral interpolation is used for three inputs (it is exact on the grid's main diagonal, where
-/// neutrals lie) and multilinear interpolation for any other number.
+/// neutrals lie) and multilinear interpolation for any other number. ICC.1:2022 §10.16.2.4 (the CLUT element of a
+/// multiProcessElementsType): the same grid holding float32Number values, which are not confined to [0, 1]; the inputs are clipped.
 /// </remarks>
 internal sealed class IccClut
 {

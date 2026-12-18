@@ -20,8 +20,8 @@ internal sealed partial class DisplayListBuilder
     /// <summary>Records the alpha constants and blend mode of <paramref name="state"/> before a paint, when they differ from the backend's.</summary>
     /// <remarks>
     /// ISO 32000-2 §11.6.4.4: <c>CA</c> applies to strokes, <c>ca</c> to every other paint; §11.6.3: the blend mode. Inside a
-    /// transparency group the interpreter starts both alphas at 1 and the blend mode at Normal (§11.6.6); the group itself is not in
-    /// the list yet. The device parameters (overprint, halftone) are recorded here too, so every paint gets them.
+    /// transparency group the interpreter starts both alphas at 1 and the blend mode at Normal (§11.6.6). The alpha is shape flag
+    /// (<c>AIS</c>) travels with them. The device parameters (overprint, halftone) are recorded here too, so every paint gets them.
     /// </remarks>
     /// <param name="state">The paint's graphics state.</param>
     /// <param name="context">The run, which builds the soft mask's group the first time it is needed.</param>
@@ -30,8 +30,11 @@ internal sealed partial class DisplayListBuilder
     {
         SetSoftMask(state, context, ownMask);
         SetDeviceParameters(state);
-        SetCompositing(new DisplayCompositing(state.StrokeAlpha, state.FillAlpha, state.BlendMode));
+        SetCompositing(new DisplayCompositing(state.StrokeAlpha, state.FillAlpha, state.BlendMode, IsShape(state)));
     }
+
+    /// <summary>Whether the alpha constants of <paramref name="state"/> are shape (AIS, §11.6.4.4); never when both are 1, where it tells nothing apart.</summary>
+    private static bool IsShape(in GraphicsState state) => state.AlphaIsShape && (state.StrokeAlpha < 1 || state.FillAlpha < 1);
 
     /// <summary>
     /// Records the compositing of a paint in a shading pattern: the state's, with the pattern's own ExtGState applied as §11.6.7
@@ -47,7 +50,17 @@ internal sealed partial class DisplayListBuilder
         ref readonly GraphicsState state = ref context.State;
         SetSoftMask(state, context, overridden: false);
         SetDeviceParameters(state);
-        var compositing = new DisplayCompositing(state.StrokeAlpha, state.FillAlpha, state.BlendMode);
+        SetCompositing(PatternCompositing(color, context, stroke));
+    }
+
+    /// <summary>
+    /// Returns the alpha constants and blend mode of a paint in the pattern <paramref name="color"/> selects: the state's, with a
+    /// shading pattern's own ExtGState applied (§11.6.7); a tiling pattern has none.
+    /// </summary>
+    private static DisplayCompositing PatternCompositing(in PdfColor color, ContentContext context, bool stroke)
+    {
+        ref readonly GraphicsState state = ref context.State;
+        var compositing = new DisplayCompositing(state.StrokeAlpha, state.FillAlpha, state.BlendMode, IsShape(state));
         if (context.GetPattern(color) is PdfShadingPattern { ExtGState: { } dictionary })
         {
             ExtGStateParameters parameters = context.GetGraphicsState(dictionary, null);
@@ -61,7 +74,7 @@ internal sealed partial class DisplayListBuilder
             }
         }
 
-        SetCompositing(compositing);
+        return compositing;
     }
 
     private void SetCompositing(in DisplayCompositing compositing)
@@ -72,6 +85,7 @@ internal sealed partial class DisplayListBuilder
         }
 
         _compositing = compositing;
+        _blends |= compositing.BlendMode != BlendMode.Normal;
         AddOperation(new DisplayOperation(DisplayOperationKind.SetCompositing, default, _compositingCount, 0));
         Append(ref _compositings, ref _compositingCount, compositing);
     }
@@ -90,6 +104,17 @@ internal sealed partial class DisplayListBuilder
         _compositing = _savedCompositings[--_savedCompositingCount];
         RestoreDeviceParameters();
         RestoreSoftMask();
+    }
+
+    /// <summary>Forgets what <see cref="SaveCompositing"/> saved last without restoring it: the save it belonged to left the list.</summary>
+    private void DiscardSavedCompositing()
+    {
+        _savedCompositingCount--;
+        _savedDeviceParameterCount--;
+        if (_savedSoftMaskCount > 0)
+        {
+            _savedSoftMaskCount--;
+        }
     }
 
     private void ResetCompositing()

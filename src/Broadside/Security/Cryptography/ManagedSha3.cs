@@ -4,13 +4,19 @@ using System.Runtime.CompilerServices;
 namespace Broadside.Security.Cryptography;
 
 /// <summary>
-/// A managed SHA3-256, SHA3-384 and SHA3-512 (FIPS 202), for platforms whose base class library has no SHA-3 (macOS, the browser).
+/// A managed SHA3-256, SHA3-384, SHA3-512 and SHAKE256 (FIPS 202), for platforms whose base class library has no SHA-3 (macOS, the
+/// browser).
 /// </summary>
 /// <remarks>
 /// <para>
 /// FIPS 202 §6.1: SHA3-d is KECCAK[c](M || 01, d) with capacity c = 2d, that is the sponge construction (§4) over Keccak-p[1600, 24]
 /// (§3.3, §3.4) with the pad10*1 rule (§5.1) and rate r = 1600 - 2d bits: 136 bytes for SHA3-256, 104 for SHA3-384, 72 for
 /// SHA3-512. Every digest length is less than the rate, so the squeeze is the first d bits of the state after absorbing.
+/// </para>
+/// <para>
+/// FIPS 202 §6.2: SHAKE256(M, d) is KECCAK[512](M || 1111, d), the same sponge with a 136-byte rate and the extendable-output
+/// suffix; an output longer than the rate is squeezed a block at a time (Algorithm 8, steps 8-10). ISO/TS 32001 §5.1.4 fixes the
+/// digest at 512 bits (id-shake256, RFC 8419 §2.3); Ed448 (RFC 8032 §5.2) squeezes 114 bytes.
 /// </para>
 /// <para>
 /// Incremental: <see cref="AppendData"/> absorbs whole rate-sized blocks straight from the caller's span and keeps a partial block
@@ -21,8 +27,14 @@ namespace Broadside.Security.Cryptography;
 /// </remarks>
 internal sealed class ManagedSha3
 {
-    /// <summary>The largest rate in bytes, SHA3-256's.</summary>
+    /// <summary>The largest rate in bytes, SHA3-256's and SHAKE256's.</summary>
     private const int MaxRate = 136;
+
+    /// <summary>The SHA-3 domain suffix 01 and the first bit of pad10*1, least significant bit first (§6.1, Appendix B.2).</summary>
+    private const byte Sha3Suffix = 0x06;
+
+    /// <summary>The extendable-output suffix 1111 and the first bit of pad10*1 (§6.2, Appendix B.2).</summary>
+    private const byte ShakeSuffix = 0x1F;
 
     private static readonly ulong[] RoundConstants =
     [
@@ -35,6 +47,7 @@ internal sealed class ManagedSha3
     ];
 
     private readonly int _rate;
+    private readonly byte _suffix;
     private State _state;
     private Block _pending;
     private int _pendingLength;
@@ -50,6 +63,23 @@ internal sealed class ManagedSha3
 
         HashSizeInBytes = hashSizeInBytes;
         _rate = 200 - (2 * hashSizeInBytes);
+        _suffix = Sha3Suffix;
+    }
+
+    private ManagedSha3(int rate, byte suffix, int outputLength)
+    {
+        _rate = rate;
+        _suffix = suffix;
+        HashSizeInBytes = outputLength;
+    }
+
+    /// <summary>Starts a SHAKE256 (FIPS 202 §6.2) whose output is <paramref name="outputLength"/> bytes.</summary>
+    /// <param name="outputLength">The output length in bytes, at least 1.</param>
+    /// <returns>The sponge; <see cref="HashSizeInBytes"/> is <paramref name="outputLength"/>.</returns>
+    public static ManagedSha3 CreateShake256(int outputLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outputLength);
+        return new ManagedSha3(MaxRate, ShakeSuffix, outputLength);
     }
 
     /// <summary>Gets the digest length in bytes.</summary>
@@ -105,20 +135,40 @@ internal sealed class ManagedSha3
             throw new ArgumentException("The destination is shorter than the digest.", nameof(destination));
         }
 
-        // §6.1 and §5.1: the SHA-3 domain suffix 01, then pad10*1. In the byte-oriented, least-significant-bit-first convention
-        // (Appendix B.2) that is 0x06 after the message and 0x80 in the block's last byte (0x86 when they are the same byte).
+        // §6.1, §6.2 and §5.1: the domain suffix, then pad10*1. In the byte-oriented, least-significant-bit-first convention
+        // (Appendix B.2) that is 0x06 (SHA-3) or 0x1F (SHAKE) after the message and 0x80 in the block's last byte, XORed together
+        // when they are the same byte.
         Span<byte> buffer = _pending;
         Span<byte> last = buffer[.._rate];
         last[_pendingLength..].Clear();
-        last[_pendingLength] ^= 0x06;
+        last[_pendingLength] ^= _suffix;
         last[^1] ^= 0x80;
         Absorb(last);
 
+        // Algorithm 8, steps 8-10: the first r bits of the state, as often as the output needs, permuting between blocks.
         Span<ulong> lanes = _state;
-        int full = HashSizeInBytes / 8;
-        for (int i = 0; i < full; i++)
+        Span<byte> output = destination[..HashSizeInBytes];
+        while (true)
         {
-            BinaryPrimitives.WriteUInt64LittleEndian(destination[(i * 8)..], lanes[i]);
+            int take = Math.Min(_rate, output.Length);
+            int full = take / 8;
+            for (int i = 0; i < full; i++)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(output[(i * 8)..], lanes[i]);
+            }
+
+            for (int i = full * 8; i < take; i++)
+            {
+                output[i] = (byte)(lanes[i / 8] >> (8 * (i % 8)));
+            }
+
+            output = output[take..];
+            if (output.IsEmpty)
+            {
+                break;
+            }
+
+            Permute(lanes);
         }
 
         Reset();

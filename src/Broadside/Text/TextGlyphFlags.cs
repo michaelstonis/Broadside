@@ -1,7 +1,7 @@
 namespace Broadside.Text;
 
 /// <summary>What sets an extracted glyph apart from ordinary visible page text.</summary>
-/// <remarks>ISO 32000-2 §9.3.6, §8.11.3.1, §14.8.2.2 and §14.9.4. Also §14.8.2.4.</remarks>
+/// <remarks>ISO 32000-2 §9.3.6, §8.11.3.1, §14.8.2.2, §14.8.2.5.3 and §14.9.4. Also §14.8.2.4.</remarks>
 [Flags]
 public enum TextGlyphFlags
 {
@@ -41,18 +41,27 @@ public enum TextGlyphFlags
     ActualText = 1 << 3,
 
     /// <summary>
-    /// The glyph is under a structure element whose alternate description (<c>Alt</c>) replaces its text, as a whole word or phrase
-    /// (<see cref="TextExtractionOptions.ApplyAlternateDescriptions"/>): the element's first glyph carries the description and the
-    /// others carry none, on later pages too when its content spans pages.
+    /// The glyph is under a structure element, or inside a marked-content sequence, whose alternate description (<c>Alt</c>)
+    /// replaces its text, as a whole word or phrase (<see cref="TextExtractionOptions.ApplyAlternateDescriptions"/>): the first glyph
+    /// of the element or sequence carries the description and the others carry none, on later pages too when an element's content
+    /// spans pages.
     /// </summary>
     /// <remarks>ISO 32000-2 §14.9.3.</remarks>
     AlternateDescription = 1 << 4,
 
     /// <summary>
-    /// The glyph is under a structure element whose expansion (<c>E</c>) replaces its text, as a whole word
-    /// (<see cref="TextExtractionOptions.ApplyExpansions"/>): the element's first glyph carries the expansion and the others carry none,
-    /// on later pages too when its content spans pages.
+    /// The glyph is under a structure element, or inside a marked-content sequence, whose expansion (<c>E</c>) replaces its text, as
+    /// a whole word (<see cref="TextExtractionOptions.ApplyExpansions"/>): the first glyph of the element or sequence carries the
+    /// expansion and the others carry none, on later pages too when an element's content spans pages.
     /// </summary>
     /// <remarks>ISO 32000-2 §14.9.5.</remarks>
     Expansion = 1 << 5,
+
+    /// <summary>
+    /// The glyph was shown in a marked-content sequence tagged <c>ReversedChars</c>, whose show strings give their characters in
+    /// reverse order: the glyphs of each of its strings are extracted in reading order, the reverse of the order the content shows
+    /// them in, so along the baseline each lies before the one extracted ahead of it.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.8.2.5.3.</remarks>
+    Reversed = 1 << 6,
 }

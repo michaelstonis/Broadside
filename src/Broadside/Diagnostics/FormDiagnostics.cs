@@ -171,6 +171,11 @@ public static class FormDiagnostics
     public static DiagnosticCode TextCombInvalid { get; } = new(nameof(TextCombInvalid), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.4, §12.7.5",
         "A text field sets the Comb flag without a MaxLen entry, or together with the Multiline, Password or FileSelect flag; the combination is invalid and recorded.");
 
+    /// <summary>Gets the <c>RichTextInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.7.4, §12.7.5</remarks>
+    public static DiagnosticCode RichTextInvalid { get; } = new(nameof(RichTextInvalid), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.4, §12.7.5",
+        "The rich text value (RV) of a text field is not a well-formed XML document with a body element; the field's plain value is shown instead.");
+
     /// <summary>Gets the <c>ButtonValueStateMismatch</c> code.</summary>
     /// <remarks>ISO 32000-2 §12.7.4, §12.7.5</remarks>
     public static DiagnosticCode ButtonValueStateMismatch { get; } = new(nameof(ButtonValueStateMismatch), DiagnosticArea.Form, DiagnosticSeverity.Warning, "ISO 32000-2 §12.7.4, §12.7.5",
@@ -292,6 +297,7 @@ public static class FormDiagnostics
         DefaultAppearanceInvalid,
         DefaultAppearanceFontMissing,
         TextCombInvalid,
+        RichTextInvalid,
         ButtonValueStateMismatch,
         ButtonValueUnknownState,
         ButtonStatesAmbiguous,

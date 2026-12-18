@@ -225,19 +225,147 @@ public sealed class DisplayListImageTests
         Assert.Contains((byte)0, painted);
     }
 
+    private const string AxialPattern =
+        "/P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] "
+        + "/Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> >>";
+
     [Fact]
-    public void A_stencil_mask_in_a_pattern_colour_is_not_in_the_list_yet()
+    public void A_stencil_mask_in_a_shading_pattern_paints_the_shading_over_the_unit_square_through_the_mask_s_shape()
     {
         byte[] file = ContentSamples.OnePage(
-            Encoding.Latin1.GetBytes("/Pattern cs /P0 scn q 100 0 0 100 72 600 cm BI /W 1 /H 1 /IM true ID \u0000 EI Q"),
-            "/Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] "
-            + "/Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> >> >>");
+            Encoding.Latin1.GetBytes("/Pattern cs /P0 scn q 100 0 0 100 72 600 cm BI /W 1 /H 1 /IM true ID \u0000 EI Q 0 g 0 0 10 10 re f"),
+            "/Pattern << " + AxialPattern + " >>");
         using PdfDocument document = PdfDocument.Open(file);
         var recorder = new RecordingBackend();
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
 
+        // §8.9.6.2 and §8.7.4.1: the pattern (in pattern space, not the image's) fills the unit square (§8.9.4) through a mask whose
+        // space is the image's and whose values are shape; Q ends the mask with the rest of the state, so the next paint is unmasked.
+        var image = new Matrix(100, 0, 0, 100, 72, 600);
+        Assert.Equal(
+            [
+                "save",
+                "softmask Alpha " + image + " shape bbox [0 0 1 1]",
+                "transform " + image,
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | shading Axial " + Matrix.Identity + " background",
+                "restore",
+                "fill nonzero M 0 0 L 10 0 L 10 10 L 0 10 Z | DeviceGray 0",
+            ],
+            recorder.Operations);
         Assert.Empty(recorder.ImageMasks);
+
+        // The mask's group: the stencil itself, painted over the unit square in mask space.
+        var group = new RecordingBackend();
+        recorder.SoftMasks[0].Content!.Replay(group);
+        Assert.Equal(["group Transparency isolated bbox [0 0 1 1] " + Matrix.Identity, "imagemask 1x1 | DeviceGray 0", "end group"], group.Operations);
+        Assert.Empty(document.Diagnostics);
+    }
+
+    [Fact]
+    public void The_mask_of_a_stencil_in_a_pattern_ends_with_the_stencil_when_no_Q_ends_it()
+    {
+        byte[] file = ContentSamples.OnePage(
+            Encoding.Latin1.GetBytes("/Pattern cs /P0 scn 100 0 0 100 72 600 cm BI /W 1 /H 1 /IM true ID \u0000 EI 0 g 0 0 1 1 re f"),
+            "/Pattern << " + AxialPattern + " >>");
+        using PdfDocument document = PdfDocument.Open(file);
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        // The stencil's mask is not the graphics state's (§11.6.4.3): the next paint gets the state's own, here none.
+        var image = new Matrix(100, 0, 0, 100, 72, 600);
+        Assert.Equal(
+            [
+                "softmask Alpha " + image + " shape bbox [0 0 1 1]",
+                "transform " + image,
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | shading Axial " + Matrix.Identity + " background",
+                "softmask None",
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | DeviceGray 0",
+            ],
+            recorder.Operations);
+    }
+
+    [Fact]
+    public void A_stencil_mask_in_a_tiling_pattern_tiles_the_cell_through_the_mask_and_one_mask_xobject_builds_one_stencil_list()
+    {
+        byte[] file = ContentSamples.OnePage(
+            "/Pattern cs /P0 scn q 100 0 0 100 72 600 cm /Im0 Do Q q 50 0 0 50 300 600 cm /Im0 Do Q"u8.ToArray(),
+            "/Pattern << /P0 6 0 R >> /XObject << /Im0 5 0 R >>",
+            "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /BitsPerComponent 1 /Length 1 >>\nstream\n\u0000\nendstream",
+            "<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >> /Length 21 >>\nstream\n0 0 1 rg 0 0 2 2 re f\nendstream");
+        using PdfDocument document = PdfDocument.Open(file);
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        // §8.7.3.1: "use the designated pattern to tile the areas to be painted".
+        string tiling = "tiling Colored ConstantSpacing " + Matrix.Identity + " bbox [0 0 4 4] step 4 4";
+        var first = new Matrix(100, 0, 0, 100, 72, 600);
+        var second = new Matrix(50, 0, 0, 50, 300, 600);
+        Assert.Equal(
+            [
+                "save",
+                "softmask Alpha " + first + " shape bbox [0 0 1 1]",
+                "transform " + first,
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | " + tiling,
+                "restore",
+                "save",
+                "softmask Alpha " + second + " shape bbox [0 0 1 1]",
+                "transform " + second,
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | " + tiling,
+                "restore",
+            ],
+            recorder.Operations);
+        Assert.Same(recorder.SoftMasks[0].Content, recorder.SoftMasks[1].Content);
+        Assert.Same(recorder.Tilings[0].Cell, recorder.Tilings[1].Cell);
+        Assert.Empty(document.Diagnostics);
+    }
+
+    [Fact]
+    public void A_stencil_mask_in_a_pattern_under_a_soft_mask_goes_through_both_masks()
+    {
+        byte[] file = ContentSamples.OnePage(
+            Encoding.Latin1.GetBytes("/GS gs /Pattern cs /P0 scn q 100 0 0 100 72 600 cm BI /W 1 /H 1 /IM true ID \u0000 EI Q"),
+            "/Pattern << " + AxialPattern + " >> /ExtGState << /GS << /ca 0.5 /BM /Multiply /SMask << /S /Alpha /G 5 0 R >> >> >>",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >> /Length 16 >>\nstream\n0 0 300 700 re f\nendstream");
+        using PdfDocument document = PdfDocument.Open(file);
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        // §11.6.4.3: the state's mask composites the paint, here as a group of that one object (§11.4.4 NOTE 5) with the paint's
+        // alpha and blend mode; inside it the stencil's shape masks the pattern, painted with the group's initial alpha and mode.
+        var image = new Matrix(100, 0, 0, 100, 72, 600);
+        Assert.Equal(
+            [
+                "save",
+                "group Transparency opacity 0.5 Multiply bbox [0 0 1 1] " + image + " softmask Alpha " + Matrix.Identity + " bbox [0 0 612 792]",
+                "save",
+                "softmask Alpha " + image + " shape bbox [0 0 1 1]",
+                "transform " + image,
+                "fill nonzero M 0 0 L 1 0 L 1 1 L 0 1 Z | shading Axial " + Matrix.Identity + " background",
+                "restore",
+                "end group",
+                "restore",
+            ],
+            recorder.Operations);
+        Assert.Empty(document.Diagnostics);
+    }
+
+    [Fact]
+    public void A_stencil_mask_in_a_pattern_that_cannot_be_painted_adds_nothing()
+    {
+        // The pattern has no shading (§8.7.4.1, Table 75): it is recorded as invalid and nothing is painted with it.
+        byte[] file = ContentSamples.OnePage(
+            Encoding.Latin1.GetBytes("/Pattern cs /P0 scn q 100 0 0 100 72 600 cm BI /W 1 /H 1 /IM true ID \u0000 EI Q"),
+            "/Pattern << /P0 << /PatternType 2 >> >>");
+        using PdfDocument document = PdfDocument.Open(file);
+        var recorder = new RecordingBackend();
+
+        document.Pages[0].CreateDisplayList().Replay(recorder);
+
+        Assert.Empty(recorder.Operations);
     }
 
     [Theory]
