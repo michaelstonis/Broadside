@@ -89,6 +89,87 @@ public sealed class RenderOptionTests
     }
 
     [Fact]
+    public void Without_anti_aliasing_a_rectangle_of_no_width_or_height_paints_a_line_one_pixel_wide()
+    {
+        // §10.7.4 NOTE 1 and EXAMPLE: a filling region intersects every pixel its boundary passes through, even when its interior is
+        // empty. The page is 612 x 792 at 72 DPI, so user (x, y) is device (x, 792 − y). A zero-width rectangle at x = 100.3 from
+        // y = 200 to 250 is column 100, rows 542 to 591 (half-open: its ceiling end at 592 is not reached); one exactly on the
+        // pixel boundary x = 120 is column 120; a zero-height one at y = 300 from x = 50 to 90 is row 492, columns 50 to 89.
+        using Bitmap bitmap = RenderAliased("0 g 100.3 200 0 50 re f 120 200 0 50 re f* 50 300 40 0 re f");
+
+        var black = new Rgba(0, 0, 0, 255);
+        for (int row = 542; row <= 591; row++)
+        {
+            Assert.Equal(black, bitmap.At(100, row));
+            Assert.Equal(black, bitmap.At(120, row));
+        }
+
+        for (int column = 50; column <= 89; column++)
+        {
+            Assert.Equal(black, bitmap.At(column, 492));
+        }
+
+        Assert.Equal(50 + 50 + 40, Count(bitmap, black));
+    }
+
+    [Fact]
+    public void Without_anti_aliasing_a_line_closed_onto_itself_paints_the_pixels_it_passes_through_and_with_it_nothing()
+    {
+        // The subpath from (200, 200) to (210, 205) and back encloses no area: device (200, 592) to (210, 587), two columns a row.
+        // Row 591 holds x from 200 to 202: pixels 200, 201 and, at the single point x = 202 where the row above begins, none further
+        // than 202; row 587 holds x from 208 to 210, its floor end. The ceiling end (200, 592) is not part of the shape.
+        const string content = "0 g 200 200 m 210 205 l h f 300 200 m 300 240 l 300 220 l f*";
+        using Bitmap aliased = RenderAliased(content);
+        using Bitmap smooth = Render(content, new RenderOptions());
+
+        var black = new Rgba(0, 0, 0, 255);
+        for (int row = 587; row <= 591; row++)
+        {
+            int left = 200 + ((591 - row) * 2);
+            Assert.Equal([White, black, black, black, White], Enumerable.Range(left - 1, 5).Select(column => aliased.At(column, row)));
+        }
+
+        Assert.Equal(White, aliased.At(200, 592));
+
+        // A subpath that doubles back along one line (300, 200) to (300, 240): column 300, rows 552 to 591.
+        Assert.Equal(black, aliased.At(300, 552));
+        Assert.Equal(black, aliased.At(300, 591));
+        Assert.Equal(White, aliased.At(300, 551));
+        Assert.Equal(15 + 40, Count(aliased, black));
+
+        // Anti-aliased, coverage is the area covered: none (§10.7.4 describes the rule for pixels that are painted or not).
+        Assert.Equal([White], Colors(smooth));
+    }
+
+    [Fact]
+    public void Without_anti_aliasing_a_clip_of_no_area_lets_through_the_pixels_its_boundary_passes_through()
+    {
+        // §8.5.4: a clip is scan-converted as a fill is. A zero-width rectangle at x = 100 and a line closed onto itself along
+        // y = 300.5 each leave a line of pixels of the red page-wide fill.
+        using Bitmap rectangle = RenderAliased("q 100 200 0 50 re W n 1 0 0 rg 0 0 612 792 re f Q");
+        using Bitmap line = RenderAliased("q 50 300.5 m 90 300.5 l h W n 1 0 0 rg 0 0 612 792 re f Q");
+
+        var red = new Rgba(255, 0, 0, 255);
+        Assert.Equal(red, rectangle.At(100, 542));
+        Assert.Equal(red, rectangle.At(100, 591));
+        Assert.Equal(50, Count(rectangle, red));
+        Assert.Equal(red, line.At(50, 491));
+        Assert.Equal(red, line.At(89, 491));
+        Assert.Equal(40, Count(line, red));
+    }
+
+    [Fact]
+    public void Without_anti_aliasing_a_shape_with_area_is_not_widened_by_a_collinear_stretch_of_its_outline()
+    {
+        // Only a subpath wholly on one line is a zero-area shape: a triangle with an extra point on one of its sides, and a
+        // rectangle next to a zero-width one, paint what they painted before.
+        using Bitmap plain = RenderAliased("0 g 100 100 m 140 100 l 140 140 l f");
+        using Bitmap extra = RenderAliased("0 g 100 100 m 120 100 l 140 100 l 140 140 l 120 120 l f");
+
+        Assert.True(plain.Pixels.SequenceEqual(extra.Pixels));
+    }
+
+    [Fact]
     public void Anti_aliasing_off_for_text_leaves_only_the_fill_and_stroke_colours_and_the_paths_switch_does_not_touch_text()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("text-render-modes.pdf"));
@@ -193,6 +274,30 @@ public sealed class RenderOptionTests
         Assert.Equal(White, boundedAgain.At((10 * 4) + 1, 5));
         Assert.Equal(Content.ContentOptions.DefaultMaxNestedContentLength, new RenderOptions().MaxNestedContentLength);
         Assert.Throws<ArgumentOutOfRangeException>(() => new RenderOptions().WithMaxNestedContentLength(0));
+    }
+
+    private static Bitmap RenderAliased(string content) =>
+        Render(content, new RenderOptions().WithAntiAliasing(AntiAliasing.All & ~AntiAliasing.Paths));
+
+    private static Bitmap Render(string content, RenderOptions options)
+    {
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(System.Text.Encoding.ASCII.GetBytes(content)));
+        using var rasterizer = new SoftwareRasterizer();
+        return rasterizer.Render(document.Pages[0], options);
+    }
+
+    private static int Count(Bitmap bitmap, Rgba color)
+    {
+        int count = 0;
+        for (int y = 0; y < bitmap.Height; y++)
+        {
+            for (int x = 0; x < bitmap.Width; x++)
+            {
+                count += bitmap.At(x, y) == color ? 1 : 0;
+            }
+        }
+
+        return count;
     }
 
     private static HashSet<Rgba> Colors(Bitmap bitmap)

@@ -8,8 +8,8 @@ namespace Broadside.Forms;
 /// <summary>A signature field: the place of a digital signature, signed when its value is a signature dictionary.</summary>
 /// <remarks>
 /// ISO 32000-2 §12.7.5.5, Tables 235 to 237; field type <c>Sig</c> (PDF 1.3). A signature field "shall never refer to more than one
-/// annotation"; one with several widgets keeps them all and records <c>SignatureFieldMultipleWidgets</c>. Signature dictionaries,
-/// seed values and validation are read raw here.
+/// annotation"; one with several widgets keeps them all and records <c>SignatureFieldMultipleWidgets</c>. <see cref="Signature"/> and
+/// <see cref="Seed"/> are the typed views of the signature dictionary and the seed value dictionary.
 /// </remarks>
 public sealed class PdfSignatureField : PdfTerminalField
 {
@@ -37,6 +37,10 @@ public sealed class PdfSignatureField : PdfTerminalField
         }
     }
 
+    /// <summary>Gets the signature the field holds when it is signed, as a view of its signature dictionary, or <see langword="null"/>.</summary>
+    /// <remarks>ISO 32000-2 §12.7.5.5 and §12.8.1, Table 255. Reads as <see cref="SignatureDictionary"/> does.</remarks>
+    public Signatures.PdfSignature? Signature => SignatureDictionary is { } dictionary ? new Signatures.PdfSignature(this, dictionary) : null;
+
     /// <summary>Gets a value indicating whether the field has a signature value.</summary>
     /// <remarks>ISO 32000-2 §12.7.5.5.</remarks>
     public bool IsSigned => SignatureDictionary is not null;
@@ -56,6 +60,13 @@ public sealed class PdfSignatureField : PdfTerminalField
     /// <summary>Gets the seed value dictionary that constrains the signature applied to the field (<c>SV</c>, PDF 1.5), as stored, or <see langword="null"/>.</summary>
     /// <remarks>ISO 32000-2 §12.7.5.5, Tables 235 and 237; shall be an indirect reference, else read with <c>SignatureFieldDictNotIndirect</c>.</remarks>
     public CosDictionary? SeedValue => ReadIndirectDictionary(FormNames.SV);
+
+    /// <summary>
+    /// Gets what the author asks of the signature applied to the field (<c>SV</c>, PDF 1.5), as a view of the seed value dictionary, or
+    /// <see langword="null"/>.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.7.5.5, Tables 235, 237 and 238; ISO/TS 32001 §5.1.2. Reads as <see cref="SeedValue"/> does.</remarks>
+    public PdfSignatureSeedValue? Seed => SeedValue is { } dictionary ? new PdfSignatureSeedValue(this, dictionary) : null;
 
     /// <summary>
     /// Regenerates the normal appearance of every widget of an unsigned field: its background and border (<c>MK</c> <c>BG</c> and

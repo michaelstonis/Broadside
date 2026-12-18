@@ -2,6 +2,134 @@
 
 Every release of the Broadside packages, newest first. Each section is written by `tools/ReleaseNotes` from the Conventional Commit titles merged since the previous tag (see the [versioning policy](https://michaelstonis.github.io/Broadside/articles/versioning/)). The GitHub release of each tag carries the same notes and the packages.
 
+## 1.1.0-rc.2 (2026-12-18)
+
+Changes since [`v1.1.0-rc.1`](https://github.com/michaelstonis/Broadside/releases/tag/v1.1.0-rc.1). Full diff: [`v1.1.0-rc.1...v1.1.0-rc.2`](https://github.com/michaelstonis/Broadside/compare/v1.1.0-rc.1...v1.1.0-rc.2).
+
+### Security notes
+
+Two redaction bypasses on crafted input are fixed in this release. Both affect every 1.x candidate up to and including 1.1.0-rc.1; no stable 1.x release was affected. In both, content the page did not show before redaction could appear inside the redacted area afterward. Upgrade before redacting untrusted files.
+
+- An inline image without an `L` entry ends at the first `EI` that the following bytes allow, so an edit after it could move its end and turn hidden bytes into page content. Every content rewrite (redaction, text replacement, recoloring, image editing) now pins such an image's length when an edit follows it ([#915](https://github.com/michaelstonis/Broadside/issues/915)).
+- An inline image whose `ID` keyword is glued to its data is abandoned by the reader, and an edit right after it could leave `ID` standing alone, so the redacted path became image data and a later operator painted the uncut shape. The editor now rewrites an abandoned inline image as an empty image when an edit follows it ([#1018](https://github.com/michaelstonis/Broadside/issues/1018), [#1022](https://github.com/michaelstonis/Broadside/issues/1022)).
+
+### Features
+
+- **samples:** show the 1.1 viewer features in the live demo ([#900](https://github.com/michaelstonis/Broadside/issues/900))
+- **samples:** Labs panel with the 1.1 library features in the live demo ([#901](https://github.com/michaelstonis/Broadside/issues/901))
+
+### Fixes
+
+- **codecs:** fuzz findings from the fourth 1.1.0-rc.1 run (tiff, icc-profile) ([#926](https://github.com/michaelstonis/Broadside/issues/926))
+- **color:** fuzz findings from the fifth 1.1.0-rc.1 run (color-convert) ([#932](https://github.com/michaelstonis/Broadside/issues/932))
+- **content:** fuzz findings from the fifth 1.1.0-rc.1 run (flatten) ([#931](https://github.com/michaelstonis/Broadside/issues/931))
+- **content:** fuzz findings from the fifth 1.1.0-rc.1 run (layout-detection) ([#933](https://github.com/michaelstonis/Broadside/issues/933))
+- **content:** bound the joined page content in every Contents reader ([#934](https://github.com/michaelstonis/Broadside/issues/934)) ([#945](https://github.com/michaelstonis/Broadside/issues/945))
+- **document:** fuzz findings from the third 1.1.0-rc.1 run (save, sanitize, windowed-document) ([#924](https://github.com/michaelstonis/Broadside/issues/924))
+- **document:** fuzz findings from the fourth 1.1.0-rc.1 run (save, sanitize) ([#927](https://github.com/michaelstonis/Broadside/issues/927))
+- **editing:** fuzz findings from the 1.1.0-rc.1 run (redact, sanitize, text-replace) ([#908](https://github.com/michaelstonis/Broadside/issues/908))
+- **fonts:** fuzz findings from the 1.1.0-rc.1 run (text-extraction, truetype-subset, type1-to-cff, cff-subset, font-subset-merge) ([#906](https://github.com/michaelstonis/Broadside/issues/906))
+- **fonts:** fuzz findings from the second 1.1.0-rc.1 run (cff-subset, font-subset-merge, font-truetype, text-replace) ([#916](https://github.com/michaelstonis/Broadside/issues/916))
+- **forms:** fuzz findings from the third 1.1.0-rc.1 run (default-appearance, form-fill) ([#923](https://github.com/michaelstonis/Broadside/issues/923))
+- **fuzz:** findings from the 1.1.0-rc.1 run in form-fill and markdown ([#905](https://github.com/michaelstonis/Broadside/issues/905))
+- **fuzz:** fuzz round 7 findings (gpos, range-response, layout-detection, rasterize, rasterize-page) ([#993](https://github.com/michaelstonis/Broadside/issues/993))
+- **images:** fuzz findings from the 1.1.0-rc.1 run (gif, tiff, image-optimize, alto, hocr) ([#907](https://github.com/michaelstonis/Broadside/issues/907))
+- **images:** fuzz findings from the second 1.1.0-rc.1 run (gif, tiff, layout-detection, figure-detection) ([#917](https://github.com/michaelstonis/Broadside/issues/917))
+- **images:** fuzz findings from the third 1.1.0-rc.1 run (tiff) ([#921](https://github.com/michaelstonis/Broadside/issues/921))
+- **reading:** fuzz findings from the 1.1.0-rc.1 run (document, windowed-document, range-response, rasterize, rasterize-page, encrypted-document, first-page-first, save) ([#909](https://github.com/michaelstonis/Broadside/issues/909))
+- **reading:** fuzz findings from the second 1.1.0-rc.1 run (document, range-response, save, first-page-first) ([#914](https://github.com/michaelstonis/Broadside/issues/914))
+- **redaction:** fuzz findings from the fourth 1.1.0-rc.1 run (redact) ([#929](https://github.com/michaelstonis/Broadside/issues/929))
+- **redaction:** pin abandoned inline images when an edit follows them ([#1018](https://github.com/michaelstonis/Broadside/issues/1018)) ([#1022](https://github.com/michaelstonis/Broadside/issues/1022))
+- **rendering:** fuzz findings from the second 1.1.0-rc.1 run (rasterize, display-list, svg) ([#918](https://github.com/michaelstonis/Broadside/issues/918))
+- **rendering:** fuzz findings from the third 1.1.0-rc.1 run (rasterize, rasterize-page) ([#925](https://github.com/michaelstonis/Broadside/issues/925))
+- **rendering:** fuzz findings from the fourth 1.1.0-rc.1 run (rasterize-page) ([#930](https://github.com/michaelstonis/Broadside/issues/930))
+- **rendering:** fuzz findings from the fifth 1.1.0-rc.1 run (rasterize-page) ([#939](https://github.com/michaelstonis/Broadside/issues/939))
+- **rendering:** fuzz findings from the sixth 1.1.0-rc.1 run (color-convert, rasterize-page) ([#968](https://github.com/michaelstonis/Broadside/issues/968))
+- **sanitize:** keep positions when text is removed at a font size of 0 ([#941](https://github.com/michaelstonis/Broadside/issues/941)) ([#954](https://github.com/michaelstonis/Broadside/issues/954))
+- **sanitizing:** fuzz findings from the fifth 1.1.0-rc.1 run (sanitize) ([#951](https://github.com/michaelstonis/Broadside/issues/951))
+- **security:** fuzz findings from the second 1.1.0-rc.1 run (redact, structure-tree) ([#915](https://github.com/michaelstonis/Broadside/issues/915))
+- **structure:** fuzz findings from the fifth 1.1.0-rc.1 run (structure-tree) ([#936](https://github.com/michaelstonis/Broadside/issues/936))
+- **text:** fuzz findings from the third 1.1.0-rc.1 run (text-extraction, font-subset-merge, markdown) ([#922](https://github.com/michaelstonis/Broadside/issues/922))
+- **text:** fuzz findings from the fourth 1.1.0-rc.1 run (markdown, text-replace) ([#928](https://github.com/michaelstonis/Broadside/issues/928))
+- **text:** fuzz findings from the fifth 1.1.0-rc.1 run (text-extraction) ([#948](https://github.com/michaelstonis/Broadside/issues/948))
+- **viewer:** redraw tiles that changed during a build or a present ([#995](https://github.com/michaelstonis/Broadside/issues/995)) ([#997](https://github.com/michaelstonis/Broadside/issues/997))
+
+### Performance
+
+- **layout:** sweep stream-table kind gutters once per column ([#1019](https://github.com/michaelstonis/Broadside/issues/1019)) ([#1025](https://github.com/michaelstonis/Broadside/issues/1025))
+- **rendering:** cull off-tile path pieces before stroking, filling and clipping in every backend ([#910](https://github.com/michaelstonis/Broadside/issues/910))
+- **webgl:** cheap round joins, tessellation reuse across tiles and bounded uploads ([#911](https://github.com/michaelstonis/Broadside/issues/911))
+
+### Documentation
+
+- **site:** pages for everything new in 1.1 ([#899](https://github.com/michaelstonis/Broadside/issues/899))
+
+### Tests
+
+- **bench:** re-record the AOT size baseline from main at c95bb579 ([#964](https://github.com/michaelstonis/Broadside/issues/964))
+- **fuzz:** give each structure-tree content run 128 KiB of nested content ([#1020](https://github.com/michaelstonis/Broadside/issues/1020)) ([#1024](https://github.com/michaelstonis/Broadside/issues/1024))
+- **rendering:** cancel the deferred decode from inside it and count MCU rows instead of milliseconds ([#839](https://github.com/michaelstonis/Broadside/issues/839)) ([#943](https://github.com/michaelstonis/Broadside/issues/943))
+- **rendering:** count the edges a covering stroke adds instead of timing it ([#839](https://github.com/michaelstonis/Broadside/issues/839)) ([#965](https://github.com/michaelstonis/Broadside/issues/965))
+
+### Benchmarks
+
+- **gate:** measure allocations in a no-GC region so a collection between calls does not move the figure ([#839](https://github.com/michaelstonis/Broadside/issues/839)) ([#938](https://github.com/michaelstonis/Broadside/issues/938))
+
+### Build and CI
+
+- make the macOS SDK 10.0.404 pin hold on runner images that ship 10.0.405 ([#999](https://github.com/michaelstonis/Broadside/issues/999))
+- **fuzz:** retry the clang install until apt lists the Ubuntu archive ([#919](https://github.com/michaelstonis/Broadside/issues/919))
+
+### Public API
+
+Entries added to and removed from each package's `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` ([diff](https://github.com/michaelstonis/Broadside/compare/v1.1.0-rc.1...v1.1.0-rc.2)).
+
+| Package | Added | Removed |
+|---|---:|---:|
+| `Broadside` | 11 | 0 |
+| `Broadside.Rendering` | 5 | 0 |
+| `Broadside.Rendering.WebGL` | 3 | 0 |
+
+<details><summary><code>Broadside</code>: 11 added, 0 removed</summary>
+
+```diff
++ Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long
++ Broadside.Content.ContentOptions.MaxNestedContentLength.set -> void
++ Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Content.ContentOptions!
++ const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
++ static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
++ static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+```
+
+</details>
+
+<details><summary><code>Broadside.Rendering</code>: 5 added, 0 removed</summary>
+
+```diff
++ Broadside.Rendering.RenderOptions.MaxNestedContentLength.get -> long
++ Broadside.Rendering.RenderOptions.MaxNestedContentLength.set -> void
++ Broadside.Rendering.RenderOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.RenderOptions!
++ const Broadside.Rendering.SoftwareRasterizer.CoverageBudgetExceededCode = "RenderCoverageBudgetExceeded" -> string!
++ const Broadside.Rendering.SoftwareRasterizer.FlatteningBudgetExceededCode = "RenderFlatteningBudgetExceeded" -> string!
+```
+
+</details>
+
+<details><summary><code>Broadside.Rendering.WebGL</code>: 3 added, 0 removed</summary>
+
+```diff
++ static Broadside.Rendering.WebGL.WebGLBackend.GeometryBudget.get -> long
++ static Broadside.Rendering.WebGL.WebGLBackend.GeometryBudget.set -> void
++ static Broadside.Rendering.WebGL.WebGLBackend.GeometryBytes.get -> long
+```
+
+</details>
+
 ## 1.1.0-rc.1 (2026-12-07)
 
 Changes since [`v1.0.0-rc.1`](https://github.com/michaelstonis/Broadside/releases/tag/v1.0.0-rc.1). Full diff: [`v1.0.0-rc.1...v1.1.0-rc.1`](https://github.com/michaelstonis/Broadside/compare/v1.0.0-rc.1...v1.1.0-rc.1).

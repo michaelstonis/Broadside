@@ -46,6 +46,34 @@ internal static class ExternalTool
         }
     }
 
+    /// <summary>Runs <paramref name="tool"/> with exactly <paramref name="arguments"/>, for a command that reads and writes its own files.</summary>
+    /// <returns>The exit code and the standard output and error, joined.</returns>
+    public static (int ExitCode, string Output) RunCommand(string tool, params string[] arguments)
+    {
+        string? executable = Find(tool);
+        if (executable is null)
+        {
+            Assert.Skip(NotFound(tool));
+        }
+
+        var start = new ProcessStartInfo(executable)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output + error.Result);
+    }
+
     /// <summary>Like <see cref="Run"/>, for a tool whose standard output is binary, such as <c>pdftoppm</c> writing a PPM.</summary>
     /// <returns>The exit code, the standard output's bytes and the standard error.</returns>
     public static (int ExitCode, byte[] Output, string Error) RunBinary(string tool, byte[] file, params string[] arguments)

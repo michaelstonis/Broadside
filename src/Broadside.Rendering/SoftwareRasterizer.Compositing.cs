@@ -15,6 +15,10 @@ public sealed partial class SoftwareRasterizer
         private DisplayDeviceParameters[] _savedDeviceParameters = new DisplayDeviceParameters[16];
         private int _savedCompositorCount;
 
+        // Whether the alpha constants are shape (AIS, §11.6.4.4), and the flags saved by SaveState.
+        private bool _alphaIsShape;
+        private bool[] _savedAlphaIsShape = new bool[16];
+
         /// <summary>Sets the alpha constants and blend mode of the paints that follow (§11.6.4.4, §11.6.3).</summary>
         /// <remarks>
         /// Every paint composites through <see cref="Compositor"/> in RGB, the rasterizer's blending colour space (§11.3.4): its
@@ -26,6 +30,31 @@ public sealed partial class SoftwareRasterizer
             bool knockout = CurrentLayer?.Knockout == true;
             _strokeCompositor = new Compositor(strokeAlpha, blendMode).WithKnockout(knockout);
             _fillCompositor = new Compositor(fillAlpha, blendMode).WithKnockout(knockout);
+            UseShape(stroke: false);
+        }
+
+        /// <summary>Sets whether the alpha constants are shape or opacity (§11.6.4.4, AIS).</summary>
+        /// <remarks>
+        /// The two differ only where a group keeps shape apart from opacity (§11.3.7.2): a knockout group, which replaces by shape
+        /// (§11.4.6), and a group whose shape its parent needs. There the open <see cref="GroupLayer"/> scales each paint's shape by
+        /// the constant (<see cref="GroupLayer.ShapeAlpha"/>); everywhere else a paint's alpha is the same product.
+        /// </remarks>
+        public void SetAlphaIsShape(bool alphaIsShape)
+        {
+            _alphaIsShape = alphaIsShape;
+            UseShape(stroke: false);
+        }
+
+        /// <summary>
+        /// Tells the open group which constant shape the paints that follow have: the stroking alpha for a stroke, the nonstroking
+        /// one otherwise, when alpha is shape; 1 when it is opacity. Strokes set theirs around the paint and set the other back.
+        /// </summary>
+        private void UseShape(bool stroke)
+        {
+            if (_scan.Hook is { } hook)
+            {
+                hook.ShapeAlpha = !_alphaIsShape ? 255 : stroke ? _strokeCompositor.Alpha : _fillCompositor.Alpha;
+            }
         }
 
         private void SaveCompositing()
@@ -40,6 +69,12 @@ public sealed partial class SoftwareRasterizer
                 Array.Resize(ref _savedDeviceParameters, _savedDeviceParameters.Length * 2);
             }
 
+            if (_savedCompositorCount / 2 == _savedAlphaIsShape.Length)
+            {
+                Array.Resize(ref _savedAlphaIsShape, _savedAlphaIsShape.Length * 2);
+            }
+
+            _savedAlphaIsShape[_savedCompositorCount / 2] = _alphaIsShape;
             _savedDeviceParameters[_savedCompositorCount / 2] = _deviceParameters;
             _savedCompositors[_savedCompositorCount++] = _fillCompositor;
             _savedCompositors[_savedCompositorCount++] = _strokeCompositor;
@@ -52,6 +87,8 @@ public sealed partial class SoftwareRasterizer
                 _strokeCompositor = _savedCompositors[--_savedCompositorCount];
                 _fillCompositor = _savedCompositors[--_savedCompositorCount];
                 _deviceParameters = _savedDeviceParameters[_savedCompositorCount / 2];
+                _alphaIsShape = _savedAlphaIsShape[_savedCompositorCount / 2];
+                UseShape(stroke: false);
             }
         }
 
@@ -60,6 +97,7 @@ public sealed partial class SoftwareRasterizer
             _fillCompositor = default;
             _strokeCompositor = default;
             _deviceParameters = default;
+            _alphaIsShape = false;
             _savedCompositorCount = 0;
             Array.Clear(_savedDeviceParameters);
         }

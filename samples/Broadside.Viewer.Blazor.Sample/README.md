@@ -42,7 +42,7 @@ WebAssembly has no X.509 support, so in the browser the panel lists what each si
 (the same code validates on a server or desktop).
 
 **Labs** (⚗) runs the 1.1 library features in one tap each (`LabsRecipes.cs`), grouped as the panel shows them. **Create** builds
-its own documents: Markdown to tagged PDF/UA-2, barcodes, QR codes and PDF417, footnotes and hyphenation, PDF/A-1b and PDF/A-2a, a Factur-X e-invoice attached and extracted again, and a PDF portfolio.
+its own documents: Markdown to tagged PDF/UA-2, barcodes, QR codes and PDF417, accessible charts, footnotes and hyphenation, PDF/A-1b and PDF/A-2a, a Factur-X e-invoice attached and extracted again, and a PDF portfolio.
 **Pages** works on the open document: a 4-up handout, a booklet, poster tiles, resizing to A4 with a binding margin, a watermark
 and page numbers, Bates numbers and an SVG badge imported as a form XObject. **Edit** searches and redacts PII with the presets
 and a regex, replaces and deletes text in page content, converts colors to gray or CMYK, sanitizes the document and downsamples
@@ -51,7 +51,7 @@ four pages as a multipage TIFF, the layout tree as reflowable HTML, Markdown and
 key-value extraction and form data as XFDF. **Compare** compares a contract with its revision by words and by pixels. A PDF result
 opens in the viewer, so ⤓ downloads it; SVG, HTML, text and the comparison overlay are shown in the panel, and every other file is
 offered as a download. Features that need native code, network keys or a certificate store (AI, signing, trusted lists, OCR) are
-listed under "Not in Labs" with the reason, as are charts, which fail in the AOT-compiled build; hyphenation uses its own word list
+listed under "Not in Labs" with the reason; hyphenation uses its own word list
 instead of the 1.7 MB pattern package.
 
 Content tiles are drawn by the **render worker** (#357): `Program.cs` serves tiles when the app boots a second time inside a Web
@@ -81,7 +81,7 @@ on; the Documents panel (☰) lists the same entries under "New in 1.1", above t
 | **Measurement.** Calibrated distance, perimeter and area with a live readout and a calibration prompt. | Annotate › Measure | topographic map |
 | **Redaction.** Mark areas, the selection or every search result, preview, apply after a confirmation. | Search › Mark all for redaction; Annotate › Draw, sign and redact | colorful invoice |
 | **XFDF and FDF.** Export and import comments and form data. | Documents › Viewer file commands; Form › Import and export | paper with a referee's annotations |
-| **Languages and themes.** Seven draft translations (the two Chinese ones do not load under the demo's invariant globalization), Arabic right to left, the pseudo-locale, and the light, dark and high-contrast themes. | View › Language and theme | any |
+| **Languages and themes.** Nine draft translations, Arabic right to left, the pseudo-locale, and the light, dark and high-contrast themes. | View › Language and theme | any |
 | **Compare.** `PdfCompareView` on a contract and its revision. | View › Compare two revisions (or `?compare=1`); Close in the bar above it | the corpus pair |
 
 A language reloads the demo with `?culture=` (`?culture=de`, `?culture=ar`, `?culture=qps-ploc`): `wwwroot/js/start.js` starts the

@@ -88,8 +88,11 @@ public sealed class DisplayListCompositingTests
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
 
-        Assert.Equal(2, recorder.Operations.Count(line => line.StartsWith("glyphs", StringComparison.Ordinal)));
-        Assert.Equal("compositing 0.5 0.25 Multiply", recorder.Operations[^2]);
+        // The second run follows its compositing, inside the knockout group of the text object's translucent glyphs (§9.3.8).
+        List<string> operations = recorder.Operations;
+        Assert.Equal(2, operations.Count(line => line.StartsWith("glyphs", StringComparison.Ordinal)));
+        int second = operations.FindLastIndex(line => line.StartsWith("glyphs", StringComparison.Ordinal));
+        Assert.Equal("compositing 0.5 0.25 Multiply", operations[second - 1]);
     }
 
     [Fact]
@@ -119,6 +122,8 @@ public sealed class DisplayListCompositingTests
         using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.Latin1.GetBytes(content), Resources + " " + resources, objects));
         var recorder = new RecordingBackend();
         document.Pages[0].CreateDisplayList().Replay(recorder);
-        return recorder.Operations;
+
+        // Content that blends is recorded in the page group (§11.4.7, DisplayListTransparencyTests); these tests look inside it.
+        return RecordingBackend.WithoutPageGroup(recorder.Operations);
     }
 }

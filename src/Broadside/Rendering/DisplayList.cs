@@ -98,6 +98,9 @@ public sealed partial class DisplayList
     /// <summary>Gets the alpha constants and blend modes the list sets (indexed by <see cref="DisplayOperationKind.SetCompositing"/> records).</summary>
     internal DisplayCompositing[] Compositings { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether anything in the list, the cells of its tiling patterns included, composites with a blend mode other than Normal.</summary>
+    internal bool Blends { get; init; }
+
     /// <summary>Gets the transparency groups the list paints (indexed by <see cref="DisplayOperationKind.DrawGroup"/> records).</summary>
     internal DisplayGroupEntry[] Groups { get; init; } = [];
     /// <summary>Gets the tiling-pattern paints (indexed by the tiling-pattern records).</summary>
@@ -313,6 +316,7 @@ public sealed partial class DisplayList
             case DisplayOperationKind.SetCompositing:
                 ref readonly DisplayCompositing compositing = ref Compositings[operation.First];
                 backend.SetCompositing(compositing.StrokeAlpha, compositing.FillAlpha, compositing.BlendMode);
+                backend.SetAlphaIsShape(compositing.AlphaIsShape);
                 break;
             case DisplayOperationKind.SetDeviceParameters:
                 backend.SetDeviceParameters(in DeviceParameters[operation.First]);

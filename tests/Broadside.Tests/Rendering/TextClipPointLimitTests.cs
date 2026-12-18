@@ -50,6 +50,31 @@ public sealed class TextClipPointLimitTests
         Assert.DoesNotContain(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentTextClipPointLimitExceeded");
     }
 
+    [Fact]
+    public void Text_painted_in_a_pattern_after_the_limit_still_paints_and_charges_nothing_to_it()
+    {
+        // The text clips spend the limit first; then two glyphs filled in a shading pattern (§8.7.4.1), which are painted as paths of
+        // their outlines through the same buffers but are no clip, so the limit neither stops them nor counts them.
+        var content = new StringBuilder("BT /F1 1 Tf 7 Tr ");
+        string line = new('O', 1000);
+        for (int i = 0; i < 60; i++)
+        {
+            content.Append('(').Append(line).Append(") Tj ");
+        }
+
+        content.Append("ET /Pattern cs /P0 scn BT /F1 10 Tf 0 Tr (OO) Tj ET");
+        string resources = Helvetica + " /Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceGray "
+            + "/Coords [0 0 612 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >> >> >> >>";
+        using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.ASCII.GetBytes(content.ToString()), resources));
+        var counter = new ClipCounter();
+
+        document.Pages[0].CreateDisplayList().Replay(counter);
+
+        Assert.Equal(2, counter.PatternFills);
+        Assert.Equal(1, counter.Clips);
+        Assert.Single(document.Diagnostics, static diagnostic => diagnostic.Code == "ContentTextClipPointLimitExceeded");
+    }
+
     /// <summary>Counts the clip paths and their points, and the glyphs painted.</summary>
     private sealed class ClipCounter : IRenderingBackend
     {
@@ -58,6 +83,8 @@ public sealed class TextClipPointLimitTests
         public long Points { get; private set; }
 
         public int Glyphs { get; private set; }
+
+        public int PatternFills { get; private set; }
 
         public void SaveState()
         {
@@ -95,9 +122,7 @@ public sealed class TextClipPointLimitTests
         {
         }
 
-        public void FillPathWithShading(PathView path, FillRule rule, in DisplayShading shading)
-        {
-        }
+        public void FillPathWithShading(PathView path, FillRule rule, in DisplayShading shading) => PatternFills++;
 
         public void StrokePathWithShading(PathView path, in StrokeStyle style, in DisplayShading shading)
         {

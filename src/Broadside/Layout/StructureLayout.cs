@@ -27,6 +27,9 @@ internal static class StructureLayout
     private static readonly CosName RowSpan = new("RowSpan");
     private static readonly CosName ColSpan = new("ColSpan");
     private static readonly CosName ListNumbering = new("ListNumbering");
+    private static readonly CosName ContinuedList = new("ContinuedList");
+    private static readonly CosName ContinuedFrom = new("ContinuedFrom");
+    private static readonly CosName Scope = new("Scope");
 
     /// <summary>The widest a column span is taken to be, as HTML caps <c>colspan</c>, so a damaged value cannot blow up the grid.</summary>
     private const int MaxColumnSpan = 1000;
@@ -250,6 +253,7 @@ internal static class StructureLayout
             }
 
             CollectItems(root.Walk);
+            Dictionary<int, LayoutList>? lastLists = null;
             foreach (LayoutNode node in _order)
             {
                 if (node is LayoutTable table)
@@ -259,6 +263,10 @@ internal static class StructureLayout
                 else if (node is LayoutTableCell cell)
                 {
                     FindHeaders(cell);
+                }
+                else if (node is LayoutList list)
+                {
+                    FindContinued(list, lastLists ??= []);
                 }
             }
         }
@@ -315,6 +323,11 @@ internal static class StructureLayout
                     {
                         item.Node.AddAnnotation(annotation);
                         accumulator.AddBounds(annotation.Rect);
+                        if (item.Node.AlternateDescription is null && annotation.Contents is { Length: > 0 } contents)
+                        {
+                            // §14.9.3: an annotation's Contents is its alternate description; the element's own Alt comes first.
+                            item.Node.AlternateDescription = contents;
+                        }
                     }
                 }
             }
@@ -367,6 +380,10 @@ internal static class StructureLayout
                 {
                     node.Prune(kept.Contains);
                     (node as LayoutTableCell)?.KeepHeaders(kept.Contains);
+                    if (node is LayoutList { ContinuedFrom: { } continued } list && !kept.Contains(continued))
+                    {
+                        list.ContinuedFrom = null;
+                    }
                 }
             }
 
@@ -529,13 +546,51 @@ internal static class StructureLayout
             table.ColumnCount = columnCount;
         }
 
-        /// <summary>Resolves the cell's <c>Headers</c> IDs to header cells (Table 384).</summary>
+        /// <summary>
+        /// Links a list to the one it continues (Table 382): the list <c>ContinuedFrom</c> names, else for <c>ContinuedList</c> the
+        /// list before it at the same level of list nesting. <paramref name="last"/> holds the last list met at each level.
+        /// </summary>
+        private void FindContinued(LayoutList list, Dictionary<int, LayoutList> last)
+        {
+            int level = 0;
+            for (LayoutNode? above = list.Parent; above is not null; above = above.Parent)
+            {
+                if (above.Kind == LayoutNodeKind.List)
+                {
+                    level++;
+                }
+            }
+
+            PdfStructureElement element = list.StructureElement!;
+            if (element.GetAttributeValue(StructureNames.List, ContinuedFrom) is { } id && _document.Resolve(id) is CosString name
+                && _root!.FindElementById(name.Bytes) is { } target && NodeOf(target) is LayoutList named && !ReferenceEquals(named, list))
+            {
+                list.ContinuedFrom = named;
+            }
+            else if (element.GetAttributeValue(StructureNames.List, ContinuedList) is { } flag && _document.Resolve(flag) is CosBoolean { Value: true }
+                && last.TryGetValue(level, out LayoutList? before))
+            {
+                list.ContinuedFrom = before;
+            }
+
+            last[level] = list;
+        }
+
+        /// <summary>Resolves the cell's <c>Headers</c> IDs to header cells, and reads a header cell's <c>Scope</c> (Table 384).</summary>
         private void FindHeaders(LayoutTableCell cell)
         {
+            if (cell.IsHeader && cell.StructureElement!.GetAttributeValue(StructureNames.Table, Scope) is { } scope
+                && _document.Resolve(scope) is CosName { Value: "Row" or "Column" or "Both" } scopeName)
+            {
+                cell.ExplicitScope = scopeName.Value;
+            }
+
             if (cell.StructureElement!.GetAttributeValue(StructureNames.Table, Headers) is not { } value || _document.Resolve(value) is not CosArray ids)
             {
                 return;
             }
+
+            cell.HasHeadersAttribute = true;
 
             foreach (CosObject id in ids)
             {

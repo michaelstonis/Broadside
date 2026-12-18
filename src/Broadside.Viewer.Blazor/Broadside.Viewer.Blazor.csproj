@@ -14,4 +14,15 @@
     <ProjectReference Include="../Broadside.Rendering.WebGL/Broadside.Rendering.WebGL.csproj" />
   </ItemGroup>
 
+  <ItemGroup Label="The shells' shared source (issue #851)">
+    <!--
+      The shells' shared source, compiled into this assembly: the file, data and reading-mode flows, which need nothing of a UI
+      framework. The component's controller is its own (it draws through JavaScript interop and a render worker), so it compiles no
+      part of the shells' controller.
+    -->
+    <Compile Include="../Broadside.Viewer/Shells/FileFlows.cs" Link="Shells/FileFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/DataFlows.cs" Link="Shells/DataFlows.cs" />
+    <Compile Include="../Broadside.Viewer/Shells/ReflowFlow.cs" Link="Shells/ReflowFlow.cs" />
+  </ItemGroup>
+
 </Project>

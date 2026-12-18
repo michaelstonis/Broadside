@@ -73,8 +73,8 @@ public sealed class CoreGraphicsBackend : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether paths are culled to the context's clip before they reach CoreGraphics
-    /// (<see cref="PathCuller"/>); on by default, off only to measure the culling or to compare with the unculled output.
+    /// Gets or sets a value indicating whether paths, and the glyphs of filled runs, are culled to the context's clip before they reach
+    /// CoreGraphics (<see cref="PathCuller"/>); on by default, off only to measure the culling or to compare with the unculled output.
     /// </summary>
     internal bool CullPaths
     {

@@ -42,6 +42,7 @@ public readonly ref struct DisplayGroup
         DefaultColorSpaces = entry.DefaultColorSpaces;
         Conversion = entry.Conversion;
         Opacity = entry.Opacity;
+        AlphaIsShape = entry.AlphaIsShape;
         BlendMode = entry.BlendMode;
         HasBoundingBox = entry.HasBoundingBox;
         BoundingBox = entry.BoundingBox;
@@ -49,8 +50,8 @@ public readonly ref struct DisplayGroup
         _softMask = entry.SoftMask;
     }
 
-    /// <summary>Gets where the group comes from: a group XObject, the page group, or the implicit group of a combined fill and stroke.</summary>
-    /// <remarks>ISO 32000-2 §11.6.6, §11.4.7, §11.7.4.4.</remarks>
+    /// <summary>Gets where the group comes from: a group XObject, the page group, or the implicit group of a combined fill and stroke or of a text object.</summary>
+    /// <remarks>ISO 32000-2 §11.6.6, §11.4.7, §11.7.4.4, §9.3.8.</remarks>
     public DisplayGroupKind Kind { get; }
 
     /// <summary>Gets a value indicating whether the group is isolated: its objects composite onto a transparent initial backdrop.</summary>
@@ -87,6 +88,17 @@ public readonly ref struct DisplayGroup
     /// <summary>Gets the constant alpha the group's result composites with: the nonstroking alpha (<c>ca</c>) where it is painted.</summary>
     /// <remarks>ISO 32000-2 §11.6.4.4 and §11.6.6; 1 for the page group and the implicit group of a fill and stroke.</remarks>
     public double Opacity { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Opacity"/> is a shape constant rather than an opacity constant: the alpha is
+    /// shape flag (<c>AIS</c>) where the group is painted.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §11.6.4.4 and §11.3.7.2: as shape the constant scales the group's shape, so in a knockout parent the group
+    /// replaces what earlier elements left only in that proportion; as opacity it replaces all of it under the group's shape. The
+    /// two give the same result outside a knockout group. Always false for the page group and the implicit groups.
+    /// </remarks>
+    public bool AlphaIsShape { get; }
 
     /// <summary>Gets the blend mode the group's result composites with: the one where it is painted.</summary>
     /// <remarks>ISO 32000-2 §11.6.3 and §11.6.6; Normal for the page group and the implicit group of a fill and stroke.</remarks>
