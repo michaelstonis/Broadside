@@ -117,3 +117,11 @@ Broadside.Layout.Flow.BoxDecoration.BackgroundImage.get -> Broadside.Layout.Flow
 Broadside.Layout.Flow.BoxDecoration.BackgroundImage.init -> void
 Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.get -> Broadside.Layout.Flow.BackgroundRepeat
 Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.init -> void
+Broadside.Layout.Flow.ParagraphStyle.Orphans.get -> int
+Broadside.Layout.Flow.ParagraphStyle.Widows.get -> int
+Broadside.Layout.Flow.ParagraphStyle.WithOrphans(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
+Broadside.Layout.Flow.ParagraphStyle.WithWidows(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
+Broadside.Layout.Flow.Style.Orphans.get -> int?
+Broadside.Layout.Flow.Style.Orphans.init -> void
+Broadside.Layout.Flow.Style.Widows.get -> int?
+Broadside.Layout.Flow.Style.Widows.init -> void

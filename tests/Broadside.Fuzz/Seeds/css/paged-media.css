@@ -1,0 +1,9 @@
+@page { size: A5; margin: 1cm; @top-center { content: "Top" } }
+@page Wide, :left:first { margin: 1in; @bottom-left { content: counter(page) } }
+@page wide:right { size: 600pt 300pt }
+@page :blank { @top-center { content: "b" } }
+@page :nth(2) { margin: 0 }
+@page a b { margin: 0 }
+@page , { }
+p { orphans: 3; widows: 0; page: wide }
+div { page: auto; orphans: 2.5 }

@@ -956,7 +956,9 @@ internal sealed partial class DocumentAssembler
             full.SpaceBefore?.ToPoints() ?? 0,
             full.SpaceAfter?.ToPoints() ?? 0,
             full.Shaping,
-            HyphenationOf(full));
+            HyphenationOf(full),
+            full.Orphans ?? 1,
+            full.Widows ?? 1);
         if (!_paragraphStyles.TryGetValue(key, out ParagraphStyle? style))
         {
             style = new ParagraphStyle(font, key.Size)
@@ -965,6 +967,11 @@ internal sealed partial class DocumentAssembler
                 .WithFirstLineIndent(key.FirstLineIndent)
                 .WithSpaceBefore(key.SpaceBefore)
                 .WithSpaceAfter(key.SpaceAfter);
+            if (key.Orphans > 1 || key.Widows > 1)
+            {
+                style = style.WithOrphans(key.Orphans).WithWidows(key.Widows);
+            }
+
             if (key.Shaping is { } shaping)
             {
                 style = style.WithShaping(shaping);
@@ -1099,7 +1106,7 @@ internal sealed partial class DocumentAssembler
 
     private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping, PdfColor? UnderlineColor = null, PdfColor? StrikeThroughColor = null);
 
-    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating)
+    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating, int Orphans, int Widows)
     {
         public Hyphenation? Hyphenation => Hyphenating.Hyphenation;
 

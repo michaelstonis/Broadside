@@ -32,7 +32,7 @@ internal sealed class HtmlFlowBuilder
 
     private readonly HtmlConversion _conversion;
     private readonly StyleResolver _resolver;
-    private readonly double _contentWidth;
+    private double _contentWidth;
     private readonly Dictionary<HtmlElement, ComputedStyle> _styles = [];
     private readonly HashSet<string> _usedIds = new(StringComparer.Ordinal);
     private readonly Queue<string> _pendingIds = new();
@@ -64,6 +64,102 @@ internal sealed class HtmlFlowBuilder
     /// <summary>Lays the body out into <paramref name="container"/>.</summary>
     public void Build(ContainerBuilder container)
     {
+        Prepare();
+        BuildRun(container, new PageRun(string.Empty, null, null), _contentWidth, documentStart: true);
+    }
+
+    /// <summary>A run of the body's children on one page type: from <see cref="From"/> (null for the first child) up to <see cref="Until"/> (null for the end).</summary>
+    /// <param name="Name">The page type name; the empty string for unnamed pages.</param>
+    /// <param name="From">The first node of the run, or null for the body's first child.</param>
+    /// <param name="Until">The node after the run, or null for the end of the body.</param>
+    public sealed record PageRun(string Name, HtmlNode? From, HtmlNode? Until);
+
+    /// <summary>
+    /// Splits the body's children into runs of one page type (CSS Paged Media Module Level 3 §8.1): a child's type is its <c>page</c>, or
+    /// its nearest ancestor's that is not <c>auto</c>, or the empty string. A different <c>page</c> deeper inside a child is reported and
+    /// follows the child's.
+    /// </summary>
+    public IReadOnlyList<PageRun> PageRuns()
+    {
+        HtmlElement body = _conversion.Document.Body;
+        string bodyPage = StyleOf(body).Page ?? StyleOf(_conversion.Document.Root).Page ?? string.Empty;
+        var runs = new List<PageRun>();
+        string current = bodyPage;
+        HtmlNode? start = body.FirstChild;
+        bool seen = false;
+        for (HtmlNode? node = body.FirstChild; node is not null; node = node.NextSibling)
+        {
+            if (node is not HtmlElement element || StyleOf(element) is not { Display: not CssDisplay.None } style)
+            {
+                continue;
+            }
+
+            string page = style.Page ?? bodyPage;
+            if (DeeperPage(element, page))
+            {
+                Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "page on elements inside the body's children (the child's page used)");
+            }
+
+            if (!seen)
+            {
+                // The first page's type is that of the first box (CSS Paged Media Module Level 3 §8.1).
+                (current, seen) = (page, true);
+            }
+            else if (page != current)
+            {
+                runs.Add(new PageRun(current, start, node));
+                (current, start) = (page, node);
+            }
+        }
+
+        runs.Add(new PageRun(current, start, null));
+        return runs;
+    }
+
+    /// <summary>Whether an element inside <paramref name="element"/> names a page other than <paramref name="page"/>.</summary>
+    private bool DeeperPage(HtmlElement element, string page)
+    {
+        var stack = new Stack<HtmlElement>(element.Elements());
+        while (stack.Count > 0)
+        {
+            HtmlElement next = stack.Pop();
+            ComputedStyle style = StyleOf(next);
+            if (style.Display == CssDisplay.None)
+            {
+                continue;
+            }
+
+            if (style.Page is { } named && named != page)
+            {
+                return true;
+            }
+
+            foreach (HtmlElement child in next.Elements())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Lays <paramref name="run"/> of the body out into <paramref name="container"/>, a page area <paramref name="contentWidth"/> wide.</summary>
+    public void BuildRun(ContainerBuilder container, PageRun run, double contentWidth, bool documentStart)
+    {
+        HtmlElement body = _conversion.Document.Body;
+        ComputedStyle bodyStyle = StyleOf(body);
+        _contentWidth = contentWidth;
+        _available = contentWidth;
+        _breakPending = false;
+        _emitted = false;
+        _marginTaken = false;
+        _pending = documentStart ? bodyStyle.Padding[0] : 0;
+        Blocks(container, body, bodyStyle, 0, run.From, run.Until);
+    }
+
+    /// <summary>Reports what the page itself does not draw and inserts the generated content, once before the body is laid out.</summary>
+    public void Prepare()
+    {
         HtmlElement body = _conversion.Document.Body;
         ComputedStyle rootStyle = StyleOf(_conversion.Document.Root);
         ComputedStyle bodyStyle = StyleOf(body);
@@ -88,9 +184,6 @@ internal sealed class HtmlFlowBuilder
         {
             new GeneratedContent(StyleOf, (element, style) => _styles[element] = style, Report).Generate(body);
         }
-
-        _pending = bodyStyle.Padding[0];
-        Blocks(container, body, bodyStyle, 0);
     }
 
     /// <summary>Computes the style of a page-margin box from its declarations, over the root element's style.</summary>
@@ -113,10 +206,10 @@ internal sealed class HtmlFlowBuilder
 
     // Blocks.
 
-    private void Blocks(ContainerBuilder container, HtmlElement parent, ComputedStyle parentStyle, int depth)
+    private void Blocks(ContainerBuilder container, HtmlElement parent, ComputedStyle parentStyle, int depth, HtmlNode? from = null, HtmlNode? until = null)
     {
         var run = new List<InlineItem>();
-        for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
+        for (HtmlNode? node = from ?? parent.FirstChild; node is not null && node != until; node = node.NextSibling)
         {
             if (node is HtmlText text)
             {
@@ -1346,6 +1439,8 @@ internal sealed class HtmlFlowBuilder
         },
         LineHeight = style.LineHeight > 0 ? Math.Clamp(style.LineHeight, 0.5, 10) : null,
         FirstLineIndent = style.TextIndent > 0 ? Math.Min(style.TextIndent, _contentWidth / 2) : null,
+        Orphans = style.Orphans,
+        Widows = style.Widows,
     };
 
     /// <summary>Converts a CSS color to a device RGB color, blending a translucent one over white paper.</summary>
