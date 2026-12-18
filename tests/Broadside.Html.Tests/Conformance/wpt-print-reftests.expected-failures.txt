@@ -1,0 +1,51 @@
+# Tests of the WPT print reftest subset (wpt/css) that the HTML print subset fails, with the reason.
+# Checked by WptPrintReftests: a test that fails and is not listed, or is listed and passes, fails the test.
+#
+# Reasons:
+#   canvas-background: the background of the root and body elements is not propagated to the page canvas (CSS 2.1 §14.2)
+#   empty-page-after-break: an empty block after a forced break starts no new page
+#   margin-break: a block-start margin taller than the room left on the page does not move the content to the next page
+#   minimum-page-size: a page side shorter than 72 pt (1 in) is raised to 72 pt
+#   page-area-size: width and height in @page (the page area of an overconstrained page box) are not applied
+#   page-selector-geometry: size and margins in @page :first, :left and :right are not applied (reported as HtmlCssRuleUnsupported); only their margin boxes are
+#   reference-layout: the reference draws the expected page with layout the subset does not implement (grid, flex, flow-root, floats or absolute positioning), so it cannot stand in for the test
+#   table-fragmentation: a table row taller than the page is not split across pages, and border-spacing and padding on the table are not drawn
+#   viewport-units: vw and vh are not resolved against the page area
+
+css/css-break/overflowing-block-print.html	reference-layout
+css/css-break/root-margin-001-print.html	margin-break
+css/css-break/table/table-fragmentation-001a-print.html	table-fragmentation
+css/css-break/table/table-fragmentation-002a-print.html	table-fragmentation
+css/css-break/zero-height-page-break-001-print.html	empty-page-after-break
+css/css-page/basic-pagination-003-print.html	canvas-background
+css/css-page/margin-boxes/content-001-print.html	reference-layout
+css/css-page/margin-boxes/content-002-print.html	reference-layout
+css/css-page/margin-boxes/content-004-print.html	reference-layout
+css/css-page/margin-boxes/content-005-print.html	reference-layout
+css/css-page/margin-boxes/content-007-print.html	reference-layout
+css/css-page/margin-boxes/content-008-print.html	reference-layout
+css/css-page/margin-boxes/content-009-print.html	reference-layout
+css/css-page/margin-boxes/content-010-print.html	reference-layout
+css/css-page/margin-boxes/content-011-print.html	reference-layout
+css/css-page/margin-boxes/content-012-print.html	reference-layout
+css/css-page/margin-boxes/content-013-print.html	reference-layout
+css/css-page/page-box-002-print.html	reference-layout
+css/css-page/page-box-003-print.html	reference-layout
+css/css-page/page-box-004-print.html	reference-layout
+css/css-page/page-box-005-print.html	reference-layout
+css/css-page/page-left-right-001-print.html	page-selector-geometry
+css/css-page/page-left-right-002-print.html	page-selector-geometry
+css/css-page/page-margin-001-print.html	viewport-units
+css/css-page/page-margin-006-print.html	canvas-background
+css/css-page/page-rule-specificity-003-print.html	page-selector-geometry
+css/css-page/page-size-002-print.html	minimum-page-size
+css/css-page/page-size-004-print.html	page-selector-geometry
+css/css-page/page-size-005-print.html	page-selector-geometry
+css/css-page/page-size-006-print.html	page-selector-geometry
+css/css-page/page-size-009-print.html	viewport-units
+css/css-page/page-size-013-print.html	page-area-size
+css/css-page/page-size-014-print.html	page-area-size
+css/css-page/pseudo-first-margin-001-print.html	page-selector-geometry
+css/css-page/pseudo-first-margin-002-print.html	page-selector-geometry
+css/css-page/pseudo-first-margin-003-print.html	page-selector-geometry
+css/css-page/pseudo-first-margin-004-print.html	page-selector-geometry

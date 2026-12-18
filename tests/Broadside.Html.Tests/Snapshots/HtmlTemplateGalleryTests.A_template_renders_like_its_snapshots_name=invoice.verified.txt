@@ -1,0 +1,25 @@
+﻿Title: Invoice 2026-0142
+Language: en-US
+Structure: Document(Div(H1,P),Sect(H2,Div(P)),Table(Caption,THead(TR(TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)))),P)
+Diagnostics:
+  Information HtmlCssPropertyUnsupported: CSS properties outside the supported subset were ignored: letter-spacing.
+
+Page 1 (612 x 792 pt)
+INVOICE
+No. 2026-0142 · Issued 16 December 2026 · Due 15 January 2027
+BILL TO
+Contoso Pharmaceuticals
+Accounts Payable
+400 Harbor Drive
+Seattle, WA 98101
+Items
+Description Qty Unit price Amount
+Nitrile gloves, box of 100 40 $8.50 $340.00
+Sterile specimen containers, case of 50 12 $27.00 $324.00
+Lab coats, size M 6 $31.75 $190.50
+Pipette tips, rack of 96 25 $6.20 $155.00
+Freight 1 $45.00 $45.00
+Subtotal $1,054.50
+Sales tax (10.1%) $106.50
+Total due $1,161.00
+Payment terms: net 30 days. Please include the invoice number with your payment. Questions? Write to billing@northwind.example.

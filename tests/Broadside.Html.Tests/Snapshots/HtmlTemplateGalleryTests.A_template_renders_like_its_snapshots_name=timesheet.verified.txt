@@ -1,0 +1,15 @@
+﻿Title: Weekly timesheet
+Language: en-US
+Structure: Document(H1,P,Table(THead(TR(TH(P),TH(P),TH(P),TH(P),TH(P),TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)))),L(LI(Lbl,LBody(P)),LI(Lbl,LBody(P))))
+Diagnostics:
+
+Page 1 (792 x 612 pt)
+Weekly timesheet
+Employee: Noor Haddad · ID 40217 · Week of 7 December 2026 · Department: Field Service
+Project Mon Tue Wed Thu Fri Sat Sun Total
+Boiler retrofit, Elm Street school 6.0 7.5 4.0 3.0 20.5
+Preventive maintenance contracts 2.0 0.5 3.5 8.0 4.5 18.5
+Emergency call-out 2.5 2.5
+Total 8.0 8.0 7.5 8.0 7.5 2.5 0.0 41.5
+• Saturday call-out approved by the duty supervisor (ticket 7781).
+• Wednesday: half an hour unpaid for a medical appointment.

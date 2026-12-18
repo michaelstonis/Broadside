@@ -24,6 +24,26 @@ internal enum HtmlTokenKind : byte
     Doctype,
 }
 
+/// <summary>The content models the tokenizer reads text in.</summary>
+/// <remarks>HTML Standard §13.2.5.1 to §13.2.5.5: the data, RCDATA, RAWTEXT, script data and PLAINTEXT states.</remarks>
+internal enum HtmlContentModel : byte
+{
+    /// <summary>Markup: tags, comments, character references.</summary>
+    Data,
+
+    /// <summary>Text with character references, up to the appropriate end tag (<c>title</c>, <c>textarea</c>).</summary>
+    RcData,
+
+    /// <summary>Text as written, up to the appropriate end tag (<c>style</c>, <c>xmp</c>, <c>iframe</c>, <c>noembed</c>, <c>noframes</c>).</summary>
+    RawText,
+
+    /// <summary>The content of <c>script</c>, up to the appropriate end tag.</summary>
+    ScriptData,
+
+    /// <summary>Text as written, to the end of the input.</summary>
+    PlainText,
+}
+
 /// <summary>
 /// One token: its kind and the range of the source it covers (a tag's name, a text run, a comment's data). Tokens point into the
 /// source; nothing is copied, so tokenizing allocates nothing per token.
@@ -66,9 +86,10 @@ internal sealed class HtmlTokenizer
     private readonly string _source;
     private readonly int _end;
     private int _position;
-    private ContentModel _model;
+    private HtmlContentModel _model;
     private int _rawTagStart;
     private int _rawTagLength;
+    private string? _rawTagName;
     private HtmlAttributeRange[] _attributes = new HtmlAttributeRange[8];
 
     /// <summary>Creates a tokenizer over <paramref name="source"/>, up to <paramref name="length"/> characters.</summary>
@@ -78,13 +99,14 @@ internal sealed class HtmlTokenizer
         _end = Math.Min(length, source.Length);
     }
 
-    private enum ContentModel : byte
+    /// <summary>
+    /// Starts in <paramref name="model"/>, as if a start tag named <paramref name="lastStartTag"/> had just switched to it (null: no
+    /// end tag is appropriate, so the text runs to the end). The html5lib tokenizer tests begin in a given state this way.
+    /// </summary>
+    internal void StartIn(HtmlContentModel model, string? lastStartTag)
     {
-        Data,
-        RcData,
-        RawText,
-        ScriptData,
-        PlainText,
+        _model = model;
+        _rawTagName = lastStartTag ?? string.Empty;
     }
 
     /// <summary>Gets the source.</summary>
@@ -100,21 +122,21 @@ internal sealed class HtmlTokenizer
         {
             switch (_model)
             {
-                case ContentModel.PlainText:
+                case HtmlContentModel.PlainText:
                     {
                         int start = _position;
                         _position = _end;
                         return new HtmlToken(HtmlTokenKind.Text, start, _end - start, false, false, 0, true);
                     }
 
-                case ContentModel.RcData:
-                case ContentModel.RawText:
-                case ContentModel.ScriptData:
+                case HtmlContentModel.RcData:
+                case HtmlContentModel.RawText:
+                case HtmlContentModel.ScriptData:
                     {
                         int start = _position;
                         int close = FindRawEnd(start);
-                        bool rc = _model == ContentModel.RcData;
-                        _model = ContentModel.Data;
+                        bool rc = _model == HtmlContentModel.RcData;
+                        _model = HtmlContentModel.Data;
                         _position = close;
                         if (close > start)
                         {
@@ -433,36 +455,42 @@ internal sealed class HtmlTokenizer
         }
 
         token = new HtmlToken(HtmlTokenKind.StartTag, nameStart, nameLength, selfClosing, false, count, false);
-        ContentModel model = ModelAfter(_source.AsSpan(nameStart, nameLength));
-        if (model != ContentModel.Data)
+        HtmlContentModel model = ModelAfter(_source.AsSpan(nameStart, nameLength));
+        if (model != HtmlContentModel.Data)
         {
             _model = model;
             _rawTagStart = nameStart;
             _rawTagLength = nameLength;
+            _rawTagName = null;
         }
 
         return true;
     }
 
     /// <summary>The content model the tree builder switches to after a start tag named <paramref name="name"/> (HTML Standard §13.2.6.4.7).</summary>
-    private static ContentModel ModelAfter(ReadOnlySpan<char> name) => name.Length switch
+    private static HtmlContentModel ModelAfter(ReadOnlySpan<char> name) => name.Length switch
     {
-        3 when name.Equals("xmp", StringComparison.OrdinalIgnoreCase) => ContentModel.RawText,
-        5 when name.Equals("title", StringComparison.OrdinalIgnoreCase) => ContentModel.RcData,
-        5 when name.Equals("style", StringComparison.OrdinalIgnoreCase) => ContentModel.RawText,
-        6 when name.Equals("iframe", StringComparison.OrdinalIgnoreCase) => ContentModel.RawText,
-        6 when name.Equals("script", StringComparison.OrdinalIgnoreCase) => ContentModel.ScriptData,
-        7 when name.Equals("noembed", StringComparison.OrdinalIgnoreCase) => ContentModel.RawText,
-        8 when name.Equals("textarea", StringComparison.OrdinalIgnoreCase) => ContentModel.RcData,
-        8 when name.Equals("noframes", StringComparison.OrdinalIgnoreCase) => ContentModel.RawText,
-        9 when name.Equals("plaintext", StringComparison.OrdinalIgnoreCase) => ContentModel.PlainText,
-        _ => ContentModel.Data,
+        3 when name.Equals("xmp", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RawText,
+        5 when name.Equals("title", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RcData,
+        5 when name.Equals("style", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RawText,
+        6 when name.Equals("iframe", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RawText,
+        6 when name.Equals("script", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.ScriptData,
+        7 when name.Equals("noembed", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RawText,
+        8 when name.Equals("textarea", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RcData,
+        8 when name.Equals("noframes", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.RawText,
+        9 when name.Equals("plaintext", StringComparison.OrdinalIgnoreCase) => HtmlContentModel.PlainText,
+        _ => HtmlContentModel.Data,
     };
 
     /// <summary>Finds the "appropriate end tag" (<c>&lt;/name</c> then white space, '/' or '&gt;') that closes the raw element, or the end.</summary>
     private int FindRawEnd(int start)
     {
-        ReadOnlySpan<char> name = _source.AsSpan(_rawTagStart, _rawTagLength);
+        ReadOnlySpan<char> name = _rawTagName is null ? _source.AsSpan(_rawTagStart, _rawTagLength) : _rawTagName;
+        if (name.IsEmpty)
+        {
+            return _end;
+        }
+
         int index = start;
         while (index < _end)
         {

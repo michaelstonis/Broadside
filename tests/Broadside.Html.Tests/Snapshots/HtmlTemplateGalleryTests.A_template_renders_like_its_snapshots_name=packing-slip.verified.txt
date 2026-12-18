@@ -1,0 +1,13 @@
+﻿Title: Packing slip for order 100-7734
+Language: en-US
+Structure: Document(H1,P(Strong),Table(THead(TR(TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)))),P)
+Diagnostics:
+
+Page 1 (432 x 288 pt)
+Packing slip — order 100-7734
+Ship to: Lee Chen, 55 Pine Street, Apt 3, Burlington, VT 05401
+SKU Item Ordered Shipped
+TEA-0042 Green tea, loose leaf, 250 g 2 2
+MUG-0007 Stoneware mug, blue glaze 1 1
+KTL-0115 Gooseneck kettle, 1 L 1 0
+Backordered items ship separately at no charge. Returns accepted within 30 days with this slip.
