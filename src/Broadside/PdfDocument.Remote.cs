@@ -31,6 +31,13 @@ public sealed partial class PdfDocument
     private const long MaxFirstPageFetch = 16L << 20;
 
     /// <summary>
+    /// Gets whether the read started from a linearized file's first-page cross-reference section (Annex G, G.2). Only a remote read
+    /// does, whenever that section reads, even when <see cref="IsLinearized"/> is false or the read then rebuilt the cross-reference
+    /// information by scanning. A local read starts from the end of the file. Lets a caller tell the two reads apart (issue #989).
+    /// </summary>
+    internal bool StartedFromFirstPageSection { get; private init; }
+
+    /// <summary>
     /// Opens the file at <paramref name="uri"/>: the head first; then, for a linearized file, the rest of its first-page section and
     /// hint stream (Annex G, G.2, issue #208), else the tail; then, in as few round trips as the file's layout allows, the
     /// structure, the catalog and the page tree (not read for a linearized file, whose hint tables locate the pages), fetched

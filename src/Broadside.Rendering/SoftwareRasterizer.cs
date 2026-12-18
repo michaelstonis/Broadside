@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Broadside.Content;
+using Broadside.Diagnostics;
 using Broadside.Graphics;
 
 namespace Broadside.Rendering;
@@ -42,6 +44,33 @@ namespace Broadside.Rendering;
 /// </remarks>
 public sealed partial class SoftwareRasterizer : IDisposable
 {
+    /// <summary>
+    /// The diagnostic code recorded, once per render, when a render has flattened more curve and round join or cap points than its
+    /// budget allows (8,388,608, many times what real pages need); the rest of its curves, joins and caps are flattened into at most
+    /// 16 segments, so the shapes are still painted, more coarsely.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.5.3.2 and §10.7.4 (flatness). Issue #992: a huge glyph stroked with a huge pen flattened every curve near the
+    /// bitmap into a thousand segments.</remarks>
+    public const string FlatteningBudgetExceededCode = "RenderFlatteningBudgetExceeded";
+
+    /// <summary>
+    /// The diagnostic code recorded, once per render, when a render has scan converted more coverage cells than its budget allows
+    /// (16,777,216 plus 2 per pixel, many times what real pages need); later fills, strokes and glyphs are left out, and a later clip
+    /// path clips everything.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §8.5.3 and §10.7.4. Issue #992: tens of thousands of glyphs far larger than the bitmap, each crossing all of it.</remarks>
+    public const string CoverageBudgetExceededCode = "RenderCoverageBudgetExceeded";
+
+    private static readonly Diagnostic FlatteningBudgetExceeded = new(
+        FlatteningBudgetExceededCode,
+        DiagnosticSeverity.Information,
+        "The render flattened more curve, round join and round cap points than its budget allows (ISO 32000-2 §10.7.4); the rest were flattened into at most 16 segments each.");
+
+    private static readonly Diagnostic CoverageBudgetExceeded = new(
+        CoverageBudgetExceededCode,
+        DiagnosticSeverity.Warning,
+        "The render scan converted more coverage cells than its budget allows (ISO 32000-2 §8.5.3); later fills, strokes and glyphs were left out, and later clip paths clip everything.");
+
     private static readonly RenderOptions DefaultOptions = new();
     private static readonly Content.ContentOptions DefaultContentOptions = new();
 
@@ -104,6 +133,18 @@ public sealed partial class SoftwareRasterizer : IDisposable
     /// that bound it without a clock.
     /// </summary>
     internal long PiecesScanned => _backend.PiecesScanned;
+
+    /// <summary>Gets the curve and arc points this rasterizer's last render flattened (issue #992), for tests that bound it without a clock.</summary>
+    internal long PointsFlattened => _backend.Work.Points;
+
+    /// <summary>Gets the coverage cells this rasterizer's last render swept (issue #992).</summary>
+    internal long CellsSwept => _backend.Work.Cells;
+
+    /// <summary>Lowers this rasterizer's work budgets (issue #992) for tests, which count what a budget does without spending millions of points.</summary>
+    /// <param name="points">The point budget.</param>
+    /// <param name="cells">The cell budget's base.</param>
+    /// <param name="cellsPerPixel">The cell budget's term per pixel.</param>
+    internal void SetWorkBudgets(long points, long cells, long cellsPerPixel) => _backend.Work.SetBudgets(points, cells, cellsPerPixel);
 
     private bool _disposed;
     private double _imageSamplesPerPixel = RenderOptions.DefaultImageSamplesPerPixel;
@@ -637,6 +678,8 @@ public sealed partial class SoftwareRasterizer : IDisposable
 
         private readonly ScanlineRasterizer _scan = new();
         private readonly Stroker _stroker;
+        private readonly RenderWork _ownWork = new();
+        private RenderWork _work;
         private readonly PathCuller _culler = new();
         private readonly RasterClip _clip = new();
         private Matrix[] _stack = new Matrix[16];
@@ -654,7 +697,15 @@ public sealed partial class SoftwareRasterizer : IDisposable
         private PdfDefaultColorSpaces? _defaults;
         private PdfColorConverter? _converter;
 
-        public Backend() => _stroker = new Stroker(_scan);
+        public Backend()
+        {
+            _stroker = new Stroker(_scan);
+            _work = _ownWork;
+            UseWork(_ownWork);
+        }
+
+        /// <summary>Gets the work budget of the render this backend takes part in (issue #992).</summary>
+        public RenderWork Work => _work;
 
         /// <summary>Gets the culler of this backend's paths.</summary>
         public PathCuller Culler => _culler;
@@ -671,6 +722,8 @@ public sealed partial class SoftwareRasterizer : IDisposable
         public void Begin(PdfDocument document, Bitmap target, in Matrix device, int width, int height, bool preview, AntiAliasing antiAliasing = AntiAliasing.All, double imageSamplesPerPixel = 0, ColorFilter colorFilter = ColorFilter.None, CancellationToken cancellationToken = default)
         {
             SetAntiAliasing(antiAliasing);
+            _ownWork.Reset(width, height);
+            UseWork(_ownWork);
             BeginGlyphs(document);
             BeginColorFilter(preview ? ColorFilter.None : colorFilter, width, height);
             _imageSamplesPerPixel = preview ? 0 : imageSamplesPerPixel;
@@ -929,13 +982,87 @@ public sealed partial class SoftwareRasterizer : IDisposable
         /// Outlines the pieces of the stroke of <paramref name="path"/> that can reach the bitmap into the scan converter
         /// (<see cref="PathCuller.Stroke"/>: subpaths and runs of segments whose outline lies wholly outside are left out).
         /// </summary>
-        private void StrokeCulled(PathView path, in StrokeStyle style) =>
-            _stroker.Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _scan.Width, _scan.Height), style, _toDevice);
+        private void StrokeCulled(PathView path, in StrokeStyle style)
+        {
+            if (!CoverageSpent())
+            {
+                _stroker.Stroke(_culler.Stroke(path, style, _toDevice, 0, 0, _scan.Width, _scan.Height), style, _toDevice);
+                NoteFlattening();
+            }
+        }
+
+        /// <summary>
+        /// Makes this backend count its work against <paramref name="work"/>: a backend rendering a group, soft mask, tiling cell or
+        /// overprint preview for another shares that render's budget (issue #992). <see cref="Begin"/> starts the backend's own.
+        /// </summary>
+        /// <param name="work">The budget.</param>
+        public void UseWork(RenderWork work)
+        {
+            _work = work;
+            _scan.Work = work;
+            _stroker.Work = work;
+        }
+
+        /// <summary>
+        /// Whether the render has swept as many cells as its budget allows (issue #992), so that the shape about to be scan converted
+        /// is left empty: a fill, stroke or glyph paints nothing and a clip path clips everything. The first time, records
+        /// <see cref="CoverageBudgetExceededCode"/> on the document.
+        /// </summary>
+        private bool CoverageSpent() => _work.CellsSpent && ReportCoverageSpent();
+
+        /// <summary>The cold half of <see cref="CoverageSpent"/>: records the diagnostic the first time, and returns true.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ReportCoverageSpent()
+        {
+            if (_work.ClaimCellsReport())
+            {
+                _document?.ReportDiagnostic(CoverageBudgetExceeded);
+            }
+
+            return true;
+        }
+
+        /// <summary>Records <see cref="FlatteningBudgetExceededCode"/> on the document once the render's flattened points pass their budget (issue #992).</summary>
+        private void NoteFlattening()
+        {
+            if (_work.PointsSpent)
+            {
+                ReportFlattening();
+            }
+        }
+
+        /// <summary>The cold half of <see cref="NoteFlattening"/>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ReportFlattening()
+        {
+            if (_work.ClaimPointsReport())
+            {
+                _document?.ReportDiagnostic(FlatteningBudgetExceeded);
+            }
+        }
 
         /// <summary>Adds every subpath of <paramref name="path"/> to the scan converter, applying the filling rules of §8.5.3.3.1.</summary>
         /// <param name="path">The path, mapped to the device by the current transform.</param>
         /// <param name="degenerateDots">Whether a degenerate subpath paints the pixel under it (path objects do; glyph outlines do not).</param>
         private void AddPath(PathView path, bool degenerateDots = true)
+        {
+            if (CoverageSpent())
+            {
+                return;
+            }
+
+            AddSubpaths(path, degenerateDots);
+            NoteFlattening();
+        }
+
+        /// <summary>
+        /// The body of <see cref="AddPath"/>, compiled on its own so the budget checks around it (issue #992) do not change the code
+        /// of its loop: with them inlined, soft mask replay ran up to twice as slow on Intel Xeon in PR #993's bench gate.
+        /// </summary>
+        /// <param name="path">The path, mapped to the device by the current transform.</param>
+        /// <param name="degenerateDots">Whether a degenerate subpath paints the pixel under it.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void AddSubpaths(PathView path, bool degenerateDots)
         {
             ReadOnlySpan<PathVerb> verbs = path.Verbs;
             ReadOnlySpan<PathPoint> points = path.Points;
@@ -1015,6 +1142,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
             Device p2 = Map(to);
             double d = Length(p0.X - (2 * p1.X) + p2.X, p0.Y - (2 * p1.Y) + p2.Y);
             int n = Outside(p0, p1, p2, p2) ? 1 : Segments(d / (4 * Tolerance));
+            _work.AddPoints(n);
             Device previous = p0;
             for (int i = 1; i <= n; i++)
             {
@@ -1046,6 +1174,7 @@ public sealed partial class SoftwareRasterizer : IDisposable
                 Length(p0.X - (2 * p1.X) + p2.X, p0.Y - (2 * p1.Y) + p2.Y),
                 Length(p1.X - (2 * p2.X) + p3.X, p1.Y - (2 * p2.Y) + p3.Y));
             int n = Outside(p0, p1, p2, p3) ? 1 : Segments(3 * d / (4 * Tolerance));
+            _work.AddPoints(n);
             Device previous = p0;
             for (int i = 1; i <= n; i++)
             {
@@ -1065,8 +1194,12 @@ public sealed partial class SoftwareRasterizer : IDisposable
             subpath.Current = p3;
         }
 
-        private static int Segments(double squared) =>
-            double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, MaxCurveSegments) : MaxCurveSegments;
+        /// <summary>The segments a curve is flattened into: enough for the tolerance, at most <see cref="MaxCurveSegments"/>, or <see cref="RenderWork.DegradedSegments"/> once the render's points are spent (issue #992).</summary>
+        private int Segments(double squared)
+        {
+            int limit = _work.SegmentLimit(MaxCurveSegments);
+            return double.IsFinite(squared) ? (int)Math.Clamp(Math.Ceiling(Math.Sqrt(squared)), 1, limit) : limit;
+        }
 
         private static double Length(double x, double y) => Math.Sqrt((x * x) + (y * y));
 
