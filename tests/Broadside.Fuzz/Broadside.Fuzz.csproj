@@ -47,6 +47,8 @@
     <Compile Include="../Broadside.TestSupport/ShapingTestFont.cs" Link="ShapingTestFont.cs" />
     <Compile Include="../Broadside.TestSupport/PositioningTestFont.cs" Link="PositioningTestFont.cs" />
     <Compile Include="../Broadside.TestSupport/ColorTableBuilder.cs" Link="ColorTableBuilder.cs" />
+    <!-- The EPUB generator of the epub-container target's seeds and synthesized inputs (issue #841). -->
+    <Compile Include="../Broadside.TestSupport/EpubSamples.cs" Link="EpubSamples.cs" />
     <!-- The folder props add a global using for xunit; this harness does not reference it. -->
     <Using Remove="Xunit" />
   </ItemGroup>
