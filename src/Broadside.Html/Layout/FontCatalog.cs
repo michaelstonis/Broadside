@@ -96,25 +96,43 @@ internal sealed class FontCatalog
         }
 
         FontFamily? result = null;
-        foreach (string name in families)
+        int first = 0;
+        for (; first < families.Length && result is null; first++)
         {
-            if (_faces.TryGetValue(name, out FontFamily? face))
-            {
-                result = face;
-                break;
-            }
-
-            if (Standard.TryGetValue(name, out Standard14Family standard))
-            {
-                result = StandardFamily(standard);
-                break;
-            }
+            result = Find(families[first]);
         }
 
         result ??= StandardFamily(Standard14Family.Times);
+        if (_faces.ContainsValue(result))
+        {
+            // A loaded font may lack glyphs, even the space or the question mark the builder draws for a missing one: the later
+            // families, and the default family last, supply them (CSS Fonts: a character missing from a font falls back along the
+            // list). The standard families cover the same characters as each other, so they need no chain.
+            var chain = new List<FontFamily> { result };
+            foreach (string name in families.AsSpan(first))
+            {
+                if (Find(name) is { } next && !chain.Contains(next))
+                {
+                    chain.Add(next);
+                    result = result.WithFallback(next);
+                }
+            }
+
+            FontFamily fallback = StandardFamily(Standard14Family.Times);
+            if (!chain.Contains(fallback))
+            {
+                result = result.WithFallback(fallback);
+            }
+        }
+
         _resolved[key] = result;
         return result;
     }
+
+    private FontFamily? Find(string name) =>
+        _faces.TryGetValue(name, out FontFamily? face) ? face
+        : Standard.TryGetValue(name, out Standard14Family standard) ? StandardFamily(standard)
+        : null;
 
     private FontFamily StandardFamily(Standard14Family family)
     {
@@ -155,13 +173,34 @@ internal sealed class FontCatalog
 
             if (IsFontProgram(bytes.Span))
             {
-                return bytes;
+                if (Embeds(bytes))
+                {
+                    return bytes;
+                }
+
+                conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "a font program that cannot be embedded (damaged, or with no Unicode character map)");
+                continue;
             }
 
             conversion.Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "fonts other than TrueType and OpenType (WOFF, WOFF2)");
         }
 
         return null;
+    }
+
+    /// <summary>Whether the builder can embed <paramref name="program"/>: it is embedded once in a document of its own (untrusted input).</summary>
+    private static bool Embeds(ReadOnlyMemory<byte> program)
+    {
+        try
+        {
+            using PdfDocument trial = PdfDocument.Create();
+            _ = FontFamily.FromPrograms(program).Embed(trial);
+            return true;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException or InsufficientExecutionStackException))
+        {
+            return false;
+        }
     }
 
     private static bool IsFontProgram(ReadOnlySpan<byte> bytes) =>
