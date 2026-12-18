@@ -108,4 +108,7 @@ public enum DiagnosticArea
 
     /// <summary>Replacing and deleting text in existing page content (<see cref="TextEditDiagnostics"/>; ISO 32000-2 §9.4.3 and §14.9.4).</summary>
     TextEdit,
+
+    /// <summary>Converting Word documents (DOCX) to PDF (<see cref="DocxDiagnostics"/>; ISO/IEC 29500-1 §17, ISO/IEC 29500-2 §9).</summary>
+    Docx,
 }

@@ -129,6 +129,44 @@ public static class LayoutDiagnostics
     public static DiagnosticCode TableHeaderNotRepeated { get; } = new(nameof(TableHeaderNotRepeated), DiagnosticArea.Layout, DiagnosticSeverity.Information, "ISO 32000-2 §14.8.2.2",
         "A table's header rows take more than half of a page. They are not drawn again on the pages the table continues on.");
 
+    /// <summary>Gets the <c>HtmlCssPropertyUnsupported</c> code: HTML converted by <c>Broadside.Html</c> uses a CSS property outside the
+    /// print subset, or a supported property on an element where it is not drawn; the declaration is ignored. Reported once per property.</summary>
+    /// <remarks>CSS 2.1 §4.2 (rules for handling parsing errors) and the print subset of <c>Broadside.Html</c>.</remarks>
+    public static DiagnosticCode HtmlCssPropertyUnsupported { get; } = new(nameof(HtmlCssPropertyUnsupported), DiagnosticArea.Layout, DiagnosticSeverity.Information, "CSS 2.1 §4.2",
+        "HTML converted to the document uses a CSS property the converter does not support, or a property on an element where it is not drawn. The declaration is ignored.");
+
+    /// <summary>Gets the <c>HtmlCssRuleUnsupported</c> code: HTML converted by <c>Broadside.Html</c> has an at-rule outside the print
+    /// subset, a pseudo-element, or a selector feature outside Selectors Level 3; the rule is dropped. Reported once per at-rule or feature.</summary>
+    /// <remarks>CSS Syntax Module Level 3 §5 and Selectors Level 3 §12.</remarks>
+    public static DiagnosticCode HtmlCssRuleUnsupported { get; } = new(nameof(HtmlCssRuleUnsupported), DiagnosticArea.Layout, DiagnosticSeverity.Information, "Selectors Level 3 §12",
+        "HTML converted to the document has a CSS at-rule, pseudo-element or selector the converter does not support. The rule is dropped.");
+
+    /// <summary>Gets the <c>HtmlElementIgnored</c> code: HTML converted by <c>Broadside.Html</c> holds an element whose content is not
+    /// converted, such as <c>script</c> (never run), a form control, <c>iframe</c>, <c>video</c> or inline <c>svg</c>. Reported once per element name.</summary>
+    /// <remarks>HTML Standard §13.2 (parsing HTML documents); script is never executed.</remarks>
+    public static DiagnosticCode HtmlElementIgnored { get; } = new(nameof(HtmlElementIgnored), DiagnosticArea.Layout, DiagnosticSeverity.Information, "HTML Standard §13.2",
+        "HTML converted to the document holds an element whose content is not converted, such as a script, a form control or embedded media. The element is dropped.");
+
+    /// <summary>Gets the <c>HtmlLayoutFallback</c> code: HTML converted by <c>Broadside.Html</c> is laid out differently from what its
+    /// CSS asks for, such as <c>display: flex</c> laid out as a block, an inline image placed as a block, or an image without
+    /// <c>alt</c> written as an artifact. Reported once per kind of fallback.</summary>
+    /// <remarks>CSS 2.1 §9.2.4 (the <c>display</c> property).</remarks>
+    public static DiagnosticCode HtmlLayoutFallback { get; } = new(nameof(HtmlLayoutFallback), DiagnosticArea.Layout, DiagnosticSeverity.Warning, "CSS 2.1 §9.2.4",
+        "HTML converted to the document is laid out differently from what its CSS asks for, such as flexbox laid out as blocks. The nearest supported layout is used.");
+
+    /// <summary>Gets the <c>HtmlResourceNotLoaded</c> code: a style sheet, image or font referenced by HTML converted by
+    /// <c>Broadside.Html</c> was not loaded, because no resource resolver was given, the resolver returned nothing, or the bytes are not a
+    /// supported format. Nothing is fetched or read without a resolver; the conversion continues without the resource. Reported once per URI.</summary>
+    /// <remarks>CSS Values and Units Level 3 §3.4 (resource locators).</remarks>
+    public static DiagnosticCode HtmlResourceNotLoaded { get; } = new(nameof(HtmlResourceNotLoaded), DiagnosticArea.Layout, DiagnosticSeverity.Warning, "CSS Values and Units Level 3 §3.4",
+        "A style sheet, image or font referenced by HTML converted to the document was not loaded: no resolver, no bytes, or an unsupported format. The conversion continues without it.");
+
+    /// <summary>Gets the <c>HtmlInputLimitExceeded</c> code: HTML converted by <c>Broadside.Html</c> passed one of the converter's bounds
+    /// on size, nesting depth, element count, style rules or work; the input past the bound is dropped. Reported once per bound.</summary>
+    /// <remarks>HTML Standard §13.2 (parsing HTML documents) and CSS Custom Properties Level 1 §3.3.</remarks>
+    public static DiagnosticCode HtmlInputLimitExceeded { get; } = new(nameof(HtmlInputLimitExceeded), DiagnosticArea.Layout, DiagnosticSeverity.Warning, "HTML Standard §13.2",
+        "HTML converted to the document is larger, deeper or more costly than the converter's limits allow. The input past the limit is dropped.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -153,5 +191,11 @@ public static class LayoutDiagnostics
         VerticalBlockRotated,
         LinkAreaEmpty,
         TableHeaderNotRepeated,
+        HtmlCssPropertyUnsupported,
+        HtmlCssRuleUnsupported,
+        HtmlElementIgnored,
+        HtmlLayoutFallback,
+        HtmlResourceNotLoaded,
+        HtmlInputLimitExceeded,
     ];
 }

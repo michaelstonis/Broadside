@@ -253,6 +253,13 @@ public sealed class PdfFileSpecification
     /// <remarks>ISO 32000-2 §7.11.3, Table 43 (PDF 2.0), and §12.3.4.</remarks>
     public CosStream? Thumbnail => Dictionary is { } dictionary ? ViewReading.Get(_document, dictionary, FileAndLayerNames.Thumb) as CosStream : null;
 
+    /// <summary>Gets the thumbnail image of the file (<c>Thumb</c>) as an image, or <see langword="null"/> when it has none.</summary>
+    /// <remarks>
+    /// ISO 32000-2 §7.11.3, Table 43 (PDF 2.0), and §12.3.4. The typed view of <see cref="Thumbnail"/>, read as
+    /// <see cref="PdfPage.Thumbnail"/> is, with the same <c>ThumbnailInvalid</c> diagnostics.
+    /// </remarks>
+    public Images.PdfImage? ThumbnailImage => Dictionary is { } dictionary ? PdfPage.ReadThumbnail(_document, dictionary, Reference) : null;
+
     /// <summary>Gets the encrypted payload dictionary (<c>EP</c>), or <see langword="null"/>. Exposed as is; the payload is not unwrapped.</summary>
     /// <remarks>ISO 32000-2 §7.11.3, Table 43 (PDF 2.0), and §7.6.7.</remarks>
     public CosDictionary? EncryptedPayload => Dictionary is { } dictionary ? ViewReading.Get(_document, dictionary, FileAndLayerNames.EP) as CosDictionary : null;

@@ -201,7 +201,10 @@ public abstract class ContentEditor : ContentProcessor
     /// by scanning for one followed by content (<see cref="Images.InlineImageEnd"/>) is written again with an <c>L</c> entry giving
     /// its data's length, so the edits cannot move its end. Without it, removing an operator after such an image can make the reader
     /// take a later <c>EI</c>, or an earlier one inside the data, and read as content bytes no operator stood in before (inside a
-    /// string, or image data), or hide content in the image. Returns whether an edit was added. The edits are sorted.
+    /// string, or image data), or hide content in the image. An image abandoned before its data (the keyword after its dictionary is
+    /// not <c>ID</c>) is pinned the same way, with <c>L 0</c> and no data: an edit that changes that keyword, such as cutting a path
+    /// whose painting operator is glued to <c>ID</c> (<c>ID71b</c>), could otherwise leave <c>ID</c> on its own and make the image
+    /// valid, its data then the bytes after it. Returns whether an edit was added. The edits are sorted.
     /// </summary>
     /// <remarks>ISO 32000-2 §8.9.7 (Table 92, <c>L</c>).</remarks>
     private bool PinInlineImages()
@@ -247,7 +250,8 @@ public abstract class ContentEditor : ContentProcessor
 
     /// <summary>
     /// Writes into <see cref="_pin"/> the inline image at <paramref name="op"/> with an <c>L</c> entry, its other entries and its data
-    /// as they are, when its end was found by scanning; returns whether that reads back as the same image, ended by its <c>L</c>.
+    /// as they are, when its end was found by scanning or it was abandoned before its data (painted with none); returns whether that
+    /// reads back as the same image, ended by its <c>L</c>.
     /// </summary>
     private bool Pin(Operator op)
     {
@@ -255,8 +259,9 @@ public abstract class ContentEditor : ContentProcessor
         OperandArena arena = _pinArena ??= new OperandArena();
         arena.Clear();
         var reader = new ContentReader(source, arena, op.Start);
+        // An abandoned image has no data range: the reader stopped at the keyword after its dictionary.
         if (!reader.Next(out ReadOperator read) || read.Code != ContentOperatorCode.BeginInlineImage || read.End != op.End
-            || !read.EndScanned || arena.Count == 0 || arena.Last(1)[0].Kind != ContentOperandKind.Dictionary)
+            || !(read.EndScanned || read.DataStart == 0) || arena.Count == 0 || arena.Last(1)[0].Kind != ContentOperandKind.Dictionary)
         {
             return false;
         }

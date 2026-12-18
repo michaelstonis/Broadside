@@ -36,6 +36,7 @@ internal sealed class CmsSignature
     private const string SigningCertificateV2Attribute = "1.2.840.113549.1.9.16.2.47";
     private const string RevocationInfoArchivalAttribute = "1.2.840.113583.1.1.8";
     private const string SignatureTimeStampAttribute = "1.2.840.113549.1.9.16.2.14";
+    private const string SignaturePolicyIdentifierAttribute = "1.2.840.113549.1.9.16.2.15";
     private const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
     private const string Sha1Oid = "1.3.14.3.2.26";
 
@@ -51,6 +52,24 @@ internal sealed class CmsSignature
 
     /// <summary>Gets the encodings of the certificates the object carries (plain X.509 certificates only).</summary>
     public IReadOnlyList<byte[]> Certificates { get; private init; } = [];
+
+    /// <summary>
+    /// Gets the encodings of the attribute certificates the object carries (RFC 5652 §10.2.2: <c>v1AttrCert</c> and <c>v2AttrCert</c>),
+    /// each as a plain <c>SEQUENCE</c> (ISO 32000-2 §12.8.3.3.1: RFC 5755 attribute certificates associated with the signer certificate).
+    /// </summary>
+    public IReadOnlyList<byte[]> AttributeCertificates { get; private init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the signed attributes hold a signature-policy-identifier (ISO 32000-2 §12.8.3.4.4: the
+    /// PAdES-E-EPES profile).
+    /// </summary>
+    public bool HasSignaturePolicy { get; private init; }
+
+    /// <summary>
+    /// Gets the object identifier of the signature policy the signature-policy-identifier names, or <see langword="null"/> when there is
+    /// no such attribute, the policy is implied, the attribute cannot be read, or there is more than one.
+    /// </summary>
+    public string? SignaturePolicyOid { get; private init; }
 
     /// <summary>Gets the signer's issuer name, for an issuer-and-serial-number identifier.</summary>
     public ReadOnlyMemory<byte> IssuerName { get; private init; }
@@ -131,6 +150,7 @@ internal sealed class CmsSignature
             }
 
             var certificates = new List<byte[]>();
+            var attributeCertificates = new List<byte[]>();
             if (signedData.HasData && signedData.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
             {
                 AsnReader set = signedData.ReadSetOf(skipSortOrderValidation: true, new Asn1Tag(TagClass.ContextSpecific, 0));
@@ -141,6 +161,13 @@ internal sealed class CmsSignature
                     if (tag.HasSameClassAndValue(Asn1Tag.Sequence))
                     {
                         certificates.Add(value.ToArray());
+                    }
+                    else if (tag.IsConstructed && tag.TagClass == TagClass.ContextSpecific && tag.TagValue is 1 or 2 && value.Length > 0)
+                    {
+                        // RFC 5652 §10.2.2: [1] and [2] are implicitly tagged attribute certificates; the SEQUENCE tag is put back.
+                        byte[] attributeCertificate = value.ToArray();
+                        attributeCertificate[0] = 0x30;
+                        attributeCertificates.Add(attributeCertificate);
                     }
                 }
             }
@@ -188,6 +215,8 @@ internal sealed class CmsSignature
             var types = new List<string>();
             EssCertificateId? signingCertificate = null;
             EssCertificateId? signingCertificateV1 = null;
+            bool hasPolicy = false;
+            string? policyOid = null;
             if (signer.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
             {
                 signedAttributes = signer.PeekEncodedValue().ToArray();
@@ -219,6 +248,13 @@ internal sealed class CmsSignature
                                 break;
                             case RevocationInfoArchivalAttribute:
                                 ReadRevocationInfoArchival(values.ReadEncodedValue(), crls, ocsps);
+                                break;
+                            case SignaturePolicyIdentifierAttribute:
+                                ReadOnlyMemory<byte> policy = values.ReadEncodedValue();
+
+                                // A second policy leaves none that can be named: which one binds the signer is not for a reader to pick.
+                                policyOid = hasPolicy ? null : ReadSignaturePolicyOid(policy);
+                                hasPolicy = true;
                                 break;
                             default:
                                 _ = values.ReadEncodedValue();
@@ -255,6 +291,9 @@ internal sealed class CmsSignature
                 ContentType = encapsulatedType,
                 Content = content,
                 Certificates = certificates,
+                AttributeCertificates = attributeCertificates,
+                HasSignaturePolicy = hasPolicy,
+                SignaturePolicyOid = policyOid,
                 IssuerName = issuer,
                 SerialNumber = serial,
                 SubjectKeyIdentifier = keyIdentifier,
@@ -397,6 +436,23 @@ internal sealed class CmsSignature
         catch (AsnContentException)
         {
             return new EssCertificateId(string.Empty, [], default);
+        }
+    }
+
+    /// <summary>
+    /// The policy a signature-policy-identifier names: the object identifier that starts its <c>SEQUENCE</c>; <see langword="null"/> for
+    /// an implied policy (<c>NULL</c>) or a value that cannot be read.
+    /// </summary>
+    private static string? ReadSignaturePolicyOid(ReadOnlyMemory<byte> encoded)
+    {
+        try
+        {
+            var reader = new AsnReader(encoded, AsnEncodingRules.BER);
+            return reader.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence) ? reader.ReadSequence().ReadObjectIdentifier() : null;
+        }
+        catch (AsnContentException)
+        {
+            return null;
         }
     }
 

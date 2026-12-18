@@ -25,7 +25,8 @@ public sealed class CompositingTests
     [Fact]
     public void A_page_that_paints_in_a_blend_mode_other_than_normal_is_drawn_by_the_software_rasterizer_and_reported_once()
     {
-        // Issue #132: Direct2D's primitive blend is source-over only, so the software rasterizer draws the page (§11.3.5).
+        // Issue #132: Direct2D's primitive blend is source-over only (§11.3.5). The page has no Group, so its blending content is
+        // drawn in the isolated page group (§11.4.7), which the software rasterizer draws as a bitmap.
         using PdfDocument document = PdfDocument.Open(BlendSamples.SolidGrid("Multiply", "Screen", "Hue"));
         PdfPage page = document.Pages[0];
         using var renderer = new Direct2DBackend(Direct2DDeviceType.Warp);
@@ -34,7 +35,7 @@ public sealed class CompositingTests
         using Bitmap render = renderer.Render(page);
         using Bitmap reference = rasterizer.Render(page);
 
-        Assert.Equal("BackendPageRasterized", Assert.Single(renderer.Diagnostics).Code);
+        Assert.Equal("BackendBlendingGroupRasterized", Assert.Single(renderer.Diagnostics).Code);
         Assert.True(render.Pixels.SequenceEqual(reference.Pixels));
     }
 

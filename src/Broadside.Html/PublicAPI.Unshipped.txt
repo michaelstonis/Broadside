@@ -1,0 +1,34 @@
+#nullable enable
+Broadside.Html.HtmlContainerExtensions
+Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
+Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Html(string! html, Broadside.Html.HtmlOptions? options = null) -> void
+Broadside.Html.HtmlConverter
+Broadside.Html.HtmlOptions
+Broadside.Html.HtmlOptions.BaseUri.get -> System.Uri?
+Broadside.Html.HtmlOptions.BaseUri.init -> void
+Broadside.Html.HtmlOptions.DefaultPage.get -> Broadside.Layout.Flow.PageSetup?
+Broadside.Html.HtmlOptions.DefaultPage.init -> void
+Broadside.Html.HtmlOptions.MaxElements.get -> int
+Broadside.Html.HtmlOptions.MaxElements.init -> void
+Broadside.Html.HtmlOptions.MaxInputLength.get -> int
+Broadside.Html.HtmlOptions.MaxInputLength.init -> void
+Broadside.Html.HtmlOptions.MaxNestingDepth.get -> int
+Broadside.Html.HtmlOptions.MaxNestingDepth.init -> void
+Broadside.Html.HtmlOptions.ResourceResolver.get -> System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>?
+Broadside.Html.HtmlOptions.ResourceResolver.init -> void
+Broadside.Html.HtmlOptions.Tagged.get -> bool
+Broadside.Html.HtmlOptions.Tagged.init -> void
+Broadside.Html.HtmlOptions.UserStyleSheet.get -> string?
+Broadside.Html.HtmlOptions.UserStyleSheet.init -> void
+Broadside.Html.HtmlOptions.WithBaseUri(System.Uri? baseUri) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.WithDefaultPage(Broadside.Layout.Flow.PageSetup? page) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.WithLimits(int maxInputLength, int maxNestingDepth, int maxElements) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.WithResourceResolver(System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>? resolver) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.WithTagging(bool tagged) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.WithUserStyleSheet(string? css) -> Broadside.Html.HtmlOptions!
+const Broadside.Html.HtmlOptions.DefaultMaxElements = 100000 -> int
+const Broadside.Html.HtmlOptions.DefaultMaxInputLength = 16777216 -> int
+const Broadside.Html.HtmlOptions.DefaultMaxNestingDepth = 256 -> int
+static Broadside.Html.HtmlConverter.AppendPages(Broadside.PdfDocument! document, string! html, Broadside.Html.HtmlOptions? options = null) -> void
+static Broadside.Html.HtmlConverter.Create(string! html, Broadside.Html.HtmlOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
+static Broadside.Html.HtmlOptions.Default.get -> Broadside.Html.HtmlOptions!

@@ -18,6 +18,8 @@
     <ProjectReference Include="../../src/Broadside.Layout/Broadside.Layout.csproj" />
     <ProjectReference Include="../../src/Broadside.Layout.Hyphenation/Broadside.Layout.Hyphenation.csproj" />
     <ProjectReference Include="../../src/Broadside.Layout.Charts/Broadside.Layout.Charts.csproj" />
+    <ProjectReference Include="../../src/Broadside.Office.Docx/Broadside.Office.Docx.csproj" />
+    <ProjectReference Include="../../src/Broadside.Html/Broadside.Html.csproj" />
     <ProjectReference Include="../../src/Broadside.Signatures.TrustedLists/Broadside.Signatures.TrustedLists.csproj" />
     <ProjectReference Include="../../src/Broadside.Signatures.EuTrust/Broadside.Signatures.EuTrust.csproj" />
     <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />

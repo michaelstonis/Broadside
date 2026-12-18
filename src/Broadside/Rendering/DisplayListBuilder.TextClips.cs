@@ -137,13 +137,23 @@ internal sealed partial class DisplayListBuilder
     /// </summary>
     private void AppendTextClipOutline(int pathIndex, Matrix transform)
     {
-        DisplayPath path = _paths[pathIndex];
-        if (_textClipPointTotal + _textClipPointCount + path.PointCount > MaxTextClipPoints)
+        if (_textClipPointTotal + _textClipPointCount + _paths[pathIndex].PointCount > MaxTextClipPoints)
         {
             _textClipPointsSpent = true;
             return;
         }
 
+        AppendGlyphOutline(pathIndex, transform);
+    }
+
+    /// <summary>
+    /// Appends the subpaths of an interned glyph outline, mapped by <paramref name="transform"/>, to the text clip buffers, leaving out
+    /// single-point contours. Not bounded here: a text clip goes through <see cref="AppendTextClipOutline"/>, and a glyph painted in a
+    /// pattern (<c>PaintGlyphsInPattern</c>) is one outline at a time, like any glyph it paints.
+    /// </summary>
+    private void AppendGlyphOutline(int pathIndex, Matrix transform)
+    {
+        DisplayPath path = _paths[pathIndex];
         ReadOnlySpan<PathVerb> verbs = _verbs.AsSpan(path.VerbStart, path.VerbCount);
         ReadOnlySpan<PathPoint> points = _points.AsSpan(path.PointStart, path.PointCount);
         EnsureCapacity(ref _textClipVerbs, _textClipVerbCount + verbs.Length);

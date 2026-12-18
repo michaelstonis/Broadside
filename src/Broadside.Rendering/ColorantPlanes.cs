@@ -26,6 +26,13 @@ internal sealed class ColorantPlanes : IDisposable
     /// <summary>The number of process colourants, which take planes 0 to 3.</summary>
     public const int ProcessCount = 4;
 
+    /// <summary>
+    /// The most spot colorants one render keeps planes for: each is a page-sized plane for the rest of the render, so a file naming
+    /// thousands would otherwise take as many (security review R3, issue #617). The rasterizer paints further spot colorants through
+    /// their process equivalents.
+    /// </summary>
+    public const int MaxSpots = 32;
+
     private readonly Dictionary<CosName, int> _spots = [];
     private byte[][] _planes = new byte[8][];
     private CosName[] _spotNames = new CosName[4];
@@ -50,6 +57,9 @@ internal sealed class ColorantPlanes : IDisposable
 
     /// <summary>Gets the number of planes: the process colourants and every spot colourant registered so far.</summary>
     public int Count { get; private set; }
+
+    /// <summary>Gets the number of spot colorants registered so far.</summary>
+    public int SpotCount => Count - ProcessCount;
 
     /// <summary>Returns the tints of plane <paramref name="index"/>, row by row.</summary>
     public Span<byte> Plane(int index) => _planes[index].AsSpan(0, Width * Height);

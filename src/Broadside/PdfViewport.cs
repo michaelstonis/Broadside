@@ -41,6 +41,10 @@ public sealed class PdfViewport
     /// <remarks>ISO 32000-2 §12.9.1, Tables 265 and 266.</remarks>
     public PdfMeasure? Measure => PdfMeasure.Read(_document, Dictionary.GetValueOrDefault(MeasureKey), _owner);
 
+    /// <summary>Gets the point data of the viewport (<c>PtData</c>, PDF 2.0): tables of extended data for points in it; empty when it has none.</summary>
+    /// <remarks>ISO 32000-2 §12.9.1, Table 265, and §12.10.5, Table 272: one point data dictionary or an array of them.</remarks>
+    public IReadOnlyList<PdfPointData> PointData => PdfPointData.Read(_document, Dictionary.GetValueOrDefault(PdfPointData.PtDataKey), _owner);
+
     /// <summary>Returns whether a point in default user space is inside the viewport (its boundary included).</summary>
     /// <param name="x">The x coordinate.</param>
     /// <param name="y">The y coordinate.</param>

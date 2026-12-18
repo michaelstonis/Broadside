@@ -196,6 +196,38 @@ public sealed class PathCullerTests
         Assert.Equal(2, capture.FillCulledSubpaths);
     }
 
+    [Theory]
+    [InlineData(0, 0, false)] // The glyph lies inside the 100 x 100 rectangle.
+    [InlineData(-11, 0, false)] // Its right edge at -1: within the two pixels a paint may reach.
+    [InlineData(-13, 0, true)] // Its right edge at -3: wholly outside.
+    [InlineData(103, 0, true)] // Its left edge at 103, past the right edge by more than two pixels.
+    [InlineData(101, 0, false)] // Its left edge at 101.
+    [InlineData(0, -13, true)] // Above.
+    [InlineData(0, 103, true)] // Below.
+    public void A_glyph_is_missed_only_when_its_outline_lies_outside_by_more_than_the_margin(double x, double y, bool missed)
+    {
+        // A 10 x 10 em square with a curve whose control point reaches 2 more to the right: curves are bounded by their control points.
+        ReadOnlySpan<PathVerb> verbs = [PathVerb.MoveTo, PathVerb.LineTo, PathVerb.CubicTo, PathVerb.LineTo, PathVerb.Close];
+        ReadOnlySpan<PathPoint> points = [new(0, 0), new(8, 0), new(10, 0), new(10, 10), new(8, 10), new(0, 10)];
+        var outline = new PathView(verbs, points);
+        var culler = new PathCuller();
+
+        Assert.Equal(missed, culler.MissesGlyph(outline, Matrix.CreateTranslation(x, y), 0, 0, 100, 100));
+        culler.Enabled = false;
+        Assert.False(culler.MissesGlyph(outline, Matrix.CreateTranslation(x, y), 0, 0, 100, 100));
+    }
+
+    [Fact]
+    public void A_glyph_that_cannot_be_bounded_or_has_no_outline_is_never_missed()
+    {
+        var culler = new PathCuller();
+        ReadOnlySpan<PathVerb> verbs = [PathVerb.MoveTo, PathVerb.LineTo, PathVerb.Close];
+        ReadOnlySpan<PathPoint> points = [new(0, 0), new(double.NaN, double.NaN)];
+
+        Assert.False(culler.MissesGlyph(new PathView(verbs, points), Matrix.CreateTranslation(500, 500), 0, 0, 100, 100));
+        Assert.False(culler.MissesGlyph(default, Matrix.CreateTranslation(500, 500), 0, 0, 100, 100));
+    }
+
     private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>The transform of a 64-pixel tile at (<paramref name="column"/>, <paramref name="row"/>) of a page drawn at 2 px/pt with y flipped at <paramref name="y"/> pt.</summary>

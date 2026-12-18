@@ -9,6 +9,42 @@ namespace Broadside;
 /// <content>Certification signatures and signature field locks (issue #199): ISO 32000-2 §12.8.2.2, §12.8.2.4 and §12.7.5.5.</content>
 public sealed partial class PdfDocument
 {
+    private static readonly CosName LegalName = new("Legal");
+
+    /// <summary>
+    /// Gets the document's legal attestation (the catalog's <c>Legal</c>): the author's count of content that may render unexpectedly
+    /// and the explanation of it, or <see langword="null"/> when the document has none.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.8.7, Table 264 (PDF 1.5), and §7.7.2, Table 29. Read from the catalog on every call. An entry that is not a
+    /// dictionary reads as absent with a <c>CatalogEntryInvalid</c> diagnostic.
+    /// </remarks>
+    public PdfLegalAttestation? LegalAttestation
+    {
+        get
+        {
+            if (!Catalog.TryGetValue(LegalName, out CosObject? entry))
+            {
+                return null;
+            }
+
+            switch (Resolve(entry))
+            {
+                case CosDictionary dictionary:
+                    return new PdfLegalAttestation(this, dictionary, entry as CosReference);
+                case CosNull:
+                    return null;
+                default:
+                    DiagnosticSink.Report(
+                        global::Broadside.Diagnostics.DocumentDiagnostics.CatalogEntryInvalid,
+                        global::Broadside.Diagnostics.DiagnosticSeverity.Warning,
+                        "The catalog's Legal entry shall be a legal attestation dictionary (ISO 32000-2 §12.8.7); it is ignored.",
+                        objectReference: entry as CosReference);
+                    return null;
+            }
+        }
+    }
+
     /// <summary>
     /// Decides, before anything changes, what modification detection a signature writes: a DocMDP reference for a certification
     /// signature, a FieldMDP reference for a lock (the options' new one, or the field's own), and refuses what the document's
@@ -97,7 +133,13 @@ public sealed partial class PdfDocument
         List<Action> undo)
     {
         var references = new CosArray();
-        CosName digestMethod = new(digestAlgorithm == HashAlgorithmName.SHA384 ? "SHA384" : digestAlgorithm == HashAlgorithmName.SHA512 ? "SHA512" : "SHA256");
+
+        // Table 256, and ISO/TS 32001 §5.1.3 for the SHA-3 names, which are the algorithms' own (SHA3-256, SHA3-384, SHA3-512).
+        CosName digestMethod = new(
+            digestAlgorithm == HashAlgorithmName.SHA384 ? "SHA384"
+            : digestAlgorithm == HashAlgorithmName.SHA512 ? "SHA512"
+            : CmsSignedData.IsSha3(digestAlgorithm) ? digestAlgorithm.Name!
+            : "SHA256");
         if (plan.Certification is { } permissions)
         {
             // Table 256 and Table 257.

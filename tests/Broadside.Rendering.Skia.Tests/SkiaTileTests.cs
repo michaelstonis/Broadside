@@ -75,6 +75,30 @@ public sealed class SkiaTileTests
         Assert.Equal(1, backend.ImagesCreated);
     }
 
+    /// <remarks>
+    /// Three 128 x 128 images (64 KiB each as Skia pixels) side by side, each drawn 90 pixels square, so its tiles draw a 32 KiB
+    /// resampling. Under a 160 KiB budget the images and their resamplings do not fit together, but the resamplings do: every row of
+    /// tiles reaches all three images, and releasing whole images least recently used converted each one again for every row and
+    /// every pass (the profile of #913, fix 1). Releasing the converted pixels and keeping the resamplings, a warm
+    /// pass converts nothing and draws the pixels an unbounded budget draws.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tiles_of_images_that_fit_only_as_resamplings_convert_nothing_again(bool share)
+    {
+        const long budget = 160 * 1024;
+        byte[] file = SideBySide(count: 3, size: 128);
+        byte[] expected = RenderTilePixels(file, long.MaxValue / 4, share, passes: 1, out _, out _);
+        byte[] pixels = RenderTilePixels(file, budget, share, passes: 3, out int[] created, out long kept);
+
+        Assert.Equal(3, created[0]);
+        Assert.Equal(created[0], created[1]);
+        Assert.Equal(created[0], created[2]);
+        Assert.InRange(kept, 1, budget);
+        Assert.Equal(expected, pixels);
+    }
+
     [Fact]
     public void A_tile_the_image_does_not_reach_does_not_convert_it()
     {
@@ -101,6 +125,64 @@ public sealed class SkiaTileTests
                 backend.Render(list, canvas, device * Matrix.CreateTranslation(-x * TileSize, -y * TileSize));
             }
         }
+    }
+
+    /// <summary>Draws every tile of the page <paramref name="passes"/> times; returns the last pass's pixels, the images converted after each pass and the bytes kept.</summary>
+    private static byte[] RenderTilePixels(byte[] file, long budget, bool share, int passes, out int[] created, out long kept)
+    {
+        using PdfDocument document = PdfDocument.Open(file, new PdfOptions().WithImageCacheBudget(budget));
+        PdfPage page = document.Pages[0];
+        DisplayList list = page.CreateDisplayList();
+        Matrix device = new RenderOptions().GetDeviceTransform(page);
+        PixelSize size = new RenderOptions().GetPixelSize(page);
+        using var backend = new SkiaBackend { ShareConvertedImages = share };
+        using var whole = new SKBitmap(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        using var wholeCanvas = new SKCanvas(whole);
+        using var tile = new SKBitmap(new SKImageInfo(TileSize, TileSize, SKColorType.Bgra8888, SKAlphaType.Premul));
+        using var canvas = new SKCanvas(tile);
+        created = new int[passes];
+        for (int pass = 0; pass < passes; pass++)
+        {
+            for (int y = 0; y < size.Height; y += TileSize)
+            {
+                for (int x = 0; x < size.Width; x += TileSize)
+                {
+                    canvas.Clear(SKColors.White);
+                    backend.Render(list, canvas, device * Matrix.CreateTranslation(-x, -y));
+                    using SKImage image = SKImage.FromBitmap(tile);
+                    wholeCanvas.DrawImage(image, x, y, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), null);
+                }
+            }
+
+            created[pass] = backend.ImagesCreated;
+        }
+
+        kept = share ? backend.SharedImages!.Bytes : backend.CachedImageBytes;
+        return whole.Bytes;
+    }
+
+    private static byte[] SideBySide(int count, int size)
+    {
+        var content = new StringBuilder();
+        var names = new StringBuilder();
+        string[] objects = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"q 90 0 0 90 {10 + (i * 95)} 600 cm /Im{i} Do Q ");
+            names.Append(CultureInfo.InvariantCulture, $"/Im{i} {5 + i} 0 R ");
+            var data = new StringBuilder(size * size * 3);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    data.Append((char)((x * 255 / size) & 0xFF)).Append((char)((y * 255 / size) & 0xFF)).Append((char)((i * 80) & 0xFF));
+                }
+            }
+
+            objects[i] = ContentSamples.Stream(data.ToString(), string.Create(CultureInfo.InvariantCulture, $"/Type /XObject /Subtype /Image /Width {size} /Height {size} /ColorSpace /DeviceRGB /BitsPerComponent 8"));
+        }
+
+        return ContentSamples.OnePage(Encoding.Latin1.GetBytes(content.ToString()), $"/XObject << {names}>>", objects);
     }
 
     private static byte[] OneImage(int size, string content)

@@ -64,10 +64,12 @@ public sealed class AutoTaggingPdfUATests
         Assert.Equal(1, reopened.Metadata!.Packet!.PdfUAPart);
     }
 
+    // Without a catalog Lang (7.2-33) the language of the text shown is undetermined too (7.2-34). The same holds for a Figure's
+    // alternate text (7.2-22), but a save keeps one diagnostic per object and the Figure's is 7.3-1.
     public static TheoryData<string, string[]> Limitations => new()
     {
-        { "layout-two-column-untagged.pdf", ["7.2-33", "7.21.4.1-1"] },
-        { "layout-figures.pdf", ["7.2-33", "7.21.4.1-1", "7.21.7-1", "7.3-1"] },
+        { "layout-two-column-untagged.pdf", ["7.2-33", "7.2-34", "7.21.4.1-1"] },
+        { "layout-figures.pdf", ["7.2-33", "7.2-34", "7.21.4.1-1", "7.21.7-1", "7.3-1"] },
     };
 
     [Theory]

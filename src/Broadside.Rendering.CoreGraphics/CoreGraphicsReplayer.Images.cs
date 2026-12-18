@@ -76,12 +76,14 @@ internal sealed partial class CoreGraphicsReplayer
 
         ImageCache cache = _images;
         ImageCache.Entry entry = cache.Find(image);
-        PixelImage? pixels = entry.Matches(rgb, defaultColorSpaces, reduction) ? entry.Image : null;
+        bool kept = entry.Matches(rgb, defaultColorSpaces, reduction)
+            && (entry.Image is not null || ServesShed(entry, image.Geometry.Width, image.Geometry.Height));
+        PixelImage? pixels = kept ? entry.Image : null;
 
         // An image kept encoded that cannot be decoded paints nothing (ISO 32000-2 §8.9.5; its reason is a diagnostic). Pixels kept at
         // a finer reduction than asked need no samples (issue #362: zooming out decodes nothing again).
-        DisplayImageSamples? decoded = pixels is null || reduction == 0 ? image.GetSamplesAt(reduction) : null;
-        if (decoded is null && (pixels is null || reduction == 0))
+        DisplayImageSamples? decoded = !kept || reduction == 0 ? image.GetSamplesAt(reduction) : null;
+        if (decoded is null && (!kept || reduction == 0))
         {
             return;
         }
@@ -89,7 +91,7 @@ internal sealed partial class CoreGraphicsReplayer
         bool owned = false;
         int delivered;
         bool folded;
-        if (pixels is null)
+        if (!kept)
         {
             DisplayImageSamples samples = decoded!.Value;
             converter ??= _document!.GetColorConverter(image.ColorSpace, rgb, defaultColorSpaces);
@@ -135,14 +137,14 @@ internal sealed partial class CoreGraphicsReplayer
                 PaintMask(mask, SampleUse.Clip, clipEdges: false);
             }
 
-            PaintSamples(pixels, entry, new SampleGrid(pixels.Width, pixels.Height, image.Geometry.Width, image.Geometry.Height, delivered), image.Interpolate, SampleUse.Draw, clipEdges: true);
+            PaintSamples(pixels, entry, GridOf(pixels, entry, image.Geometry.Width, image.Geometry.Height, delivered), image.Interpolate, SampleUse.Draw, clipEdges: true);
         }
         finally
         {
             context.RestoreState();
             if (owned)
             {
-                pixels.Dispose();
+                pixels!.Dispose();
             }
         }
     }
@@ -220,7 +222,7 @@ internal sealed partial class CoreGraphicsReplayer
     /// CoreGraphics samples them under the transform. Reduced samples (issue #362) reach past the unit square when the reduction does
     /// not divide the image's size; a draw is clipped to it. A clip is left on the context; drawing and filling leave its state as found.
     /// </summary>
-    private void PaintSamples(PixelImage samples, ImageCache.Entry entry, in SampleGrid grid, bool interpolate, SampleUse use, bool clipEdges)
+    private void PaintSamples(PixelImage? samples, ImageCache.Entry entry, in SampleGrid grid, bool interpolate, SampleUse use, bool clipEdges)
     {
         CGContext context = _context!;
         Matrix toTarget = grid.ToUnitSquare * _toDevice;
@@ -239,11 +241,14 @@ internal sealed partial class CoreGraphicsReplayer
         {
             PixelImage? reduced = null;
             bool owned = false;
-            if (entry.Admit(toPixels, out int slot))
+            if (entry.Admit(toPixels, pixels, out int slot))
             {
                 reduced = entry.ReductionAt(slot);
+
+                // Made for the slot's own transform, even when this one is it moved by whole pixels, so that the pixels never depend
+                // on whether the resampling was kept (the budget).
 #pragma warning disable CA2000 // Kept by the cache, or disposed after drawing.
-                if (reduced is null && ImageReducer.Reduce(samples, toPixels, pixels, interpolate) is { } made)
+                if (reduced is null && samples is not null && ImageReducer.Reduce(samples, entry.TransformAt(slot), entry.PixelsAt(slot), interpolate) is { } made)
 #pragma warning restore CA2000
                 {
                     reduced = made;
@@ -291,6 +296,12 @@ internal sealed partial class CoreGraphicsReplayer
             }
         }
 
+        if (samples is null)
+        {
+            // A shed entry is drawn only where a resampling serves it (ServesShed); nothing else reaches here.
+            return;
+        }
+
         if (use != SampleUse.Clip)
         {
             context.SaveState();
@@ -315,6 +326,31 @@ internal sealed partial class CoreGraphicsReplayer
         {
             context.RestoreState();
         }
+    }
+
+    /// <summary>The grid of an entry's converted pixels, or of their size when the entry shed them.</summary>
+    private static SampleGrid GridOf(PixelImage? pixels, ImageCache.Entry entry, int sourceWidth, int sourceHeight, int delivered) =>
+        pixels is not null
+            ? new SampleGrid(pixels.Width, pixels.Height, sourceWidth, sourceHeight, delivered)
+            : new SampleGrid(entry.Width, entry.Height, sourceWidth, sourceHeight, delivered);
+
+    /// <summary>
+    /// Whether a resampling of an entry that shed its converted pixels (<see cref="ImageCache.Entry.ShedSource"/>) draws it under the
+    /// current transform, as <see cref="PaintSamples"/> would place it, so the draw needs no conversion.
+    /// </summary>
+    private bool ServesShed(ImageCache.Entry entry, int sourceWidth, int sourceHeight)
+    {
+        if (!entry.Shed || !_baseInvertible)
+        {
+            return false;
+        }
+
+        SampleGrid grid = GridOf(null, entry, sourceWidth, sourceHeight, entry.Delivered);
+        Matrix toTarget = grid.ToUnitSquare * _toDevice;
+        Matrix toPixels = toTarget * _pixels;
+        return toTarget.TryInvert(out _)
+            && ImageReducer.Applies(grid.Width, grid.Height, toPixels, out PixelRect pixels, out _)
+            && entry.Serves(toPixels, pixels);
     }
 
     /// <summary>Draws, clips to or fills through an image over <paramref name="rect"/> of the current user space (a fill covers the unit square).</summary>
@@ -379,10 +415,11 @@ internal sealed partial class CoreGraphicsReplayer
 
         ImageCache cache = _images;
         ImageCache.Entry entry = cache.Find(mask);
-        PixelImage? alpha = entry.Delivered <= reduction ? entry.Image : null;
+        bool kept = entry.Held && entry.Delivered <= reduction && (entry.Image is not null || ServesShed(entry, width, height));
+        PixelImage? alpha = kept ? entry.Image : null;
         bool owned = false;
         int delivered = entry.Delivered;
-        if (alpha is null)
+        if (!kept)
         {
             if (soft is not null && soft.GetSamplesAt(reduction) is null)
             {
@@ -422,13 +459,13 @@ internal sealed partial class CoreGraphicsReplayer
         try
         {
             // The mask's samples map onto the unit square at their own resolution (§8.9.6.2, §8.9.6.3, §11.6.5.2).
-            PaintSamples(alpha, entry, new SampleGrid(alpha.Width, alpha.Height, width, height, delivered), interpolate, use, clipEdges);
+            PaintSamples(alpha, entry, GridOf(alpha, entry, width, height, delivered), interpolate, use, clipEdges);
         }
         finally
         {
             if (owned)
             {
-                alpha.Dispose();
+                alpha!.Dispose();
             }
         }
     }

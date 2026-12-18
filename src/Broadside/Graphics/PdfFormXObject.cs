@@ -21,6 +21,8 @@ namespace Broadside.Graphics;
 /// </remarks>
 public sealed class PdfFormXObject
 {
+    private static readonly CosName MeasureKey = new("Measure");
+
     private readonly PdfDocument _document;
 
     internal PdfFormXObject(PdfDocument document, CosStream stream, CosReference? reference)
@@ -46,6 +48,18 @@ public sealed class PdfFormXObject
     /// <summary>Gets the files associated with the form (its <c>AF</c>).</summary>
     /// <remarks>ISO 32000-2 Table 93 (PDF 2.0), and §14.13.7. Read on every call, as <see cref="PdfDocument.AssociatedFiles"/> is.</remarks>
     public IReadOnlyList<PdfFileSpecification> AssociatedFiles => AssociatedFileReader.ReadOwner(_document, Dictionary, Reference);
+
+    /// <summary>Gets the private data PDF processors keep with the form (<c>PieceInfo</c>, PDF 1.3), or <see langword="null"/> when it has none.</summary>
+    /// <remarks>ISO 32000-2 §8.10.2, Table 93, and §14.5. A value that is not a dictionary is ignored with a <c>PagePieceInvalid</c> diagnostic.</remarks>
+    public PdfPagePiece? PagePiece => PdfPagePiece.Read(_document, Dictionary, Reference);
+
+    /// <summary>Gets the scale and units, or the geospatial registration, of the form (<c>Measure</c>, PDF 2.0), or <see langword="null"/>.</summary>
+    /// <remarks>ISO 32000-2 §8.10.2, Table 93; §12.9 and §12.10.</remarks>
+    public PdfMeasure? Measure => PdfMeasure.Read(_document, Get(MeasureKey), Reference);
+
+    /// <summary>Gets the point data of the form (<c>PtData</c>, PDF 2.0): tables of extended data for points in it; empty when it has none.</summary>
+    /// <remarks>ISO 32000-2 §8.10.2, Table 93, and §12.10.5, Table 272.</remarks>
+    public IReadOnlyList<PdfPointData> PointData => PdfPointData.Read(_document, Get(PdfPointData.PtDataKey), Reference);
 
     /// <summary>Gets a value indicating whether the stream's <c>Subtype</c> is <c>Form</c>, as Table 93 requires.</summary>
     /// <remarks>ISO 32000-2 §8.10.1, Table 93 (<c>Subtype</c>, required).</remarks>

@@ -50,6 +50,8 @@ public sealed partial class PdfDocument
     /// <returns>The document.</returns>
     internal static async Task<PdfDocument> OpenRemoteAsync(HttpClient client, Uri uri, EngineConfiguration configuration, CancellationToken cancellationToken)
     {
+        // A remote read fetches the optional hint tables' groups too (Annex G.3), so it decodes them.
+        PdfLinearizationHints.UseOptionalTables();
         PdfSource source = await HttpRangeSource.OpenAsync(client, uri, configuration.RangeSource, configuration.StreamBufferLimit, cancellationToken).ConfigureAwait(false);
         if (source is not HttpRangeSource range)
         {
@@ -251,8 +253,9 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Where each hinted page and shared object group starts and ends, the hint streams, and the main cross-reference section (F.4.2,
-    /// F.4.3, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page fetches that page's range, and no more.
+    /// Where each hinted page, shared object group and optional table group starts and ends, the hint streams, and the main
+    /// cross-reference section (F.4.2 to F.4.7, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page or in the named
+    /// destinations fetches that range, and no more (Annex G, G.3 and G.4).
     /// </summary>
     private long[] HintBoundaries()
     {
@@ -269,6 +272,12 @@ public sealed partial class PdfDocument
         }
 
         foreach (PdfSharedObjectHint group in hints.SharedObjects)
+        {
+            boundaries.Add(group.Offset);
+            boundaries.Add(group.Offset + group.Length);
+        }
+
+        foreach (PdfGenericHint group in hints.OptionalGroups())
         {
             boundaries.Add(group.Offset);
             boundaries.Add(group.Offset + group.Length);
