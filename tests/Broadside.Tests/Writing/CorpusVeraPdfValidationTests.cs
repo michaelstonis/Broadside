@@ -69,6 +69,8 @@ public sealed class CorpusVeraPdfValidationTests(ITestOutputHelper output)
             "code 68 has no glyph (rule 4.1-2, both report it); Broadside compares the Widths value with glyph 0, drawn in its place, as veraPDF does for a CID without a glyph; veraPDF compares no width for it"),
         ("text-cidcff-predefined-cmap.pdf", GlyphWidth,
             "veraPDF reads the CID-keyed CFF's widths 391 times too large (195500 for 500); the charstrings give 500 and 1000 (nominalWidthX plus the charstring width, Font DICT FontMatrix 0.001), as W and DW do"),
+        ("text-cid-nonembedded.pdf", ["7.21.3.1-1"],
+            "the CMap UniJIS-UTF16-H and the CIDFont agree on the Registry and Ordering (Adobe, Japan1), which Broadside compares; it does not compare the Supplement, where veraPDF's PDF/UA-1 rule asks the opposite of the clause, and veraPDF passes the same font under the same words of PDF/UA-2 (8.4.5.3.1-1)"),
         ("text-standard14-symbol.pdf", GlyphUnicode,
             "F1 is the unembedded Symbol without Encoding: its built-in encoding (ISO 32000-2 Annex D.5) names alpha, beta, gamma and Euro, which the Adobe Glyph List lists; veraPDF knows no built-in encoding for it and maps nothing"),
         ("text-standard14-symbol-differences.pdf", GlyphUnicode,

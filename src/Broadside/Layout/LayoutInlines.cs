@@ -335,9 +335,11 @@ internal sealed class LayoutInlines
                 ReadOnlySpan<char> shown = text.Text.AsSpan(word.TextStart, word.TextLength);
 
                 // A word hyphenated at the end of its line is joined to the rest of it on the next line when that goes on in lower case.
+                // A soft hyphen there marks the division itself (ISO 32000-2 §14.8.2.3), so any letter after it joins.
                 joined = line < lines.Length && index == lines[line].WordStart + lines[line].WordCount - 1 && index + 1 < words.Length
-                    && shown.Length >= 3 && shown[^1] == '-' && char.IsLetter(shown[^2])
-                    && text.Text.AsSpan(words[index + 1].TextStart, words[index + 1].TextLength) is { Length: > 0 } next && char.IsLower(next[0]);
+                    && text.Text.AsSpan(words[index + 1].TextStart, words[index + 1].TextLength) is { Length: > 0 } next
+                    && ((shown.Length >= 3 && shown[^1] == '-' && char.IsLetter(shown[^2]) && char.IsLower(next[0]))
+                        || (shown.Length >= 2 && shown[^1] == '\u00AD' && char.IsLetter(shown[^2]) && char.IsLetter(next[0])));
                 if (joined)
                 {
                     shown = shown[..^1];

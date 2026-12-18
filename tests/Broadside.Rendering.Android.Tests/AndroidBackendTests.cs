@@ -59,6 +59,19 @@ public sealed class AndroidBackendTests
     }
 
     [Fact]
+    public void A_page_render_runs_no_more_nested_content_than_its_options_allow()
+    {
+        // ISO 32000-2 §8.10.1 (issue #956): a limit of 10 runs of the form draws the bar at x = 36..38 and not the one at x = 40..42,
+        // with one diagnostic; the default draws all 100, in the same document right after.
+        AndroidDevice device = AndroidDevice.Run();
+
+        string[] parts = device.NestedLimit().Split('|');
+
+        Assert.Single(parts[0].Split(','), static code => code == "ContentNestedLengthExceeded");
+        Assert.Equal(["FF000000", "FFFFFFFF", "FF000000"], parts[1..]);
+    }
+
+    [Fact]
     public void The_rendering_guide_sample_matches_the_golden_image()
     {
         // samples/guides/RenderingBackends/AndroidSample.cs (issue #268), run by the device app on the emulator.

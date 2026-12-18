@@ -63,7 +63,7 @@ public readonly record struct DisplayGlyph
 /// non-zero winding rule (§9.2.4: glyph outlines are filled that way); when <see cref="Strokes"/>, its outline (mapped to user
 /// space) is stroked with <see cref="StrokeStyle"/> and <see cref="StrokeColor"/>; a glyph that is both is filled, then stroked,
 /// before the next glyph. Neither is set for mode 3 (<see cref="TextRenderingMode.Invisible"/>), which the list records only so
-/// that hit-testing sees the text, nor for a colour that is a pattern (not painted yet). Modes 4 to 7 paint like 0 to 3; adding
+/// that hit-testing sees the text, nor for a colour that is a pattern (the outlines then come as paths painted with it). Modes 4 to 7 paint like 0 to 3; adding
 /// their glyphs to the clip comes in a later ticket.
 /// </para>
 /// <para>ISO 32000-2 §9.2.3 and §9.7.4.</para>
@@ -121,14 +121,14 @@ public readonly ref struct GlyphRun
     public ReadOnlySpan<DisplayGlyph> Glyphs { get; }
 
     /// <summary>Gets a value indicating whether the glyphs are filled with <see cref="FillColor"/>.</summary>
-    /// <remarks>ISO 32000-2 §9.3.6: modes 0, 2, 4 and 6, with a colour that is not a pattern.</remarks>
+    /// <remarks>ISO 32000-2 §9.3.6: modes 0, 2, 4 and 6, with a colour that is not a pattern (see <see cref="GlyphRun"/>).</remarks>
     public bool Fills { get; }
 
     /// <summary>Gets the nonstroking colour, unconverted; meaningful only when <see cref="Fills"/>.</summary>
     public DisplayColor FillColor { get; }
 
     /// <summary>Gets a value indicating whether the glyphs' outlines are stroked with <see cref="StrokeStyle"/> and <see cref="StrokeColor"/>.</summary>
-    /// <remarks>ISO 32000-2 §9.3.6: modes 1, 2, 5 and 6, with a colour that is not a pattern.</remarks>
+    /// <remarks>ISO 32000-2 §9.3.6: modes 1, 2, 5 and 6, with a colour that is not a pattern (see <see cref="GlyphRun"/>).</remarks>
     public bool Strokes { get; }
 
     /// <summary>Gets the line parameters of the stroke, in user space; meaningful only when <see cref="Strokes"/>.</summary>

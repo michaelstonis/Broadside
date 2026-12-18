@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Reflection;
 using System.Resources;
 using System.Text;
 
@@ -209,6 +210,9 @@ public sealed class ViewerStrings : IViewerStrings
     [FeatureSwitchDefinition(UseTranslationsSwitch)]
     private static bool UseTranslations => !AppContext.TryGetSwitch(UseTranslationsSwitch, out bool enabled) || enabled;
 
+    // What a satellite assembly that is already loaded says for a key, its culture matched without regard to case (for tests).
+    internal static string? FindInLoadedSatellites(string key, string cultureName) => LoadedSatellites.Find(key, cultureName);
+
     private static bool IsEnglish(CultureInfo culture) =>
         culture.Name.Length == 0 || culture.Name.StartsWith("en", StringComparison.OrdinalIgnoreCase);
 
@@ -220,9 +224,25 @@ public sealed class ViewerStrings : IViewerStrings
         public static string? Lookup(string key, CultureInfo culture)
         {
             string? text = Find(key, culture);
-            if (text is not null || !ReferenceEquals(culture.Parent, CultureInfo.InvariantCulture))
+            if (text is not null)
             {
                 return text;
+            }
+
+            if (!ReferenceEquals(culture.Parent, CultureInfo.InvariantCulture))
+            {
+                // With culture data the resource manager has asked the parents (zh-Hans-CN, zh-Hans, zh) by their exact names; the
+                // satellite assemblies that are loaded under a name in another case are asked the same way.
+                for (CultureInfo parent = culture.Parent; parent.Name.Length > 0; parent = parent.Parent)
+                {
+                    text = LoadedSatellites.Find(key, parent.Name);
+                    if (text is not null || ReferenceEquals(parent, parent.Parent))
+                    {
+                        return text;
+                    }
+                }
+
+                return null;
             }
 
             // Without culture data (invariant globalization) every culture's parent is the invariant one, so de-AT would never reach
@@ -273,16 +293,171 @@ public sealed class ViewerStrings : IViewerStrings
 
         private static string? Find(string key, CultureInfo culture)
         {
+            // A culture the resource manager cannot answer for but a loaded satellite assembly can is asked there first from then on:
+            // the resource manager's miss costs an exception for every text.
+            string? text = LoadedSatellites.Find(key, culture.Name, onlyPreferred: true);
+            if (text is not null)
+            {
+                return text;
+            }
+
             try
             {
-                return Resources.GetString(key, culture);
+                text = Resources.GetString(key, culture);
             }
             catch (MissingManifestResourceException)
             {
-                return null;
+                text = null;
             }
             catch (MissingSatelliteAssemblyException)
             {
+                text = null;
+            }
+
+            return text ?? LoadedSatellites.Find(key, culture.Name);
+        }
+    }
+
+    // The satellite assemblies of Broadside.Viewer that are already loaded, found by culture name without regard to case. The resource
+    // manager asks the runtime for a culture's satellite assembly by the culture's exact name. Without culture data (invariant
+    // globalization) .NET names the Chinese cultures zh-HANS and zh-HANT, and the Mono runtime (the browser) does not match a loaded
+    // assembly whose culture is spelled zh-hans: Blazor has downloaded the translation, and the resource manager misses it (#903).
+    private static class LoadedSatellites
+    {
+        private const string SatelliteName = "Broadside.Viewer.resources";
+        private const string ResourcePrefix = "Broadside.Viewer.ViewerStrings.";
+        private const string ResourceSuffix = ".resources";
+
+        private static readonly Lock Gate = new();
+        private static volatile Satellite[] _satellites = [];
+
+#pragma warning disable CA1810 // The subscription and the first scan belong together, before anything reads the list
+        static LoadedSatellites()
+#pragma warning restore CA1810
+        {
+            // Subscribed before the scan, so an assembly loaded in between is not missed; Add ignores one it already has.
+            AppDomain.CurrentDomain.AssemblyLoad += static (_, loaded) => Add(loaded.LoadedAssembly);
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Add(assembly);
+            }
+        }
+
+        public static string? Find(string key, string cultureName, bool onlyPreferred = false)
+        {
+            foreach (Satellite satellite in _satellites)
+            {
+                if ((onlyPreferred && !satellite.Preferred) || !string.Equals(satellite.CultureName, cultureName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string? text = satellite.Get(key);
+                if (text is not null)
+                {
+                    satellite.Preferred = true;
+                    return text;
+                }
+            }
+
+            return null;
+        }
+
+        private static void Add(Assembly assembly)
+        {
+            string? cultureName;
+            try
+            {
+                AssemblyName name = assembly.GetName();
+                if (!string.Equals(name.Name, SatelliteName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                cultureName = name.CultureName;
+            }
+            catch (ArgumentException)
+            {
+                // The runtime does not know the assembly's culture (invariant globalization with predefined cultures only): no view
+                // can be in that culture either.
+                return;
+            }
+
+            if (string.IsNullOrEmpty(cultureName))
+            {
+                return;
+            }
+
+            lock (Gate)
+            {
+                Satellite[] satellites = _satellites;
+                foreach (Satellite satellite in satellites)
+                {
+                    if (ReferenceEquals(satellite.Assembly, assembly))
+                    {
+                        return;
+                    }
+                }
+
+                _satellites = [.. satellites, new Satellite(assembly, cultureName)];
+            }
+        }
+
+        private sealed class Satellite(Assembly assembly, string cultureName)
+        {
+            private readonly Lock _gate = new();
+            private ResourceSet? _texts;
+            private volatile bool _read;
+            private volatile bool _preferred;
+
+            public Assembly Assembly { get; } = assembly;
+
+            public string CultureName { get; } = cultureName;
+
+            // Set once the satellite has answered: Translations.Find then asks it before the resource manager.
+            public bool Preferred
+            {
+                get => _preferred;
+                set => _preferred = value;
+            }
+
+            // The table is read whole the first time; after that a lookup reads a hash table that nothing writes to.
+            public string? Get(string key)
+            {
+                if (!_read)
+                {
+                    lock (_gate)
+                    {
+                        if (!_read)
+                        {
+                            _texts = Read(Assembly);
+                            _read = true;
+                        }
+                    }
+                }
+
+                return _texts?.GetString(key);
+            }
+
+            private static ResourceSet? Read(Assembly assembly)
+            {
+                try
+                {
+                    foreach (string name in assembly.GetManifestResourceNames())
+                    {
+                        if (name.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase)
+                            && name.EndsWith(ResourceSuffix, StringComparison.OrdinalIgnoreCase)
+                            && assembly.GetManifestResourceStream(name) is { } stream)
+                        {
+                            return new ResourceSet(stream);
+                        }
+                    }
+                }
+                catch (Exception exception) when (exception is ArgumentException or BadImageFormatException or IOException or NotSupportedException)
+                {
+                    Debug.WriteLine($"Broadside viewer: the translation in {assembly.FullName} cannot be read: {exception.Message}");
+                }
+
                 return null;
             }
         }

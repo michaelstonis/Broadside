@@ -65,6 +65,15 @@ public sealed class Direct2DBackend : IDisposable
     private static readonly RenderOptions DefaultOptions = new();
     private static readonly Content.ContentOptions DefaultContentOptions = new();
 
+    /// <summary>
+    /// The content options of a page render's display-list build: the shared defaults, or a copy with
+    /// <see cref="RenderOptions.MaxNestedContentLength"/> when the options lower or raise it (ISO 32000-2 §8.10.1).
+    /// </summary>
+    private static Content.ContentOptions ContentOptionsFor(RenderOptions options) =>
+        options.MaxNestedContentLength == Content.ContentOptions.DefaultMaxNestedContentLength
+            ? DefaultContentOptions
+            : new Content.ContentOptions().WithMaxNestedContentLength(options.MaxNestedContentLength);
+
     private readonly Direct2DDeviceType _requested;
     private readonly Direct2DReplayer _backend = new();
     private readonly DirectWriteFonts _fonts = new();
@@ -131,7 +140,7 @@ public sealed class Direct2DBackend : IDisposable
 
         PixelSize size = options.GetPixelSize(page);
         Matrix device = options.GetDeviceTransform(page);
-        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, DefaultContentOptions);
+        DisplayList list = page.CreateDisplayList(options.Layers, options.Intent, ContentOptionsFor(options));
         var bitmap = new Bitmap(size.Width, size.Height);
         try
         {
@@ -173,7 +182,7 @@ public sealed class Direct2DBackend : IDisposable
             return;
         }
 
-        Draw(page.CreateDisplayList(options.Layers, options.Intent, DefaultContentOptions), target, options.GetDeviceTransform(page), size.Width, size.Height, white: true, options.ForceOutlines, PageImageSamples(options));
+        Draw(page.CreateDisplayList(options.Layers, options.Intent, ContentOptionsFor(options)), target, options.GetDeviceTransform(page), size.Width, size.Height, white: true, options.ForceOutlines, PageImageSamples(options));
     }
 
     /// <summary>Draws <paramref name="list"/> over the current pixels of <paramref name="target"/>, without a background.</summary>

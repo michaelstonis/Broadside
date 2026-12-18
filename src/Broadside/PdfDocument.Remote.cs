@@ -31,6 +31,13 @@ public sealed partial class PdfDocument
     private const long MaxFirstPageFetch = 16L << 20;
 
     /// <summary>
+    /// Gets whether the read started from a linearized file's first-page cross-reference section (Annex G, G.2). Only a remote read
+    /// does, whenever that section reads, even when <see cref="IsLinearized"/> is false or the read then rebuilt the cross-reference
+    /// information by scanning. A local read starts from the end of the file. Lets a caller tell the two reads apart (issue #989).
+    /// </summary>
+    internal bool StartedFromFirstPageSection { get; private init; }
+
+    /// <summary>
     /// Opens the file at <paramref name="uri"/>: the head first; then, for a linearized file, the rest of its first-page section and
     /// hint stream (Annex G, G.2, issue #208), else the tail; then, in as few round trips as the file's layout allows, the
     /// structure, the catalog and the page tree (not read for a linearized file, whose hint tables locate the pages), fetched
@@ -43,6 +50,8 @@ public sealed partial class PdfDocument
     /// <returns>The document.</returns>
     internal static async Task<PdfDocument> OpenRemoteAsync(HttpClient client, Uri uri, EngineConfiguration configuration, CancellationToken cancellationToken)
     {
+        // A remote read fetches the optional hint tables' groups too (Annex G.3), so it decodes them.
+        PdfLinearizationHints.UseOptionalTables();
         PdfSource source = await HttpRangeSource.OpenAsync(client, uri, configuration.RangeSource, configuration.StreamBufferLimit, cancellationToken).ConfigureAwait(false);
         if (source is not HttpRangeSource range)
         {
@@ -244,8 +253,9 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Where each hinted page and shared object group starts and ends, the hint streams, and the main cross-reference section (F.4.2,
-    /// F.4.3, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page fetches that page's range, and no more.
+    /// Where each hinted page, shared object group and optional table group starts and ends, the hint streams, and the main
+    /// cross-reference section (F.4.2 to F.4.7, Table F.1 <c>H</c> and <c>T</c>), absolute: so a miss in a page or in the named
+    /// destinations fetches that range, and no more (Annex G, G.3 and G.4).
     /// </summary>
     private long[] HintBoundaries()
     {
@@ -262,6 +272,12 @@ public sealed partial class PdfDocument
         }
 
         foreach (PdfSharedObjectHint group in hints.SharedObjects)
+        {
+            boundaries.Add(group.Offset);
+            boundaries.Add(group.Offset + group.Length);
+        }
+
+        foreach (PdfGenericHint group in hints.OptionalGroups())
         {
             boundaries.Add(group.Offset);
             boundaries.Add(group.Offset + group.Length);

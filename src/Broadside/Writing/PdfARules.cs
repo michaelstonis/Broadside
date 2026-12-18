@@ -4,8 +4,9 @@ namespace Broadside.Writing;
 
 /// <summary>
 /// The scope of a PDF/A validation (issue #651): the level a file claims in its XMP identification, and the veraPDF rules the
-/// checker leaves to veraPDF (tracked by issue #533). As #533 adds a rule to <see cref="PdfAChecker"/>, it takes the rule out of
-/// <see cref="NotChecked"/>.
+/// checker leaves to veraPDF. Issue #533 added the stream, inline image, content resource, halftone, image, JPEG 2000, font
+/// dictionary, TrueType, signature, embedded file and optional content rules it tracked to <see cref="PdfAChecker"/> and took them out
+/// of <see cref="NotChecked"/>.
 /// </summary>
 /// <remarks>
 /// ISO 19005-2 and ISO 19005-3, 6.6.4; ISO 19005-4, 6.7.3 (veraPDF rules 6.6.4-2, 6.6.4-3, 6.7.3-2, 6.7.3-3 and 6.7.3-5:
@@ -19,10 +20,6 @@ internal static class PdfARules
     /// </summary>
     private static readonly string[] NotCheckedPart2 =
     [
-        // Issue #533.
-        "6.1.7.1-3", "6.1.7.2-1", "6.2.2-2", "6.2.5-5", "6.2.5-6", "6.2.8-4", "6.2.8-5", "6.2.8.3", "6.2.11.2", "6.2.11.6-1", "6.2.11.6-2",
-        "6.2.11.6-4", "6.4.3", "6.8-5",
-
         // File syntax the parser does not record (issue #651 checks only what it records or repairs).
         "6.1.4", "6.1.6-1", "6.1.9", "6.1.13",
 
@@ -34,10 +31,6 @@ internal static class PdfARules
     /// <summary>The veraPDF rules of PDF/A-4 the checker does not check, or checks only in part, as for <see cref="NotCheckedPart2"/>.</summary>
     private static readonly string[] NotCheckedPart4 =
     [
-        // Issue #533.
-        "6.1.6", "6.1.9", "6.2.5-5", "6.2.5-6", "6.2.7.1-4", "6.2.7.1-5", "6.2.7.3", "6.2.8", "6.2.10.2", "6.2.10.6-1", "6.2.10.6-2",
-        "6.2.10.6-4", "6.4", "6.10", "6.9-3",
-
         // File syntax the parser does not record.
         "6.1.4", "6.1.5-1", "6.1.13",
 
@@ -61,7 +54,7 @@ internal static class PdfARules
         "6.7.11-5", "6.7.11-6",
     ];
 
-    /// <summary>The veraPDF rules of <paramref name="conformance"/>'s profile the checker leaves to veraPDF (issue #533).</summary>
+    /// <summary>The veraPDF rules of <paramref name="conformance"/>'s profile the checker leaves to veraPDF.</summary>
     public static IReadOnlyList<string> NotChecked(PdfAConformance conformance) => conformance.Part() switch
     {
         1 => NotCheckedPart1,

@@ -39,6 +39,34 @@ public sealed partial class PdfAcroForm
     /// <summary>Gets the indirect reference to the interactive form dictionary, or <see langword="null"/> when the catalog holds it directly.</summary>
     public CosReference? Reference { get; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether setting a field's value updates the appearance a widget already has instead of
+    /// building a new one; default false.
+    /// </summary>
+    /// <value>
+    /// When true, <see cref="PdfTextField.SetValue"/>, a choice field's selection and the display formats applied by a
+    /// recalculation keep each widget's normal appearance stream and replace only its variable text; when false they build the
+    /// whole appearance anew, as <see cref="PdfTextField.WriteAppearances"/> does.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// ISO 32000-2 §12.7.4.3 ("to update an existing appearance stream to reflect a new field value"). A setting of this view, not
+    /// an entry of the file: it is not saved and applies while the document is open. The widget's new appearance is a copy of its
+    /// stream in which the content from <c>/Tx BMC</c> to the matching <c>EMC</c> is replaced by the new text (appended to the end
+    /// when the stream has no such marked content), so whatever else the stream draws stays, the border and background included: a
+    /// change to <c>MK</c> or the border style is not drawn. The resources the stream already has are left intact and the font is
+    /// added to them, under another name when the stream uses the default appearance's name for a different font. The copy is a
+    /// new object, so a stream several widgets share is left alone.
+    /// </para>
+    /// <para>
+    /// A new appearance is built all the same for a widget without a single normal appearance stream, for one whose stream cannot
+    /// be updated faithfully (its bounding box is not the size of the widget, its matrix does not turn it by the widget's
+    /// <c>MK</c> rotation, or it shows text outside any <c>Tx</c> marked content, where the old value would stay visible under the
+    /// new one) and for a field with the RichText flag.
+    /// </para>
+    /// </remarks>
+    public bool UpdateExistingAppearances { get; set; }
+
     /// <summary>Gets the root fields (<c>Fields</c>), in order.</summary>
     /// <remarks>ISO 32000-2 §12.7.3, Table 224 (required): "the document's root fields (those with no ancestors in the field hierarchy)".</remarks>
     public IReadOnlyList<PdfField> Fields => Tree.Roots;

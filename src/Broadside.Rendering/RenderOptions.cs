@@ -304,8 +304,10 @@ public sealed class RenderOptions
     /// <remarks>
     /// ISO 32000-2 §8.10.1. A form runs again at every <c>Do</c>, so a small file can make a page run its whole budget; lower it to
     /// render untrusted files in less time and memory. Past it the further nested streams are not run, with one
-    /// <c>ContentNestedLengthExceeded</c> diagnostic. The software rasterizer's page renders (<see cref="SoftwareRasterizer"/>)
-    /// build with it; a display list built by the caller has the limit of the <see cref="Content.ContentOptions"/> it was built with.
+    /// <c>ContentNestedLengthExceeded</c> diagnostic. Every backend's page render builds with it (the software rasterizer, SkiaSharp,
+    /// CoreGraphics, Direct2D, Android Canvas and WebGL), and display lists built under different limits are cached apart; a display
+    /// list built by the caller has the limit of the <see cref="Content.ContentOptions"/> it was built with, and an SVG export the one
+    /// of <see cref="SvgOptions.MaxNestedContentLength"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxNestedContentLength

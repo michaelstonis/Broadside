@@ -85,8 +85,10 @@ internal static class RangeResponseTarget
                 // read repairs that way is not compared either. Either read counts: a damaged file may read as linearized remotely,
                 // from its first-page section as Annex G, G.2 allows, while the local read, which a missing startxref sends to a
                 // scan of the whole file, finds another object under the parameter dictionary's number and reads it as ordinary
-                // (issue #620, second 1.1.0-rc.1 run; the same file with its startxref intact reads alike both ways).
-                bool linearized = document.IsLinearized || local is { IsLinearized: true };
+                // (issue #620, second 1.1.0-rc.1 run; the same file with its startxref intact reads alike both ways). A remote read
+                // that started from a first-page section counts even when the file's length disagrees with its L, so IsLinearized is
+                // false, and even when that section's trailer led the read to rebuild by scanning (issue #989, fuzz round 7).
+                bool linearized = document.IsLinearized || document.StartedFromFirstPageSection || local is { IsLinearized: true };
                 if (!linearized && !RepairedPageTree(document) && !(local is not null && RepairedPageTree(local))
                     && local?.Pages.Count != document.Pages.Count)
                 {

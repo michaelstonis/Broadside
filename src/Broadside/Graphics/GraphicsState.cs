@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Broadside.Fonts;
 using Broadside.Objects;
 
@@ -63,7 +63,8 @@ public struct GraphicsState
     /// <summary>Gets the lengths of the alternating dashes and gaps, in user space units; empty for a solid line. Initially empty.</summary>
     /// <remarks>ISO 32000-2 §8.4.3.6, Table 51. Every element is non-negative and, when there are any, not all are zero.</remarks>
     [UnscopedRef]
-    public readonly ReadOnlySpan<double> DashArray => _dashOverflow is { } overflow ? overflow : ((ReadOnlySpan<double>)_dash)[.._dashCount];
+    public readonly ReadOnlySpan<double> DashArray =>
+        _dashOverflow is { } overflow ? overflow : MemoryMarshal.CreateReadOnlySpan(in _dash.First, _dashCount);
 
     /// <summary>Gets the distance into the dash pattern at which a stroke starts, never negative; 0 for a solid line. Initially 0.</summary>
     /// <remarks>ISO 32000-2 §8.4.3.6: a negative phase is incremented by twice the sum of the dash array until it is not negative.</remarks>
@@ -249,7 +250,7 @@ public struct GraphicsState
     {
         if (array.Length <= DashBuffer.Length)
         {
-            array.CopyTo(_dash);
+            array.CopyTo(MemoryMarshal.CreateSpan(ref _dash.First, DashBuffer.Length));
             _dashOverflow = null;
         }
         else if (_dashOverflow is null || !array.SequenceEqual(_dashOverflow))
@@ -262,11 +263,15 @@ public struct GraphicsState
     }
 
     /// <summary>Storage for dash arrays of up to eight elements, the common case, so that <c>q</c> copies no heap object.</summary>
-    [InlineArray(Length)]
+    /// <remarks>
+    /// A struct of an explicit size whose first field is the first element, and not an <c>[InlineArray]</c>, for the reason
+    /// <see cref="PdfColor"/> gives for its components (issue #902).
+    /// </remarks>
+    [StructLayout(LayoutKind.Sequential, Size = Length * sizeof(double))]
     private struct DashBuffer
     {
         public const int Length = 8;
 
-        private double _element;
+        public double First;
     }
 }

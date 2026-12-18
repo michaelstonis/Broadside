@@ -89,9 +89,13 @@ internal sealed partial class PdfAChecker
     /// <param name="document">The document, as read.</param>
     /// <param name="conformance">The level: any but <see cref="PdfAConformance.None"/>.</param>
     /// <returns>The rules not met, the file's first; empty when no rule checked is broken.</returns>
-    public static IReadOnlyList<PdfAViolation> Validate(PdfDocument document, PdfAConformance conformance) =>
-        Check(document, new PdfSaveOptions().WithPdfAConformance(conformance), static checker =>
+    public static IReadOnlyList<PdfAViolation> Validate(PdfDocument document, PdfAConformance conformance) => Validate(document, conformance, embeddingDepth: 0);
+
+    /// <summary>As <see cref="Validate(PdfDocument, PdfAConformance)"/>, for a file embedded <paramref name="embeddingDepth"/> files deep (6.8-5).</summary>
+    private static List<PdfAViolation> Validate(PdfDocument document, PdfAConformance conformance, int embeddingDepth) =>
+        Check(document, new PdfSaveOptions().WithPdfAConformance(conformance), checker =>
         {
+            checker._embeddingDepth = embeddingDepth;
             checker._asRead = true;
             checker._readFile = static self => self.CheckFileAsRead();
             checker._readOutputIntents = static (self, intents) => self.CheckOutputIntentsAsRead(intents);

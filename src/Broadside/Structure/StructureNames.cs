@@ -70,6 +70,12 @@ internal static class StructureNames
     public static readonly CosName F = new("F");
     public static readonly CosName H = new("H");
 
+    // Layout attributes the resolution treats specially (Tables 378 and 380).
+    public static readonly CosName Placement = new("Placement");
+    public static readonly CosName TextDecorationType = new("TextDecorationType");
+    public static readonly CosName Block = new("Block");
+    public static readonly CosName Inline = new("Inline");
+
     // Artifacts and property lists (Tables 363, 385).
     public static readonly CosName Subtype = new("Subtype");
     public static readonly CosName BBox = new("BBox");
