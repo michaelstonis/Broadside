@@ -17,6 +17,12 @@ namespace Broadside.Fonts.OpenType;
 /// </remarks>
 internal static class OpenTypeShaper
 {
+    /// <summary>
+    /// The work budget of a run per glyph and lookup (GPOS) or stage (GSUB): subtable applications, glyph steps, and the contextual
+    /// rules and lookup records examined (issue #989).
+    /// </summary>
+    internal const int BudgetPerGlyph = 512;
+
     private static readonly uint Arabic = SfntFile.Tag("arab");
     private static readonly uint Hebrew = SfntFile.Tag("hebr");
     private static readonly uint Greek = SfntFile.Tag("grek");
@@ -129,10 +135,15 @@ internal static class OpenTypeShaper
         }
     }
 
-    /// <summary>Applies <c>GPOS</c> lookups to a run whose advances hold the glyph widths, then resolves mark and cursive attachments.</summary>
-    internal static void ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft)
+    /// <summary>
+    /// Applies <c>GPOS</c> lookups to a run whose advances hold the glyph widths, then resolves mark and cursive attachments; returns
+    /// how many contextual rules and lookup records the lookups examined, all within the run's budget.
+    /// </summary>
+    internal static int ApplyPositioning(LayoutTable gpos, GdefTable? gdef, double scale, LookupStep[] steps, GlyphBuffer buffer, bool rightToLeft)
     {
-        int budget = (int)Math.Min(int.MaxValue, Math.Max(1024L, (long)buffer.Length * 64 * Math.Clamp(steps.Length, 1, 64)));
+        // 512 steps per glyph and lookup: every rule and record a contextual lookup examines is charged (issue #989), and long runs of
+        // the most complex fonts at hand used at most a third of it (Noto Sans Myanmar; Noto Nastaliq Urdu 7%).
+        int budget = (int)Math.Min(int.MaxValue, Math.Max(1024L, (long)buffer.Length * BudgetPerGlyph * Math.Clamp(steps.Length, 1, 64)));
         var applier = new LayoutApplier(gpos, gdef, buffer, budget, scale, rightToLeft);
         foreach (LookupStep step in steps)
         {
@@ -140,6 +151,7 @@ internal static class OpenTypeShaper
         }
 
         LayoutApplier.Finish(buffer, rightToLeft);
+        return applier.Steps;
     }
 
     /// <summary>Fills <paramref name="buffer"/> with the glyphs of <paramref name="text"/> and applies the plan's substitutions; the glyphs stay in logical order.</summary>
@@ -190,7 +202,7 @@ internal static class OpenTypeShaper
         }
 
         buffer.MaxLength = Math.Max(64, buffer.Length * 32);
-        var applier = new LayoutApplier(gsub, gdef, buffer, Math.Max(1024, buffer.Length * 64 * plan.Stages.Length));
+        var applier = new LayoutApplier(gsub, gdef, buffer, (int)Math.Min(int.MaxValue, Math.Max(1024L, (long)buffer.Length * BudgetPerGlyph * plan.Stages.Length)));
         foreach (LookupStep[] stage in plan.Stages)
         {
             foreach (LookupStep step in stage)

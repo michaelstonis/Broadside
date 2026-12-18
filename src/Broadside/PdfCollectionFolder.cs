@@ -110,6 +110,13 @@ public sealed class PdfCollectionFolder
     /// <remarks>ISO 32000-2 §12.3.5, Table 159, and §12.3.4.</remarks>
     public CosStream? Thumbnail => ViewReading.Get(_document, Dictionary, FileAndLayerNames.Thumb) as CosStream;
 
+    /// <summary>Gets the folder's thumbnail image (<c>Thumb</c>) as an image, or <see langword="null"/> when it has none.</summary>
+    /// <remarks>
+    /// ISO 32000-2 §12.3.5, Table 159, and §12.3.4. The typed view of <see cref="Thumbnail"/>, read as
+    /// <see cref="PdfPage.Thumbnail"/> is, with the same <c>ThumbnailInvalid</c> diagnostics.
+    /// </remarks>
+    public Images.PdfImage? ThumbnailImage => PdfPage.ReadThumbnail(_document, Dictionary, Reference);
+
     /// <summary>Gets the ranges of IDs free for new folders (<c>Free</c>, root folder only).</summary>
     /// <remarks>ISO 32000-2 §12.3.5, Table 159: an array of pairs of integers.</remarks>
     public IReadOnlyList<PdfCollectionIdRange> FreeIds

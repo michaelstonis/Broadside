@@ -10,9 +10,18 @@ namespace Broadside.Rendering.CoreGraphics;
 /// ones. A budget of zero keeps nothing: every paint converts its image and releases it after drawing, with the same pixels.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Keys are weak (<see cref="ConditionalWeakTable{TKey, TValue}"/>), so a backend kept for a viewer's lifetime does not keep evicted
 /// display lists alive; the converted pixels themselves are released by the budget, not by the collector. Finding a kept image
 /// allocates nothing. Not thread-safe: a backend renders one list at a time.
+/// </para>
+/// <para>
+/// When room is needed, the converted pixels of the least recently used images that are resampled to the device are released first,
+/// their resamplings kept (<see cref="Entry.ShedSource"/>): the tiles of a list draw the resampling, not the image, and an image is
+/// converted again only when a draw needs a resampling it lacks. A viewport whose images fit only as resamplings then draws from
+/// them on every pass, where releasing whole images least recently used converted each image again for every row of tiles that
+/// reached it (fix 1 of the text- and image-heavy page profile of #913).
+/// </para>
 /// </remarks>
 internal sealed class ImageCache : IDisposable
 {
@@ -40,7 +49,7 @@ internal sealed class ImageCache : IDisposable
             _entries.Add(key, entry);
         }
 
-        if (entry.Image is not null)
+        if (entry.Held)
         {
             _recent.Remove(entry.Node);
             _recent.AddFirst(entry.Node);
@@ -69,6 +78,7 @@ internal sealed class ImageCache : IDisposable
         Evict(bytes, except: null);
         entry.Image = image;
         entry.Bytes = bytes;
+        entry.SourceBytes = bytes;
         entry.Conversion = conversion;
         entry.Defaults = defaults;
         _recent.AddFirst(entry.Node);
@@ -107,23 +117,35 @@ internal sealed class ImageCache : IDisposable
 
     private void Evict(long bytes, Entry? except)
     {
+        // First the converted pixels of images drawn from their resamplings, least recently used first; the resamplings stay.
+        for (LinkedListNode<Entry>? node = _recent.Last; node is not null && Bytes + bytes > Budget; node = node.Previous)
+        {
+            if (node.Value != except)
+            {
+                Bytes -= node.Value.ShedSource();
+            }
+        }
+
         while (Bytes + bytes > Budget && _recent.Last is { } last && last.Value != except)
         {
+            last.Value.Evicted = true;
             Release(last.Value);
         }
     }
 
     private void Release(Entry entry)
     {
-        if (entry.Image is { } image)
+        if (entry.Held)
         {
             _recent.Remove(entry.Node);
             Bytes -= entry.Bytes;
+            entry.Image?.Dispose();
             entry.Image = null;
+            entry.Shed = false;
             entry.Defaults = null;
             entry.Bytes = 0;
+            entry.SourceBytes = 0;
             entry.ReleaseReductions();
-            image.Dispose();
         }
     }
 
@@ -148,6 +170,33 @@ internal sealed class ImageCache : IDisposable
 
         public long Bytes { get; set; }
 
+        /// <summary>Gets or sets the bytes of the converted pixels themselves, without their resamplings.</summary>
+        public long SourceBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the converted pixels were released and only resamplings kept
+        /// (<see cref="ShedSource"/>): <see cref="Image"/> is null, the conversion, size and reduction still describe it, and a draw
+        /// one of its resamplings serves (<see cref="Serves"/>) needs nothing else.
+        /// </summary>
+        public bool Shed { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the image was evicted for room since its slots were taken: its working set does
+        /// not fit the budget. From then on a transform shares a slot only when it is the slot's own (<see cref="Admit"/>), as before
+        /// slots were shared, so that every tile that converts the image again does not resample it again as well; tiles past the
+        /// slots are drawn from the converted pixels by CoreGraphics.
+        /// </summary>
+        public bool Evicted { get; set; }
+
+        /// <summary>Gets or sets the width of the converted pixels, kept when they are shed.</summary>
+        public int Width { get; set; }
+
+        /// <summary>Gets or sets the height of the converted pixels, kept when they are shed.</summary>
+        public int Height { get; set; }
+
+        /// <summary>Gets a value indicating whether the cache keeps the entry: its converted pixels, or their resamplings alone.</summary>
+        public bool Held => Image is not null || Shed;
+
         public ColorConversion Conversion { get; set; }
 
         public PdfDefaultColorSpaces? Defaults { get; set; }
@@ -158,19 +207,24 @@ internal sealed class ImageCache : IDisposable
         /// <summary>Gets or sets whether the image's mask is folded into the kept image.</summary>
         public bool Folded { get; set; }
 
-        /// <summary>Returns the slot of <paramref name="transform"/>, taking a free one for a new transform; false when all are taken.</summary>
-        public bool Admit(in Matrix transform, out int slot)
+        /// <summary>
+        /// Returns the slot of <paramref name="transform"/>, taking a free one for a new transform; false when all are taken. A
+        /// transform that differs from a slot's by whole device pixels only, covering <paramref name="pixels"/> shifted as much, shares
+        /// its slot: the resampling is the same pixels moved, so the tiles of one list (each the page's transform plus its own whole-pixel
+        /// offset) resample an image once and draw the same pixels as the whole page, as the Skia backend's cache does.
+        /// </summary>
+        public bool Admit(in Matrix transform, PixelRect pixels, out int slot)
         {
             for (slot = 0; slot < _reductions.Length; slot++)
             {
                 ref Reduction reduction = ref _reductions[slot];
                 if (!reduction.Used)
                 {
-                    reduction = new Reduction(true, transform, null, 0);
+                    reduction = new Reduction(true, transform, pixels, null, 0);
                     return true;
                 }
 
-                if (reduction.Transform == transform)
+                if (reduction.Transform == transform || (!Evicted && reduction.IsShifted(transform, pixels)))
                 {
                     return true;
                 }
@@ -182,6 +236,57 @@ internal sealed class ImageCache : IDisposable
         /// <summary>Returns the kept resampling of a slot, or null.</summary>
         public PixelImage? ReductionAt(int slot) => _reductions[slot].Image;
 
+        /// <summary>Returns the transform a slot was taken for: the one its resampling is made with.</summary>
+        public Matrix TransformAt(int slot) => _reductions[slot].Transform;
+
+        /// <summary>Returns the device pixels the slot's transform covers: the size and grid of its resampling.</summary>
+        public PixelRect PixelsAt(int slot) => _reductions[slot].Pixels;
+
+        /// <summary>
+        /// Whether a kept resampling draws <paramref name="transform"/> over <paramref name="pixels"/>: the slot <see cref="Admit"/>
+        /// would give it has its resampling. Takes no slot.
+        /// </summary>
+        public bool Serves(in Matrix transform, PixelRect pixels)
+        {
+            foreach (ref readonly Reduction reduction in _reductions.AsSpan())
+            {
+                if (!reduction.Used)
+                {
+                    return false;
+                }
+
+                if (reduction.Transform == transform || (!Evicted && reduction.IsShifted(transform, pixels)))
+                {
+                    return reduction.Image is not null;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Releases the converted pixels when every transform the image was drawn at has its resampling kept and a slot is still free
+        /// (an image drawn at more transforms than it has slots, such as a Type 3 glyph's mask, is sampled from its pixels), so that
+        /// the draws the resamplings serve keep drawing the same pixels without them; returns the bytes released (0 when nothing was).
+        /// </summary>
+        public long ShedSource()
+        {
+            if (Image is null || !ResamplingsServe())
+            {
+                return 0;
+            }
+
+            Width = Image.Width;
+            Height = Image.Height;
+            Image.Dispose();
+            Image = null;
+            Shed = true;
+            long bytes = SourceBytes;
+            Bytes -= bytes;
+            SourceBytes = 0;
+            return bytes;
+        }
+
         /// <summary>Stores a resampling in its slot.</summary>
         public void SetReduction(int slot, PixelImage image, long bytes)
         {
@@ -191,7 +296,11 @@ internal sealed class ImageCache : IDisposable
         }
 
         /// <summary>Frees every slot, for a new grid; the resamplings were released with the image.</summary>
-        public void ForgetTransforms() => Array.Clear(_reductions);
+        public void ForgetTransforms()
+        {
+            Array.Clear(_reductions);
+            Evicted = false;
+        }
 
         /// <summary>Releases the kept resamplings; the slots keep their transforms.</summary>
         public void ReleaseReductions()
@@ -209,8 +318,50 @@ internal sealed class ImageCache : IDisposable
         /// out converts nothing again.
         /// </summary>
         public bool Matches(ColorConversion conversion, PdfDefaultColorSpaces? defaults, int reduction = 0) =>
-            Image is not null && Delivered <= reduction && ReferenceEquals(Defaults, defaults) && Conversion == conversion;
+            Held && Delivered <= reduction && ReferenceEquals(Defaults, defaults) && Conversion == conversion;
 
-        private readonly record struct Reduction(bool Used, Matrix Transform, PixelImage? Image, long Bytes);
+        private bool ResamplingsServe()
+        {
+            ReadOnlySpan<Reduction> reductions = _reductions;
+            if (!reductions[0].Used || reductions[^1].Used)
+            {
+                return false;
+            }
+
+            foreach (ref readonly Reduction reduction in reductions)
+            {
+                if (reduction.Used && reduction.Image is null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private readonly record struct Reduction(bool Used, Matrix Transform, PixelRect Pixels, PixelImage? Image, long Bytes)
+        {
+            /// <summary>Whether <paramref name="transform"/> is this one moved by whole pixels, and <paramref name="pixels"/> these moved as much.</summary>
+            public bool IsShifted(in Matrix transform, PixelRect pixels)
+            {
+                if (transform.A != Transform.A || transform.B != Transform.B || transform.C != Transform.C || transform.D != Transform.D)
+                {
+                    return false;
+                }
+
+                double dx = transform.E - Transform.E;
+                double dy = transform.F - Transform.F;
+                double x = Math.Round(dx);
+                double y = Math.Round(dy);
+                if (Math.Abs(dx - x) > 1e-9 || Math.Abs(dy - y) > 1e-9 || Math.Abs(x) > 1 << 24 || Math.Abs(y) > 1 << 24)
+                {
+                    return false;
+                }
+
+                int ix = (int)x;
+                int iy = (int)y;
+                return pixels.Left == Pixels.Left + ix && pixels.Top == Pixels.Top + iy && pixels.Right == Pixels.Right + ix && pixels.Bottom == Pixels.Bottom + iy;
+            }
+        }
     }
 }

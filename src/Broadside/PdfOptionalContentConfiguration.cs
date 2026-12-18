@@ -76,7 +76,7 @@ public sealed class PdfOptionalContentConfiguration
         : [];
 
     /// <summary>Gets the presentation order of the groups for a user interface (<c>Order</c>), as a tree.</summary>
-    /// <remarks>ISO 32000-2 §8.11.4.3, Table 99. Absent: empty in the default configuration, the default configuration's order in the others. Nesting deeper than 32 levels is cut off, and an array reached a second time (a cycle or a shared array) is read once.</remarks>
+    /// <remarks>ISO 32000-2 §8.11.4.3, Table 99. Absent: empty in the default configuration, the default configuration's order in the others. Nesting deeper than 32 levels is cut off, and an array reached a second time (a cycle or a shared array) is read once; either reports <c>OptionalContentOrderInvalid</c>.</remarks>
     public IReadOnlyList<PdfOptionalContentOrderItem> Order =>
         FromSelfOrDefault(FileAndLayerNames.Order) is CosArray array ? ReadOrder(array, start: 0, depth: 0, []) : [];
 
@@ -105,8 +105,15 @@ public sealed class PdfOptionalContentConfiguration
     private List<PdfOptionalContentOrderItem> ReadOrder(CosArray array, int start, int depth, HashSet<CosArray> visited)
     {
         var items = new List<PdfOptionalContentOrderItem>();
-        if (depth >= MaxOrderDepth || !visited.Add(array))
+        if (depth >= MaxOrderDepth)
         {
+            ViewReading.Warn(_properties.Document, OptionalContentDiagnostics.OptionalContentOrderInvalid, $"The Order array nests deeper than {MaxOrderDepth} levels; the deeper levels are cut.", Reference);
+            return items;
+        }
+
+        if (!visited.Add(array))
+        {
+            ViewReading.Warn(_properties.Document, OptionalContentDiagnostics.OptionalContentOrderInvalid, "The Order array contains an array a second time, in a cycle or shared; it is read once.", Reference);
             return items;
         }
 

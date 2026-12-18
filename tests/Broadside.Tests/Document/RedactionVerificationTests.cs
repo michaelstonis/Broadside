@@ -87,4 +87,23 @@ public sealed class RedactionVerificationTests
         using PdfDocument reopened = PdfDocument.Open(RedactionSamples.Save(document, result));
         Assert.Equal(string.Empty, RedactionSamples.TextIn(reopened.Pages[0], area));
     }
+
+    [Fact]
+    public void Cutting_a_path_after_an_abandoned_inline_image_does_not_make_the_image_valid()
+    {
+        // Fuzz finding (redact target, run 50101753899), minimized. The keyword after the image dictionary is ID glued to "71b18", so
+        // the image is abandoned and the glued keyword reads as ID, 71, b (painting the rectangle) and 18. Cutting the rectangle wrote
+        // its pieces in place of "71b", which left ID standing alone: read again, the image was valid, the cut pieces were its data,
+        // and the f after it painted the whole rectangle inside the area. The abandoned image is now written with L 0 and no data
+        // (ISO 32000-2 §8.9.7).
+        using PdfDocument document = RedactionSamples.Open("460 360 100 100 re BI /W 1 /H 1 /BPC 8 /CS /G ID71b18 EI 0 0 5 5 re f");
+        PdfPage page = document.Pages[0];
+        Quad area = Quad.FromRectangle(Matrix.Identity, 437, 448, 601, 503);
+
+        PdfRedactionResult result = page.Redact([area], new PdfRedactionOptions().WithFillColor(null));
+
+        Assert.Equal(1, result.PathsRemoved);
+        Assert.Contains("/L 0 ID", RedactionSamples.Content(document, page), StringComparison.Ordinal);
+        Assert.Equal(0, page.Redact([area], new PdfRedactionOptions().WithFillColor(null)).PathsRemoved);
+    }
 }

@@ -37,8 +37,14 @@ public readonly record struct TextLine
     /// <remarks>ISO 32000-2 §9.10.</remarks>
     public int PlainTextStart { get; internal init; }
 
-    /// <summary>Gets the number of UTF-16 units of the line in the plain text: its words separated by single spaces.</summary>
-    /// <remarks>ISO 32000-2 §9.10.</remarks>
+    /// <summary>
+    /// Gets the number of UTF-16 units of the line in the plain text: its words separated by single spaces, without the soft hyphen
+    /// that ends a line whose last word goes on in the next line.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §9.10 and §14.8.2.3. The line after such a line starts right where it ends: its
+    /// <see cref="PlainTextStart"/> is this line's start plus this length, with no line feed between them.
+    /// </remarks>
     public int PlainTextLength { get; internal init; }
 
     /// <summary>

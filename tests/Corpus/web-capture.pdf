@@ -1,0 +1,63 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /SpiderInfo 5 0 R /Names << /URLS 6 0 R /IDS 7 0 R >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 12 0 R >> /XObject << /Im1 10 0 R >> >> /ID <0C17D63E88F2706B62EE5C22CB87B706> /PZ 1.25 >>
+endobj
+4 0 obj
+<<  /Length 84 >>
+stream
+BT /F1 18 Tf 72 700 Td (Captured from the Web) Tj ET q 96 0 0 96 72 560 cm /Im1 Do Q
+endstream
+endobj
+5 0 obj
+<< /V 1.0 /C [8 0 R] >>
+endobj
+6 0 obj
+<< /Names [(http://www.example.com/index.html) 9 0 R (http://www.example.com/logo.gif) 11 0 R] >>
+endobj
+7 0 obj
+<< /Names [<0C17D63E88F2706B62EE5C22CB87B706> 9 0 R <82C1B15E3A9528E8DDDA1879951930F0> 11 0 R] >>
+endobj
+8 0 obj
+<< /URL (http://www.example.com/index.html) /L 2 /F 3 /H (Accept-Language: en\015\012) /S << /G << /PageWidth 612 >> /C << /BRDS:H2PDF:1.0:HTML << /Scale 0.8 >> >> >> >>
+endobj
+9 0 obj
+<< /Type /SpiderContentSet /S /SPS /ID <0C17D63E88F2706B62EE5C22CB87B706> /O [3 0 R] /SI << /AU << /U (http://www.example.com/index.html) /C [[(http://example.com/) (http://www.example.com/)]] >> /TS (D:20240102030405Z) /E (D:20250102030405Z) /S 1 /C 8 0 R >> /CT (text/html) /TS (D:20240102030405Z) /T (Example home page) /TID <5B2F458514322DC2B657E064C32BD70E> >>
+endobj
+10 0 obj
+<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /ID <82C1B15E3A9528E8DDDA1879951930F0> /Length 9 >>
+stream
+00AAAA00>
+endstream
+endobj
+11 0 obj
+<< /Type /SpiderContentSet /S /SIS /ID <82C1B15E3A9528E8DDDA1879951930F0> /O [10 0 R] /SI << /AU (http://www.example.com/logo.gif) /TS (D:20240102030405Z) >> /CT (image/gif) /R 1 >>
+endobj
+12 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000112 00000 n 
+0000000169 00000 n 
+0000000371 00000 n 
+0000000506 00000 n 
+0000000545 00000 n 
+0000000658 00000 n 
+0000000771 00000 n 
+0000000956 00000 n 
+0000001337 00000 n 
+0000001553 00000 n 
+0000001751 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+1849
+%%EOF

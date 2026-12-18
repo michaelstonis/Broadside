@@ -1,4 +1,4 @@
-# Continuous integration: every pull request, every push to main, nightly on the integration branch and the "Run workflow" button.
+# Continuous integration: every pull request, every push to main, nightly on main and the "Run workflow" button.
 # See .github/workflows/README.md for what each job does, which OS it runs on and what a pull request skips.
 name: CI
 
@@ -6,7 +6,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Nightly on the integration branch (NIGHTLY_BRANCH), everything including the Category=Exhaustive sweeps (issue #587). GitHub
+  # Nightly on main (NIGHTLY_BRANCH; the integration branch spec/33-broadside-v1 is retired, #904), everything including the Category=Exhaustive sweeps (issue #587). GitHub
   # runs schedules from the default branch's copy of this file, so the nightly starts once this file is on main.
   schedule:
     - cron: '37 4 * * *'
@@ -28,8 +28,8 @@ env:
   # Verify must never try to launch a diff tool on a build agent (tests/README.md, "Snapshots").
   DiffEngine_Disabled: true
   # The branch the nightly run checks out, and the ref every job checks out (empty: the event's own commit).
-  NIGHTLY_BRANCH: spec/33-broadside-v1
-  CHECKOUT_REF: ${{ github.event_name == 'schedule' && 'spec/33-broadside-v1' || '' }}
+  NIGHTLY_BRANCH: main
+  CHECKOUT_REF: ${{ github.event_name == 'schedule' && 'main' || '' }}
   # dotnet-affected, which the plan job runs on pull requests (issue #587).
   DOTNET_AFFECTED_VERSION: 7.0.1
 
@@ -167,11 +167,29 @@ jobs:
         if: env.PROJECTS != ''
         # Pinned on macOS to SDK 10.0.404: the 10.0.405 patch (2026-12-09) ships a libclrgc.dylib that codesign refuses to re-sign
         # inside the macOS test and benchmark app bundles ("timestamps differ by 182 seconds - check your system clock"), which
-        # failed the v1.1.0-rc.1 release. Return to global.json once a later patch fixes it.
+        # failed the v1.1.0-rc.1 release (#897; --timestamp=none and single-architecture bundles did not help). Runner images from
+        # 20261215 ship 10.0.405, which global.json's latestPatch picks over a 10.0.404 installed beside it (#998), so on macOS the
+        # SDK goes into a folder of its own under the runner's temp folder, where nothing newer can win; setup-dotnet puts that
+        # folder on PATH and in DOTNET_ROOT. The next step fails the job if the pin does not hold. Return to global.json once a
+        # later patch fixes it.
         uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.os == 'macOS' && format('{0}/dotnet-pinned', runner.temp) || '' }}
         with:
           dotnet-version: ${{ runner.os == 'macOS' && '10.0.404' || '' }}
           global-json-file: ${{ runner.os != 'macOS' && 'global.json' || '' }}
+
+      - name: Check the pinned .NET SDK (macOS)
+        if: env.PROJECTS != '' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          dotnet --list-sdks
+          version=$(dotnet --version)
+          if [ "${version}" != 10.0.404 ]; then
+            echo "::error title=.NET SDK pin::dotnet resolves SDK ${version}, not the pinned 10.0.404, whose libclrgc.dylib codesign accepts (#897, #998)."
+            exit 1
+          fi
+          echo "dotnet resolves SDK ${version}."
 
       # The NuGet cache, Windows only (issue #587; .github/workflows/README.md, "NuGet cache"): keyed on what decides the package
       # versions, not on every project file. Only this job's full runs save it, after restoring the whole solution, and only when
@@ -594,7 +612,7 @@ jobs:
           global-json-file: global.json
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -644,6 +662,7 @@ jobs:
           dotnet build tests/Broadside.Fonts.Standard14.Tests -c Release -warnaserror
           dotnet build tests/Broadside.Layout.Tests -c Release -warnaserror
           dotnet build tests/Broadside.Layout.Charts.Tests -c Release -warnaserror
+          dotnet build tests/Broadside.Office.Docx.Tests -c Release -warnaserror
           dotnet build tests/Broadside.Html.Tests -c Release -warnaserror
 
       # The PDF/A conversion of real-world files (#229) converts every file of these two corpora and checks each it says conforms.
@@ -661,13 +680,14 @@ jobs:
       # PDF/UA-1 output from flow layout (#204, and the tagging by construction it builds on, #179) against veraPDF's PDF/UA-1
       # profile (plus PDF/A-2u for a combined save, and PDF/A-4 for a PDF/A-4 save asking for UA-1, #203); PDF/UA-2 and Well-Tagged
       # PDF output (#205) against the ua2 (PDF/UA-2 + ISO/TS 32005), wt1r and wt1a (WTPDF 1.0) profiles, alone and with PDF/A-4.
-      # Charts (#689): a report with every kind of chart against the ua2 profile. HTML (#635): an invoice template against ua2.
+      # Charts (#689): a report with every kind of chart against the ua2 profile. DOCX conversion (#655): a converted report against ua2. HTML (#635): an invoice template against ua2.
       - name: Validate PDF/UA-1, PDF/UA-2 and WTPDF output with veraPDF
         env:
           BROADSIDE_REQUIRE_VERAPDF: '1'
         run: |
           dotnet test --project tests/Broadside.Layout.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
           dotnet test --project tests/Broadside.Layout.Charts.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
+          dotnet test --project tests/Broadside.Office.Docx.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
           dotnet test --project tests/Broadside.Html.Tests -c Release --no-build -- --filter-trait "Category=VeraPdf"
 
       # The guide samples (#269, #270): the files the accessibility and conformance guide writes carry their profiles in their names
@@ -802,7 +822,7 @@ jobs:
       - name: Build the packages whose citations are checked
         shell: bash
         run: |
-          for package in Broadside Broadside.Fonts.Cmaps Broadside.Fonts.Standard14 Broadside.Layout Broadside.Layout.Hyphenation Broadside.Layout.Charts Broadside.Html Broadside.Signatures.TrustedLists Broadside.Signatures.EuTrust Broadside.Rendering; do
+          for package in Broadside Broadside.Fonts.Cmaps Broadside.Fonts.Standard14 Broadside.Layout Broadside.Layout.Hyphenation Broadside.Layout.Charts Broadside.Office.Docx Broadside.Html Broadside.Signatures.TrustedLists Broadside.Signatures.EuTrust Broadside.Rendering; do
             dotnet build "src/${package}/${package}.csproj" -warnaserror
           done
 

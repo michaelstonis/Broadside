@@ -196,56 +196,61 @@ internal ref struct CosParser
         ReadOnlySpan<byte> text = Bytes(token);
         byte[]? rented = null;
         Span<byte> output = text.Length <= 256 ? stackalloc byte[256] : (rented = ArrayPool<byte>.Shared.Rent(text.Length));
-        int written = 0;
-        int depth = 1;
-        int index = 1;
-        while (index < text.Length)
+        try
         {
-            byte current = text[index];
-            switch (current)
+            int written = 0;
+            int depth = 1;
+            int index = 1;
+            while (index < text.Length)
             {
-                case (byte)'\\':
-                    index = ReadEscape(text, index, output, ref written);
-                    continue;
-                case (byte)'(':
-                    depth++;
-                    break;
-                case (byte)')':
-                    depth--;
-                    if (depth == 0)
-                    {
-                        index = text.Length;
+                byte current = text[index];
+                switch (current)
+                {
+                    case (byte)'\\':
+                        index = ReadEscape(text, index, output, ref written);
                         continue;
-                    }
+                    case (byte)'(':
+                        depth++;
+                        break;
+                    case (byte)')':
+                        depth--;
+                        if (depth == 0)
+                        {
+                            index = text.Length;
+                            continue;
+                        }
 
-                    break;
-                case (byte)'\r':
-                    // §7.3.4.2: an unescaped end-of-line marker is read as a single LINE FEED.
-                    current = (byte)'\n';
-                    if (index + 1 < text.Length && text[index + 1] == (byte)'\n')
-                    {
-                        index++;
-                    }
+                        break;
+                    case (byte)'\r':
+                        // §7.3.4.2: an unescaped end-of-line marker is read as a single LINE FEED.
+                        current = (byte)'\n';
+                        if (index + 1 < text.Length && text[index + 1] == (byte)'\n')
+                        {
+                            index++;
+                        }
 
-                    break;
+                        break;
+                }
+
+                output[written++] = current;
+                index++;
             }
 
-            output[written++] = current;
-            index++;
-        }
+            if (depth != 0)
+            {
+                Report(ObjectSyntaxDiagnostics.StringUnterminated, token.Start, "The literal string has no closing parenthesis; it runs to the end of the input.");
+            }
 
-        if (depth != 0)
+            return CosString.FromOwnedBytes(output[..written].ToArray(), hexadecimal: false);
+        }
+        finally
         {
-            Report(ObjectSyntaxDiagnostics.StringUnterminated, token.Start, "The literal string has no closing parenthesis; it runs to the end of the input.");
+            // In finally: in strict mode the report above throws, and the array would fall to the collector (security review P6).
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
         }
-
-        var result = CosString.FromOwnedBytes(output[..written].ToArray(), hexadecimal: false);
-        if (rented is not null)
-        {
-            ArrayPool<byte>.Shared.Return(rented);
-        }
-
-        return result;
     }
 
     /// <summary>Reads the escape sequence at <paramref name="text"/>[<paramref name="index"/>] (a backslash) and returns the index after it (§7.3.4.2, Table 3).</summary>

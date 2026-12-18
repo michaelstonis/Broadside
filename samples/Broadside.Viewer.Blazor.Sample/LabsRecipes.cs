@@ -86,6 +86,7 @@ public static class LabsRecipes
     [
         Generated("markdown", "Create", "Markdown to tagged PDF", "CommonMark with GitHub tables, built by the document builder and saved as PDF/UA-2.", Markdown),
         Generated("barcodes", "Create", "Barcodes and QR codes", "QR, Code 128, EAN-13, Data Matrix and PDF417, each drawn as vector rectangles.", Barcodes),
+        Generated("charts", "Create", "Accessible charts", "Column, line and donut charts drawn as vectors, each a Figure whose alternate text is written from its data.", Charts),
         Generated("flow", "Create", "Footnotes and hyphenation", "Justified columns hyphenated from a word list, with numbered footnotes at the foot of the page.", FootnotesAndHyphenation),
         Generated("pdfa1b", "Create", "Write PDF/A-1b", "A report saved as PDF/A-1b (PDF 1.4 rules), then validated from its bytes.", report => WritePdfA(PdfAConformance.PdfA1b, report)),
         Generated("pdfa2a", "Create", "Write PDF/A-2a (level A)", "A tagged report saved as PDF/A-2a with the level A rules, then validated from its bytes.", report => WritePdfA(PdfAConformance.PdfA2a, report)),
@@ -131,7 +132,6 @@ public static class LabsRecipes
     public static IReadOnlyList<(string Feature, string Reason)> Skipped { get; } =
     [
         ("Hyphenation patterns package", "Broadside.Layout.Hyphenation embeds 1.7 MB of patterns for 80 languages, more than the demo's size budget allows; the Footnotes and hyphenation recipe uses the same hyphenator with its own word list."),
-        ("Accessible charts (Broadside.Layout.Charts)", "In the AOT-compiled build the chart renderer fails: its palette colors reach the canvas with no components (\u201cThe colour has 0 components\u201d), a WebAssembly AOT problem with PdfColor that the interpreter build does not have. SVG gradients hit the same problem, so the SVG badge uses solid colors."),
         ("AI summaries, questions and embeddings", "Broadside.AI calls a model through Microsoft.Extensions.AI, which needs a service endpoint and keys."),
         ("Signature validation against EU trusted lists", ".NET on WebAssembly has no X.509 support, and the lists are downloaded from the network."),
         ("Signing with a digital ID", "Needs X.509 and a private key, which .NET on WebAssembly cannot use."),
@@ -224,6 +224,37 @@ public static class LabsRecipes
         {
             Summary = $"Five symbologies on {document.Pages.Count} page(s), {Size(bytes)}, no images.",
             Pdf = new LabsFile("barcodes.pdf", bytes),
+        };
+    }
+
+    private static LabsOutput Charts()
+    {
+        ChartData revenue = new ChartData(["Q1", "Q2", "Q3", "Q4"])
+            .AddSeries("Hardware", [120, 135, 128, 150])
+            .AddSeries("Services", [80, 92, 105, 118]);
+        ChartData visitors = new ChartData(["Mon", "Tue", "Wed", "Thu", "Fri"])
+            .AddSeries("This week", [310, 420, 380, 460, 520])
+            .AddSeries("Last week", [290, 350, 400, 410, 450]);
+        ChartData costs = new ChartData(["Staff", "Rent", "Travel", "Software"]).AddSeries("Costs", [52, 21, 9, 18]);
+        using PdfDocument document = PdfDocument.Create(doc => doc
+            .WithTitle("Charts")
+            .WithLanguage("en-US")
+            .Content(c =>
+            {
+                c.Heading(1, "Charts");
+                c.Paragraph("Each chart is vector paths and text, a Figure whose alternate text is written from its data. Series differ by hatching, dash pattern and marker shape as well as by color.");
+                c.Heading(2, "Revenue by quarter");
+                c.Chart(ChartKind.Column, revenue, 150.Mm, 70.Mm, "Revenue by quarter", includeDataTable: true);
+                c.Heading(2, "Visitors by day");
+                c.Chart(ChartKind.Line, visitors, 150.Mm, 60.Mm, "Visitors by day");
+                c.Heading(2, "Costs by kind");
+                c.Chart(ChartKind.Donut, costs, 90.Mm, 60.Mm, "Costs by kind", new ChartStyle().WithValues(true));
+            }));
+        byte[] bytes = Save(document);
+        return new LabsOutput
+        {
+            Summary = $"Three charts in the default palette on {document.Pages.Count} page(s), {Size(bytes)}, no images.",
+            Pdf = new LabsFile("charts.pdf", bytes),
         };
     }
 
@@ -495,7 +526,13 @@ public static class LabsRecipes
 
     private const string Badge = """
         <svg xmlns="http://www.w3.org/2000/svg" width="220" height="80" viewBox="0 0 220 80">
-          <rect width="220" height="80" rx="16" fill="#1e5bd6"/>
+          <defs>
+            <linearGradient id="fill" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#1e5bd6"/>
+              <stop offset="1" stop-color="#123a8c"/>
+            </linearGradient>
+          </defs>
+          <rect width="220" height="80" rx="16" fill="url(#fill)"/>
           <rect x="4" y="4" width="212" height="72" rx="13" fill="none" stroke="#20b8a0" stroke-width="3"/>
           <circle cx="42" cy="40" r="24" fill="none" stroke="white" stroke-width="4"/>
           <path d="M30 41 l9 9 l16 -19" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>

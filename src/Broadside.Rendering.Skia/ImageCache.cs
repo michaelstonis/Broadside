@@ -23,6 +23,13 @@ namespace Broadside.Rendering.Skia;
 /// viewer take seconds. The software rasterizer keeps its last converted image the same way (<c>ImageSource</c>). A budget of zero
 /// still keeps nothing.
 /// </para>
+/// <para>
+/// When room is needed, the converted pixels of the least recently used images that are resampled to the device are released first,
+/// their resamplings kept (<see cref="Entry.ShedSource"/>): the tiles of a list draw the resampling, not the image, and an image is
+/// converted again only when a draw needs a resampling it lacks. A viewport whose images fit only as resamplings then draws from
+/// them on every pass, where releasing whole images least recently used converted each image again for every row of tiles that
+/// reached it (fix 1 of the text- and image-heavy page profile of #913).
+/// </para>
 /// </remarks>
 internal sealed class ImageCache : IDisposable
 {
@@ -54,7 +61,7 @@ internal sealed class ImageCache : IDisposable
             _entries.Add(key, entry);
         }
 
-        if (entry.Image is not null && !entry.Oversize)
+        if (entry.Held && !entry.Oversize)
         {
             _recent.Remove(entry.Node);
             _recent.AddFirst(entry.Node);
@@ -96,6 +103,7 @@ internal sealed class ImageCache : IDisposable
 
             entry.Image = image;
             entry.Bytes = bytes;
+            entry.SourceBytes = bytes;
             entry.Conversion = conversion;
             entry.Defaults = defaults;
             entry.Oversize = true;
@@ -106,6 +114,7 @@ internal sealed class ImageCache : IDisposable
         Evict(bytes, except: null);
         entry.Image = image;
         entry.Bytes = bytes;
+        entry.SourceBytes = bytes;
         entry.Conversion = conversion;
         entry.Defaults = defaults;
         _recent.AddFirst(entry.Node);
@@ -156,6 +165,15 @@ internal sealed class ImageCache : IDisposable
 
     private void Evict(long bytes, Entry? except)
     {
+        // First the converted pixels of images drawn from their resamplings, least recently used first; the resamplings stay.
+        for (LinkedListNode<Entry>? node = _recent.Last; node is not null && Bytes + bytes > Budget; node = node.Previous)
+        {
+            if (node.Value != except)
+            {
+                Bytes -= node.Value.ShedSource();
+            }
+        }
+
         while (Bytes + bytes > Budget && _recent.Last is { } last && last.Value != except)
         {
             Release(last.Value);
@@ -164,7 +182,7 @@ internal sealed class ImageCache : IDisposable
 
     private void Release(Entry entry)
     {
-        if (entry.Image is { } image)
+        if (entry.Held)
         {
             if (entry.Oversize)
             {
@@ -184,11 +202,13 @@ internal sealed class ImageCache : IDisposable
                 Bytes -= entry.Bytes;
             }
 
+            entry.Image?.Dispose();
             entry.Image = null;
+            entry.Shed = false;
             entry.Defaults = null;
             entry.Bytes = 0;
+            entry.SourceBytes = 0;
             entry.ReleaseReductions();
-            image.Dispose();
         }
     }
 
@@ -219,6 +239,25 @@ internal sealed class ImageCache : IDisposable
         public SKImage? Image { get; set; }
 
         public long Bytes { get; set; }
+
+        /// <summary>Gets or sets the bytes of the converted pixels themselves, without their resamplings.</summary>
+        public long SourceBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the converted pixels were released and only resamplings kept
+        /// (<see cref="ShedSource"/>): <see cref="Image"/> is null, the conversion, size and reduction still describe it, and a draw
+        /// one of its resamplings serves (<see cref="Serves"/>) needs nothing else.
+        /// </summary>
+        public bool Shed { get; set; }
+
+        /// <summary>Gets or sets the width of the converted pixels, kept when they are shed.</summary>
+        public int Width { get; set; }
+
+        /// <summary>Gets or sets the height of the converted pixels, kept when they are shed.</summary>
+        public int Height { get; set; }
+
+        /// <summary>Gets a value indicating whether a cache keeps the entry: its converted pixels, or their resamplings alone.</summary>
+        public bool Held => Image is not null || Shed;
 
         public ColorConversion Conversion { get; set; }
 
@@ -262,6 +301,74 @@ internal sealed class ImageCache : IDisposable
         /// <summary>Returns the kept resampling of a slot, or null.</summary>
         public SKImage? ReductionAt(int slot) => _reductions[slot].Image;
 
+        /// <summary>
+        /// Whether a kept resampling draws <paramref name="transform"/> over <paramref name="pixels"/>: the slot <see cref="Admit"/>
+        /// would give it has its resampling. Takes no slot.
+        /// </summary>
+        public bool Serves(in Matrix transform, SKRectI pixels)
+        {
+            foreach (ref readonly Reduction reduction in _reductions.AsSpan())
+            {
+                if (!reduction.Used)
+                {
+                    return false;
+                }
+
+                if (reduction.Transform == transform || reduction.IsShifted(transform, pixels))
+                {
+                    return reduction.Image is not null;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Releases the converted pixels when every transform the image was drawn at has its resampling kept and a slot is still free
+        /// (an image drawn at more transforms than it has slots, such as a Type 3 glyph's mask, is sampled from its pixels), so that
+        /// the draws the resamplings serve keep drawing the same pixels without them; returns the bytes released (0 when nothing was).
+        /// The caller makes sure no draw holds them.
+        /// </summary>
+        public long ShedSource()
+        {
+            if (Image is null || Oversize || !ResamplingsServe())
+            {
+                return 0;
+            }
+
+            Width = Image.Width;
+            Height = Image.Height;
+            Image.Dispose();
+            Image = null;
+            Shed = true;
+            long bytes = SourceBytes;
+            Bytes -= bytes;
+            SourceBytes = 0;
+            return bytes;
+        }
+
+        /// <inheritdoc/>
+        internal override long ShedShared() => ShedSource();
+
+        private bool ResamplingsServe()
+        {
+            ReadOnlySpan<Reduction> reductions = _reductions;
+            if (!reductions[0].Used || reductions[^1].Used)
+            {
+                return false;
+            }
+
+            foreach (ref readonly Reduction reduction in reductions)
+            {
+                if (reduction.Used && reduction.Image is null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Returns the transform a slot was taken for: the one its resampling is made with.</summary>
         public Matrix TransformAt(int slot) => _reductions[slot].Transform;
 
@@ -295,7 +402,7 @@ internal sealed class ImageCache : IDisposable
         /// out converts nothing again.
         /// </summary>
         public bool Matches(ColorConversion conversion, PdfDefaultColorSpaces? defaults, int reduction = 0) =>
-            Image is not null && Delivered <= reduction && ReferenceEquals(Defaults, defaults) && Conversion == conversion;
+            Held && Delivered <= reduction && ReferenceEquals(Defaults, defaults) && Conversion == conversion;
 
         /// <summary>Releases a shared entry's image and resamplings once it has left the cache and no draw holds it.</summary>
         protected override void Free()

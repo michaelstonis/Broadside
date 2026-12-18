@@ -387,7 +387,17 @@ public sealed class Paragraph : FlowBlock
         }
 
         byte[] levels = ArrayPool<byte>.Shared.Rent(Text.Length * 2);
-        bidi.Resolve(Text, Style.Direction, levels.AsSpan(0, Text.Length));
+        try
+        {
+            bidi.Resolve(Text, Style.Direction, levels.AsSpan(0, Text.Length));
+        }
+        catch
+        {
+            // The resolver can be the application's: return the array rather than leave it to the collector (security review P6).
+            ArrayPool<byte>.Shared.Return(levels);
+            throw;
+        }
+
         if (levels.AsSpan(0, Text.Length).ContainsAnyExcept((byte)0))
         {
             return levels;

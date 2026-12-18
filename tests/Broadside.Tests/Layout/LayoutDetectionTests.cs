@@ -101,6 +101,47 @@ public sealed class LayoutDetectionTests
         Assert.Equal(Shape(document.ExtractLayout().Root), Shape(document.ExtractLayout().Root));
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(3000)]
+    public void A_date_set_a_few_points_before_a_long_description_is_its_own_column(int words)
+    {
+        // Issue #754: the descriptions start 5 points after the dates, too little for a gutter, but every row changes from a date to
+        // text there. Fuzz finding (layout-detection, run 50101753899): with thousands of words in each row's description, judging
+        // each gap between two words by reading every word of every row took seconds; each column is now swept once.
+        string description = string.Concat(Enumerable.Repeat("word ", words));
+        var content = new System.Text.StringBuilder();
+        string[] dates = ["2024-01-05", "2024-01-12", "2024-01-19", "2024-01-26"];
+        for (int row = 0; row < dates.Length; row++)
+        {
+            int y = 700 - (row * 14);
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"BT /F1 10 Tf 20 {y} Td ({row + 1}.50) Tj ET\n");
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"BT /F1 10 Tf 72 {y} Td ({dates[row]}) Tj ET\n");
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"BT /F1 10 Tf 125 {y} Td ({description}) Tj ET\n");
+        }
+
+        string text = content.ToString();
+        byte[] file = new Broadside.Tests.Document.TestPdf().Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {128 + (words * 30)} 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {text.Length} >>\nstream\n{text}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        using PdfDocument document = PdfDocument.Open(file);
+
+        LayoutTable table = Assert.Single(document.ExtractLayout().Tables);
+        GeometryLayout detector = GeometryLayout.Rent();
+        long steps = detector.KindGutterSteps;
+        GeometryLayout.Return(detector);
+
+        // Each word of the table is swept and judged once per column it lies in (three columns), whatever the number of words.
+        Assert.InRange(steps, 1, 3 * 2 * 4 * (words + 2));
+        IReadOnlyList<IReadOnlyList<string>> grid = table.ToGrid();
+        Assert.Equal(4, grid.Count);
+        Assert.All(grid, static row => Assert.Equal(3, row.Count));
+        Assert.Equal(["1.50", "2024-01-05", description.Trim()], grid[0].Select(static cell => cell.Trim()));
+    }
+
     [Fact]
     public void A_region_whose_bands_all_share_columns_is_not_cut_again_and_again()
     {

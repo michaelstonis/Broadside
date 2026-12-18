@@ -11,7 +11,9 @@ namespace Broadside.Signatures.Validation;
 /// <remarks>
 /// RFC 5280 §5.1 (structure), §5.2.4 and §5.2.5 (delta CRLs and issuing distribution point), §5.3.1 (reason code), §5.3.3
 /// (certificate issuer). Delta CRLs, indirect CRLs, CRLs partitioned by reason and CRLs with a critical extension this reader does not
-/// know are decoded but not <see cref="Complete"/>, so they never establish that a certificate is good (RFC 5280 §6.3.3).
+/// know are decoded but not <see cref="Complete"/>, so they never establish that a certificate is good (RFC 5280 §6.3.3). A list
+/// whose issuing distribution point names a distribution point covers only the certificates that name it too
+/// (<see cref="Covers(X509Certificate2)"/>, RFC 5280 §6.3.3 (b)(2)(i)).
 /// <para>ISO 32000-2 §12.8.3.3.</para>
 /// </remarks>
 internal sealed class RevocationList
@@ -23,6 +25,7 @@ internal sealed class RevocationList
     private const string CrlNumberOid = "2.5.29.20";
     private const string AuthorityKeyIdentifierOid = "2.5.29.35";
     private const string FreshestCrlOid = "2.5.29.46";
+    private const string CrlDistributionPointsOid = "2.5.29.31";
 
     private RevocationList()
     {
@@ -61,7 +64,61 @@ internal sealed class RevocationList
     /// <summary>Gets a value indicating whether the list only covers certification authority certificates.</summary>
     public bool OnlyAuthorityCertificates { get; private init; }
 
+    /// <summary>
+    /// Gets the names of the distribution point the issuing distribution point scopes the list to, each an encoded <c>GeneralName</c>;
+    /// <see langword="null"/> when the list is not scoped to a distribution point, empty when it is and no name could be read.
+    /// </summary>
+    public IReadOnlyList<byte[]>? DistributionPointNames { get; private init; }
+
     private Dictionary<string, (DateTimeOffset Date, X509RevocationReason? Reason)> Entries { get; init; } = [];
+
+    /// <summary>
+    /// Whether the list's distribution point scope holds <paramref name="certificate"/>: the list names no distribution point, or one of
+    /// the names of its distribution point is a name of one of the certificate's CRL distribution points (RFC 5280 §6.3.3 (b)(2)(i),
+    /// §4.2.1.13, §5.2.5). Names are compared by their encoding.
+    /// </summary>
+    public bool Covers(X509Certificate2 certificate)
+    {
+        if (DistributionPointNames is not { } scope)
+        {
+            return true;
+        }
+
+        if (scope.Count == 0 || certificate.Extensions[CrlDistributionPointsOid] is not { } extension)
+        {
+            return false;
+        }
+
+        try
+        {
+            AsnReader points = new AsnReader(extension.RawData, AsnEncodingRules.BER).ReadSequence();
+            while (points.HasData)
+            {
+                AsnReader point = points.ReadSequence();
+                if (!point.HasData || !point.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                {
+                    continue;
+                }
+
+                foreach (byte[] name in ReadDistributionPointName(point.ReadEncodedValue()))
+                {
+                    foreach (byte[] scoped in scope)
+                    {
+                        if (name.AsSpan().SequenceEqual(scoped))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        catch (AsnContentException)
+        {
+            // A distribution point extension that cannot be read names nothing.
+        }
+
+        return false;
+    }
 
     /// <summary>Finds the entry for the serial number <paramref name="serial"/> (leading zeros removed).</summary>
     public bool TryFind(ReadOnlySpan<byte> serial, out DateTimeOffset date, out X509RevocationReason? reason)
@@ -137,6 +194,7 @@ internal sealed class RevocationList
 
             bool onlyUser = false;
             bool onlyAuthority = false;
+            IReadOnlyList<byte[]>? pointNames = null;
             if (tbs.HasData)
             {
                 AsnReader extensions = tbs.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadSequence();
@@ -146,7 +204,7 @@ internal sealed class RevocationList
                     switch (id)
                     {
                         case IssuingDistributionPointOid:
-                            complete &= ReadIssuingDistributionPoint(value, out onlyUser, out onlyAuthority);
+                            complete &= ReadIssuingDistributionPoint(value, out onlyUser, out onlyAuthority, out pointNames);
                             break;
                         case DeltaCrlIndicatorOid:
                             complete = false;
@@ -172,6 +230,7 @@ internal sealed class RevocationList
                 Complete = complete,
                 OnlyUserCertificates = onlyUser,
                 OnlyAuthorityCertificates = onlyAuthority,
+                DistributionPointNames = pointNames,
                 Entries = entries,
             };
             return true;
@@ -190,15 +249,23 @@ internal sealed class RevocationList
     /// Reads an issuing distribution point (RFC 5280 §5.2.5): whether the list is complete for its scope (not indirect, not partitioned
     /// by reason, not for attribute certificates) and which certificates the scope holds.
     /// </summary>
-    private static bool ReadIssuingDistributionPoint(byte[] value, out bool onlyUser, out bool onlyAuthority)
+    private static bool ReadIssuingDistributionPoint(byte[] value, out bool onlyUser, out bool onlyAuthority, out IReadOnlyList<byte[]>? pointNames)
     {
         onlyUser = false;
         onlyAuthority = false;
+        pointNames = null;
         bool complete = true;
         AsnReader point = new AsnReader(value, AsnEncodingRules.BER).ReadSequence();
         while (point.HasData)
         {
             Asn1Tag tag = point.PeekTag();
+            if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 0)
+            {
+                // distributionPoint [0]: the list holds only the certificates that name this distribution point.
+                pointNames = ReadDistributionPointName(point.ReadEncodedValue());
+                continue;
+            }
+
             if (tag.TagClass != TagClass.ContextSpecific || tag.IsConstructed)
             {
                 _ = point.ReadEncodedValue();
@@ -227,6 +294,33 @@ internal sealed class RevocationList
         }
 
         return complete;
+    }
+
+    /// <summary>
+    /// The full names of a <c>[0] DistributionPointName</c> (RFC 5280 §4.2.1.13), each an encoded <c>GeneralName</c>; empty for a name
+    /// relative to the issuer or one that cannot be read, which then matches nothing.
+    /// </summary>
+    private static List<byte[]> ReadDistributionPointName(ReadOnlyMemory<byte> encoded)
+    {
+        var names = new List<byte[]>();
+        try
+        {
+            AsnReader name = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
+            if (name.HasData && name.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            {
+                AsnReader full = name.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
+                while (full.HasData)
+                {
+                    names.Add(full.ReadEncodedValue().ToArray());
+                }
+            }
+        }
+        catch (AsnContentException)
+        {
+            names.Clear();
+        }
+
+        return names;
     }
 
     private static (string Id, bool Critical, byte[] Value) ReadExtension(AsnReader extension)

@@ -31,6 +31,13 @@ public sealed class PdfDeclaration
     /// <remarks>WTPDF 1.0 §6.1.3 (spelled <c>wtpdf/#accessibility1.0</c> in the specification's text; see <see cref="WellTaggedReuse"/>).</remarks>
     public const string WellTaggedAccessibility = "http://pdfa.org/declarations/wtpdf#accessibility1.0";
 
+    /// <summary>
+    /// The <c>pdfd:conformsTo</c> URI declaring conformance with ISO/TS 32005, the rules for using the PDF 1.7 and PDF 2.0 standard
+    /// structure namespaces together; <see cref="PdfDocument.ValidateTaggedPdf"/> checks those rules when a file declares it.
+    /// </summary>
+    /// <remarks>ISO/TS 32005 §4, Table 1 (URI identifier).</remarks>
+    public const string StructureNamespaceInclusion = "https://pdfa.org/declarations#iso32005";
+
     /// <summary>The namespace of the PDF Declarations XMP properties a save writes (PDF Declarations §8.1).</summary>
     internal const string Namespace = "http://pdfa.org/declarations/";
 

@@ -56,6 +56,11 @@ public static class OptionalContentDiagnostics
     public static DiagnosticCode OptionalContentInlineProperties { get; } = new(nameof(OptionalContentInlineProperties), DiagnosticArea.OptionalContent, DiagnosticSeverity.Warning, "ISO 32000-2 §8.11",
         "An OC marked-content section carries an inline property list instead of a named resource; the property list is honored.");
 
+    /// <summary>Gets the <c>OptionalContentOrderInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.11.4.3, Table 99</remarks>
+    public static DiagnosticCode OptionalContentOrderInvalid { get; } = new(nameof(OptionalContentOrderInvalid), DiagnosticArea.OptionalContent, DiagnosticSeverity.Warning, "ISO 32000-2 §8.11.4.3, Table 99",
+        "The Order array of a configuration nests deeper than 32 levels, or contains an array a second time; the deeper levels are cut and the repeated array is read once.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -69,5 +74,6 @@ public static class OptionalContentDiagnostics
         VisibilityExpressionInvalid,
         VisibilityPolicyInvalid,
         OptionalContentInlineProperties,
+        OptionalContentOrderInvalid,
     ];
 }

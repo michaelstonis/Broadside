@@ -89,9 +89,10 @@ public sealed class GroupRenderingTests
     [Fact]
     public void A_group_composites_with_the_blend_mode_at_Do_once()
     {
-        // The group's red composites onto white through Difference: |1 − (1, 0, 0)| = (0, 1, 1). Inside, the blend mode starts as
-        // Normal (§11.6.6), so the red is not differenced with the group's own (empty) backdrop first.
-        using Bitmap bitmap = Render("/Difference gs /Fm0 Do", Form("/Group << /S /Transparency /I true >>", "1 0 0 rg 100 100 200 200 re f"));
+        // The group's red composites onto a white fill through Difference: |1 − (1, 0, 0)| = (0, 1, 1). Inside, the blend mode starts
+        // as Normal (§11.6.6), so the red is not differenced with the group's own (empty) backdrop first. (The white is painted: the
+        // bare page is the transparent backdrop of the page group, §11.4.7, which Difference would leave red.)
+        using Bitmap bitmap = Render("1 g 0 0 612 792 re f /Difference gs /Fm0 Do", Form("/Group << /S /Transparency /I true >>", "1 0 0 rg 100 100 200 200 re f"));
 
         AssertNear(new Rgba(0, 255, 255, 255), bitmap.At(200, 591));
     }
