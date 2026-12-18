@@ -406,6 +406,10 @@ static Broadside.Diagnostics.LayoutDiagnostics.HtmlElementIgnored.get -> Broadsi
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlLayoutFallback.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlResourceNotLoaded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubPackageRepaired.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubFixedLayoutUnsupported.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubScriptedContentIgnored.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 Broadside.PdfEmbeddedFileHint
 Broadside.PdfEmbeddedFileHint.FirstObjectNumber.get -> int
 Broadside.PdfEmbeddedFileHint.Length.get -> long

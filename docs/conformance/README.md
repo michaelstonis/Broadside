@@ -13,6 +13,7 @@ One file per specification. One row per clause. Status is one of `not started`, 
 | [wtpdf-1.0.md](./wtpdf-1.0.md) | Well-Tagged PDF 1.0 |
 | [pdf-declarations.md](./pdf-declarations.md) | PDF Declarations |
 | [css-2.1.md](./css-2.1.md) | CSS 2.1, the print subset `Broadside.Html` applies (with Selectors Level 3 and CSS Paged Media Module Level 3) |
+| [epub-3.3.md](./epub-3.3.md) | EPUB 3.3 (with EPUB 2 packages read through the same rows), the publications `Broadside.Html` converts to tagged PDF |
 | [pdf20-an001.md](./pdf20-an001.md) | Application Note 001 Black Point Compensation |
 | [pdf20-an002.md](./pdf20-an002.md) | Application Note 002 Associated Files |
 | [pdf20-an003.md](./pdf20-an003.md) | Application Note 003 Object Metadata Locations |

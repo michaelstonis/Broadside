@@ -71,8 +71,17 @@ internal sealed class HtmlFlowBuilder
         }
 
         _pending = bodyStyle.Padding[0];
+        if (_conversion.Scope is { } scope)
+        {
+            _pendingIds.Enqueue(scope.StartAnchor);
+        }
+
         Blocks(container, body, bodyStyle, 0);
     }
+
+    /// <summary>The anchor an element's <c>id</c> becomes: the id itself, or its name in the scope of a document of several conversions.</summary>
+    private string? AnchorOf(HtmlElement element) =>
+        element.GetAttribute("id") is not { Length: > 0 } id ? null : _conversion.Scope is { } scope ? scope.AnchorOf(id) : id;
 
     /// <summary>Computes the style of a page-margin box from its declarations, over the root element's style.</summary>
     public ComputedStyle MarginBoxStyle(IReadOnlyList<CssDeclaration> declarations) =>
@@ -151,7 +160,7 @@ internal sealed class HtmlFlowBuilder
             Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "display: " + fallback + " (laid out as block)");
         }
 
-        if (element.GetAttribute("id") is { Length: > 0 } id && !_usedIds.Contains(id) && _pendingIds.Count < 64)
+        if (AnchorOf(element) is { } id && !_usedIds.Contains(id) && _pendingIds.Count < 64)
         {
             _pendingIds.Enqueue(id);
         }
@@ -440,7 +449,7 @@ internal sealed class HtmlFlowBuilder
                 return;
         }
 
-        if (element.GetAttribute("id") is { Length: > 0 } id && !_usedIds.Contains(id) && _pendingIds.Count < 64)
+        if (AnchorOf(element) is { } id && !_usedIds.Contains(id) && _pendingIds.Count < 64)
         {
             _pendingIds.Enqueue(id);
         }
@@ -647,6 +656,11 @@ internal sealed class HtmlFlowBuilder
 
     private SpanElement Link(TextBuilder text, string label, string href)
     {
+        if (_conversion.Scope is { } scope && scope.ResolveLink(href) is { Handled: true } scoped)
+        {
+            return scoped.Anchor is { } anchor ? text.Link(label, anchor) : text.Text(label);
+        }
+
         if (href.StartsWith('#'))
         {
             string target = Uri.UnescapeDataString(href[1..]);
