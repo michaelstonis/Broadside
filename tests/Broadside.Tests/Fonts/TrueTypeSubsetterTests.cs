@@ -71,6 +71,31 @@ public sealed class TrueTypeSubsetterTests
         Assert.Equal([0, 2], TrueTypeSubsetter.Subset(damaged, [2])!.Glyphs);
     }
 
+    [Fact]
+    public void A_subset_of_a_font_whose_hhea_states_no_maximum_advance_keeps_advances_and_bearings()
+    {
+        // Issue #1000: the source's "hmtx" was read one byte late, and a subset kept the wrong advances and bearings for good. The
+        // subset copies the 0 maximum, so it is read again (and subset again) under the same limits.
+        byte[] program = new TrueTypeBuilder
+        {
+            Glyphs = { Array.Empty<byte>(), TrueTypeBuilder.Rectangle(11, 0, 240, 200), TrueTypeBuilder.Rectangle(10, 0, 240, 200), TrueTypeBuilder.Rectangle(15, 0, 240, 200) },
+            Metrics = [(256, 0), (256, 11), (256, 10), (256, 15)],
+            HorizontalMetricCount = 1,
+            AdvanceWidthMax = 0,
+        }.Build();
+
+        var context = new FontProgramContext { IsCidFont = true };
+        SubsetProgram subset = TrueTypeSubsetter.Subset(SfntFile.Open(program, context)!, [1, 3])!;
+        SubsetProgram again = TrueTypeSubsetter.Subset(SfntFile.Open(subset.Program, context)!, [2])!;
+        FontProgram once = Parse(subset.Program, context);
+        FontProgram twice = Parse(again.Program, context);
+
+        Assert.Equal([new GlyphMetrics(256, 0), new GlyphMetrics(256, 11), new GlyphMetrics(256, 15)], Enumerable.Range(0, 3).Select(once.GetMetrics));
+        Assert.Equal([new GlyphMetrics(256, 0), new GlyphMetrics(256, 15)], Enumerable.Range(0, 2).Select(twice.GetMetrics));
+        Assert.Equal(OutlineText.Of(Parse(program), 3), OutlineText.Of(twice, 1));
+        Assert.Empty(context.Diagnostics);
+    }
+
     private static FontProgram Parse(byte[] program, FontProgramContext? context = null) =>
         Assert.IsAssignableFrom<FontProgram>(new TrueTypeFontProgramParser().Parse(program, context ?? new FontProgramContext()));
 

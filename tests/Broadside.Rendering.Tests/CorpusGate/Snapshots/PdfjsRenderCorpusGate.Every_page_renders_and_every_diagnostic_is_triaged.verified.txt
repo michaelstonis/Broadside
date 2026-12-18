@@ -66,6 +66,7 @@ render diagnostics on well-formed files (files, total):
   ImageMaskConflict: 4, 18
   ImageMaskInvalid: 1, 1
   ShadingFunctionInvalid: 1, 16
+  TilingPatternLimitExceeded: 2, 2
   ToUnicodeBfRangeOverflow: 13, 16
   ToUnicodeCidMapping: 2, 2
   ToUnicodeCodeLengthMismatch: 1, 1

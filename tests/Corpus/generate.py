@@ -1829,6 +1829,56 @@ def gen_text_tagged_replacements() -> bytes:
     ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
 
+def gen_text_tagged_sequences() -> bytes:
+    """14.8.2.3 soft hyphens, 14.8.2.5.3 reverse-order show strings, and 14.9.2 to 14.9.5 on marked-content property lists.
+    A PDF 2.0 tagged page (catalog /Lang (en-US)) in Helvetica with a ToUnicode CMap that maps code 0xAD to U+00AD:
+    Document > [P (MCID 0: "The docu" and a soft hyphen at the end of a line, "ment is long." on the next),
+    P (MCID 1: /ReversedChars BMC ( olleH) Tj ( .dlrow) Tj EMC, the second string to the left of the first, the EXAMPLE of
+    14.8.2.5.3), P (MCID 2: "Said ", /Span <</Lang (fr-FR)>> "bonjour", " to ", /Span <</Alt (a star)>> "*", " and ",
+    /Span <</E (Doctor)>> "Dr.", " Who"), P (MCID 3: /Span with a UTF-16BE ActualText that starts with the language
+    escape ESC es ESC (7.9.2.2.2) and reads "Hola", over "Hi"), P > Span (MCID 4 "*") whose Alt is UTF-16BE, starts
+    with the escape ESC de CH ESC and reads "Stern"]."""
+    def utf16(text: str) -> bytes:
+        return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+
+    second = 120 - helvetica_width(" .dlrow", 12)
+    content = b"\n".join([
+        b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (The docu\\255) Tj 0 -14 Td (ment is long.) Tj ET EMC",
+        b"/P <</MCID 1>> BDC BT /F1 12 Tf 120 660 Td /ReversedChars BMC ( olleH) Tj ET BT /F1 12 Tf %.3f 660 Td ( .dlrow) Tj EMC ET EMC"
+        % second,
+        b"/P <</MCID 2>> BDC BT /F1 12 Tf 72 630 Td (Said ) Tj /Span <</Lang (fr-FR)>> BDC (bonjour) Tj EMC ( to ) Tj "
+        b"/Span <</Alt (a star)>> BDC (*) Tj EMC ( and ) Tj /Span <</E (Doctor)>> BDC (Dr.) Tj EMC ( Who) Tj ET EMC",
+        b"/P <</MCID 3>> BDC BT /F1 12 Tf 72 600 Td /Span <</ActualText %s>> BDC (Hi) Tj EMC ET EMC" % utf16("\x1bes\x1bHola"),
+        b"/Span <</MCID 4>> BDC BT /F1 12 Tf 72 570 Td (*) Tj ET EMC",
+    ])
+    tu = to_unicode(b"1 begincodespacerange\n<00> <FF>\nendcodespacerange\n",
+                    b"1 beginbfchar\n<AD> <00AD>\nendbfchar\n1 beginbfrange\n<20> <7E> <0020>\nendbfrange\n")
+    ns = b"/NS 9 0 R"
+    id0 = file_id("text-tagged-sequences").hex().encode()
+
+    def elem(s: bytes, parent: int, extra: bytes) -> bytes:
+        return b"<< /Type /StructElem /S /%s /P %d 0 R %s %s >>" % (s, parent, ns, extra)
+
+    return simple_file([
+        (1, catalog(b" /MarkInfo << /Marked true >> /StructTreeRoot 10 0 R /Lang (en-US)")),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /StructParents 0")),
+        (4, stream(b"", content)),
+        (6, HELVETICA[:-3] + b" /ToUnicode 7 0 R >>"),
+        (7, tu),
+        (9, b"<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>"),
+        (10, b"<< /Type /StructTreeRoot /K [11 0 R] /Namespaces [9 0 R] "
+             b"/ParentTree << /Nums [0 [12 0 R 13 0 R 14 0 R 15 0 R 17 0 R]] >> /ParentTreeNextKey 1 >>"),
+        (11, elem(b"Document", 10, b"/K [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R]")),
+        (12, elem(b"P", 11, b"/Pg 3 0 R /K 0")),
+        (13, elem(b"P", 11, b"/Pg 3 0 R /K 1")),
+        (14, elem(b"P", 11, b"/Pg 3 0 R /K 2")),
+        (15, elem(b"P", 11, b"/Pg 3 0 R /K 3")),
+        (16, elem(b"P", 11, b"/K [17 0 R]")),
+        (17, elem(b"Span", 16, b"/Pg 3 0 R /Alt %s /K 4" % utf16("\x1bdeCH\x1bStern"))),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
 def gen_text_tagged_spanning() -> bytes:
     """14.7.5.2 marked-content items on two pages, 14.8.2.5 logical content order and 14.9.3/14.9.4 element-level Alt and
     ActualText over content that spans a page break. A PDF 2.0 tagged file of two pages: Document > [P (page 1 MCID 0,
@@ -2686,6 +2736,196 @@ def gen_measure_viewport() -> bytes:
         (7, stream(b"/Type /XObject /Subtype /Form /BBox [60 388 372 412] /Resources << /Font << /F1 8 0 R >> >>", appearance)),
         (8, HELVETICA),
     ])
+
+
+def gen_article_threads() -> bytes:
+    """12.4.3 articles (Tables 162 and 163; issue #531): the catalog's Threads holds one thread (object 6) whose I dictionary
+    gives its title and author, and whose three beads are chained through N and V into a ring: beads 7 and 8 are the two columns
+    of page 1 (its B array, in drawing order), bead 9 the first column of page 2. Each page strokes the rectangles of its beads
+    and labels them in Helvetica."""
+    first = (b"0 0 0 RG 1 w 72 400 218 300 re S 322 400 218 300 re S"
+             b" BT /F1 12 Tf 80 680 Td (Man Bites Dog: column 1) Tj ET"
+             b" BT /F1 12 Tf 330 680 Td (column 2) Tj ET")
+    second = (b"0 0 0 RG 1 w 72 400 218 300 re S"
+              b" BT /F1 12 Tf 80 680 Td (column 3, continued from page 1) Tj ET")
+    return simple_file([
+        (1, catalog(b" /Threads [6 0 R]")),
+        (2, pages([3, 4])),
+        (3, page(contents=5, font=11, extra=b" /B [7 0 R 8 0 R]")),
+        (4, page(contents=10, font=11, extra=b" /B [9 0 R]")),
+        (5, stream(b"", first)),
+        (6, b"<< /Type /Thread /F 7 0 R /I << /Title (Man Bites Dog) /Author (Broadside) >> >>"),
+        (7, b"<< /Type /Bead /T 6 0 R /N 8 0 R /V 9 0 R /P 3 0 R /R [72 400 290 700] >>"),
+        (8, b"<< /Type /Bead /T 6 0 R /N 9 0 R /V 7 0 R /P 3 0 R /R [322 400 540 700] >>"),
+        (9, b"<< /Type /Bead /T 6 0 R /N 7 0 R /V 8 0 R /P 4 0 R /R [72 400 290 700] >>"),
+        (10, stream(b"", second)),
+        (11, HELVETICA),
+    ])
+
+
+def gen_page_thumbnail() -> bytes:
+    """12.3.4 thumbnail images (7.7.3.3 Table 31, Thumb; issue #531): the page's Thumb is an 8 x 10 DeviceRGB image XObject
+    (object 5, ASCIIHexDecode) that shows the page in miniature: white, with the page's red block in rows 2 to 4, columns 1 to 6.
+    The page itself fills a red rectangle near its top and labels it in Helvetica."""
+    content = b"0.8 0.1 0.1 rg 72 500 468 220 re f BT /F1 18 Tf 72 440 Td (A page with a thumbnail) Tj ET"
+    rows = []
+    for y in range(10):
+        for x in range(8):
+            rows.append(bytes([204, 26, 26]) if 2 <= y <= 4 and 1 <= x <= 6 else bytes([255, 255, 255]))
+    samples = b"".join(rows)
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /Thumb 5 0 R")),
+        (4, stream(b"", content)),
+        (5, stream(b"/Type /XObject /Subtype /Image /Width 8 /Height 10 /ColorSpace /DeviceRGB /BitsPerComponent 8"
+                   b" /Filter /ASCIIHexDecode", asciihex_encode(samples))),
+        (6, HELVETICA),
+    ])
+
+
+def gen_measure_geospatial() -> bytes:
+    """12.10 geospatial features (Tables 269 to 272; 12.9.1 Tables 265 and 266; issue #531), PDF 2.0. The page's VP holds one
+    viewport, BBox [72 144 540 648], named Map, whose Measure (object 5) has Subtype GEO: GCS is a geographic coordinate system
+    given by EPSG code 4326, DCS a projected one given by EPSG code 32610 and its WKT, PDU [/KM /SQKM /DEG], and GPTS and LPTS
+    register the four corners of the viewport (latitude and longitude against the unit square); Bounds is the full unit square.
+    The viewport's PtData (object 6) is a point cloud with columns LAT, LON and ALT and two rows. The content strokes the map's
+    frame and labels it in Helvetica."""
+    content = (b"0 0 0 RG 1 w 72 144 468 504 re S"
+               b" BT /F1 14 Tf 84 620 Td (MAP 47.5N to 47.7N, 122.5W to 122.2W) Tj ET")
+    wkt = (b'PROJCS["WGS 84 / UTM zone 10N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],'
+           b'PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],'
+           b'PARAMETER["central_meridian",-123],UNIT["metre",1]]')
+    measure = (b"<< /Type /Measure /Subtype /GEO /Bounds [0 0 0 1 1 1 1 0]"
+               b" /GCS << /Type /GEOGCS /EPSG 4326 >>"
+               b" /DCS << /Type /PROJCS /EPSG 32610 /WKT (" + wkt + b") >>"
+               b" /PDU [/KM /SQKM /DEG]"
+               b" /GPTS [47.5 -122.5 47.7 -122.5 47.7 -122.2 47.5 -122.2]"
+               b" /LPTS [0 0 0 1 1 1 1 0] >>")
+    id0 = file_id("measure-geospatial").hex().encode()
+    return simple_file([
+        (1, catalog()),
+        (2, pages()),
+        (3, page(contents=4, font=7,
+                 extra=b" /VP [<< /Type /Viewport /BBox [72 144 540 648] /Name (Map) /Measure 5 0 R /PtData 6 0 R >>]")),
+        (4, stream(b"", content)),
+        (5, measure),
+        (6, b"<< /Type /PtData /Subtype /Cloud /Names [/LAT /LON /ALT] /XPTS [[47.6 -122.33 56] [47.55 -122.3 120]] >>"),
+        (7, HELVETICA),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_page_piece_info() -> bytes:
+    """14.5 page-piece dictionaries (Tables 350 and 351; 7.7.2 Table 29 and 7.7.3.3 Table 31, PieceInfo; issue #531). The
+    catalog's PieceInfo (direct) holds one data dictionary, BRDS_Editor, with its LastModified date and a Private dictionary.
+    The page's PieceInfo (object 5) holds two: BRDS_Editor, whose Private is a dictionary with the page's guides, and
+    BRDS_Notes, which has only its LastModified date. The page has the LastModified entry Table 31 requires with PieceInfo."""
+    return simple_file([
+        (1, catalog(b" /PieceInfo << /BRDS_Editor << /LastModified (D:20240102030405Z)"
+                    b" /Private << /Layers 2 /Note (document data) >> >> >>")),
+        (2, pages()),
+        (3, page(contents=4, font=6, extra=b" /PieceInfo 5 0 R /LastModified (D:20240102030405Z)")),
+        (4, stream(b"", text_content(b"Page-piece data"))),
+        (5, b"<< /BRDS_Editor << /LastModified (D:20240102030405Z) /Private << /Guides [72 144] >> >>"
+            b" /BRDS_Notes << /LastModified (D:20231231235959Z) >> >>"),
+        (6, HELVETICA),
+    ])
+
+
+def gen_web_capture() -> bytes:
+    """14.10 Web Capture (Tables 386 to 395; 7.7.2 Table 29, SpiderInfo; 7.7.4 Table 32, URLS and IDS; 7.7.3.3 Table 31, ID
+    and PZ; issue #531). The catalog's SpiderInfo (object 5) has version 1.0 and one command (object 8: the initial URL, two
+    levels, the SameSite and SamePath flags, a request header and a settings dictionary). The URLS and IDS name trees map the
+    two source URLs and the two MD5 digital identifiers to a page set (object 9: the page, a title, a text identifier, and a
+    source whose AU is a URL alias dictionary with one chain of redirections, reached by an HTTP GET submission through the
+    command) and an image set (object 11: the 2 x 2 gray image the page draws, reference count 1, AU a plain URL string). The
+    page and the image carry the identifier of their content set (ID); the page's PZ is 1.25. The identifiers are made up from
+    the file's name, not digests of real sources."""
+    page_id = fixed_bytes("web-capture-page-set", 16).hex().upper().encode()
+    image_id = fixed_bytes("web-capture-image-set", 16).hex().upper().encode()
+    text_id = fixed_bytes("web-capture-text", 16).hex().upper().encode()
+    ids = sorted([(page_id, 9), (image_id, 11)], key=lambda item: bytes.fromhex(item[0].decode()))
+    content = (b"BT /F1 18 Tf 72 700 Td (Captured from the Web) Tj ET"
+               b" q 96 0 0 96 72 560 cm /Im1 Do Q")
+    return simple_file([
+        (1, catalog(b" /SpiderInfo 5 0 R /Names << /URLS 6 0 R /IDS 7 0 R >>")),
+        (2, pages()),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox " + LETTER + b" /Contents 4 0 R"
+            b" /Resources << /Font << /F1 12 0 R >> /XObject << /Im1 10 0 R >> >>"
+            b" /ID <" + page_id + b"> /PZ 1.25 >>"),
+        (4, stream(b"", content)),
+        (5, b"<< /V 1.0 /C [8 0 R] >>"),
+        (6, b"<< /Names [(http://www.example.com/index.html) 9 0 R (http://www.example.com/logo.gif) 11 0 R] >>"),
+        (7, b"<< /Names [<%s> %d 0 R <%s> %d 0 R] >>" % (ids[0][0], ids[0][1], ids[1][0], ids[1][1])),
+        (8, b"<< /URL (http://www.example.com/index.html) /L 2 /F 3 /H (Accept-Language: en\\015\\012)"
+            b" /S << /G << /PageWidth 612 >> /C << /BRDS:H2PDF:1.0:HTML << /Scale 0.8 >> >> >> >>"),
+        (9, b"<< /Type /SpiderContentSet /S /SPS /ID <" + page_id + b"> /O [3 0 R]"
+            b" /SI << /AU << /U (http://www.example.com/index.html)"
+            b" /C [[(http://example.com/) (http://www.example.com/)]] >>"
+            b" /TS (D:20240102030405Z) /E (D:20250102030405Z) /S 1 /C 8 0 R >>"
+            b" /CT (text/html) /TS (D:20240102030405Z) /T (Example home page) /TID <" + text_id + b"> >>"),
+        (10, stream(b"/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8"
+                    b" /Filter /ASCIIHexDecode /ID <" + image_id + b">", asciihex_encode(bytes([0, 170, 170, 0])))),
+        (11, b"<< /Type /SpiderContentSet /S /SIS /ID <" + image_id + b"> /O [10 0 R]"
+             b" /SI << /AU (http://www.example.com/logo.gif) /TS (D:20240102030405Z) >> /CT (image/gif) /R 1 >>"),
+        (12, HELVETICA),
+    ])
+
+
+def gen_document_parts() -> bytes:
+    """14.12 document parts (Tables 408 and 409; 7.7.2 Table 29, DPartRoot; 7.7.3.3 Table 31, DPart; issue #531), PDF 2.0.
+    Three pages in two records: the DPartRoot (object 9, RecordLevel 1, NodeNameList [/Job /Record]) refers to the root node
+    (object 10), whose DParts holds one array of the two leaves: object 11 with pages 1 and 2 (Start and End) and object 12 with
+    page 3 (Start only). Each node has document part metadata (DPM); every page's DPart refers to its leaf. Each page shows its
+    record in Helvetica."""
+    id0 = file_id("document-parts").hex().encode()
+    return simple_file([
+        (1, catalog(b" /DPartRoot 9 0 R")),
+        (2, pages([3, 4, 5])),
+        (3, page(contents=6, font=13, extra=b" /DPart 11 0 R")),
+        (4, page(contents=7, font=13, extra=b" /DPart 11 0 R")),
+        (5, page(contents=8, font=13, extra=b" /DPart 12 0 R")),
+        (6, stream(b"", text_content(b"Record 1, page 1"))),
+        (7, stream(b"", text_content(b"Record 1, page 2"))),
+        (8, stream(b"", text_content(b"Record 2, page 1"))),
+        (9, b"<< /Type /DPartRoot /DPartRootNode 10 0 R /RecordLevel 1 /NodeNameList [/Job /Record] >>"),
+        (10, b"<< /Type /DPart /Parent 9 0 R /DParts [[11 0 R 12 0 R]] /DPM << /JobName (Mailing) >> >>"),
+        (11, b"<< /Type /DPart /Parent 10 0 R /Start 3 0 R /End 4 0 R /DPM << /Recipient (Ada) /Copies 2 >> >>"),
+        (12, b"<< /Type /DPart /Parent 10 0 R /Start 5 0 R /DPM << /Recipient (Grace) /Copies 1 >> >>"),
+        (13, HELVETICA),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
+def gen_output_intent_profile_ref() -> bytes:
+    """14.11.5 output intents, the PDF 2.0 entries (Table 401: DestOutputProfileRef, MixingHints, SpectralData; Table 402;
+    issue #531). The catalog's one GTS_PDFX output intent names a registered condition and embeds no profile: its
+    DestOutputProfileRef gives the profile's MD5 CheckSum (made up from the file's name), ColorantTable, ICCVersion (4.2),
+    ProfileCS (CMYK), ProfileName and one URL file specification in URLs. MixingHints has Solidities and PrintingOrder for the
+    spot colourant Gold and no DotGain; SpectralData maps the colourant BroadsideOrange to a stream (object 5) holding a
+    minimal CxF/X-4 document with one SpotInkCharacterisation of that name. The page fills a DeviceCMYK square."""
+    checksum = fixed_bytes("output-intent-profile-ref", 16).hex().upper().encode()
+    cxf = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+           b'<cc:CxF xmlns:cc="http://colorexchangeformat.com/CxF3-core" xmlns:sic="http://colorexchangeformat.com/CxF3-SpotInkCharacterisation">\n'
+           b' <cc:Resources><cc:CustomResources>\n'
+           b'  <sic:SpotInkCharacterisation SpotInkName="BroadsideOrange"/>\n'
+           b' </cc:CustomResources></cc:Resources>\n'
+           b'</cc:CxF>\n')
+    intent = (b"<< /Type /OutputIntent /S /GTS_PDFX /OutputCondition (Offset printing on coated paper)"
+              b" /OutputConditionIdentifier (FOGRA39) /RegistryName (http://www.color.org)"
+              b" /DestOutputProfileRef << /CheckSum <" + checksum + b"> /ColorantTable [/Cyan /Magenta /Yellow /Black]"
+              b" /ICCVersion <04200000> /ProfileCS (CMYK) /ProfileName (Coated FOGRA39)"
+              b" /URLs [<< /Type /Filespec /FS /URL /F (http://www.example.com/profiles/coated-fogra39.icc) >>] >>"
+              b" /MixingHints << /Solidities << /Gold 0.8 /Default 0.5 >> /PrintingOrder [/Gold] >>"
+              b" /SpectralData << /BroadsideOrange 5 0 R >> >>")
+    id0 = file_id("output-intent-profile-ref").hex().encode()
+    return simple_file([
+        (1, catalog(b" /OutputIntents [6 0 R]")),
+        (2, pages()),
+        (3, page(contents=4)),
+        (4, stream(b"", b"0 0.5 1 0 k 72 600 120 120 re f")),
+        (5, stream(b"", cxf)),
+        (6, intent),
+    ], version="2.0", trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
 
 def gen_annotations_link() -> bytes:
@@ -4452,6 +4692,168 @@ def gen_layout_tagged() -> bytes:
     ], version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
 
 
+def gen_layout_tagged_attributes() -> bytes:
+    """14.8.3 and 14.8.4.1 block-level and inline-level elements by context, 14.8.4.8.3 the headers of a table cell found
+    from Scope and position, 14.8.5 standard attributes (format owners, Placement, TextDecorationType, ContinuedList and
+    ContinuedFrom), 14.9.3 an annotation's Contents as alternate description, and 14.9.6 pronunciation hints. A PDF 2.0
+    tagged page, Document > Sect > [H1; P holding a Link (MCID and OBJR; the annotation has Contents), a Figure with Alt, a
+    second Link with its own Alt (its annotation has Contents too) and a Span with Placement /Block; a Figure; L /ID (steps)
+    of two items, the second holding a nested L; P; L with ContinuedList true whose item holds a nested L with ContinuedList
+    true; L with ContinuedFrom (steps); a Table of four TR: TH Item /ID (item), TH Q1, TH Q2 / TH Alpha, TD, TD / TH Beta
+    with Scope /Row, TD, TD / TH Total with Headers [(item)], TD, TD; P with TextDecorationType /Underline and TextAlign
+    /Start owned by Layout, /Center owned by CSS-2 and /End owned by a namespace (O /NSO), holding a Span that holds an Em;
+    Div with class /Fmt (ClassMap: Layout TextAlign /End, CSS-2 TextAlign /Justify) and TextDecorationType /LineThrough,
+    holding a P; P with PhoneticAlphabet /x-sampa holding a Span with Phoneme]. The root has PronunciationLexicon."""
+    lines: list[bytes] = []
+    owners: list[dict] = []
+
+    def el(s: bytes, kids: list, extra: bytes = b"", ident: bytes | None = None) -> dict:
+        return {"s": s, "kids": kids, "extra": extra, "id": ident}
+
+    def mc(tag: bytes, text: str, x: float, y: float, size: int = 12) -> tuple:
+        mcid = len(lines)
+        lines.append(b"/%s <</MCID %d>> BDC BT /F1 %d Tf %.3f %d Td (%s) Tj ET EMC" % (tag, mcid, size, x, y, pdf_literal(text)))
+        return ("mc", mcid)
+
+    def image(x: float, y: float) -> tuple:
+        mcid = len(lines)
+        lines.append(b"/Figure <</MCID %d>> BDC q 12 0 0 12 %.3f %d cm /Im1 Do Q EMC" % (mcid, x, y))
+        return ("mc", mcid)
+
+    def run(y: int, parts: list[tuple[bytes | None, str]]) -> list[tuple]:
+        """One line of 12-point text at x = 72: each part is its own sequence, placed after the one before; a part with no
+        tag leaves a gap of that many points."""
+        x, items = 72.0, []
+        for tag, text in parts:
+            if tag is None:
+                x += float(text)
+                continue
+            items.append(mc(tag, text, x, y))
+            x += helvetica_width(text, 12)
+        return items
+
+    def item(y: int, label: str, body: str, more: list | None = None, x: float = 72) -> dict:
+        return el(b"LI", [el(b"Lbl", [mc(b"Lbl", label, x, y)]), el(b"LBody", [mc(b"LBody", body, x + 20, y)] + (more or []))])
+
+    def cell(s: bytes, text: str, column: int, y: int, extra: bytes = b"", ident: bytes | None = None) -> dict:
+        return el(s, [mc(s, text, 72 + 80 * column, y)], extra, ident)
+
+    first = run(696, [(b"P", "Read the "), (b"Link", "guide"), (b"P", " with "), (None, "14"), (b"P", " or the "), (b"Link", "site"),
+                      (b"P", ". "), (b"Span", "Callout")])
+    figure_x = 72 + helvetica_width("Read the guide with ", 12)
+    paragraph = el(b"P", [
+        first[0],
+        el(b"Link", [first[1], ("objr", 5)]),
+        first[2],
+        el(b"Figure", [image(figure_x, 694)], b"/Alt (A small square)"),
+        first[3],
+        el(b"Link", [first[4], ("objr", 11)], b"/Alt (The site)"),
+        first[5],
+        el(b"Span", [first[6]], b"/A << /O /Layout /Placement /Block >>"),
+    ])
+    styled = run(350, [(b"P", "Under"), (b"Span", "lined "), (b"Em", "twice")])
+    spoken = run(310, [(b"P", "Say "), (b"Span", "tomato")])
+    tree = el(b"Document", [el(b"Sect", [
+        el(b"H1", [mc(b"H1", "Plan", 72, 720, 18)]),
+        paragraph,
+        el(b"Figure", [image(72, 670)], b"/Alt (A square)"),
+        el(b"L", [
+            item(650, "1.", "One"),
+            item(634, "2.", "Two", [el(b"L", [item(618, "a.", "Sub", x=92)], b"/A << /O /List /ListNumbering /LowerAlpha >>")]),
+        ], b"/A << /O /List /ListNumbering /Decimal >>", b"steps"),
+        el(b"P", [mc(b"P", "Between", 72, 598)]),
+        el(b"L", [
+            item(578, "3.", "Three", [el(b"L", [item(562, "b.", "Sub two", x=92)],
+                                         b"/A << /O /List /ListNumbering /LowerAlpha /ContinuedList true >>")]),
+        ], b"/A << /O /List /ListNumbering /Decimal /ContinuedList true >>"),
+        el(b"L", [item(542, "3.", "Other three")], b"/A << /O /List /ListNumbering /Decimal /ContinuedFrom (steps) >>"),
+        el(b"Table", [
+            el(b"TR", [cell(b"TH", "Item", 0, 510, ident=b"item"), cell(b"TH", "Q1", 1, 510), cell(b"TH", "Q2", 2, 510)]),
+            el(b"TR", [cell(b"TH", "Alpha", 0, 494), cell(b"TD", "1", 1, 494), cell(b"TD", "2", 2, 494)]),
+            el(b"TR", [cell(b"TH", "Beta", 0, 478, b"/A << /O /Table /Scope /Row >>"), cell(b"TD", "3", 1, 478),
+                       cell(b"TD", "4", 2, 478)]),
+            el(b"TR", [cell(b"TH", "Total", 0, 462, b"/A << /O /Table /Headers [(item)] >>"), cell(b"TD", "4", 1, 462),
+                       cell(b"TD", "6", 2, 462)]),
+        ]),
+        el(b"P", [styled[0], el(b"Span", [styled[1], el(b"Em", [styled[2]])])],
+           b"/A [<< /O /Layout /TextDecorationType /Underline /TextAlign /Start >> << /O /CSS-2 /TextAlign /Center >> "
+           b"<< /O /NSO /NS 9 0 R /TextAlign /End >>]"),
+        el(b"Div", [el(b"P", [mc(b"P", "Not struck", 72, 330)])], b"/C /Fmt /A << /O /Layout /TextDecorationType /LineThrough >>"),
+        el(b"P", [spoken[0], el(b"Span", [spoken[1]], b"/Phoneme (t@\"meItoU)")], b"/PhoneticAlphabet /x-sampa"),
+    ])])
+
+    # Object numbers: elements from 20 on, depth first.
+    order: list[dict] = []
+
+    def number(node: dict) -> None:
+        node["num"] = 20 + len(order)
+        order.append(node)
+        for kid in node["kids"]:
+            if isinstance(kid, dict):
+                number(kid)
+
+    number(tree)
+    owner_of: dict[int, int] = {}
+    annotation_owner: dict[int, int] = {}
+    ids: dict[bytes, int] = {}
+    bodies: list[tuple[int, bytes]] = []
+
+    def emit(node: dict, parent: int) -> None:
+        kids = []
+        for kid in node["kids"]:
+            if isinstance(kid, dict):
+                kids.append(b"%d 0 R" % kid["num"])
+                emit(kid, node["num"])
+            elif kid[0] == "mc":
+                kids.append(b"%d" % kid[1])
+                owner_of[kid[1]] = node["num"]
+            else:
+                kids.append(b"<< /Type /OBJR /Obj %d 0 R >>" % kid[1])
+                annotation_owner[kid[1]] = node["num"]
+        if node["id"] is not None:
+            ids[node["id"]] = node["num"]
+        entries = [b"/Type /StructElem /S /" + node["s"], b"/P %d 0 R" % parent, b"/NS 7 0 R", b"/Pg 3 0 R"]
+        if node["id"] is not None:
+            entries.append(b"/ID (%s)" % node["id"])
+        if node["extra"]:
+            entries.append(node["extra"])
+        entries.append(b"/K [%s]" % b" ".join(kids))
+        bodies.append((node["num"], b"<< " + b" ".join(entries) + b" >>"))
+
+    emit(tree, 10)
+    parent_array = b" ".join(b"%d 0 R" % owner_of[m] for m in range(len(lines)))
+    id_names = b" ".join(b"(%s) %d 0 R" % (name, ids[name]) for name in sorted(ids))
+    lexicon = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+               b'<lexicon version="1.0" xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="x-sampa" xml:lang="en-US">\n'
+               b'<lexeme><grapheme>tomato</grapheme><phoneme>t@"meItoU</phoneme></lexeme>\n</lexicon>\n')
+    id0 = file_id("layout-tagged-attributes").hex().encode()
+    return simple_file([
+        (1, catalog(b" /MarkInfo << /Marked true >> /StructTreeRoot 10 0 R /Lang (en-US)")),
+        (2, pages()),
+        (3, page(contents=4, resources=False,
+                 extra=b" /Resources << /Font << /F1 6 0 R >> /XObject << /Im1 8 0 R >> >> /StructParents 0 /Tabs /S "
+                       b"/Annots [5 0 R 11 0 R]")),
+        (4, stream(b"", b"\n".join(lines))),
+        (5, b"<< /Type /Annot /Subtype /Link /Rect [%.3f 692 %.3f 708] /Border [0 0 0] /Contents (Open the user guide) "
+            b"/A << /S /URI /URI (https://example.com/guide) >> /StructParent 1 >>"
+            % (72 + helvetica_width("Read the ", 12), 72 + helvetica_width("Read the guide", 12))),
+        (6, HELVETICA),
+        (7, b"<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>"),
+        (8, stream(b"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\x80")),
+        (9, b"<< /Type /Namespace /NS (https://example.com/ns/export) >>"),
+        (10, b"<< /Type /StructTreeRoot /K [%d 0 R] /ParentTree << /Nums [0 [%s] 1 %d 0 R 2 %d 0 R] >> /ParentTreeNextKey 3 "
+             b"/IDTree << /Names [%s] >> /Namespaces [7 0 R 9 0 R] "
+             b"/ClassMap << /Fmt [<< /O /Layout /TextAlign /End >> << /O /CSS-2 /TextAlign /Justify >>] >> "
+             b"/PronunciationLexicon [12 0 R] >>"
+             % (tree["num"], parent_array, annotation_owner[5], annotation_owner[11], id_names)),
+        (11, b"<< /Type /Annot /Subtype /Link /Rect [%.3f 692 %.3f 708] /Border [0 0 0] /Contents (Not the description) "
+             b"/A << /S /URI /URI (https://example.com/) >> /StructParent 2 >>"
+             % (86 + helvetica_width("Read the guide with  or the ", 12), 86 + helvetica_width("Read the guide with  or the site", 12))),
+        (12, b"<< /Type /Filespec /F (lexicon.pls) /UF (lexicon.pls) /EF << /F 13 0 R >> /AFRelationship /Supplement >>"),
+        (13, stream(b"/Type /EmbeddedFile /Subtype /application#2Fpls+xml", lexicon)),
+    ] + sorted(bodies), version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (id0, id0))
+
+
 TWO_COLUMN_PARAGRAPHS = [
     # (column x, first baseline, first-line indent, lines); the left column's paragraphs follow each other, the right
     # column's second paragraph is set off by extra space instead of an indent.
@@ -6001,6 +6403,77 @@ def gen_output_intent_cmyk() -> bytes:
         (7, stream(b"/N 4", profiles["catalog"])),
         (8, stream(b"/N 4", profiles["page"])),
     ], version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (identifier, identifier))
+
+
+PDFX_INFO = (b"<< /Title (Broadside PDF/X) /Producer (Broadside corpus) /CreationDate (D:20261201120000Z) "
+             b"/ModDate (D:20261201120000Z) /Trapped /False /GTS_PDFXVersion (%s) >>")
+"""The document information dictionary of the PDF/X corpus files: a title, both dates, Trapped False and GTS_PDFXVersion."""
+
+PDFX_INTENT = (b"<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (Custom) /OutputCondition (Broadside made-up press) "
+               b"/RegistryName (http://www.color.org) /Info (Broadside made-up press) /DestOutputProfile %d 0 R >>")
+"""The GTS_PDFX output intent of the PDF/X corpus files (14.11.5, Table 401), over the made-up CMYK press profile."""
+
+PDFX_TRIM = b" /TrimBox [36 36 576 756] /BleedBox [27 27 585 765]"
+"""The finished size of the PDF/X corpus pages, half an inch in from the Letter media box, with an eighth of an inch of bleed."""
+
+
+def gen_pdfx_cmyk_trimbox() -> bytes:
+    """A PDF/X-1a:2003 file (ISO 15930-4, not in Specs/; Ghent Workgroup descriptions): PDF 1.4, a GTS_PDFX output intent (14.11.5,
+    Table 401) whose DestOutputProfile is the made-up v2.1 prtr CMYK press of output-intent-cmyk.pdf, TrimBox inside BleedBox inside
+    MediaBox (14.11.2), DeviceCMYK and a Separation over DeviceCMYK only, no transparency, no fonts, and the document information
+    dictionary's Title, CreationDate, ModDate, Trapped /False and GTS_PDFXVersion (PDF/X-1a:2003). A bleed-through cyan square
+    reaches the BleedBox at the bottom left."""
+    content = (b"1 0 0 0 k 27 27 120 120 re f\n0.2 0.4 0.6 0.1 k 200 500 200 200 re f\n"
+               b"/CS0 cs 0.8 scn 200 250 200 200 re f\n")
+    separation = b"[/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 0.9 0.1] /N 1 >>]"
+    resources = b" /Resources << /ColorSpace << /CS0 " + separation + b" >> >>"
+    return simple_file([
+        (1, catalog(b" /OutputIntents [5 0 R]")),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=resources + PDFX_TRIM)),
+        (4, stream(b"", content)),
+        (5, PDFX_INTENT % 6),
+        (6, stream(b"/N 4", output_intent_profiles()["catalog"])),
+        (7, PDFX_INFO % b"PDF/X-1a:2003"),
+    ], version="1.4", binary=True, trailer_extra=b" /Info 7 0 R")
+
+
+XMP_PDFX4 = (b'<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+             b'<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+             b' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+             b'  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"'
+             b' xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:pdfxid="http://www.npes.org/pdfx/ns/id/"'
+             b' xmp:CreateDate="2026-12-01T12:00:00Z" xmp:ModifyDate="2026-12-01T12:00:00Z" pdf:Producer="Broadside corpus"'
+             b' pdf:Trapped="False" pdfxid:GTS_PDFXVersion="PDF/X-4">\n'
+             b'   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Broadside PDF/X</rdf:li></rdf:Alt></dc:title>\n'
+             b'  </rdf:Description>\n'
+             b' </rdf:RDF>\n'
+             b'</x:xmpmeta>\n'
+             b'<?xpacket end="w"?>')
+"""The XMP packet of pdfx-rgb-transparency.pdf: the title, both dates, pdf:Trapped False and pdfxid:GTS_PDFXVersion PDF/X-4."""
+
+
+def gen_pdfx_rgb_transparency() -> bytes:
+    """A PDF/X-4 file (ISO 15930-7, not in Specs/; Ghent Workgroup descriptions): PDF 1.6, the GTS_PDFX output intent of
+    pdfx-cmyk-trimbox.pdf, TrimBox and BleedBox, an XMP packet (14.3.2) with pdfxid:GTS_PDFXVersion PDF/X-4, and ICC-based RGB
+    colour (8.6.5.5, the v2.1 mntr RGB profile of icc_rgb_profile()) painted at constant alpha 0.5 (ExtGState ca, 11.6.4.4) inside a
+    page transparency group (11.6.6) with a DeviceCMYK square beneath. Conformant to PDF/X-4; PDF/X-1a forbids its ICC colour, its
+    transparency and its version."""
+    content = (b"0 1 1 0 k 150 400 250 250 re f\n"
+               b"/GS0 gs /CS0 cs 0.1 0.3 0.9 scn 250 300 250 250 re f\n")
+    resources = (b" /Resources << /ColorSpace << /CS0 [/ICCBased 6 0 R] >> /ExtGState << /GS0 << /Type /ExtGState /ca 0.5 >> >> >>"
+                 b" /Group << /Type /Group /S /Transparency /CS /DeviceCMYK >>")
+    return simple_file([
+        (1, catalog(b" /OutputIntents [5 0 R] /Metadata 9 0 R")),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=resources + PDFX_TRIM)),
+        (4, stream(b"", content)),
+        (5, PDFX_INTENT % 7),
+        (6, stream(b"/N 3", icc_rgb_profile())),
+        (7, stream(b"/N 4", output_intent_profiles()["catalog"])),
+        (8, PDFX_INFO % b"PDF/X-4"),
+        (9, stream(b"/Type /Metadata /Subtype /XML", XMP_PDFX4)),
+    ], version="1.6", binary=True, trailer_extra=b" /Info 8 0 R")
 
 
 RENDERING_INTENT_PROFILE: list[bytes] = []
@@ -8872,6 +9345,7 @@ FILES = {
     "text-cid-identity-v.pdf": gen_text_cid_identity_v,
     "text-lines-rotated.pdf": gen_text_lines_rotated,
     "text-tagged-replacements.pdf": gen_text_tagged_replacements,
+    "text-tagged-sequences.pdf": gen_text_tagged_sequences,
     "text-tagged-spanning.pdf": gen_text_tagged_spanning,
     "text-tagged-spanning-image.pdf": gen_text_tagged_spanning_image,
     "text-cid-embedded-cmap.pdf": gen_text_cid_embedded_cmap,
@@ -8943,6 +9417,7 @@ FILES = {
     "name-tree-broken.pdf": gen_name_tree_broken,
     "tagged-structure.pdf": gen_tagged_structure,
     "layout-tagged.pdf": gen_layout_tagged,
+    "layout-tagged-attributes.pdf": gen_layout_tagged_attributes,
     "layout-two-column-tagged.pdf": gen_layout_two_column_tagged,
     "layout-two-column-untagged.pdf": gen_layout_two_column_untagged,
     "layout-three-column.pdf": gen_layout_three_column,
@@ -8989,6 +9464,8 @@ FILES = {
     "icc-rgb-matrix.pdf": gen_icc_rgb_matrix,
     "icc-lut.pdf": gen_icc_lut,
     "output-intent-cmyk.pdf": gen_output_intent_cmyk,
+    "pdfx-cmyk-trimbox.pdf": gen_pdfx_cmyk_trimbox,
+    "pdfx-rgb-transparency.pdf": gen_pdfx_rgb_transparency,
     "rendering-intents.pdf": gen_rendering_intents,
     "form-xobject-nested.pdf": gen_form_xobject_nested,
     "extgstate-params.pdf": gen_extgstate_params,
@@ -9066,6 +9543,13 @@ FILES = {
     "text-replace.pdf": gen_text_replace,
     "pdfa4e-3d.pdf": gen_pdfa4e_3d,
     "measure-viewport.pdf": gen_measure_viewport,
+    "article-threads.pdf": gen_article_threads,
+    "page-thumbnail.pdf": gen_page_thumbnail,
+    "measure-geospatial.pdf": gen_measure_geospatial,
+    "page-piece-info.pdf": gen_page_piece_info,
+    "web-capture.pdf": gen_web_capture,
+    "document-parts.pdf": gen_document_parts,
+    "output-intent-profile-ref.pdf": gen_output_intent_profile_ref,
 }
 
 

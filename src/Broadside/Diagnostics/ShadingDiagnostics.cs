@@ -126,6 +126,11 @@ public static class ShadingDiagnostics
     public static DiagnosticCode ContentNestingTooDeep { get; } = new(nameof(ContentNestingTooDeep), DiagnosticArea.Shading, DiagnosticSeverity.Warning, "ISO 32000-2 §8.7.4.2, §8.7.3",
         "Form XObjects, patterns, Type 3 glyphs or soft masks nest deeper than the limit; the innermost one is not run.");
 
+    /// <summary>Gets the <c>TilingPatternLimitExceeded</c> code.</summary>
+    /// <remarks>ISO 32000-2 §8.7.3.1</remarks>
+    public static DiagnosticCode TilingPatternLimitExceeded { get; } = new(nameof(TilingPatternLimitExceeded), DiagnosticArea.Shading, DiagnosticSeverity.Warning, "ISO 32000-2 §8.7.3.1",
+        "A paint with a tiling pattern would visit more than 2^22 tiles, or render more than 2^26 pixels of its cell, at the rendering resolution; the paint draws nothing.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -153,5 +158,6 @@ public static class ShadingDiagnostics
         ContentShadingMissing,
         ContentPatternRecursion,
         ContentNestingTooDeep,
+        TilingPatternLimitExceeded,
     ];
 }

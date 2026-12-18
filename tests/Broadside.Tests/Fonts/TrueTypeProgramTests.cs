@@ -256,8 +256,10 @@ public sealed class TrueTypeProgramTests
 
         Assert.Equal("M 0,0 L 0,100 L 100,100 L 100,0 Z", OutlineText.Of(program, 1));
         Assert.Equal("M 10,20 L 10,40 L 30,40 L 30,20 Z", OutlineText.Of(program, 2));
+        Assert.Equal(new GlyphMetrics(500, 10), program.GetMetrics(2));
         Diagnostic diagnostic = Assert.Single(context.Diagnostics);
         Assert.Equal(("FontTableInvalid", DiagnosticSeverity.Warning), (diagnostic.Code, diagnostic.Severity));
+        Assert.Contains("\"hmtx\"", diagnostic.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -282,6 +284,49 @@ public sealed class TrueTypeProgramTests
         Diagnostic diagnostic = Assert.Single(context.Diagnostics);
         Assert.Equal("FontTableInvalid", diagnostic.Code);
         Assert.DoesNotContain("glyf", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void An_intact_hmtx_past_the_limits_of_hhea_is_read_where_the_directory_says(int advanceWidthMax)
+    {
+        // Issue #1000: a subset font whose "hhea" maximum was not filled in (or is out of date), with one advance of 256 for every
+        // glyph. Read one byte late, "hmtx" starts with an advance of 0, within the maximum, and the bearings are 2816, 2560, 3840.
+        // No other table is out of place, so the stated offset stands.
+        var context = new FontProgramContext();
+        FontProgram program = Parse(SharedAdvance(advanceWidthMax), context);
+
+        Assert.Equal(
+            [new GlyphMetrics(256, 0), new GlyphMetrics(256, 11), new GlyphMetrics(256, 10), new GlyphMetrics(256, 15)],
+            Enumerable.Range(0, 4).Select(program.GetMetrics));
+        Assert.Equal("M 11,0 L 11,200 L 240,200 L 240,0 Z", OutlineText.Of(program, 1));
+        Assert.Empty(context.Diagnostics);
+    }
+
+    [Fact]
+    public void An_hmtx_before_a_lost_byte_stays_in_place_when_hhea_states_no_maximum_advance()
+    {
+        // The byte lost is the padding after "hmtx": "loca", "maxp", "name" and "post" start one byte early, "hmtx" does not. The byte
+        // before "hmtx" is 0, so one byte early it reads as an advance of 0, the stated maximum, which is no evidence.
+        TrueTypeBuilder builder = SharedAdvance(0);
+        builder.Metrics = [(96, 0), (96, 11), (96, 10), (96, 15)];
+        builder.Overrides["hhez"] = [0, 0, 0, 0];
+        byte[] good = builder.Build();
+        int hmtx = TableOffset(good, "hmtx");
+        Assert.Equal(0, good[hmtx - 1]);
+        int lost = hmtx + TableLength(good, "hmtx");
+        Assert.True(lost < TableOffset(good, "loca"));
+        byte[] font = [.. good[..lost], .. good[(lost + 1)..], 0];
+        var context = new FontProgramContext();
+        FontProgram program = Parse(font, context);
+
+        Assert.Equal(
+            [new GlyphMetrics(96, 0), new GlyphMetrics(96, 11), new GlyphMetrics(96, 10), new GlyphMetrics(96, 15)],
+            Enumerable.Range(0, 4).Select(program.GetMetrics));
+        string message = Assert.Single(context.Diagnostics).Message;
+        Assert.Contains("\"loca\"", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"hmtx\"", message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -449,6 +494,15 @@ public sealed class TrueTypeProgramTests
             return segments;
         }
     }
+
+    /// <summary>Four glyphs that share one "hmtx" advance of 256, each bearing its glyph's left edge, under a given "hhea" maximum.</summary>
+    private static TrueTypeBuilder SharedAdvance(int advanceWidthMax) => new()
+    {
+        Glyphs = { None, TrueTypeBuilder.Rectangle(11, 0, 240, 200), TrueTypeBuilder.Rectangle(10, 0, 240, 200), TrueTypeBuilder.Rectangle(15, 0, 240, 200) },
+        Metrics = [(256, 0), (256, 11), (256, 10), (256, 15)],
+        HorizontalMetricCount = 1,
+        AdvanceWidthMax = advanceWidthMax,
+    };
 
     private static FontProgram Parse(TrueTypeBuilder builder, FontProgramContext? context = null) => Parse(builder.Build(), context);
 

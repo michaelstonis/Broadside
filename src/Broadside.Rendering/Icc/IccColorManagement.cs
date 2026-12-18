@@ -50,6 +50,9 @@ public sealed class IccColorManagement : IColorManagement
 
     private readonly ConcurrentDictionary<ProfileKey, ProfileEntry> _profiles = new();
 
+    /// <summary>Gets the number of profiles the cache holds, at most <see cref="CacheCapacity"/>.</summary>
+    internal int CachedProfileCount => _profiles.Count;
+
     /// <summary>Initializes a new instance of the <see cref="IccColorManagement"/> class.</summary>
     /// <param name="fallback">The colour management for everything the engine does not convert; <see cref="ManagedColorManagement.Default"/> when <see langword="null"/>.</param>
     public IccColorManagement(IColorManagement? fallback = null)
@@ -194,7 +197,7 @@ public sealed class IccColorManagement : IColorManagement
         _ => PdfColorSpaceFamily.DeviceRgb,
     };
 
-    /// <summary>The output intent's profile as a CMYK destination for the intent, when it is one with BToA tags.</summary>
+    /// <summary>The output intent's profile as a CMYK destination for the intent, when it is one with BToD or BToA tags.</summary>
     private IccProfile? OutputProfile(PdfIccBasedColorSpace output, RenderingIntent intent)
     {
         if (output.ProfileHeader!.DataColorSpace != "CMYK")
@@ -203,7 +206,7 @@ public sealed class IccColorManagement : IColorManagement
         }
 
         ProfileEntry entry = Find(output.GetProfileData().Span);
-        return entry.Profile is { } profile && profile.SelectBToA(intent) is not null ? profile : null;
+        return entry.Profile is { } profile && profile.HasDeviceTable(intent) ? profile : null;
     }
 
     private ProfileEntry Find(ReadOnlySpan<byte> data)

@@ -32,13 +32,14 @@ render diagnostics on well-formed files (files, total):
   FontDescriptorInvalid: 6, 6
   FontEncodingInvalid: 8, 8
   FontProgramInvalid: 3, 3
-  FontTableInvalid: 19, 19
+  FontTableInvalid: 2, 2
   FontType1CharStringsMissing: 1, 1
   FontType1Length1Repaired: 1, 1
   FunctionEvaluationRepaired: 7, 7
   FunctionProgramStackInvalid: 7, 7
   IccComponentCountMismatch: 1, 1
   ImageComponentMismatch: 3, 3
+  TilingPatternLimitExceeded: 2, 2
   ToUnicodeCodeLengthMismatch: 1, 1
   ToUnicodeDestinationInvalid: 1, 1
   Type0IdentityNotEmbedded: 2, 2

@@ -144,14 +144,16 @@ public sealed class CompositingTests
     public void Extgstate_params_pdf_applies_its_alphas_and_blend_modes()
     {
         // GS1: BM Multiply, CA 0.5, ca 0.25 and a luminosity soft mask of 0.5 gray over the whole rectangle (#115); the
-        // rectangle 0..20 is black multiplied at 0.25 × 0.5: 0.875 × 255, as poppler gives. Then GS2's blend mode Screen: a black stroke
-        // screened over white leaves white.
+        // rectangle 0..20 is black multiplied at 0.25 × 0.5: 0.875 × 255, as poppler gives. Then GS2's blend mode Screen with GS1's CA
+        // 0.5 still in force: the page has no Group, so its content is an isolated group (§11.4.7) and the black stroke, the first
+        // object there, has nothing to screen with (§11.3.6); it composites onto the white page at 0.5. (Screened with the page's
+        // white, as poppler does, it would leave white.)
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("extgstate-params.pdf"));
         using var rasterizer = new SoftwareRasterizer();
         using Bitmap bitmap = rasterizer.Render(document.Pages[0]);
 
         AssertNear(new Rgba(223, 223, 223, 255), bitmap.At(10, 781));
-        Assert.Equal(White, bitmap.At(20, 766));
+        AssertNear(new Rgba(128, 128, 128, 255), bitmap.At(20, 766));
     }
 
     [Fact]

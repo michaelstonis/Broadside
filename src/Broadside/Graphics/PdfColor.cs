@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Broadside.Objects;
 
 namespace Broadside.Graphics;
@@ -47,7 +47,7 @@ public readonly struct PdfColor : IEquatable<PdfColor>
         }
 
         _colorSpace = colorSpace;
-        components.CopyTo(_components);
+        components.CopyTo(MemoryMarshal.CreateSpan(ref _components.First, MaxComponents));
         ComponentCount = components.Length;
         PatternMatrix = Matrix.Identity;
     }
@@ -134,7 +134,7 @@ public readonly struct PdfColor : IEquatable<PdfColor>
 
     /// <summary>Gets the component values.</summary>
     [UnscopedRef]
-    public ReadOnlySpan<float> Components => ((ReadOnlySpan<float>)_components)[..ComponentCount];
+    public ReadOnlySpan<float> Components => MemoryMarshal.CreateReadOnlySpan(in _components.First, ComponentCount);
 
     /// <summary>Gets the name of the pattern in the <c>Pattern</c> subdictionary of the resources, for a Pattern colour.</summary>
     /// <remarks>ISO 32000-2 §8.6.8 (<c>scn</c>): <see langword="null"/> for other colours and for the initial Pattern colour.</remarks>
@@ -161,7 +161,7 @@ public readonly struct PdfColor : IEquatable<PdfColor>
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, ComponentCount);
-            return _components[index];
+            return Components[index];
         }
     }
 
@@ -203,9 +203,15 @@ public readonly struct PdfColor : IEquatable<PdfColor>
     }
 
     /// <summary>Storage for up to 32 components, so a colour is a value with no heap object behind it.</summary>
-    [InlineArray(MaxComponents)]
+    /// <remarks>
+    /// A struct of an explicit size whose first field is the first component, as a fixed-size buffer is laid out, and not an
+    /// <c>[InlineArray]</c>: code that Mono compiles ahead of time for WebAssembly returns a struct that holds an inline array wrongly
+    /// from a generic interface method of a generic type (<c>IReadOnlyList&lt;PdfColor&gt;</c> on an array or a list), so a color
+    /// read from a palette or a gradient's stops came back with no components (issue #902).
+    /// </remarks>
+    [StructLayout(LayoutKind.Sequential, Size = MaxComponents * sizeof(float))]
     private struct ComponentBuffer
     {
-        private float _element;
+        public float First;
     }
 }

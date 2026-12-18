@@ -142,9 +142,11 @@ internal static unsafe class WicCodec
             long lumaBytes = (long)luma.Stride * luma.Height;
             long chromaBytes = (long)chroma.Stride * chroma.Height;
             DecodedImageBuilder image = request.CreateImage(reduction);
-            byte[] planes = ArrayPool<byte>.Shared.Rent(checked((int)(lumaBytes + (2 * chromaBytes) + (3L * image.Geometry.Width))));
+            byte[]? planes = null;
             try
             {
+                // Rented in the try: a size that overflows throws, and the image is disposed with it (security review P6).
+                planes = ArrayPool<byte>.Shared.Rent(checked((int)(lumaBytes + (2 * chromaBytes) + (3L * image.Geometry.Width))));
                 fixed (byte* buffer = planes)
                 {
                     WICBitmapPlane* destination = stackalloc WICBitmapPlane[3];
@@ -178,7 +180,10 @@ internal static unsafe class WicCodec
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(planes);
+                if (planes is not null)
+                {
+                    ArrayPool<byte>.Shared.Return(planes);
+                }
             }
         }
         finally
@@ -219,9 +224,10 @@ internal static unsafe class WicCodec
             }
 
             var source = new WicSamples.Plane((int)width, (int)height, checked((int)width * request.Components));
-            long bytes = (long)source.Stride * source.Height;
+            // Checked before the image is made: a size that overflows throws with nothing to dispose (security review P6).
+            int bytes = checked((int)((long)source.Stride * source.Height));
             DecodedImageBuilder image = request.CreateImage(reduction);
-            byte[] pixels = ArrayPool<byte>.Shared.Rent(checked((int)bytes));
+            byte[] pixels = ArrayPool<byte>.Shared.Rent(bytes);
             try
             {
                 fixed (byte* buffer = pixels)
@@ -229,7 +235,7 @@ internal static unsafe class WicCodec
                     transform->CopyPixels(null, width, height, &format, WICBitmapTransformOptions.WICBitmapTransformRotate0, (uint)source.Stride, (uint)bytes, buffer);
                 }
 
-                if (!WicSamples.CopyPixels(image, pixels.AsSpan(0, (int)bytes), source))
+                if (!WicSamples.CopyPixels(image, pixels.AsSpan(0, bytes), source))
                 {
                     reason = $"WIC's {width} x {height} pixels do not fit a {image.Geometry.Width} x {image.Geometry.Height} image";
                     image.Dispose();

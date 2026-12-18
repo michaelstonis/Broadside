@@ -19,4 +19,4 @@ The guides walk through each part of the library with code you can copy. Every s
 | [Signatures](signatures.md) | Signing, timestamps, long-term validation, external, remote and deferred signers, validation, EU trusted lists and removing signatures. | Written |
 | [Accessibility and conformance](accessibility-and-conformance.md) | Automatic tagging, PDF/UA and PDF/A, validating either without saving, and e-invoices. | Written |
 | [Viewers](viewers.md) | The viewer controls for Blazor, .NET MAUI, Avalonia, Uno Platform, WinUI 3, WPF and Windows Forms, and their toolbar, panels, tools and modes. | Written |
-| [Migration](migration.md) | Moving from PdfSharp, iText and PdfPig. | After v1 |
+| [Migration](migration.md) | Moving from PDFsharp, iText and PdfPig: task-by-task mappings, differences in concepts, and what Broadside does not do. | Written |

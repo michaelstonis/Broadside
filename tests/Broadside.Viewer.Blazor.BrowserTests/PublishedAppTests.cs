@@ -24,10 +24,11 @@ public sealed class PublishedAppTests
     /// together, for which the owner raised the budget to 43 MiB, then 44,977,128 B on main at v1.1.0-rc.1 and 45,926,466 B
     /// (43.8 MiB) once the demo showed the 1.1 viewer features with seven of the viewer's translations (about 340 KB of satellite
     /// assemblies, plus the resource reader), then 49,807,434 B (47.5 MiB) for the Labs panel of 1.1 library features (#901) on its own and about
-    /// 48.5 MiB with both, for which the owner raised the budget to 49 MiB; documents excluded): the AOT-compiled
+    /// 48.5 MiB with both, for which the owner raised the budget to 49 MiB, then 51,700,359 B (49.3 MiB) with the features of the
+    /// post-rc.2 backlog's first integration batch, for which the owner raised it to 50 MiB; documents excluded): the AOT-compiled
     /// runtime module is two thirds of it.
     /// </summary>
-    public const long UncompressedBudget = 49 * 1024 * 1024;
+    public const long UncompressedBudget = 50 * 1024 * 1024;
 
     /// <summary>
     /// The most files the site may have (a static host and a phone fetch each one): #221's 80, plus the demo's allowance (#338) of 10

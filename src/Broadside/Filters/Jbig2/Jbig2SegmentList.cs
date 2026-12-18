@@ -52,29 +52,38 @@ internal sealed class Jbig2SegmentList : IDisposable
     public static Jbig2SegmentList Parse(ReadOnlySpan<byte> data, Jbig2Reporter reporter, string source)
     {
         var list = new Jbig2SegmentList();
-        int position = 0;
-        bool sequential = true;
-        if (data.StartsWith(FileHeaderId))
+        try
         {
-            byte flags = data.Length > 8 ? data[8] : (byte)1;
-            sequential = (flags & 1) != 0;
-            position = Math.Min(data.Length, 9 + ((flags & 2) == 0 ? 4 : 0));
-            reporter.Report(
-                Jbig2Diagnostics.Jbig2FileHeaderPresent,
-                DiagnosticSeverity.Warning,
-                $"The JBIG2 {source} stream starts with a JBIG2 file header (ITU-T T.88 D.4), which ISO 32000-2 §7.4.7 does not allow; it is skipped{(sequential ? string.Empty : " and the segments are read in the random-access organisation it announces")}.");
-        }
+            int position = 0;
+            bool sequential = true;
+            if (data.StartsWith(FileHeaderId))
+            {
+                byte flags = data.Length > 8 ? data[8] : (byte)1;
+                sequential = (flags & 1) != 0;
+                position = Math.Min(data.Length, 9 + ((flags & 2) == 0 ? 4 : 0));
+                reporter.Report(
+                    Jbig2Diagnostics.Jbig2FileHeaderPresent,
+                    DiagnosticSeverity.Warning,
+                    $"The JBIG2 {source} stream starts with a JBIG2 file header (ITU-T T.88 D.4), which ISO 32000-2 §7.4.7 does not allow; it is skipped{(sequential ? string.Empty : " and the segments are read in the random-access organisation it announces")}.");
+            }
 
-        if (sequential)
-        {
-            list.ParseSequential(data, position, reporter, source);
-        }
-        else
-        {
-            list.ParseRandomAccess(data, position, reporter, source);
-        }
+            if (sequential)
+            {
+                list.ParseSequential(data, position, reporter, source);
+            }
+            else
+            {
+                list.ParseRandomAccess(data, position, reporter, source);
+            }
 
-        return list;
+            return list;
+        }
+        catch
+        {
+            // In strict mode a report throws: return the arrays rather than leave them to the collector (security review P6).
+            list.Dispose();
+            throw;
+        }
     }
 
     /// <summary>The segment numbers <paramref name="segment"/> refers to (§7.2.5).</summary>

@@ -39,6 +39,8 @@
     <Compile Include="../../tests/Broadside.TestSupport/CatalogueSamples.cs" Link="CatalogueSamples.cs" />
     <!-- The huge-vector-page tile set (docs/benchmarks/huge-vector-page.md), run with the huge-vector-page option. -->
     <Compile Include="../Broadside.HugeVectorPage/HugeVectorTiles.cs" Link="HugeVectorTiles.cs" />
+    <!-- The text- and image-heavy page tile run (docs/benchmarks/text-and-image-pages.md), run with the text-image-pages option. -->
+    <Compile Include="../Broadside.HugeVectorPage/PageTiles.cs" Link="PageTiles.cs" />
   </ItemGroup>
 
   <!-- No-op targets for a host that cannot build this project. The SDK, when imported below, replaces every one of them. -->

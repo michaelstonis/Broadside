@@ -1,12 +1,455 @@
 #nullable enable
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.get -> bool
+Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.set -> void
+Broadside.Forms.PdfTextField.SetRichValue(string! richText) -> void
+Broadside.PdfPage.GetAnnotationsInTabOrder() -> System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfAnnotation!>!
+Broadside.PdfPage.TabOrder.get -> Broadside.PdfTabOrder
+Broadside.PdfPage.TabOrder.set -> void
+Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Annotations = 4 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Column = 2 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Row = 1 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Structure = 3 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Unspecified = 0 -> Broadside.PdfTabOrder
+Broadside.PdfTabOrder.Widgets = 5 -> Broadside.PdfTabOrder
+static Broadside.Diagnostics.FormDiagnostics.RichTextInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.ColorDiagnostics.OverprintSpotLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.LinkAreaEmpty.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.TableHeaderNotRepeated.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ObjectSyntaxDiagnostics.StreamNotIndirect.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfPage.UsesTransparency() -> bool
+Broadside.PdfPage.UsesTransparency(Broadside.Content.ContentOptions! options) -> bool
+Broadside.Rendering.DisplayGroup.AlphaIsShape.get -> bool
+Broadside.Rendering.DisplayGroupKind.Text = 3 -> Broadside.Rendering.DisplayGroupKind
+Broadside.Rendering.IRenderingBackend.SetAlphaIsShape(bool alphaIsShape) -> void
+const Broadside.PdfDeclaration.StructureNamespaceInclusion = "https://pdfa.org/declarations#iso32005" -> string!
+Broadside.PdfDocument.ValidateTaggedPdf(Broadside.PdfTaggedPdfConformance? conformance = null) -> Broadside.PdfTaggedPdfValidation!
+Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfConformance.NamespaceInclusion = 1 -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfConformance.TaggedPdf = 0 -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfRuleViolation
+Broadside.PdfTaggedPdfRuleViolation.Clause.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Clause.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Message.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Message.init -> void
+Broadside.PdfTaggedPdfRuleViolation.PdfTaggedPdfRuleViolation() -> void
+Broadside.PdfTaggedPdfRuleViolation.PdfTaggedPdfRuleViolation(string! Rule, string! Message) -> void
+Broadside.PdfTaggedPdfRuleViolation.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfTaggedPdfRuleViolation.Reference.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Rule.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Rule.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Standard.get -> string!
+Broadside.PdfTaggedPdfRuleViolation.Standard.init -> void
+Broadside.PdfTaggedPdfValidation
+Broadside.PdfTaggedPdfValidation.Conformance.get -> Broadside.PdfTaggedPdfConformance
+Broadside.PdfTaggedPdfValidation.UsesOnlyPdf17Namespace.get -> bool
+Broadside.Layout.LayoutList.ContinuedFrom.get -> Broadside.Layout.LayoutList?
+Broadside.Layout.LayoutNode.Category.get -> Broadside.Structure.PdfStructureCategory
+Broadside.Layout.LayoutTableCell.EffectiveHeaders.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutTableCell!>!
+Broadside.Layout.LayoutTableCell.Scope.get -> string?
+Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Block = 2 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Document = 0 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Grouping = 1 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Inline = 3 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureCategory.Internal = 4 -> Broadside.Structure.PdfStructureCategory
+Broadside.Structure.PdfStructureElement.Category.get -> Broadside.Structure.PdfStructureCategory?
+Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Objects.CosName! format) -> Broadside.Objects.CosObject?
+Broadside.Structure.PdfStructureElement.GetAttributeValue(Broadside.Objects.CosName! owner, Broadside.Objects.CosName! name, Broadside.Structure.PdfStructureNamespace! format) -> Broadside.Objects.CosObject?
+Broadside.Text.TextGlyphFlags.Reversed = 64 -> Broadside.Text.TextGlyphFlags
+static Broadside.Diagnostics.PageDiagnostics.PageTabsInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.None = 0 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.Filter = 1 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.SubFilter = 2 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.Version = 4 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.Reasons = 8 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.LegalAttestation = 16 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.AddRevocationInfo = 32 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.DigestMethod = 64 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.LockDocument = 128 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueFlags.AppearanceFilter = 256 -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSeedValueLockDocument
+Broadside.Forms.PdfSeedValueLockDocument.Auto = 0 -> Broadside.Forms.PdfSeedValueLockDocument
+Broadside.Forms.PdfSeedValueLockDocument.Lock = 1 -> Broadside.Forms.PdfSeedValueLockDocument
+Broadside.Forms.PdfSeedValueLockDocument.DoNotLock = 2 -> Broadside.Forms.PdfSeedValueLockDocument
+Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.None = 0 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.Subject = 1 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.Issuer = 2 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.Oid = 4 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.SubjectDN = 8 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.KeyUsage = 32 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValueFlags.Url = 64 -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfSignatureSeedValue
+Broadside.Forms.PdfSignatureSeedValue.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.Forms.PdfSignatureSeedValue.RequiredConstraints.get -> Broadside.Forms.PdfSeedValueFlags
+Broadside.Forms.PdfSignatureSeedValue.Filter.get -> string?
+Broadside.Forms.PdfSignatureSeedValue.SubFilters.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfSignatureSeedValue.DigestMethods.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfSignatureSeedValue.Version.get -> int?
+Broadside.Forms.PdfSignatureSeedValue.Certificate.get -> Broadside.Forms.PdfCertificateSeedValue?
+Broadside.Forms.PdfSignatureSeedValue.Reasons.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfSignatureSeedValue.ModificationPermissions.get -> int?
+Broadside.Forms.PdfSignatureSeedValue.TimestampUrl.get -> System.Uri?
+Broadside.Forms.PdfSignatureSeedValue.TimestampRequired.get -> bool
+Broadside.Forms.PdfSignatureSeedValue.LegalAttestations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfSignatureSeedValue.AddRevocationInfo.get -> bool
+Broadside.Forms.PdfSignatureSeedValue.LockDocument.get -> Broadside.Forms.PdfSeedValueLockDocument
+Broadside.Forms.PdfSignatureSeedValue.AppearanceFilter.get -> string?
+Broadside.Forms.PdfCertificateSeedValue
+Broadside.Forms.PdfCertificateSeedValue.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.Forms.PdfCertificateSeedValue.RequiredConstraints.get -> Broadside.Forms.PdfCertificateSeedValueFlags
+Broadside.Forms.PdfCertificateSeedValue.Subjects.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Forms.PdfCertificateSeedValue.SubjectDistinguishedNames.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyDictionary<string!, string!>!>!
+Broadside.Forms.PdfCertificateSeedValue.KeyUsages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfCertificateSeedValue.Issuers.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Forms.PdfCertificateSeedValue.PolicyOids.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfCertificateSeedValue.Url.get -> System.Uri?
+Broadside.Forms.PdfCertificateSeedValue.AddressType.get -> string!
+Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyOid.get -> string?
+Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyHashValue.get -> System.ReadOnlyMemory<byte>?
+Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyHashAlgorithm.get -> string?
+Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyCommitmentTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.Forms.PdfSignatureField.Seed.get -> Broadside.Forms.PdfSignatureSeedValue?
+Broadside.Forms.PdfSignatureField.Signature.get -> Broadside.Signatures.PdfSignature?
+Broadside.Signatures.PdfSignature
+Broadside.Signatures.PdfSignature.Field.get -> Broadside.Forms.PdfSignatureField!
+Broadside.Signatures.PdfSignature.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.Signatures.PdfSignature.IsDocumentTimestamp.get -> bool
+Broadside.Signatures.PdfSignature.Filter.get -> string?
+Broadside.Signatures.PdfSignature.SubFilter.get -> string?
+Broadside.Signatures.PdfSignature.Name.get -> string?
+Broadside.Signatures.PdfSignature.SigningTime.get -> Broadside.PdfDate?
+Broadside.Signatures.PdfSignature.Location.get -> string?
+Broadside.Signatures.PdfSignature.Reason.get -> string?
+Broadside.Signatures.PdfSignature.ContactInfo.get -> string?
+Broadside.Signatures.PdfSignature.Changes.get -> Broadside.Signatures.PdfSignatureChanges?
+Broadside.Signatures.PdfSignature.Certificates.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Signatures.PdfSignature.BuildProperties.get -> Broadside.Objects.CosDictionary?
+Broadside.Signatures.PdfSignature.AuthenticationTime.get -> int?
+Broadside.Signatures.PdfSignature.AuthenticationType.get -> string?
+Broadside.Signatures.PdfSignature.References.get -> System.Collections.Generic.IReadOnlyList<Broadside.Signatures.PdfSignatureReference!>!
+Broadside.Signatures.PdfSignatureReference
+Broadside.Signatures.PdfSignatureReference.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.Signatures.PdfSignatureReference.TransformMethod.get -> string?
+Broadside.Signatures.PdfSignatureReference.TransformParameters.get -> Broadside.Objects.CosDictionary?
+Broadside.Signatures.PdfSignatureReference.Data.get -> Broadside.Objects.CosObject?
+Broadside.Signatures.PdfSignatureReference.DigestMethod.get -> string?
+Broadside.Signatures.PdfSignatureChanges
+Broadside.Signatures.PdfSignatureChanges.PdfSignatureChanges() -> void
+Broadside.Signatures.PdfSignatureChanges.PdfSignatureChanges(int PagesAltered, int FieldsAltered, int FieldsFilledIn) -> void
+Broadside.Signatures.PdfSignatureChanges.PagesAltered.get -> int
+Broadside.Signatures.PdfSignatureChanges.PagesAltered.init -> void
+Broadside.Signatures.PdfSignatureChanges.FieldsAltered.get -> int
+Broadside.Signatures.PdfSignatureChanges.FieldsAltered.init -> void
+Broadside.Signatures.PdfSignatureChanges.FieldsFilledIn.get -> int
+Broadside.Signatures.PdfSignatureChanges.FieldsFilledIn.init -> void
+Broadside.Signatures.PdfLegalAttestation
+Broadside.Signatures.PdfLegalAttestation.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.Signatures.PdfLegalAttestation.JavaScriptActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.LaunchActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.UriActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.MovieActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.SoundActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.HideAnnotationActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.GoToRemoteActions.get -> int?
+Broadside.Signatures.PdfLegalAttestation.AlternateImages.get -> int?
+Broadside.Signatures.PdfLegalAttestation.ExternalStreams.get -> int?
+Broadside.Signatures.PdfLegalAttestation.TrueTypeFonts.get -> int?
+Broadside.Signatures.PdfLegalAttestation.ExternalReferenceXObjects.get -> int?
+Broadside.Signatures.PdfLegalAttestation.ExternalOpiDictionaries.get -> int?
+Broadside.Signatures.PdfLegalAttestation.NonEmbeddedFonts.get -> int?
+Broadside.Signatures.PdfLegalAttestation.OverprintReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.HalftoneReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.TransferFunctionReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.UndercolorRemovalReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.BlackGenerationReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.FlatnessReferences.get -> int?
+Broadside.Signatures.PdfLegalAttestation.Annotations.get -> int?
+Broadside.Signatures.PdfLegalAttestation.OptionalContent.get -> bool?
+Broadside.Signatures.PdfLegalAttestation.Attestation.get -> string?
+Broadside.PdfDocument.LegalAttestation.get -> Broadside.Signatures.PdfLegalAttestation?
+Broadside.Signatures.PdfSignatureProblemKind.SigningCertificateAttributeMissing = 27 -> Broadside.Signatures.PdfSignatureProblemKind
+Broadside.Signatures.PdfSignatureProblemKind.SignaturePolicyNotEnforced = 28 -> Broadside.Signatures.PdfSignatureProblemKind
+Broadside.Signatures.PdfSignatureValidation.AttributeCertificates.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Signatures.PdfSignatureValidation.HasSignaturePolicy.get -> bool
+Broadside.Signatures.PdfSignatureValidation.SignaturePolicyOid.get -> string?
+Broadside.Signatures.PdfSignatureOptions.OcspResponses.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Signatures.PdfSignatureOptions.OcspResponses.set -> void
+Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+Broadside.Signatures.PdfSignatureOptions.CertificateRevocationLists.set -> void
+Broadside.Signatures.PdfSignatureOptions.WithRevocationInformation(System.Collections.Generic.IEnumerable<byte[]!>! ocspResponses, System.Collections.Generic.IEnumerable<byte[]!>! certificateRevocationLists) -> Broadside.Signatures.PdfSignatureOptions!
+static Broadside.Diagnostics.DocumentDiagnostics.ArticleThreadInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.ThumbnailInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.GeospatialMeasureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.PagePieceInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.WebCaptureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocumentDiagnostics.DocumentPartInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfArticleThread
+Broadside.PdfArticleThread.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfArticleThread.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfArticleThread.FirstBead.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleThread.Information.get -> Broadside.PdfDocumentInformation?
+Broadside.PdfArticleThread.Metadata.get -> Broadside.PdfMetadata?
+Broadside.PdfArticleThread.Beads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
+override Broadside.PdfArticleThread.ToString() -> string!
+Broadside.PdfArticleBead
+Broadside.PdfArticleBead.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfArticleBead.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfArticleBead.Thread.get -> Broadside.PdfArticleThread?
+Broadside.PdfArticleBead.Next.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleBead.Previous.get -> Broadside.PdfArticleBead?
+Broadside.PdfArticleBead.Page.get -> Broadside.PdfPage?
+Broadside.PdfArticleBead.Rectangle.get -> Broadside.PdfRectangle?
+Broadside.PdfDocument.ArticleThreads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleThread!>!
+Broadside.PdfPage.ArticleBeads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
+Broadside.PdfPage.Thumbnail.get -> Broadside.Images.PdfImage?
+Broadside.PdfFileSpecification.ThumbnailImage.get -> Broadside.Images.PdfImage?
+Broadside.PdfCollectionFolder.ThumbnailImage.get -> Broadside.Images.PdfImage?
+Broadside.PdfMeasure.Geospatial.get -> Broadside.PdfGeospatialMeasure?
+Broadside.PdfGeospatialMeasure
+Broadside.PdfGeospatialMeasure.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfGeospatialMeasure.Bounds.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.CoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
+Broadside.PdfGeospatialMeasure.DisplayCoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
+Broadside.PdfGeospatialMeasure.LinearDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.AreaDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.AngularDisplayUnit.get -> Broadside.Objects.CosName?
+Broadside.PdfGeospatialMeasure.GeographicPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.LocalPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
+Broadside.PdfGeospatialMeasure.ProjectionMatrix.get -> System.Collections.Generic.IReadOnlyList<double>?
+Broadside.PdfGeospatialCoordinateSystem
+Broadside.PdfGeospatialCoordinateSystem.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfGeospatialCoordinateSystem.IsProjected.get -> bool
+Broadside.PdfGeospatialCoordinateSystem.Epsg.get -> int?
+Broadside.PdfGeospatialCoordinateSystem.WellKnownText.get -> string?
+override Broadside.PdfGeospatialCoordinateSystem.ToString() -> string!
+Broadside.PdfPointData
+Broadside.PdfPointData.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPointData.Names.get -> System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosName!>!
+Broadside.PdfPointData.Points.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosObject!>!>!
+Broadside.PdfViewport.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Images.PdfImage.Measure.get -> Broadside.PdfMeasure?
+Broadside.Images.PdfImage.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Graphics.PdfFormXObject.Measure.get -> Broadside.PdfMeasure?
+Broadside.Graphics.PdfFormXObject.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
+Broadside.Graphics.PdfFormXObject.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfPagePiece
+Broadside.PdfPagePiece.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPagePiece.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfPagePiece.Entries.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPagePieceData!>!
+Broadside.PdfPagePiece.Find(string! name) -> Broadside.PdfPagePieceData?
+Broadside.PdfPagePieceData
+Broadside.PdfPagePieceData.Name.get -> Broadside.Objects.CosName!
+Broadside.PdfPagePieceData.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfPagePieceData.LastModified.get -> Broadside.PdfDate?
+Broadside.PdfPagePieceData.Private.get -> Broadside.Objects.CosObject?
+override Broadside.PdfPagePieceData.ToString() -> string!
+Broadside.PdfDocument.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfPage.PagePiece.get -> Broadside.PdfPagePiece?
+Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.Unknown = 0 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.PageSet = 1 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSetKind.ImageSet = 2 -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.None = 0 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.Get = 1 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSubmission.Post = 2 -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.None = 0 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.SameSite = 1 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.SamePath = 2 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommandFlags.Submit = 4 -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCapture
+Broadside.PdfWebCapture.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCapture.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCapture.Version.get -> double?
+Broadside.PdfWebCapture.Commands.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureCommand!>!
+Broadside.PdfWebCaptureCommand
+Broadside.PdfWebCaptureCommand.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureCommand.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCaptureCommand.Url.get -> string?
+Broadside.PdfWebCaptureCommand.Levels.get -> int
+Broadside.PdfWebCaptureCommand.Flags.get -> Broadside.PdfWebCaptureCommandFlags
+Broadside.PdfWebCaptureCommand.PostedData.get -> Broadside.Objects.CosObject?
+Broadside.PdfWebCaptureCommand.PostedContentType.get -> string!
+Broadside.PdfWebCaptureCommand.Headers.get -> string?
+Broadside.PdfWebCaptureCommand.Settings.get -> Broadside.Objects.CosDictionary?
+override Broadside.PdfWebCaptureCommand.ToString() -> string!
+Broadside.PdfWebCaptureContentSet
+Broadside.PdfWebCaptureContentSet.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureContentSet.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfWebCaptureContentSet.Kind.get -> Broadside.PdfWebCaptureContentSetKind
+Broadside.PdfWebCaptureContentSet.Id.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfWebCaptureContentSet.Objects.get -> System.Collections.Generic.IReadOnlyList<Broadside.Objects.CosObject!>!
+Broadside.PdfWebCaptureContentSet.Pages.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPage!>!
+Broadside.PdfWebCaptureContentSet.Images.get -> System.Collections.Generic.IReadOnlyList<Broadside.Images.PdfImage!>!
+Broadside.PdfWebCaptureContentSet.Sources.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureSource!>!
+Broadside.PdfWebCaptureContentSet.ContentType.get -> string?
+Broadside.PdfWebCaptureContentSet.Created.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureContentSet.Title.get -> string?
+Broadside.PdfWebCaptureContentSet.TextId.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfWebCaptureContentSet.ReferenceCounts.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfWebCaptureSource
+Broadside.PdfWebCaptureSource.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfWebCaptureSource.Url.get -> string?
+Broadside.PdfWebCaptureSource.UrlChains.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+Broadside.PdfWebCaptureSource.Timestamp.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureSource.Expiration.get -> Broadside.PdfDate?
+Broadside.PdfWebCaptureSource.Submission.get -> Broadside.PdfWebCaptureSubmission
+Broadside.PdfWebCaptureSource.Command.get -> Broadside.PdfWebCaptureCommand?
+Broadside.PdfDocument.WebCapture.get -> Broadside.PdfWebCapture?
+Broadside.PdfDocument.WebCaptureContentSets.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureContentSet!>!
+Broadside.PdfNameDictionary.Urls.get -> Broadside.PdfNameTree?
+Broadside.PdfNameDictionary.Ids.get -> Broadside.PdfNameTree?
+Broadside.PdfPage.WebCaptureId.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfPage.PreferredZoom.get -> double?
+Broadside.PdfDocumentPartRoot
+Broadside.PdfDocumentPartRoot.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfDocumentPartRoot.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfDocumentPartRoot.RootNode.get -> Broadside.PdfDocumentPart?
+Broadside.PdfDocumentPartRoot.RecordLevel.get -> int?
+Broadside.PdfDocumentPartRoot.NodeNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.PdfDocumentPart
+Broadside.PdfDocumentPart.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfDocumentPart.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfDocumentPart.Parent.get -> Broadside.PdfDocumentPart?
+Broadside.PdfDocumentPart.Children.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfDocumentPart!>!
+Broadside.PdfDocumentPart.StartPage.get -> Broadside.PdfPage?
+Broadside.PdfDocumentPart.EndPage.get -> Broadside.PdfPage?
+Broadside.PdfDocumentPart.Pages.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPage!>!
+Broadside.PdfDocumentPart.PartMetadata.get -> Broadside.Objects.CosDictionary?
+Broadside.PdfDocumentPart.AssociatedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
+Broadside.PdfDocumentPart.Metadata.get -> Broadside.PdfMetadata?
+Broadside.PdfDocument.DocumentParts.get -> Broadside.PdfDocumentPartRoot?
+Broadside.PdfPage.DocumentPart.get -> Broadside.PdfDocumentPart?
+Broadside.PdfOutputIntent.DestinationProfileReference.get -> Broadside.PdfOutputProfileReference?
+Broadside.PdfOutputIntent.MixingHints.get -> Broadside.Graphics.PdfDeviceNMixingHints?
+Broadside.PdfOutputIntent.SpectralData.get -> System.Collections.Generic.IReadOnlyDictionary<Broadside.Objects.CosName!, Broadside.Objects.CosStream!>!
+Broadside.PdfOutputProfileReference
+Broadside.PdfOutputProfileReference.Dictionary.get -> Broadside.Objects.CosDictionary!
+Broadside.PdfOutputProfileReference.CheckSum.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfOutputProfileReference.ColorantTable.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Broadside.PdfOutputProfileReference.IccVersion.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfOutputProfileReference.ProfileColorSpace.get -> string?
+Broadside.PdfOutputProfileReference.ProfileName.get -> string?
+Broadside.PdfOutputProfileReference.Urls.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
+Broadside.PdfDocument.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
+Broadside.PdfDocument.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
+Broadside.PdfPage.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
+Broadside.PdfPage.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
+static Broadside.Diagnostics.Type1Diagnostics.FontType1WeightVectorDerived.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfDocument.ValidatePdfX(Broadside.PdfXConformance? conformance = null) -> Broadside.PdfXValidation!
+Broadside.PdfSaveOptions.PdfXConformance.get -> Broadside.PdfXConformance
+Broadside.PdfSaveOptions.PdfXConformance.set -> void
+Broadside.PdfSaveOptions.PdfXOutputIntent.get -> Broadside.PdfXOutputIntent?
+Broadside.PdfSaveOptions.PdfXOutputIntent.set -> void
+Broadside.PdfSaveOptions.WithPdfXConformance(Broadside.PdfXConformance conformance, Broadside.PdfXOutputIntent? outputIntent) -> Broadside.PdfSaveOptions!
+Broadside.PdfXConformance
+Broadside.PdfXConformance.None = 0 -> Broadside.PdfXConformance
+Broadside.PdfXConformance.PdfX1a2003 = 1 -> Broadside.PdfXConformance
+Broadside.PdfXConformance.PdfX4 = 2 -> Broadside.PdfXConformance
+Broadside.PdfXOutputIntent
+Broadside.PdfXOutputIntent.DestinationProfile.get -> System.ReadOnlyMemory<byte>
+Broadside.PdfXOutputIntent.DestinationProfile.init -> void
+Broadside.PdfXOutputIntent.OutputCondition.get -> string?
+Broadside.PdfXOutputIntent.OutputCondition.init -> void
+Broadside.PdfXOutputIntent.OutputConditionIdentifier.get -> string!
+Broadside.PdfXOutputIntent.OutputConditionIdentifier.init -> void
+Broadside.PdfXOutputIntent.PdfXOutputIntent() -> void
+Broadside.PdfXOutputIntent.RegistryName.get -> string!
+Broadside.PdfXOutputIntent.RegistryName.init -> void
+Broadside.PdfXRuleViolation
+Broadside.PdfXRuleViolation.Clause.get -> string!
+Broadside.PdfXRuleViolation.Message.get -> string!
+Broadside.PdfXRuleViolation.Message.init -> void
+Broadside.PdfXRuleViolation.PdfXRuleViolation() -> void
+Broadside.PdfXRuleViolation.PdfXRuleViolation(string! Rule, string! Message) -> void
+Broadside.PdfXRuleViolation.Reference.get -> Broadside.Objects.CosReference?
+Broadside.PdfXRuleViolation.Reference.init -> void
+Broadside.PdfXRuleViolation.Rule.get -> string!
+Broadside.PdfXRuleViolation.Rule.init -> void
+Broadside.PdfXValidation
+Broadside.PdfXValidation.Conformance.get -> Broadside.PdfXConformance
+static Broadside.Diagnostics.SavingDiagnostics.PdfXNonConformant.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.SavingDiagnostics.PdfXNotIdentified.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 const Broadside.Content.ContentOptions.DefaultMaxNestedContentLength = 67108864 -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.get -> long
 Broadside.Content.ContentOptions.MaxNestedContentLength.set -> void
 Broadside.Content.ContentOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Content.ContentOptions!
 static Broadside.Diagnostics.ContentDiagnostics.ContentNestedLengthExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.OptionalContentDiagnostics.OptionalContentOrderInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.ShadingDiagnostics.TilingPatternLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.Diagnostics.DiagnosticArea.Docx = 35 -> Broadside.Diagnostics.DiagnosticArea
+Broadside.Diagnostics.DocxDiagnostics
+static Broadside.Diagnostics.DocxDiagnostics.DocxPartMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxPartMalformed.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxContentDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxFloatPlacedInline.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxNotesDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxFormattingIgnored.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxTrackedChangesAccepted.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxCommentsDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxImageNotDecoded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxImageAlternateTextMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxStyleChainBroken.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxNumberingSimplified.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxSectionBreakApproximated.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxLinkDropped.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.DocxDiagnostics.DocxTitleMissing.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlCssPropertyUnsupported.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlCssRuleUnsupported.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlElementIgnored.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlLayoutFallback.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlResourceNotLoaded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.HtmlInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfEmbeddedFileHint
+Broadside.PdfEmbeddedFileHint.FirstObjectNumber.get -> int
+Broadside.PdfEmbeddedFileHint.Length.get -> long
+Broadside.PdfEmbeddedFileHint.ObjectCount.get -> int
+Broadside.PdfEmbeddedFileHint.Offset.get -> long
+Broadside.PdfEmbeddedFileHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfEmbeddedFileHint.StreamObjectNumber.get -> int
+Broadside.PdfExtendedGenericHint
+Broadside.PdfExtendedGenericHint.FirstObjectNumber.get -> int
+Broadside.PdfExtendedGenericHint.Length.get -> long
+Broadside.PdfExtendedGenericHint.ObjectCount.get -> int
+Broadside.PdfExtendedGenericHint.Offset.get -> long
+Broadside.PdfExtendedGenericHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfGenericHint
+Broadside.PdfGenericHint.FirstObjectNumber.get -> int
+Broadside.PdfGenericHint.Length.get -> long
+Broadside.PdfGenericHint.ObjectCount.get -> int
+Broadside.PdfGenericHint.Offset.get -> long
+Broadside.PdfLinearizationHints.EmbeddedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfEmbeddedFileHint!>?
+Broadside.PdfLinearizationHints.Information.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.InteractiveForm.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.LogicalStructure.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.NamedDestinations.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Outline.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.PageLabels.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Renditions.get -> Broadside.PdfExtendedGenericHint?
+Broadside.PdfLinearizationHints.SharedObjectPositionDenominator.get -> int
+Broadside.PdfLinearizationHints.Threads.get -> Broadside.PdfGenericHint?
+Broadside.PdfLinearizationHints.Thumbnails.get -> Broadside.PdfThumbnailHints?
+Broadside.PdfPageHint.ContentLength.get -> long
+Broadside.PdfPageHint.ContentOffset.get -> long
+Broadside.PdfPageHint.SharedObjectPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfThumbnailHint
+Broadside.PdfThumbnailHint.FirstObjectNumber.get -> int
+Broadside.PdfThumbnailHint.Length.get -> long
+Broadside.PdfThumbnailHint.ObjectCount.get -> int
+Broadside.PdfThumbnailHint.Offset.get -> long
+Broadside.PdfThumbnailHint.PageIndex.get -> int
+Broadside.PdfThumbnailHints
+Broadside.PdfThumbnailHints.SharedObjects.get -> Broadside.PdfGenericHint?
+Broadside.PdfThumbnailHints.Thumbnails.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfThumbnailHint!>!
+static Broadside.Diagnostics.FileStructureDiagnostics.LinearizationHintsOutdated.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.FileStructureDiagnostics.LinearizationStructureInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.PdfLinearization.OutdatedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
+Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

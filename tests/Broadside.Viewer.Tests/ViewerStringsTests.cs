@@ -329,6 +329,48 @@ public sealed partial class ViewerStringsTests
         Assert.Equal("Größer", ViewerStrings.Resolve(ViewerStrings.Default.With("toolbar.zoomIn", "Größer"), "toolbar.zoomIn", CultureInfo.GetCultureInfo("de")));
     }
 
+    // The tests run with invariant globalization, where .NET names the Chinese cultures zh-HANS and zh-HANT (#903): the translations
+    // built as zh-hans and zh-hant are still the ones shown.
+    [Theory]
+    [InlineData("zh-Hans", "zh-HANS")]
+    [InlineData("zh-Hant", "zh-HANT")]
+    public void A_chinese_translation_is_shown_under_the_name_invariant_globalization_gives_its_culture(string culture, string invariantName)
+    {
+        CultureInfo info = CultureInfo.GetCultureInfo(culture);
+        Assert.True(info.Name is var name && (name == invariantName || name == culture), $"The culture is named {info.Name}.");
+
+        Dictionary<string, string> translation = TranslationTable(culture);
+        Assert.NotEqual(EnglishTable()["common.cancel"], translation["common.cancel"]);
+        Assert.Equal(translation["common.cancel"], ViewerStrings.Resolve(null, "common.cancel", info));
+        Assert.Equal(translation["common.cancel"], ViewerStrings.Resolve(null, "common.cancel", CultureInfo.GetCultureInfo(invariantName)));
+        Assert.Equal(translation["common.cancel"], ViewerStrings.Resolve(null, "common.cancel", CultureInfo.GetCultureInfo(culture.ToLowerInvariant())));
+    }
+
+    // In the browser the resource manager does not find a satellite assembly that Blazor has loaded when the culture's name differs
+    // from the assembly's in case (zh-HANS against zh-hans, #903): the loaded assemblies are then asked by name without regard to case.
+    [Theory]
+    [InlineData("zh-Hans")]
+    [InlineData("zh-Hant")]
+    [InlineData("pt-BR")]
+    public void A_loaded_translation_is_found_by_its_culture_name_in_any_case(string culture)
+    {
+        Dictionary<string, string> translation = TranslationTable(culture);
+
+        // The first lookup loads the satellite assembly.
+        Assert.Equal(translation["toolbar.zoomIn"], ViewerStrings.Resolve(null, "toolbar.zoomIn", CultureInfo.GetCultureInfo(culture)));
+
+        Assert.Equal(translation["toolbar.zoomIn"], ViewerStrings.FindInLoadedSatellites("toolbar.zoomIn", culture));
+        Assert.Equal(translation["toolbar.zoomIn"], ViewerStrings.FindInLoadedSatellites("toolbar.zoomIn", culture.ToUpperInvariant()));
+        Assert.Equal(translation["toolbar.zoomIn"], ViewerStrings.FindInLoadedSatellites("toolbar.zoomIn", culture.ToLowerInvariant()));
+        Assert.Null(ViewerStrings.FindInLoadedSatellites("no.such.key", culture));
+        Assert.Null(ViewerStrings.FindInLoadedSatellites("toolbar.zoomIn", "sv"));
+
+        // Once a loaded assembly has answered, it is asked first: the text is still the translation, formatted with the culture.
+        CultureInfo info = CultureInfo.GetCultureInfo(culture);
+        Assert.Equal(translation["toolbar.zoomIn"], ViewerStrings.Resolve(null, "toolbar.zoomIn", info));
+        Assert.Equal(string.Format(info, translation["search.status.current"], 3, 12), ViewerStrings.Resolve(null, "search.status.current", info, 3, 12));
+    }
+
     // English is compiled in from the resx (no resource reader in the browser build): the two must agree.
     [Fact]
     public void The_compiled_english_table_matches_the_resx()

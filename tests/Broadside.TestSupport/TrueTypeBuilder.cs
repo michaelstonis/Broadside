@@ -19,6 +19,9 @@ public sealed class TrueTypeBuilder
     /// <summary>Gets or sets hhea's numberOfHMetrics; default the glyph count.</summary>
     public int? HorizontalMetricCount { get; set; }
 
+    /// <summary>Gets or sets hhea's advanceWidthMax; default 1000, whatever the glyphs' advances are.</summary>
+    public int AdvanceWidthMax { get; set; } = 1000;
+
     /// <summary>Gets or sets a value indicating whether "loca" uses 32-bit offsets.</summary>
     public bool LongOffsets { get; set; }
 
@@ -414,7 +417,7 @@ public sealed class TrueTypeBuilder
         I16(hhea, 800);
         I16(hhea, -200);
         I16(hhea, 0);
-        U16(hhea, 1000);
+        U16(hhea, AdvanceWidthMax);
         hhea.AddRange(new byte[22]);
         U16(hhea, horizontal);
 
