@@ -65,6 +65,26 @@ public sealed class ViewerFormSupportTests
     }
 
     [Fact]
+    public void A_sliced_build_keeps_its_list_with_transient_appearances_apart_from_the_one_without()
+    {
+        using PdfDocument document = PdfDocument.Open(Corpus.Bytes("acroform-fields.pdf"));
+        ((PdfTextField)document.AcroForm!.FindField("name")!).Widgets[0].Dictionary.Remove(AP);
+        PdfPage page = document.Pages[0];
+        DisplayList plain = Build(transient: false);
+        DisplayList transient = Build(transient: true);
+
+        Assert.True(transient.OperationCount > plain.OperationCount);
+        Assert.Equal(plain.OperationCount, page.CreateDisplayList(DisplayLayers.FormFields, DisplayIntent.View, new ContentOptions()).OperationCount);
+
+        DisplayList Build(bool transient)
+        {
+            using DisplayListBuild build = page.BeginDisplayList(DisplayLayers.FormFields, DisplayIntent.View, new ContentOptions().WithTransientFieldAppearances(transient));
+            Assert.True(build.Continue(Timeout.InfiniteTimeSpan));
+            return build.Result;
+        }
+    }
+
+    [Fact]
     public void NeedAppearances_draws_text_and_choice_fields_from_their_values()
     {
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("acroform-fields.pdf"));

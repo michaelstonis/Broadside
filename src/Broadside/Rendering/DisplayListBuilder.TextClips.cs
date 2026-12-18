@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Broadside.Caching;
 using Broadside.Content;
+using Broadside.Diagnostics;
 using Broadside.Fonts;
 using Broadside.Graphics;
 
@@ -12,11 +14,24 @@ namespace Broadside.Rendering;
 /// </summary>
 internal sealed partial class DisplayListBuilder
 {
+    /// <summary>
+    /// The most glyph outline points the text clips of one build may add: 1,048,576, about 250 times what the corpora's pages add (at
+    /// most 4,051, and 1,277 in one text object), and four points for each of the 262,144 glyphs a run may add to the clipping path
+    /// (<see cref="ContentInterpreter.MaxTextClipGlyphs"/>). Past it the glyphs still paint but do not clip, as past that limit, with
+    /// <c>ContentTextClipPointLimitExceeded</c> once (issue #992: 83,000 glyphs of a crafted font added 1.6 million points to one clip).
+    /// </summary>
+    internal const int MaxTextClipPoints = 1 << 20;
+
     // The combined outline of the text clip being built, reused across text objects and builds.
     private PathVerb[] _textClipVerbs = new PathVerb[64];
     private int _textClipVerbCount;
     private PathPoint[] _textClipPoints = new PathPoint[128];
     private int _textClipPointCount;
+
+    // The points the build's earlier text clips added, and whether the limit was reached and reported.
+    private long _textClipPointTotal;
+    private bool _textClipPointsSpent;
+    private bool _textClipPointsReported;
 
     /// <summary>
     /// Records a text clip: each glyph's outline, selected as <see cref="ShowGlyph"/> selects it, placed by its glyph transform as one
@@ -33,8 +48,14 @@ internal sealed partial class DisplayListBuilder
     /// </para>
     /// <para>Allocates nothing per glyph once the outline buffer and the build's tables have grown.</para>
     /// </remarks>
-    private void IntersectTextClip(in ClipEvent clip, DocumentCaches caches)
+    private void IntersectTextClip(in ClipEvent clip, PdfDocument document)
     {
+        if (_textClipPointsSpent)
+        {
+            return;
+        }
+
+        DocumentCaches caches = document.Caches;
         ReadOnlySpan<TextClipGlyph> glyphs = clip.Glyphs;
         bool sameSpace = true;
         foreach (ref readonly TextClipGlyph glyph in glyphs)
@@ -51,6 +72,11 @@ internal sealed partial class DisplayListBuilder
         Span<byte> code = stackalloc byte[4];
         foreach (ref readonly TextClipGlyph glyph in glyphs)
         {
+            if (_textClipPointsSpent)
+            {
+                break;
+            }
+
             if (glyph.Font is PdfType3Font)
             {
                 continue;
@@ -85,6 +111,16 @@ internal sealed partial class DisplayListBuilder
             }
         }
 
+        _textClipPointTotal += _textClipPointCount;
+        if (_textClipPointsSpent && !_textClipPointsReported)
+        {
+            _textClipPointsReported = true;
+            document.DiagnosticSink.ReportOnce(
+                ContentDiagnostics.ContentTextClipPointLimitExceeded,
+                DiagnosticSeverity.Warning,
+                string.Create(CultureInfo.InvariantCulture, $"The text clips of one display list have added {MaxTextClipPoints} glyph outline points to the clipping path, its limit; further glyphs shown in a clipping mode do not clip."));
+        }
+
         if (_textClipVerbCount == 0)
         {
             return;
@@ -95,10 +131,19 @@ internal sealed partial class DisplayListBuilder
         AddOperation(new DisplayOperation(DisplayOperationKind.IntersectClip, FillRule.NonZero, pathIndex, 0));
     }
 
-    /// <summary>Appends the subpaths of an interned glyph outline, mapped by <paramref name="transform"/>, leaving out single-point contours.</summary>
+    /// <summary>
+    /// Appends the subpaths of an interned glyph outline, mapped by <paramref name="transform"/>, leaving out single-point contours;
+    /// nothing, and the build's text clips stop, when the outline would take them past <see cref="MaxTextClipPoints"/>.
+    /// </summary>
     private void AppendTextClipOutline(int pathIndex, Matrix transform)
     {
         DisplayPath path = _paths[pathIndex];
+        if (_textClipPointTotal + _textClipPointCount + path.PointCount > MaxTextClipPoints)
+        {
+            _textClipPointsSpent = true;
+            return;
+        }
+
         ReadOnlySpan<PathVerb> verbs = _verbs.AsSpan(path.VerbStart, path.VerbCount);
         ReadOnlySpan<PathPoint> points = _points.AsSpan(path.PointStart, path.PointCount);
         EnsureCapacity(ref _textClipVerbs, _textClipVerbCount + verbs.Length);

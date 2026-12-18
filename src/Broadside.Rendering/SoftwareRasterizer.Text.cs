@@ -159,7 +159,12 @@ public sealed partial class SoftwareRasterizer
                     {
                         _toDevice = ctm;
                         _scan.Reset(_width, _height);
-                        _stroker.Stroke(ToUserSpace(outline, glyphToUser), run.StrokeStyle, ctm);
+                        if (!CoverageSpent())
+                        {
+                            _stroker.Stroke(ToUserSpace(outline, glyphToUser), run.StrokeStyle, ctm);
+                            NoteFlattening();
+                        }
+
                         PaintSolid(FillRule.NonZero, stroke, _strokeCompositor, _strokeInk);
                     }
                 }
@@ -193,6 +198,13 @@ public sealed partial class SoftwareRasterizer
         /// </remarks>
         private MaskFill FillFromMask(PathView outline, object program, int glyphId, in Matrix glyphToDevice, uint fill, bool cull)
         {
+            // Issue #992: a mask is made and used only while the render's budgets cannot change how it is drawn, and a hit charges the
+            // work its miss did, so the budgets run out at the same glyph whatever the cache holds.
+            if (!MaskWithinBudget(outline))
+            {
+                return MaskFill.InPlace;
+            }
+
             Matrix m = glyphToDevice;
             if (!(double.IsFinite(m.A) && double.IsFinite(m.B) && double.IsFinite(m.C) && double.IsFinite(m.D)
                 && Math.Abs(m.E) < MaxOrigin && Math.Abs(m.F) < MaxOrigin) || (m.A * m.D) - (m.B * m.C) == 0)
@@ -228,6 +240,8 @@ public sealed partial class SoftwareRasterizer
                 // The mask's own scan conversion: the outline with the mask's top-left corner at the origin, swept into runs.
                 Matrix toDevice = _toDevice;
                 _toDevice = new Matrix(m.A, m.B, m.C, m.D, x - left, y - top);
+                long points = _work.Points;
+                long cells = _work.Cells;
                 _scan.Reset(width, height);
                 AddPath(outline, degenerateDots: false);
                 _toDevice = toDevice;
@@ -235,17 +249,30 @@ public sealed partial class SoftwareRasterizer
                 var collector = new MaskCollector(_glyphs);
                 _scan.Sweep(FillRule.NonZero, ref collector);
                 _scan.Reset(_width, _height);
-                mask = _glyphs.Add(key, left, top, width, height);
+                mask = _glyphs.Add(key, left, top, width, height, (int)(_work.Points - points), (int)(_work.Cells - cells));
             }
             else if (cull && Misses(mask.Left + (int)originX, mask.Top + (int)originY, mask.Width, mask.Height))
             {
                 return MaskFill.Culled;
+            }
+            else
+            {
+                _work.AddPoints(mask.Points);
+                _work.AddCells(mask.Cells);
             }
 
             _glyphs.CountLookup(hit);
             PaintMask(_glyphs.Spans(mask), mask.Left + (int)originX, mask.Top + (int)originY, fill);
             return MaskFill.Painted;
         }
+
+        /// <summary>
+        /// Whether a glyph mask of <paramref name="outline"/> is drawn exactly as within the render's budgets (issue #992): no cell
+        /// budget spent, and points enough left for every curve of the outline at full precision. Otherwise the glyph is filled in
+        /// place, so the cache never holds a mask that a budget changed and never paints one where the budget would have changed it.
+        /// </summary>
+        private bool MaskWithinBudget(PathView outline) =>
+            !_work.CellsSpent && (long)outline.Verbs.Length * MaxCurveSegments <= _work.PointsLeft;
 
         /// <summary>Rounds an offset inside a pixel to the nearest quarter pixel, carrying a whole pixel into <paramref name="origin"/>.</summary>
         private static double Quarter(double offset, ref double origin)

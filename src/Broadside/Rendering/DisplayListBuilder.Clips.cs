@@ -17,7 +17,7 @@ internal sealed partial class DisplayListBuilder
     {
         if (clip.Kind == ClipKind.Text)
         {
-            IntersectTextClip(clip, context.Document.Caches);
+            IntersectTextClip(clip, context.Document);
             return;
         }
 
