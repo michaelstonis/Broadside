@@ -74,6 +74,18 @@ public sealed class HtmlConversionTests
     }
 
     [Fact]
+    public void A_row_span_past_its_row_group_ends_with_the_group()
+    {
+        // Found by the html fuzz target: a span past the last row, or out of the header rows, made the layout throw.
+        using PdfDocument document = Convert("""
+            <table><thead><tr><th rowspan=4>h</th></tr></thead>
+            <tr><td rowspan=3>a</td><td>b</td></tr><tr><td>c</td></tr></table>
+            """);
+
+        Assert.Contains("c", TextOf(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Table_cells_span_columns_and_rows_and_header_rows_repeat()
     {
         string rows = string.Concat(Enumerable.Range(1, 80).Select(n => $"<tr><td>r{n}</td><td>v</td><td>w</td></tr>"));
@@ -119,6 +131,29 @@ public sealed class HtmlConversionTests
         string text = document.Pages[0].ExtractText(new Broadside.Text.TextExtractionOptions().WithArtifacts()).PlainText;
         Assert.Contains("Seite ? 1", text, StringComparison.Ordinal);
         Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlLayoutFallback && d.Message.Contains("margin box", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_web_font_without_a_space_takes_its_missing_glyphs_from_the_next_family()
+    {
+        // Found while adding WOFF: the Bungee Color subset has only H and I, so the spaces come from the fallback family.
+        string font = "data:font/ttf;base64," + System.Convert.ToBase64String(Broadside.TestSupport.ColorFonts.BungeeColor.Span);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Bungee; src: url({font}) }} p {{ font-family: Bungee, serif }}</style><p>HI HI&shy;HI</p>");
+
+        Assert.Contains("HI HI", TextOf(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_font_program_that_cannot_be_embedded_is_reported_and_the_next_family_sets_the_text()
+    {
+        // Found by the html fuzz target: a TrueType header over damaged tables.
+        string font = "data:font/ttf;base64," + System.Convert.ToBase64String([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Broken; src: url({font}) }} p {{ font-family: Broken, sans-serif }}</style><p>Text</p>");
+
+        Assert.Contains("Text", TextOf(document), StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("cannot be embedded", StringComparison.Ordinal));
     }
 
     [Fact]
