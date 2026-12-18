@@ -18,6 +18,37 @@ namespace Broadside.Layout.Tests.Builder;
 public sealed class BuilderBehaviorTests
 {
     [Fact]
+    public void A_heading_built_from_spans_is_tagged_at_its_level_with_its_styled_text()
+    {
+        using PdfDocument pdf = PdfDocument.Create(doc => doc.WithTitle("T").WithLanguage("en").Content(c =>
+        {
+            c.Heading(2, t =>
+            {
+                t.Text("Plain ");
+                t.Text("bold").Bold();
+            });
+        }));
+
+        Assert.Equal("Document(H2)", Shape(pdf.StructureTree!.Children));
+        Assert.Equal("Plain bold", pdf.Pages[0].ExtractText().PlainText.Trim());
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Create(doc => doc.Content(c => c.Heading(7, t => t.Text("x")))));
+    }
+
+    [Fact]
+    public void A_group_indented_on_both_sides_narrows_its_text()
+    {
+        string words = string.Join(' ', Enumerable.Repeat("word", 200));
+        using PdfDocument wide = PdfDocument.Create(doc => doc.Content(c => c.Group(g => g.Paragraph(words))));
+        using PdfDocument narrow = PdfDocument.Create(doc => doc.Content(c => c.Group(g => g.Paragraph(words)).Indent(72, 72)));
+
+        TextPage wideText = wide.Pages[0].ExtractText();
+        TextPage narrowText = narrow.Pages[0].ExtractText();
+        Assert.True(narrowText.Lines.Count > wideText.Lines.Count);
+        Assert.Equal(wideText.Lines[0].Quad.Bounds.Left + 72, narrowText.Lines[0].Quad.Bounds.Left, 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Create(doc => doc.Content(c => c.Group(g => g.Paragraph("x")).Indent(-1, 0))));
+    }
+
+    [Fact]
     public void The_hello_document_is_tagged_A4_titled_in_its_language_and_embeds_its_fonts()
     {
         using PdfDocument pdf = PdfDocument.Create(doc => doc
@@ -323,6 +354,19 @@ public sealed class BuilderBehaviorTests
 
         Diagnostic diagnostic = Assert.Single(pdf.Diagnostics);
         Assert.Equal(LayoutDiagnostics.FontFaceMissing, diagnostic.Kind);
+    }
+
+    [Fact]
+    public void A_face_with_no_space_and_no_question_mark_draws_what_it_can_and_reports_the_rest()
+    {
+        // The Bungee Color subset encodes only H and I: no space, no question mark, no hyphen. Nothing is thrown.
+        FontFamily body = FontFamily.FromPrograms(Broadside.TestSupport.ColorFonts.BungeeColor);
+
+        using PdfDocument pdf = PdfDocument.Create(doc => doc.WithTitle("t").WithLanguage("en").WithTheme(Theme.Default.WithBodyFont(body)).Content(c =>
+            c.Paragraph("HI HI\u00ADHI")));
+
+        Assert.Equal(LayoutDiagnostics.CharacterNotEncodable, Assert.Single(pdf.Diagnostics).Kind);
+        Assert.Contains("HIHIHI", pdf.Pages[0].ExtractText().PlainText, StringComparison.Ordinal);
     }
 
     [Fact]

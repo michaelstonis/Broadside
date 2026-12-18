@@ -274,9 +274,7 @@ internal sealed partial class CoreGraphicsReplayer
                 return;
             }
 
-            scale = Math.Min(scale, Math.Sqrt(MeshRasterizer.MaxPixels / (width * height)));
-            int pixelWidth = Math.Max(1, (int)Math.Ceiling(width * scale));
-            int pixelHeight = Math.Max(1, (int)Math.Ceiling(height * scale));
+            scale = MeshRasterizer.TextureScale(scale, width, height, out int pixelWidth, out int pixelHeight);
             var toTexture = new Matrix(scale, 0, 0, -scale, -left * scale, top * scale);
             entry.MeshTexture = MeshRasterizer.Rasterize(mesh, toTexture, new PixelRect(0, 0, pixelWidth, pixelHeight), 1);
             entry.MeshTextureScale = scale;

@@ -532,28 +532,28 @@ Document lang en p1 [71 117.4 525.6 633.8] g0+1386 t0+1407 p2 [21.2 117.2 525.6 
     List /TOC p1 [71 273.2 292.2 392.6] g359+116 t360+116
       ListItem /TOCI p1 [71 378.4 292.2 392.6] g359+14 t360+14
         Span /Reference p1 [71 378.4 292.2 392.6] g359+14 t360+14
-          Link annot PdfLinkAnnotation p1 [71 378.4 151.1 392.6] g359+13 t360+13
+          Link alt "Go to destination section.1" annot PdfLinkAnnotation p1 [71 378.4 151.1 392.6] g359+13 t360+13
             Label /Lbl p1 [72 378.4 77.7 392.6] g359+1 t360+1: 1
       ListItem /TOCI p1 [71 356.2 292.2 370.4] g373+21 t374+21
         Span /Reference p1 [71 356.2 292.2 370.4] g373+21 t374+21
-          Link annot PdfLinkAnnotation p1 [71 356.2 193.8 370.4] g373+20 t374+20
+          Link alt "Go to destination section.2" annot PdfLinkAnnotation p1 [71 356.2 193.8 370.4] g373+20 t374+20
             Label /Lbl p1 [72 356.2 77.7 370.4] g373+1 t374+1: 2
       List /TOC p1 [85.9 295.5 292.2 358.2] g394+70 t395+70
         ListItem /TOCI p1 [85.9 344.1 292.2 358.2] g394+15 t395+15
           Span /Reference p1 [85.9 344.1 292.2 358.2] g394+15 t395+15
-            Link annot PdfLinkAnnotation p1 [85.9 344.1 167.1 358.2] g394+14 t395+14
+            Link alt "Go to destination subsection.2.1" annot PdfLinkAnnotation p1 [85.9 344.1 167.1 358.2] g394+14 t395+14
               Label /Lbl p1 [86.9 344.1 99.7 358.2] g394+3 t395+3: 2.1
         ListItem /TOCI p1 [85.9 331.9 292.2 346.1] g409+9 t410+9
           Span /Reference p1 [85.9 331.9 292.2 346.1] g409+9 t410+9
-            Link annot PdfLinkAnnotation p1 [85.9 331.9 131.6 346.1] g409+8 t410+8
+            Link alt "Go to destination subsection.2.2" annot PdfLinkAnnotation p1 [85.9 331.9 131.6 346.1] g409+8 t410+8
               Label /Lbl p1 [86.9 331.9 99.7 346.1] g409+3 t410+3: 2.2
         ListItem /TOCI p1 [85.9 319.6 292.2 333.9] g418+22 t419+22
           Span /Reference p1 [85.9 319.6 292.2 333.9] g418+22 t419+22
-            Link annot PdfLinkAnnotation p1 [85.9 319.6 193.6 333.9] g418+21 t419+21
+            Link alt "Go to destination subsection.2.3" annot PdfLinkAnnotation p1 [85.9 319.6 193.6 333.9] g418+21 t419+21
               Label /Lbl p1 [86.9 319.8 99.7 333.9] g418+3 t419+3: 2.3
         ListItem /TOCI p1 [85.9 307.6 292.2 321.8] g440+12 t441+12
           Span /Reference p1 [85.9 307.6 292.2 321.8] g440+12 t441+12
-            Link annot PdfLinkAnnotation p1 [85.9 307.6 153.5 321.8] g440+11 t441+11
+            Link alt "Go to destination subsection.2.4" annot PdfLinkAnnotation p1 [85.9 307.6 153.5 321.8] g440+11 t441+11
               Label /Lbl p1 [86.9 307.6 99.7 321.8] g440+3 t441+3: 2.4
 ... 162 more nodes
 
@@ -564,12 +564,12 @@ Document lang en p1 [71 529.8 292.2 722.4] g0+122 t0+127
     List /TOC p1 [71 669.3 292.2 695.4] g8+36 t8+36
       ListItem /TOCI p1 [71 681.2 292.2 695.4] g8+21 t8+21
         Span /Reference p1 [71 681.2 292.2 695.4] g8+21 t8+21
-          Link annot PdfLinkAnnotation p1 [71 681.2 193.8 695.4] g8+20 t8+20
+          Link alt "Go to destination section.1" annot PdfLinkAnnotation p1 [71 681.2 193.8 695.4] g8+20 t8+20
             Label /Lbl p1 [72 681.2 77.7 695.4] g8+1 t8+1: 1
       List /TOC p1 [85.9 669.3 292.2 683.4] g29+15 t29+15
         ListItem /TOCI p1 [85.9 669.3 292.2 683.4] g29+15 t29+15
           Span /Reference p1 [85.9 669.3 292.2 683.4] g29+15 t29+15
-            Link annot PdfLinkAnnotation p1 [85.9 669.3 167.1 683.4] g29+14 t29+14
+            Link alt "Go to destination subsection.1.1" annot PdfLinkAnnotation p1 [85.9 669.3 167.1 683.4] g29+14 t29+14
               Label /Lbl p1 [86.9 669.3 99.7 683.4] g29+3 t29+3: 1.1
   Section /Sect p1 [72 529.8 243.4 655.6] g44+78 t44+83
     Heading level 1 /section p1 [72 635.1 243.4 655.6] g44+21 t44+21: 1 Document structures

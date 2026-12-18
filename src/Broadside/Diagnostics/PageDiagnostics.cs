@@ -81,6 +81,11 @@ public static class PageDiagnostics
     public static DiagnosticCode MeasureInvalid { get; } = new(nameof(MeasureInvalid), DiagnosticArea.Page, DiagnosticSeverity.Warning, "ISO 32000-2 §12.9, Tables 265 to 268",
         "A viewport, measure or number format dictionary is malformed (a viewport without a BBox, a rectilinear measure without R, X, D or A, or a number format without U or C); the viewport is skipped, or measurements fall back to default user space units.");
 
+    /// <summary>Gets the <c>PageTabsInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §7.7.3.3, §12.5.1</remarks>
+    public static DiagnosticCode PageTabsInvalid { get; } = new(nameof(PageTabsInvalid), DiagnosticArea.Page, DiagnosticSeverity.Warning, "ISO 32000-2 §7.7.3.3, §12.5.1",
+        "A page Tabs entry is not one of the names R, C, S, A and W; the page is read as having no tab order, and its annotations are visited in the order of the Annots array.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -99,5 +104,6 @@ public static class PageDiagnostics
         PageResourcesInvalid,
         PageUserUnitInvalid,
         MeasureInvalid,
+        PageTabsInvalid,
     ];
 }

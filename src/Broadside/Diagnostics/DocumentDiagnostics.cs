@@ -176,6 +176,36 @@ public static class DocumentDiagnostics
     public static DiagnosticCode InvoiceMetadataInvalid { get; } = new(nameof(InvoiceMetadataInvalid), DiagnosticArea.Document, DiagnosticSeverity.Information, "ISO 19005-3 §6.6; Factur-X 1.0 and ZUGFeRD 2.x",
         "The XMP properties that describe an embedded e-invoice (the fx schema) are missing, incomplete or not described by an extension schema. The invoice file is still returned; what the properties do not say is reported as unknown.");
 
+    /// <summary>Gets the <c>ArticleThreadInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.4.3</remarks>
+    public static DiagnosticCode ArticleThreadInvalid { get; } = new(nameof(ArticleThreadInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §12.4.3",
+        "An article thread or bead is malformed, such as a Threads entry that is not an array, a thread without a first bead, or a chain of beads that is broken or does not return to the first bead. The malformed thread or bead is skipped, or the chain ends where it breaks.");
+
+    /// <summary>Gets the <c>ThumbnailInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.3.4</remarks>
+    public static DiagnosticCode ThumbnailInvalid { get; } = new(nameof(ThumbnailInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §12.3.4",
+        "A thumbnail image is not an image XObject or its colour space is not DeviceGray, DeviceRGB or an Indexed space based on one of them. A value that is not an image is ignored; an image in another colour space is still returned.");
+
+    /// <summary>Gets the <c>GeospatialMeasureInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §12.10</remarks>
+    public static DiagnosticCode GeospatialMeasureInvalid { get; } = new(nameof(GeospatialMeasureInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §12.10",
+        "A geospatial measure, coordinate system or point data dictionary is malformed, such as a measure without GCS or GPTS, a coordinate system with neither EPSG nor WKT, or point data whose rows do not match its names. The malformed entry is ignored.");
+
+    /// <summary>Gets the <c>PagePieceInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §14.5</remarks>
+    public static DiagnosticCode PagePieceInvalid { get; } = new(nameof(PagePieceInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §14.5",
+        "A page-piece dictionary or one of its data dictionaries is malformed, such as a PieceInfo entry that is not a dictionary or a data dictionary without LastModified. A value that is not a dictionary is skipped; a missing date reads as unknown.");
+
+    /// <summary>Gets the <c>WebCaptureInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §14.10</remarks>
+    public static DiagnosticCode WebCaptureInvalid { get; } = new(nameof(WebCaptureInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §14.10",
+        "A Web Capture information dictionary, content set, source information or command dictionary is malformed. The malformed entry is ignored or skipped.");
+
+    /// <summary>Gets the <c>DocumentPartInvalid</c> code.</summary>
+    /// <remarks>ISO 32000-2 §14.12</remarks>
+    public static DiagnosticCode DocumentPartInvalid { get; } = new(nameof(DocumentPartInvalid), DiagnosticArea.Document, DiagnosticSeverity.Warning, "ISO 32000-2 §14.12",
+        "The document part hierarchy is malformed, such as a DPartRoot without a root node, a DPart with both DParts and Start, or a page range whose pages are not in the page tree. The malformed entry is ignored.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -213,5 +243,11 @@ public static class DocumentDiagnostics
         CatalogVersionInvalid,
         PagesMissing,
         InvoiceMetadataInvalid,
+        ArticleThreadInvalid,
+        ThumbnailInvalid,
+        GeospatialMeasureInvalid,
+        PagePieceInvalid,
+        WebCaptureInvalid,
+        DocumentPartInvalid,
     ];
 }

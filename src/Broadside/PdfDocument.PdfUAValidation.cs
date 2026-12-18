@@ -8,8 +8,12 @@ namespace Broadside;
 /// </content>
 public sealed partial class PdfDocument
 {
-    /// <summary>The ISO 14289-2 clauses PDF/UA-2 validation does not, or not fully, check yet (issue #527).</summary>
-    private static readonly IReadOnlyList<string> PdfUA2ClausesNotChecked = ["8.2", "8.4", "8.5", "8.6", "8.7", "8.8", "8.9", "8.10", "8.12", "8.13", "8.14"];
+    /// <summary>
+    /// The ISO 14289-2 clauses PDF/UA-2 validation does not check in full (issue #527): the namespace and parent-child rules of
+    /// 8.2, the Private Use Area and font program rules of 8.4, text strings other than those of 8.6 the checker reads, and the
+    /// rules of 8.9 and 8.10 on annotation and field types. Clauses 8.5, 8.12 and 8.13 ask for what only a person can judge.
+    /// </summary>
+    private static readonly IReadOnlyList<string> PdfUA2ClausesNotChecked = ["8.2", "8.4", "8.6", "8.9", "8.10"];
 
     /// <summary>
     /// Checks the document, as read, against PDF/UA-1 or PDF/UA-2 and lists the rules it does not meet, by veraPDF rule identifier and,

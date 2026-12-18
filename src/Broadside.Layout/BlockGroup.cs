@@ -43,6 +43,9 @@ public sealed class BlockGroup : FlowBlock
     /// <summary>How far the group's blocks are indented from the left, in points (a Markdown block quote); 0 by default.</summary>
     internal double Indent { get; init; }
 
+    /// <summary>How far the group's blocks are indented from the right, in points; 0 by default.</summary>
+    internal double RightIndent { get; init; }
+
     internal override void ValidateVertical(int index)
     {
         foreach (FlowBlock block in Blocks)
@@ -75,7 +78,8 @@ public sealed class BlockGroup : FlowBlock
     internal override ContentWidths MeasureWidths(FlowServices services)
     {
         ContentWidths widths = Widest(Blocks, services);
-        return Indent > 0 ? new(widths.Min + Indent, widths.Max + Indent) : widths;
+        double indents = Indent + RightIndent;
+        return indents > 0 ? new(widths.Min + indents, widths.Max + indents) : widths;
     }
 
     internal override void LayOut(FlowContext context)
@@ -95,7 +99,17 @@ public sealed class BlockGroup : FlowBlock
             context.PushIndent(Indent);
         }
 
+        if (RightIndent > 0)
+        {
+            context.PushRightIndent(RightIndent);
+        }
+
         context.LayOutBlocks(Blocks);
+        if (RightIndent > 0)
+        {
+            context.PopRightIndent();
+        }
+
         if (Indent > 0)
         {
             context.PopIndent();

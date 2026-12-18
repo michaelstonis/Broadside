@@ -176,6 +176,33 @@ internal sealed class CanvasAppearanceFont : AppearanceFont
             queries.Add(new FontQuery("Helvetica") { FontType = PdfFontType.TrueType, Standard14 = Standard14Font.Helvetica });
         }
 
+        return CreateEmbedded(document, queries, text, out missing);
+    }
+
+    /// <summary>
+    /// As <see cref="CreateEmbedded(PdfDocument, PdfFont?, IReadOnlyList{string}, out string?)"/>, for a font given by name: the face
+    /// of a rich text run (<see cref="TextFieldAppearance.BuildRich"/>), then Helvetica's stand-in.
+    /// </summary>
+    /// <param name="document">The document the font is added to.</param>
+    /// <param name="baseFont">The PostScript name of the font asked for, whose family and style choose the program.</param>
+    /// <param name="standard14">The Standard 14 font the name is, or <see langword="null"/>.</param>
+    /// <param name="text">Every text the font will show.</param>
+    /// <param name="missing">When no program has glyphs for all of it, the first character none has; else <see langword="null"/>.</param>
+    /// <returns>The font, or <see langword="null"/> when no resolver found a TrueType program covering the text.</returns>
+    public static CanvasAppearanceFont? CreateEmbedded(PdfDocument document, string baseFont, Standard14Font? standard14, IReadOnlyList<string> text, out string? missing)
+    {
+        var queries = new List<FontQuery> { new(baseFont) { FontType = PdfFontType.TrueType, Standard14 = standard14 } };
+        if (standard14 != Standard14Font.Helvetica)
+        {
+            queries.Add(new FontQuery("Helvetica") { FontType = PdfFontType.TrueType, Standard14 = Standard14Font.Helvetica });
+        }
+
+        return CreateEmbedded(document, queries, text, out missing);
+    }
+
+    private static CanvasAppearanceFont? CreateEmbedded(PdfDocument document, List<FontQuery> queries, IReadOnlyList<string> text, out string? missing)
+    {
+        missing = null;
         foreach (FontQuery query in queries)
         {
             if (document.FontResolvers.ResolveFont(query) is not { } resolution)

@@ -297,6 +297,33 @@ public sealed class RecordingBackend : IRenderingBackend
     public void SetCompositing(double strokeAlpha, double fillAlpha, BlendMode blendMode) =>
         Operations.Add(string.Create(CultureInfo.InvariantCulture, $"compositing {Number(strokeAlpha)} {Number(fillAlpha)} {blendMode}"));
 
+    /// <summary>
+    /// Returns <paramref name="operations"/> without the page group around them, when there is one: a page whose content blends is
+    /// recorded in its page group (ISO 32000-2 §11.4.7), which tests of something else take off.
+    /// </summary>
+    /// <param name="operations">The operations recorded from a page's content.</param>
+    /// <returns>The operations inside the page group, or all of them when the page has none.</returns>
+    public static List<string> WithoutPageGroup(List<string> operations)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        if (operations.Count < 4 || operations[0] != "group Page isolated" || operations[1] != "save" || operations[^2] != "restore" || operations[^1] != "end group")
+        {
+            return operations;
+        }
+
+        return operations[2..^2];
+    }
+
+    /// <summary>Records the alpha is shape flag when it is on (it follows every compositing record; off is the initial value).</summary>
+    /// <param name="alphaIsShape">Whether the alpha constants just set are shape.</param>
+    public void SetAlphaIsShape(bool alphaIsShape)
+    {
+        if (alphaIsShape)
+        {
+            Operations.Add("alpha is shape");
+        }
+    }
+
     /// <inheritdoc/>
     public void SetDeviceParameters(in DisplayDeviceParameters parameters)
     {
@@ -346,6 +373,11 @@ public sealed class RecordingBackend : IRenderingBackend
         if (group.Opacity != 1)
         {
             text.Append(" opacity ").Append(Number(group.Opacity));
+        }
+
+        if (group.AlphaIsShape)
+        {
+            text.Append(" shape");
         }
 
         if (group.BlendMode != BlendMode.Normal)

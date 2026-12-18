@@ -10,6 +10,11 @@ namespace Broadside.Text;
 /// ISO 32000-2 §14.8.2.6.2 (word breaks), §14.9.4 (no word break between consecutive <c>ActualText</c> sequences), §9.4.4 (glyph
 /// positions) and §9.7.4.3 (vertical writing). Each break is decided between two neighbouring glyphs from their text rendering
 /// matrices, origins and advances; see <see cref="TextWord"/> and <see cref="TextLine"/> for the rules.
+/// <para>
+/// §14.8.2.3: a soft hyphen (U+00AD) that ends a line after a letter, with a letter starting the next line, is the visible hyphen of
+/// a word divided at the line end. The plain text leaves it out and joins the two parts: the next line follows with no line feed.
+/// The words and the glyphs' text keep the soft hyphen, as the page shows it.
+/// </para>
 /// </remarks>
 internal sealed class TextLayout
 {
@@ -26,6 +31,9 @@ internal sealed class TextLayout
     internal const double SameDirection = 0.996;
 
     private const double Degenerate = 1e-9;
+
+    /// <summary>U+00AD SOFT HYPHEN: the visible hyphen of a word divided at a line end (§14.8.2.3).</summary>
+    private const char SoftHyphen = '\u00AD';
 
     /// <summary>The most words a layout <see cref="Return"/>ed to its thread may hold room for; a larger one is dropped.</summary>
     private const int SharedWordLimit = 1 << 14;
@@ -46,6 +54,12 @@ internal sealed class TextLayout
     private int _wordCount;
     private int _lineCount;
     private int _plainLength;
+
+    /// <summary>Where the next line starts in the plain text: after the last line's line feed, or right after it when a soft hyphen joins them.</summary>
+    private int _nextLineStart;
+
+    /// <summary>Whether the line being assembled continues a word the line before divided with a soft hyphen (§14.8.2.3).</summary>
+    private bool _joined;
 
     /// <summary>What separates a glyph from the one before it.</summary>
     internal enum Break
@@ -91,6 +105,8 @@ internal sealed class TextLayout
         _wordCount = 0;
         _lineCount = 0;
         _plainLength = 0;
+        _nextLineStart = 0;
+        _joined = false;
         int wordStart = -1;
         int wordEnd = -1;
         int lineWordStart = -1;
@@ -138,7 +154,7 @@ internal sealed class TextLayout
 
             if (pending == Break.Line && lineWordStart >= 0)
             {
-                AddLine(glyphs, lineWordStart);
+                AddLine(glyphs, lineWordStart, DividesWord(text, wordStart, glyph));
                 lineWordStart = -1;
             }
 
@@ -156,9 +172,29 @@ internal sealed class TextLayout
         if (wordStart >= 0)
         {
             AddWord(glyphs, text, wordStart, wordEnd, lineWordStart);
-            AddLine(glyphs, lineWordStart);
+            AddLine(glyphs, lineWordStart, joinsNext: false);
         }
     }
+
+    /// <summary>
+    /// Whether the last word added, which ends a line, ends in a soft hyphen that divides a word going on with
+    /// <paramref name="next"/>, the first glyph of the next line: a letter before the soft hyphen and a letter after the break.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §14.8.2.3. A soft hyphen with no letter on both sides is kept: nothing says it divides a word.</remarks>
+    private bool DividesWord(ReadOnlySpan<char> text, int wordStart, in TextGlyph next)
+    {
+        if (wordStart < 0 || _wordCount == 0 || next.TextLength == 0)
+        {
+            return false;
+        }
+
+        TextWord word = _words[_wordCount - 1];
+        ReadOnlySpan<char> shown = text.Slice(word.TextStart, word.TextLength);
+        return shown.Length >= 2 && shown[^1] == SoftHyphen && IsLetter(shown[^2]) && IsLetter(text[next.TextStart]);
+    }
+
+    /// <summary>Whether a UTF-16 unit is a letter or half of a supplementary character (which is taken for one).</summary>
+    private static bool IsLetter(char unit) => char.IsLetter(unit) || char.IsSurrogate(unit);
 
     /// <summary>
     /// Decides what separates <paramref name="next"/> from <paramref name="previous"/>, the glyph before it in the sequence, on a line
@@ -214,8 +250,11 @@ internal sealed class TextLayout
             return Break.Line;
         }
 
-        double dx = next.Origin.X - (previous.Origin.X + previous.Advance.X);
-        double dy = next.Origin.Y - (previous.Origin.Y + previous.Advance.Y);
+        // §14.8.2.5.3: two glyphs of reversed show strings are in reading order, the reverse of the order they are laid out in, so
+        // the gap between them runs from the end of the next glyph to the origin of the one before it.
+        bool reversed = (previous.Flags & next.Flags & TextGlyphFlags.Reversed) != 0;
+        double dx = reversed ? previous.Origin.X - (next.Origin.X + next.Advance.X) : next.Origin.X - (previous.Origin.X + previous.Advance.X);
+        double dy = reversed ? previous.Origin.Y - (next.Origin.Y + next.Advance.Y) : next.Origin.Y - (previous.Origin.Y + previous.Advance.Y);
         double gap = (dx * along.X) + (dy * along.Y);
 
         // How far off the line's baseline the glyph lies, across it.
@@ -267,7 +306,7 @@ internal sealed class TextLayout
         int textEnd = glyphs[last].TextStart + glyphs[last].TextLength;
         if (_wordCount == lineWordStart)
         {
-            if (_lineCount > 0)
+            if (_lineCount > 0 && !_joined)
             {
                 Append('\n');
             }
@@ -293,12 +332,23 @@ internal sealed class TextLayout
         };
     }
 
-    private void AddLine(ReadOnlySpan<TextGlyph> glyphs, int firstWord)
+    /// <summary>
+    /// Ends the line that starts at word <paramref name="firstWord"/>. When <paramref name="joinsNext"/>, its last word ends in a
+    /// soft hyphen that divides a word (§14.8.2.3): the plain text drops the soft hyphen and the next line follows with no line feed.
+    /// </summary>
+    private void AddLine(ReadOnlySpan<TextGlyph> glyphs, int firstWord, bool joinsNext)
     {
         TextWord first = _words[firstWord];
         TextWord last = _words[_wordCount - 1];
         int glyphEnd = last.GlyphStart + last.GlyphCount;
-        int plainStart = _lineCount == 0 ? 0 : _lines[_lineCount - 1].PlainTextStart + _lines[_lineCount - 1].PlainTextLength + 1;
+        int plainStart = _nextLineStart;
+        if (joinsNext)
+        {
+            _plainLength--;
+        }
+
+        _nextLineStart = joinsNext ? _plainLength : _plainLength + 1;
+        _joined = joinsNext;
         if (_lineCount == _lines.Length)
         {
             Array.Resize(ref _lines, _lines.Length * 2);

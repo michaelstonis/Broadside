@@ -5,9 +5,10 @@ namespace Broadside.Structure;
 /// <summary>Which standard attributes are inheritable, and their default values.</summary>
 /// <remarks>
 /// ISO 32000-2 §14.8.5.3 and Tables 378-385, with the corrected Table 377 of the 2020 errata. A default that depends on the element
-/// (Layout <c>Placement</c>: Block or Inline; <c>Color</c> and <c>BorderColor</c>: the text fill colour; Table <c>Scope</c>: computed
-/// from position) has no entry: resolution returns <see langword="null"/> for it. <c>TextDecorationType</c> inherits only into
-/// directly nested inline-level elements (Table 380); it is treated as not inheritable.
+/// has no entry here. Layout <c>Placement</c> (Block or Inline) is given by <see cref="PdfStructureElement.GetAttributeValue(CosName, CosName)"/>
+/// from the element's category; Table <c>Scope</c>, computed from position, by the layout tree; for <c>Color</c> and
+/// <c>BorderColor</c> (the text fill color) resolution returns <see langword="null"/>. <c>TextDecorationType</c> inherits only into
+/// directly nested inline-level elements (Table 380): it is not inheritable here, and the same method follows that rule.
 /// </remarks>
 internal static class StandardAttributes
 {

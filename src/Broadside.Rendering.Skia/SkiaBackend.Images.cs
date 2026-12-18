@@ -63,12 +63,13 @@ public sealed partial class SkiaBackend
 
             ImageCache cache = Images;
             ImageCache.Entry entry = cache.Find(image);
-            SKImage? pixels = entry.Matches(rgb, defaultColorSpaces, reduction) ? entry.Image : null;
+            bool kept = entry.Matches(rgb, defaultColorSpaces, reduction) && (entry.Image is not null || ServesShed(image, entry));
+            SKImage? pixels = kept ? entry.Image : null;
 
             // An image kept encoded that cannot be decoded paints nothing (ISO 32000-2 §8.9.5; its reason is a diagnostic). Pixels kept
             // at a finer reduction than asked need no samples (issue #362: zooming out decodes nothing again).
-            DisplayImageSamples? decoded = pixels is null || reduction == 0 ? image.GetSamplesAt(reduction) : null;
-            if (decoded is null && (pixels is null || reduction == 0))
+            DisplayImageSamples? decoded = !kept || reduction == 0 ? image.GetSamplesAt(reduction) : null;
+            if (decoded is null && (!kept || reduction == 0))
             {
                 return;
             }
@@ -76,7 +77,7 @@ public sealed partial class SkiaBackend
             bool owned = false;
             int delivered;
             bool folded;
-            if (pixels is null)
+            if (!kept)
             {
                 DisplayImageSamples samples = decoded!.Value;
                 converter ??= _document!.GetColorConverter(image.ColorSpace, rgb, defaultColorSpaces);
@@ -90,6 +91,7 @@ public sealed partial class SkiaBackend
                 {
                     return;
                 }
+
 
                 delivered = samples.Reduction;
                 owned = !cache.Keep(entry, pixels, (long)samples.Width * samples.Height * 4, rgb, defaultColorSpaces, delivered);
@@ -109,16 +111,19 @@ public sealed partial class SkiaBackend
             {
                 if (owned)
                 {
-                    pixels.Dispose();
+                    pixels!.Dispose();
                 }
             }
         }
 
-        /// <summary>Draws an image's converted pixels, with its mask when it is not folded into them.</summary>
-        private void DrawConverted(DisplayImage image, SKImage pixels, ImageCache.Entry entry, int delivered, bool folded)
+        /// <summary>
+        /// Draws an image's converted pixels, with its mask when it is not folded into them; <paramref name="pixels"/> is null when the
+        /// entry shed them and a resampling serves the draw (<see cref="ServesShed(DisplayImage, ImageCache.Entry)"/>).
+        /// </summary>
+        private void DrawConverted(DisplayImage image, SKImage? pixels, ImageCache.Entry entry, int delivered, bool folded)
         {
             object? maskKey = folded ? null : (object?)image.SoftMask ?? image.Mask;
-            var grid = new SampleGrid(pixels.Width, pixels.Height, image.Geometry.Width, image.Geometry.Height, delivered);
+            SampleGrid grid = GridOf(pixels, entry, image.Geometry.Width, image.Geometry.Height, delivered);
             Prepare(_image, _compositing.FillAlpha, PaintBlend);
             if (maskKey is null)
             {
@@ -140,12 +145,12 @@ public sealed partial class SkiaBackend
         private void DrawSharedImage(SharedImageCache<ImageCache.Entry> shared, DisplayImage image, PdfDefaultColorSpaces defaultColorSpaces, ColorConversion rgb, PdfColorConverter? converter, int reduction)
         {
             SharedImageCache<ImageCache.Entry>.Slot slot = shared.SlotOf(image);
-            ImageCache.Entry? entry = LeaseMatching(shared, slot, rgb, defaultColorSpaces, reduction);
+            ImageCache.Entry? entry = LeaseMatching(shared, slot, rgb, defaultColorSpaces, reduction, image);
             if (entry is null)
             {
                 lock (slot.Converting)
                 {
-                    entry = LeaseMatching(shared, slot, rgb, defaultColorSpaces, reduction);
+                    entry = LeaseMatching(shared, slot, rgb, defaultColorSpaces, reduction, image);
                     if (entry is null)
                     {
                         if (image.GetSamplesAt(reduction) is not { } samples)
@@ -163,6 +168,7 @@ public sealed partial class SkiaBackend
                         {
                             Image = pixels,
                             Bytes = (long)samples.Width * samples.Height * 4,
+                            SourceBytes = (long)samples.Width * samples.Height * 4,
                             Conversion = rgb,
                             Defaults = defaultColorSpaces,
                             Delivered = samples.Reduction,
@@ -182,7 +188,7 @@ public sealed partial class SkiaBackend
 
             try
             {
-                DrawConverted(image, entry.Image!, entry, entry.Delivered, entry.Folded);
+                DrawConverted(image, entry.Image, entry, entry.Delivered, entry.Folded);
             }
             finally
             {
@@ -190,11 +196,14 @@ public sealed partial class SkiaBackend
             }
         }
 
-        /// <summary>Leases the slot's image when it was converted this way at <paramref name="reduction"/> or finer; else null.</summary>
-        private static ImageCache.Entry? LeaseMatching(SharedImageCache<ImageCache.Entry> shared, SharedImageCache<ImageCache.Entry>.Slot slot, ColorConversion rgb, PdfDefaultColorSpaces? defaults, int reduction)
+        /// <summary>
+        /// Leases the slot's image when it was converted this way at <paramref name="reduction"/> or finer, and either keeps its pixels or
+        /// has a resampling for this draw; else null.
+        /// </summary>
+        private ImageCache.Entry? LeaseMatching(SharedImageCache<ImageCache.Entry> shared, SharedImageCache<ImageCache.Entry>.Slot slot, ColorConversion rgb, PdfDefaultColorSpaces? defaults, int reduction, DisplayImage image)
         {
             ImageCache.Entry? entry = shared.Lease(slot);
-            if (entry is not null && !entry.Matches(rgb, defaults, reduction))
+            if (entry is not null && (!entry.Matches(rgb, defaults, reduction) || (entry.Image is null && !ServesShed(image, entry))))
             {
                 shared.Release(entry);
                 return null;
@@ -292,49 +301,51 @@ public sealed partial class SkiaBackend
         /// arithmetic may take the other sample than the rasterizer's double arithmetic). Reduced samples (issue #362) overhang the unit
         /// square when the reduction does not divide the image's size, and are clipped to it.
         /// </summary>
-        private void DrawSamples(SKImage samples, ImageCache.Entry entry, in SampleGrid grid, bool interpolate, SKPaint paint, bool clipEdges)
+        private void DrawSamples(SKImage? samples, ImageCache.Entry entry, in SampleGrid grid, bool interpolate, SKPaint paint, bool clipEdges)
         {
             SKCanvas canvas = _canvas!;
             Matrix toDevice = grid.ToUnitSquare * _toDevice;
-            if (IsPixelAligned(out int tx, out int ty))
+            if (TryReducedPlacement(grid, out Matrix toCanvas, out SKRectI pixels, out bool upright))
             {
-                Matrix toCanvas = toDevice * Matrix.CreateTranslation(tx, ty);
-                if (ImageReducer.Applies(grid.Width, grid.Height, toCanvas, out SKRectI pixels, out bool upright))
+                SKImage? reduced;
+                bool owned;
+                if (entry.Gate is { } gate)
                 {
-                    SKImage? reduced;
-                    bool owned;
-                    if (entry.Gate is { } gate)
-                    {
-                        // A shared conversion (issue #432): its resampling is made once, under its lock, for every backend that draws it.
-                        lock (gate)
-                        {
-                            reduced = Resample(samples, entry, toCanvas, pixels, interpolate, out owned);
-                        }
-                    }
-                    else
+                    // A shared conversion (issue #432): its resampling is made once, under its lock, for every backend that draws it.
+                    lock (gate)
                     {
                         reduced = Resample(samples, entry, toCanvas, pixels, interpolate, out owned);
                     }
-
-                    if (reduced is not null)
-                    {
-                        canvas.Save();
-                        canvas.ResetMatrix();
-                        if (clipEdges || grid.Overhangs)
-                        {
-                            ClipToOutline(toCanvas, grid.OutlineWidth, grid.OutlineHeight, upright);
-                        }
-
-                        canvas.DrawImage(reduced, pixels.Left, pixels.Top, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), paint);
-                        canvas.Restore();
-                        if (owned)
-                        {
-                            reduced.Dispose();
-                        }
-
-                        return;
-                    }
                 }
+                else
+                {
+                    reduced = Resample(samples, entry, toCanvas, pixels, interpolate, out owned);
+                }
+
+                if (reduced is not null)
+                {
+                    canvas.Save();
+                    canvas.ResetMatrix();
+                    if (clipEdges || grid.Overhangs)
+                    {
+                        ClipToOutline(toCanvas, grid.OutlineWidth, grid.OutlineHeight, upright);
+                    }
+
+                    canvas.DrawImage(reduced, pixels.Left, pixels.Top, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), paint);
+                    canvas.Restore();
+                    if (owned)
+                    {
+                        reduced.Dispose();
+                    }
+
+                    return;
+                }
+            }
+
+            if (samples is null)
+            {
+                // A shed entry is drawn only where a resampling serves it (ServesShed); nothing else reaches here.
+                return;
             }
 
             SKSamplingOptions sampling = Sampling(toDevice, interpolate);
@@ -358,7 +369,7 @@ public sealed partial class SkiaBackend
         /// Returns the entry's resampling for <paramref name="toCanvas"/>, made and kept when it fits the budget beside the image
         /// (<paramref name="owned"/> when not: the caller disposes it after drawing); null when the entry's slots are taken.
         /// </summary>
-        private SKImage? Resample(SKImage samples, ImageCache.Entry entry, in Matrix toCanvas, SKRectI pixels, bool interpolate, out bool owned)
+        private SKImage? Resample(SKImage? samples, ImageCache.Entry entry, in Matrix toCanvas, SKRectI pixels, bool interpolate, out bool owned)
         {
             owned = false;
             if (!entry.Admit(toCanvas, pixels, out int slot))
@@ -367,6 +378,10 @@ public sealed partial class SkiaBackend
             }
 
             SKImage? reduced = entry.ReductionAt(slot);
+            if (samples is null)
+            {
+                return reduced;
+            }
 
             // Made for the slot's own transform, even when this one is it moved by whole pixels, so that the pixels never depend on
             // whether the resampling was kept (the budget).
@@ -389,6 +404,55 @@ public sealed partial class SkiaBackend
             }
 
             return reduced;
+        }
+
+        /// <summary>
+        /// Gets the transform from a sample grid to the canvas and the device pixels it covers when its samples are resampled to those
+        /// pixels (<see cref="ImageReducer"/>): reduced on both axes, without rotation, on a canvas whose pixels are the device's.
+        /// </summary>
+        private bool TryReducedPlacement(in SampleGrid grid, out Matrix toCanvas, out SKRectI pixels, out bool upright)
+        {
+            if (!IsPixelAligned(out int tx, out int ty))
+            {
+                toCanvas = default;
+                pixels = default;
+                upright = false;
+                return false;
+            }
+
+            toCanvas = grid.ToUnitSquare * _toDevice * Matrix.CreateTranslation(tx, ty);
+            return ImageReducer.Applies(grid.Width, grid.Height, toCanvas, out pixels, out upright);
+        }
+
+        /// <summary>The grid of an entry's converted pixels, or of their size when the entry shed them.</summary>
+        private static SampleGrid GridOf(SKImage? pixels, ImageCache.Entry entry, int sourceWidth, int sourceHeight, int delivered) =>
+            pixels is not null
+                ? new SampleGrid(pixels.Width, pixels.Height, sourceWidth, sourceHeight, delivered)
+                : new SampleGrid(entry.Width, entry.Height, sourceWidth, sourceHeight, delivered);
+
+        /// <summary>Whether a resampling of an image entry that shed its pixels draws it under the current transform.</summary>
+        private bool ServesShed(DisplayImage image, ImageCache.Entry entry) => ServesShed(entry, image.Geometry.Width, image.Geometry.Height);
+
+        /// <summary>
+        /// Whether a resampling of an entry that shed its converted pixels (<see cref="ImageCache.Entry.ShedSource"/>) draws it under the
+        /// current transform, so the draw needs no conversion; read under the entry's lock when it is shared.
+        /// </summary>
+        private bool ServesShed(ImageCache.Entry entry, int sourceWidth, int sourceHeight)
+        {
+            if (!entry.Shed || !TryReducedPlacement(GridOf(null, entry, sourceWidth, sourceHeight, entry.Delivered), out Matrix toCanvas, out SKRectI pixels, out _))
+            {
+                return false;
+            }
+
+            if (entry.Gate is { } gate)
+            {
+                lock (gate)
+                {
+                    return entry.Serves(toCanvas, pixels);
+                }
+            }
+
+            return entry.Serves(toCanvas, pixels);
         }
 
         /// <summary>Intersects the clip with the outline of the image's unit square on the canvas, anti-aliased like a fill.</summary>
@@ -442,10 +506,11 @@ public sealed partial class SkiaBackend
 
             ImageCache cache = Images;
             ImageCache.Entry entry = cache.Find(mask);
-            SKImage? alpha = entry.Delivered <= reduction ? entry.Image : null;
+            bool kept = entry.Held && entry.Delivered <= reduction && (entry.Image is not null || ServesShed(entry, width, height));
+            SKImage? alpha = kept ? entry.Image : null;
             bool owned = false;
             int delivered = entry.Delivered;
-            if (alpha is null)
+            if (!kept)
             {
                 alpha = ConvertMask(soft, stencil, reduction, out delivered);
                 if (alpha is null)
@@ -459,13 +524,13 @@ public sealed partial class SkiaBackend
             try
             {
                 // The mask's samples map onto the unit square at their own resolution (§8.9.6.2, §8.9.6.3, §11.6.5.2).
-                DrawSamples(alpha, entry, new SampleGrid(alpha.Width, alpha.Height, width, height, delivered), interpolate, paint, clipEdges);
+                DrawSamples(alpha, entry, GridOf(alpha, entry, width, height, delivered), interpolate, paint, clipEdges);
             }
             finally
             {
                 if (owned)
                 {
-                    alpha.Dispose();
+                    alpha!.Dispose();
                 }
             }
         }
@@ -474,12 +539,12 @@ public sealed partial class SkiaBackend
         private void DrawSharedMask(SharedImageCache<ImageCache.Entry> shared, object mask, DisplayImage? soft, DisplayImageMask? stencil, int reduction, int width, int height, bool interpolate, SKPaint paint, bool clipEdges)
         {
             SharedImageCache<ImageCache.Entry>.Slot slot = shared.SlotOf(mask);
-            ImageCache.Entry? entry = LeaseMask(shared, slot, reduction);
+            ImageCache.Entry? entry = LeaseMask(shared, slot, reduction, width, height);
             if (entry is null)
             {
                 lock (slot.Converting)
                 {
-                    entry = LeaseMask(shared, slot, reduction);
+                    entry = LeaseMask(shared, slot, reduction, width, height);
                     if (entry is null)
                     {
                         if (ConvertMask(soft, stencil, reduction, out int delivered) is not { } alpha)
@@ -487,7 +552,7 @@ public sealed partial class SkiaBackend
                             return;
                         }
 
-                        entry = new ImageCache.Entry { Image = alpha, Bytes = (long)alpha.Width * alpha.Height, Delivered = delivered, Gate = new Lock() };
+                        entry = new ImageCache.Entry { Image = alpha, Bytes = (long)alpha.Width * alpha.Height, SourceBytes = (long)alpha.Width * alpha.Height, Delivered = delivered, Gate = new Lock() };
                         shared.Publish(slot, entry, entry.Bytes);
                     }
                 }
@@ -495,8 +560,7 @@ public sealed partial class SkiaBackend
 
             try
             {
-                SKImage alpha = entry.Image!;
-                DrawSamples(alpha, entry, new SampleGrid(alpha.Width, alpha.Height, width, height, entry.Delivered), interpolate, paint, clipEdges);
+                DrawSamples(entry.Image, entry, GridOf(entry.Image, entry, width, height, entry.Delivered), interpolate, paint, clipEdges);
             }
             finally
             {
@@ -504,11 +568,14 @@ public sealed partial class SkiaBackend
             }
         }
 
-        /// <summary>Leases the slot's mask when it was converted at <paramref name="reduction"/> or finer; else null.</summary>
-        private static ImageCache.Entry? LeaseMask(SharedImageCache<ImageCache.Entry> shared, SharedImageCache<ImageCache.Entry>.Slot slot, int reduction)
+        /// <summary>
+        /// Leases the slot's mask when it was converted at <paramref name="reduction"/> or finer, and either keeps its pixels or has a
+        /// resampling for this draw; else null.
+        /// </summary>
+        private ImageCache.Entry? LeaseMask(SharedImageCache<ImageCache.Entry> shared, SharedImageCache<ImageCache.Entry>.Slot slot, int reduction, int width, int height)
         {
             ImageCache.Entry? entry = shared.Lease(slot);
-            if (entry is not null && entry.Delivered > reduction)
+            if (entry is not null && (entry.Delivered > reduction || (entry.Image is null && !ServesShed(entry, width, height))))
             {
                 shared.Release(entry);
                 return null;

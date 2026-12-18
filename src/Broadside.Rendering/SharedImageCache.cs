@@ -46,12 +46,21 @@ internal abstract class SharedImage
 
     /// <summary>Releases the image's pixels (native images and their resamplings); called once.</summary>
     protected abstract void Free();
+
+    /// <summary>
+    /// Releases the converted pixels while keeping their resamplings, when the image keeps any and its draws can be served from them;
+    /// returns the bytes released, or 0 (the default: the image cannot shed). Called under the cache's lock with no lease held.
+    /// </summary>
+    internal virtual long ShedShared() => 0;
 }
 
 /// <summary>
 /// The converted images every backend of one kind that draws the same document shares (issue #432): one conversion per image (or
 /// mask) and key, whichever backend of a viewer's pool draws it, kept least recently used within the document's image cache budget
-/// (<see cref="PdfOptions.ImageCacheBudget"/>), the two used last that are larger than the whole budget outside it.
+/// (<see cref="PdfOptions.ImageCacheBudget"/>), the two used last that are larger than the whole budget outside it. When room is
+/// needed, the least recently used images no draw holds first release their converted pixels and keep their resamplings
+/// (<see cref="SharedImage.ShedShared"/>), so that a viewport whose images fit only as resamplings is not converted again for each row
+/// of its tiles; whole images are evicted after that.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -323,6 +332,18 @@ internal sealed class SharedImageCache<T>
 
     private void Evict(long bytes, T? except, ref List<T>? free)
     {
+        // First the converted pixels of images drawn from their resamplings, least recently used first; no draw may hold them.
+        for (LinkedListNode<SharedImage>? node = _recent.Last; node is not null && _bytes + bytes > _budget; node = node.Previous)
+        {
+            SharedImage image = node.Value;
+            if (image != except && image.Leases == 0)
+            {
+                long shed = image.ShedShared();
+                image.CountedBytes -= shed;
+                _bytes -= shed;
+            }
+        }
+
         while (_bytes + bytes > _budget && _recent.Last is { } last && last.Value != except)
         {
             Remove((T)last.Value, ref free);

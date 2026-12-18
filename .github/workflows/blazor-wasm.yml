@@ -7,7 +7,7 @@
 # Chromium is always the hosted image's Google Chrome. Which of Playwright's own browsers also run is the `browsers` input
 # (issue #389): ci.yml passes `firefox` for pull requests into the integration branch, and `firefox webkit` for pull requests into
 # main and pushes to main. WebKit needs about 120 MB of system packages from the Ubuntu mirror, whose stalls timed the install out
-# twice on #388, so it is not on every pull request; this workflow also runs nightly on the integration branch with all three.
+# twice on #388, so it is not on every pull request; this workflow also runs nightly on main with all three.
 name: Blazor WebAssembly
 
 on:
@@ -36,7 +36,7 @@ env:
   DOTNET_GENERATE_ASPNET_CERTIFICATE: false
   DiffEngine_Disabled: true
   # The branch the nightly run checks out (schedules run from the default branch's copy of this file).
-  NIGHTLY_BRANCH: spec/33-broadside-v1
+  NIGHTLY_BRANCH: main
   BROWSERS: ${{ inputs.browsers || 'firefox webkit' }}
 
 jobs:

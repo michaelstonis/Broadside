@@ -1,0 +1,105 @@
+%PDF-2.0
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 10 0 R /Lang (en-US) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 6 0 R >> >> /StructParents 0 >>
+endobj
+4 0 obj
+<<  /Length 621 >>
+stream
+/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (The docu\255) Tj 0 -14 Td (ment is long.) Tj ET EMC
+/P <</MCID 1>> BDC BT /F1 12 Tf 120 660 Td /ReversedChars BMC ( olleH) Tj ET BT /F1 12 Tf 84.660 660 Td ( .dlrow) Tj EMC ET EMC
+/P <</MCID 2>> BDC BT /F1 12 Tf 72 630 Td (Said ) Tj /Span <</Lang (fr-FR)>> BDC (bonjour) Tj EMC ( to ) Tj /Span <</Alt (a star)>> BDC (*) Tj EMC ( and ) Tj /Span <</E (Doctor)>> BDC (Dr.) Tj EMC ( Who) Tj ET EMC
+/P <</MCID 3>> BDC BT /F1 12 Tf 72 600 Td /Span <</ActualText <FEFF001B00650073001B0048006F006C0061>>> BDC (Hi) Tj EMC ET EMC
+/Span <</MCID 4>> BDC BT /F1 12 Tf 72 570 Td (*) Tj ET EMC
+endstream
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>
+endobj
+7 0 obj
+<< /Type /CMap /CMapName /Adobe-Identity-UCS /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> /Length 437 >>
+stream
+%!PS-Adobe-3.0 Resource-CMap
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo 3 dict dup begin
+  /Registry (Adobe) def
+  /Ordering (UCS) def
+  /Supplement 0 def
+end def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<00> <FF>
+endcodespacerange
+1 beginbfchar
+<AD> <00AD>
+endbfchar
+1 beginbfrange
+<20> <7E> <0020>
+endbfrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+
+endstream
+endobj
+9 0 obj
+<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>
+endobj
+10 0 obj
+<< /Type /StructTreeRoot /K [11 0 R] /Namespaces [9 0 R] /ParentTree << /Nums [0 [12 0 R 13 0 R 14 0 R 15 0 R 17 0 R]] >> /ParentTreeNextKey 1 >>
+endobj
+11 0 obj
+<< /Type /StructElem /S /Document /P 10 0 R /NS 9 0 R /K [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >>
+endobj
+12 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /NS 9 0 R /Pg 3 0 R /K 0 >>
+endobj
+13 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /NS 9 0 R /Pg 3 0 R /K 1 >>
+endobj
+14 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /NS 9 0 R /Pg 3 0 R /K 2 >>
+endobj
+15 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /NS 9 0 R /Pg 3 0 R /K 3 >>
+endobj
+16 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /NS 9 0 R /K [17 0 R] >>
+endobj
+17 0 obj
+<< /Type /StructElem /S /Span /P 16 0 R /NS 9 0 R /Pg 3 0 R /Alt <FEFF001B0064006500430048001B0053007400650072006E> /K 4 >>
+endobj
+xref
+0 18
+0000000000 65535 f 
+0000000009 00000 n 
+0000000124 00000 n 
+0000000181 00000 n 
+0000000324 00000 n 
+0000000000 00000 f 
+0000000997 00000 n 
+0000001111 00000 n 
+0000000000 00000 f 
+0000001710 00000 n 
+0000001778 00000 n 
+0000001940 00000 n 
+0000002053 00000 n 
+0000002134 00000 n 
+0000002215 00000 n 
+0000002296 00000 n 
+0000002377 00000 n 
+0000002455 00000 n 
+trailer
+<< /Size 18 /Root 1 0 R /ID [<e7f65c87f0cc5ea15e8c9ad24f1f1cf7> <e7f65c87f0cc5ea15e8c9ad24f1f1cf7>] >>
+startxref
+2595
+%%EOF

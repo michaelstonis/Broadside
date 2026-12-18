@@ -1,1 +1,3 @@
 #nullable enable
+Broadside.Layout.Flow.ContainerBuilder.Heading(int level, System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.ParagraphElement
+Broadside.Layout.Flow.GroupElement.Indent(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> Broadside.Layout.Flow.GroupElement

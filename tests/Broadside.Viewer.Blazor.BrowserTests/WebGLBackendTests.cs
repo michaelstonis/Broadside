@@ -183,6 +183,40 @@ public sealed class WebGLBackendTests(BrowserHost host)
         }
         """;
 
+    [Fact]
+    public async Task A_page_drawn_with_WebGL_runs_no_more_nested_content_than_its_options_allow()
+    {
+        // ISO 32000-2 §8.10.1 (issue #956): a limit of 10 runs of the form draws 10 of its 100 bars, with one diagnostic; the default
+        // draws all of them, in the same document right after.
+        BrowserHost.RequireApp();
+        const string fileName = "repeated-form.pdf";
+        host.Serve(fileName, ContentSamples.RepeatedForm());
+        await using IBrowserContext context = await host.Browser.NewContextAsync();
+        IPage page = await context.NewPageAsync();
+        await page.GotoAsync(host.AppAddress.ToString());
+        await page.WaitForFunctionAsync("() => globalThis.getDotnetRuntime && document.querySelector('.bs-viewer')", null, new PageWaitForFunctionOptions { Timeout = 120_000 });
+        string address = new Uri(host.BaseAddress, "files/" + fileName).ToString();
+        string result = await page.EvaluateAsync<string>(
+            """
+            async ([address, limit]) => {
+              const exports = await getDotnetRuntime(0).getAssemblyExports('Broadside.Viewer.Blazor.Sample.dll');
+              return exports.Broadside.Viewer.Blazor.Sample.RenderStats.RenderWithNestedLimitAsync(address, limit);
+            }
+            """,
+            new object[] { address, (double)(10 * ContentSamples.RepeatedFormRunCost) });
+        Assert.SkipWhen(result == "unavailable", "WebGL 2 is not available in this Chromium.");
+        string[] parts = result.Split(';', 3);
+        using var boundedPng = new MemoryStream(Convert.FromBase64String(parts[1]));
+        using var allPng = new MemoryStream(Convert.FromBase64String(parts[2]));
+        GoldenImage bounded = GoldenImage.FromPng(boundedPng);
+        GoldenImage all = GoldenImage.FromPng(allPng);
+
+        Assert.Single(parts[0].Split(','), static code => code == "ContentNestedLengthExceeded");
+        Assert.Equal(((byte)0, (byte)0, (byte)0), bounded[(9 * 4) + 1, 5]);
+        Assert.Equal(((byte)255, (byte)255, (byte)255), bounded[(10 * 4) + 1, 5]);
+        Assert.Equal(((byte)0, (byte)0, (byte)0), all[(99 * 4) + 1, 5]);
+    }
+
     private async Task<(GoldenImage Render, string Codes)> RenderAsync(string fileName, int pageIndex)
     {
         BrowserHost.RequireApp();

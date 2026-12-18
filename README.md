@@ -176,9 +176,12 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 | `Broadside.Layout` | The document builder |
 | `Broadside.Layout.Hyphenation` | Hyphenation patterns for 59 languages, for the document builder |
 | `Broadside.Layout.Charts` | Accessible bar, line, area, pie and scatter charts for the document builder |
+| `Broadside.Office.Docx` | Word (DOCX) to tagged PDF conversion through the document builder |
+| `Broadside.Html` | HTML and CSS templates (invoices, receipts, statements, letters) to tagged PDF through a managed print-subset engine |
 | `Broadside.Signatures.TrustedLists` | EU trusted lists (ETSI TS 119 612) for signature validation |
 | `Broadside.Signatures.EuTrust` | The EU list of trusted lists' signing-certificate digests from the Official Journal, for `Broadside.Signatures.TrustedLists` |
 | `Broadside.AI` | Summaries, questions with page citations and embeddings through the `IChatClient` and `IEmbeddingGenerator` you configure |
+| `Broadside.Office` | Word (DOCX) and Excel (XLSX) export of a PDF's headings, paragraphs, lists, tables and figures |
 | `Broadside.Viewer` | The shared engine behind every viewer control |
 | `Broadside.Viewer.*` | The viewer controls listed above |
 
@@ -188,7 +191,7 @@ The built-in renderer draws the same pixels on every platform, so a page looks i
 
 **1.x, stable:** the public API follows Semantic Versioning with no breaking changes within 1.x, every part of the library has a guide, the security review is done, and the [performance comparison](https://michaelstonis.github.io/Broadside/articles/performance/) with PDFium and pdf.js is published. 1.1.0 is the first stable release ([versioning and support](https://michaelstonis.github.io/Broadside/articles/versioning/)).
 
-**Next:** migration guides from PdfSharp, iText and PdfPig, text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
+**Next:** text shaping for more scripts (Indic, Thai and others), more form features, more signature types, and the less common parts of the PDF standard.
 
 ## Documentation
 
