@@ -23,10 +23,15 @@ internal sealed class HtmlConversion
     private readonly List<CssStyleSheet> _sheets = [];
 
     /// <summary>Parses <paramref name="html"/> with <paramref name="options"/>.</summary>
-    public HtmlConversion(string html, HtmlOptions options)
+    /// <param name="html">The HTML.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="report">The report shared with other conversions into the same document, or null for a new one.</param>
+    /// <param name="scope">How ids and links map to the anchors of a document of several conversions, or null for one conversion.</param>
+    public HtmlConversion(string html, HtmlOptions options, ConversionReport? report = null, HtmlDocumentScope? scope = null)
     {
         _options = options;
-        Report = new ConversionReport();
+        Scope = scope;
+        Report = report ?? new ConversionReport();
         Resources = new ResourceLoader(options, Report);
         void OnLimit(string what) => Report.Add(LayoutDiagnostics.HtmlInputLimitExceeded, what);
         Document = HtmlTreeBuilder.Parse(html, new HtmlParseLimits(options.MaxInputLength, options.MaxNestingDepth, options.MaxElements), OnLimit);
@@ -91,6 +96,9 @@ internal sealed class HtmlConversion
 
     /// <summary>Gets what the conversion could not do.</summary>
     public ConversionReport Report { get; }
+
+    /// <summary>Gets how ids and links map to anchors when the document holds several conversions, or null.</summary>
+    public HtmlDocumentScope? Scope { get; }
 
     /// <summary>Gets the resource loader.</summary>
     public ResourceLoader Resources { get; }

@@ -27,6 +27,7 @@ These counts are generated from the maps by `tools/ConformanceCheck`, and the do
 | Specification | Map | done | partial | not started | n/a | Rows |
 |---|---|---:|---:|---:|---:|---:|
 | CSS 2.1, the print subset `Broadside.Html` applies (with Selectors Level 3 and CSS Paged Media Module Level 3) | `css-2.1.md` | 1 | 12 | 1 | 4 | 18 |
+| EPUB 3.3 (with EPUB 2 packages read through the same rows), the publications `Broadside.Html` converts to tagged PDF | `epub-3.3.md` | 24 | 1 | 0 | 0 | 25 |
 | ICC.1:2022 colour profile format (reading, for ICCBased colour spaces) | `icc-1-2022.md` | 19 | 0 | 0 | 34 | 53 |
 | ISO 14289-1:2014 PDF/UA-1 | `iso-14289-1.md` | 14 | 4 | 0 | 14 | 32 |
 | ISO 14289-2:2024 PDF/UA-2 | `iso-14289-2.md` | 10 | 5 | 0 | 4 | 19 |
@@ -46,7 +47,7 @@ These counts are generated from the maps by `tools/ConformanceCheck`, and the do
 | Application Note 002 Associated Files | `pdf20-an002.md` | 4 | 0 | 0 | 1 | 5 |
 | Application Note 003 Object Metadata Locations | `pdf20-an003.md` | 3 | 0 | 0 | 0 | 3 |
 | Well-Tagged PDF 1.0 | `wtpdf-1.0.md` | 8 | 5 | 0 | 3 | 16 |
-| **Total** |  | 508 | 78 | 5 | 139 | 730 |
+| **Total** |  | 532 | 79 | 5 | 139 | 755 |
 <!-- conformance-counts:end -->
 
 Every row is resolved for v1. A `done` row names the tests that cover it. An `n/a` row says why: introductory or informative text, a heading split into sub-clauses, viewer or printer behavior, or a feature kept as parse-and-preserve (multimedia, 3D, rich media, XFA and JavaScript are never interpreted, and a round-trip test shows they survive a save unchanged). A `partial` or `not started` row names the open issue that tracks the rest of it (`Tracked by #N`), and the checker fails a row that names none.
