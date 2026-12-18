@@ -135,6 +135,30 @@ public sealed record Style
     /// <remarks>ISO 32000-2 §14.9.2 and §14.9.4.</remarks>
     public Hyphenation? Hyphenation { get; init; }
 
+    /// <summary>
+    /// Gets the fewest lines of a paragraph left at the bottom of a page when it breaks across pages, or null to inherit (1, no limit,
+    /// by default). A paragraph that would leave fewer starts on the next page.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>orphans</c>).</remarks>
+    public int? Orphans
+    {
+        get;
+        init => field = value is < 1 ? throw new ArgumentOutOfRangeException(nameof(value), value, "At least one line.") : value;
+    }
+
+    /// <summary>
+    /// Gets the fewest lines of a paragraph carried to the top of a page when it breaks across pages, or null to inherit (1, no limit,
+    /// by default). Lines move from the page before to make them up.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>widows</c>).</remarks>
+    public int? Widows
+    {
+        get;
+        init => field = value is < 1 ? throw new ArgumentOutOfRangeException(nameof(value), value, "At least one line.") : value;
+    }
+
     /// <summary>Returns this style with every property that <paramref name="other"/> sets taken from it.</summary>
     /// <param name="other">The nearer style, or null.</param>
     /// <returns>The merged style.</returns>
@@ -169,6 +193,8 @@ public sealed record Style
             Language = other.Language ?? Language,
             Shaping = other.Shaping ?? Shaping,
             Hyphenation = other.Hyphenation ?? Hyphenation,
+            Orphans = other.Orphans ?? Orphans,
+            Widows = other.Widows ?? Widows,
         };
     }
 

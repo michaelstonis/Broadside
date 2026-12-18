@@ -250,6 +250,24 @@ internal sealed class ComputedStyle
     /// <summary>Gets or sets the background color.</summary>
     public CssColor Background { get; set; } = new(0, 0, 0, 0);
 
+    /// <summary>Gets or sets the URI of the background image, or null for none (CSS 2.1 §14.2.1, <c>background-image</c>).</summary>
+    public string? BackgroundImage { get; set; }
+
+    /// <summary>Gets or sets how the background image repeats: <c>repeat</c>, <c>repeat-x</c>, <c>repeat-y</c> or <c>no-repeat</c> (CSS 2.1 §14.2.1).</summary>
+    public string BackgroundRepeat { get; set; } = "repeat";
+
+    /// <summary>Gets or sets the fewest lines of a paragraph left at the bottom of a page (CSS 2.1 §13.3.2, <c>orphans</c>); inherited, 2 by default.</summary>
+    public int Orphans { get; set; } = 2;
+
+    /// <summary>Gets or sets the fewest lines of a paragraph carried to the top of a page (CSS 2.1 §13.3.2, <c>widows</c>); inherited, 2 by default.</summary>
+    public int Widows { get; set; } = 2;
+
+    /// <summary>Gets or sets the page type name the element asks for, or null for <c>auto</c> (CSS Paged Media Module Level 3 §8.1, <c>page</c>); not inherited.</summary>
+    public string? Page { get; set; }
+
+    /// <summary>Gets or sets whether a table's borders collapse (CSS 2.1 §17.6, <c>border-collapse</c>); inherited, false (separate) by default.</summary>
+    public bool BorderCollapse { get; set; }
+
     /// <summary>Gets or sets the width in points, or NaN for auto (see <see cref="WidthPercent"/>).</summary>
     public double Width { get; set; } = double.NaN;
 
@@ -342,6 +360,9 @@ internal sealed class ComputedStyle
         UnderlineColor = UnderlineColor,
         LineThroughColor = LineThroughColor,
         Quotes = Quotes,
+        BorderCollapse = BorderCollapse,
+        Orphans = Orphans,
+        Widows = Widows,
         Language = Language,
         Custom = Custom,
     };

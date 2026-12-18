@@ -266,6 +266,7 @@ internal sealed partial class DocumentAssembler
                     {
                         Thickness = rule.Thickness?.ToPoints() ?? 0.5,
                         Color = rule.Color ?? _theme.Border,
+                        LineStyle = rule.LineStyle,
                         SpaceBefore = rule.Local?.SpaceBefore?.ToPoints() ?? 6,
                         SpaceAfter = rule.Local?.SpaceAfter?.ToPoints() ?? 6,
                     });
@@ -633,6 +634,11 @@ internal sealed partial class DocumentAssembler
             style = style.WithPadding(new CellPadding(padding.ToPoints()));
         }
 
+        if (node.CollapseBorders is { } collapse)
+        {
+            style = style.WithCollapseBorders(collapse);
+        }
+
         if (node.HasHeaderBackground)
         {
             style = style.WithHeaderBackground(node.HeaderBackground);
@@ -719,6 +725,7 @@ internal sealed partial class DocumentAssembler
             RowSpan = cell.RowSpan,
             Background = cell.Background,
             Padding = cell.Padding is { } padding ? new CellPadding(padding.ToPoints()) : null,
+            SharedBorders = cell.Borders,
             Scope = cell.Header && !headerRow ? TableHeaderScope.Row : TableHeaderScope.None,
         };
     }
@@ -949,7 +956,9 @@ internal sealed partial class DocumentAssembler
             full.SpaceBefore?.ToPoints() ?? 0,
             full.SpaceAfter?.ToPoints() ?? 0,
             full.Shaping,
-            HyphenationOf(full));
+            HyphenationOf(full),
+            full.Orphans ?? 1,
+            full.Widows ?? 1);
         if (!_paragraphStyles.TryGetValue(key, out ParagraphStyle? style))
         {
             style = new ParagraphStyle(font, key.Size)
@@ -958,6 +967,11 @@ internal sealed partial class DocumentAssembler
                 .WithFirstLineIndent(key.FirstLineIndent)
                 .WithSpaceBefore(key.SpaceBefore)
                 .WithSpaceAfter(key.SpaceAfter);
+            if (key.Orphans > 1 || key.Widows > 1)
+            {
+                style = style.WithOrphans(key.Orphans).WithWidows(key.Widows);
+            }
+
             if (key.Shaping is { } shaping)
             {
                 style = style.WithShaping(shaping);
@@ -1092,7 +1106,7 @@ internal sealed partial class DocumentAssembler
 
     private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping, PdfColor? UnderlineColor = null, PdfColor? StrikeThroughColor = null);
 
-    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating)
+    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating, int Orphans, int Widows)
     {
         public Hyphenation? Hyphenation => Hyphenating.Hyphenation;
 

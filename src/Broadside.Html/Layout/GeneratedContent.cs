@@ -149,7 +149,7 @@ internal sealed class GeneratedContent
                 continue;
             }
 
-            if (Url(component) is { } url)
+            if (StyleResolver.UrlOf(component) is { } url)
             {
                 Flush(generated, text);
                 var image = new HtmlElement("img");
@@ -180,17 +180,6 @@ internal sealed class GeneratedContent
             generated.Append(new HtmlText(text.Length > MaxTextLength ? text.ToString(0, MaxTextLength) : text.ToString()));
             _ = text.Clear();
         }
-    }
-
-    /// <summary>The URI of a <c>url()</c> in <c>content</c>, or null.</summary>
-    private static string? Url(CssComponent component)
-    {
-        if (component.Token.Kind == CssTokenKind.Url && !component.IsFunction)
-        {
-            return component.Token.Value;
-        }
-
-        return component.IsFunctionNamed("url") && CssParser.Trim([.. component.Children!]) is [{ Token.Kind: CssTokenKind.String } argument] ? argument.Token.Value : null;
     }
 
     private void Append(StringBuilder text, CssComponent component, HtmlElement host, ComputedStyle style)

@@ -1735,6 +1735,17 @@ public readonly ref struct RuleElement
         return this;
     }
 
+    /// <summary>Sets how the line is drawn: solid (the default), dashed, dotted or double.</summary>
+    /// <param name="style">The line style.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not defined.</exception>
+    /// <remarks>CSS 2.1 §8.5.3; ISO 32000-2 §8.4.3.6 (the dash pattern).</remarks>
+    public RuleElement LineStyle(BorderLineStyle style)
+    {
+        Node.LineStyle = Enum.IsDefined(style) ? style : throw new ArgumentOutOfRangeException(nameof(style), style, "Unknown line style.");
+        return this;
+    }
+
     /// <summary>Sets the space above the rule; 6 points by default.</summary>
     /// <param name="space">The space.</param>
     /// <returns>This builder.</returns>

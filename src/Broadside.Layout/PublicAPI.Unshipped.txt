@@ -91,3 +91,37 @@ Broadside.Layout.Flow.TextStyle.StrikeThroughColor.get -> Broadside.Graphics.Pdf
 Broadside.Layout.Flow.TextStyle.UnderlineColor.get -> Broadside.Graphics.PdfColor?
 Broadside.Layout.Flow.TextStyle.WithStrikeThroughColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!
 Broadside.Layout.Flow.TextStyle.WithUnderlineColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!
+Broadside.Layout.Flow.CellBorders
+Broadside.Layout.Flow.CellBorders.Bottom.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.CellBorders.CellBorders() -> void
+Broadside.Layout.Flow.CellBorders.CellBorders(Broadside.Layout.Flow.BorderSide top, Broadside.Layout.Flow.BorderSide right, Broadside.Layout.Flow.BorderSide bottom, Broadside.Layout.Flow.BorderSide left) -> void
+Broadside.Layout.Flow.CellBorders.Left.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.CellBorders.Right.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.CellBorders.Top.get -> Broadside.Layout.Flow.BorderSide
+Broadside.Layout.Flow.CellElement.Borders(Broadside.Layout.Flow.CellBorders borders) -> Broadside.Layout.Flow.CellElement
+Broadside.Layout.Flow.TableCell.Borders.get -> Broadside.Layout.Flow.CellBorders?
+Broadside.Layout.Flow.TableCell.Borders.init -> void
+Broadside.Layout.Flow.TableElement.CollapseBorders(bool collapse = true) -> Broadside.Layout.Flow.TableElement
+Broadside.Layout.Flow.TableStyle.CollapseBorders.get -> bool
+Broadside.Layout.Flow.TableStyle.WithCollapseBorders(bool collapse) -> Broadside.Layout.Flow.TableStyle!
+static Broadside.Layout.Flow.CellBorders.All(Broadside.Layout.Flow.BorderSide side) -> Broadside.Layout.Flow.CellBorders
+Broadside.Layout.Flow.Rule.LineStyle.get -> Broadside.Layout.Flow.BorderLineStyle
+Broadside.Layout.Flow.Rule.LineStyle.init -> void
+Broadside.Layout.Flow.RuleElement.LineStyle(Broadside.Layout.Flow.BorderLineStyle style) -> Broadside.Layout.Flow.RuleElement
+Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BackgroundRepeat.NoRepeat = 3 -> Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BackgroundRepeat.Repeat = 0 -> Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BackgroundRepeat.RepeatX = 1 -> Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BackgroundRepeat.RepeatY = 2 -> Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BoxDecoration.BackgroundImage.get -> Broadside.Layout.Flow.ImageSource?
+Broadside.Layout.Flow.BoxDecoration.BackgroundImage.init -> void
+Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.get -> Broadside.Layout.Flow.BackgroundRepeat
+Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.init -> void
+Broadside.Layout.Flow.ParagraphStyle.Orphans.get -> int
+Broadside.Layout.Flow.ParagraphStyle.Widows.get -> int
+Broadside.Layout.Flow.ParagraphStyle.WithOrphans(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
+Broadside.Layout.Flow.ParagraphStyle.WithWidows(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
+Broadside.Layout.Flow.Style.Orphans.get -> int?
+Broadside.Layout.Flow.Style.Orphans.init -> void
+Broadside.Layout.Flow.Style.Widows.get -> int?
+Broadside.Layout.Flow.Style.Widows.init -> void
