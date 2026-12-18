@@ -24,7 +24,8 @@ internal sealed class StyleResolver
         "line-height", "text-align", "text-indent", "text-decoration-line", "text-transform", "white-space", "list-style-type",
         "page-break-before", "page-break-after", "page-break-inside", "break-before", "break-after", "break-inside", "content", "min-width",
         "max-width", "min-height", "max-height", "box-sizing", "vertical-align", "border-top-left-radius", "border-top-right-radius",
-        "border-bottom-right-radius", "border-bottom-left-radius", "counter-reset", "counter-increment", "quotes");
+        "border-bottom-right-radius", "border-bottom-left-radius", "counter-reset", "counter-increment", "quotes", "background-image",
+        "background-repeat", "border-collapse");
 
     /// <summary>The shorthands the resolver expands.</summary>
     public static readonly FrozenSet<string> Shorthands = FrozenSet.Create(StringComparer.Ordinal,
@@ -427,7 +428,7 @@ internal sealed class StyleResolver
     }
 
     private static bool IsInherited(string property) => property is "font-family" or "font-style" or "font-weight" or "color" or "line-height"
-        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type" or "quotes";
+        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type" or "quotes" or "border-collapse";
 
     private static void ApplyGlobal(string property, Keyword keyword, ComputedStyle style, ComputedStyle parent)
     {
@@ -471,6 +472,15 @@ internal sealed class StyleResolver
                 break;
             case "background-color":
                 style.Background = source.Background;
+                break;
+            case "background-image":
+                style.BackgroundImage = source.BackgroundImage;
+                break;
+            case "background-repeat":
+                style.BackgroundRepeat = source.BackgroundRepeat;
+                break;
+            case "border-collapse":
+                style.BorderCollapse = source.BorderCollapse;
                 break;
             case "width":
                 style.Width = source.Width;
@@ -679,6 +689,27 @@ internal sealed class StyleResolver
                 if (value.Count == 1 && CssValues.TryColor(first, style.Color, out CssColor background))
                 {
                     style.Background = background;
+                }
+
+                return;
+            case "background-image":
+                if (value.Count == 1 && (ident == "none" || UrlOf(first) is not null))
+                {
+                    style.BackgroundImage = ident == "none" ? null : UrlOf(first);
+                }
+
+                return;
+            case "background-repeat":
+                if (value.Count == 1 && ident is "repeat" or "repeat-x" or "repeat-y" or "no-repeat")
+                {
+                    style.BackgroundRepeat = ident;
+                }
+
+                return;
+            case "border-collapse":
+                if (value.Count == 1 && ident is "collapse" or "separate")
+                {
+                    style.BorderCollapse = ident == "collapse";
                 }
 
                 return;
@@ -1229,9 +1260,27 @@ internal sealed class StyleResolver
 
                 return;
             case "background":
+                // Every part not given is reset (CSS 2.1 §14.2.1): the color to transparent, the image to none, the repeat to repeat.
+                specified["background-color"] = [CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "transparent"))];
+                specified["background-image"] = [CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "none"))];
+                specified["background-repeat"] = [CssComponent.FromToken(new CssToken(CssTokenKind.Ident, "repeat"))];
                 foreach (CssComponent word in words)
                 {
-                    if (CssValues.TryColor(word, CssColor.Black, out _) || (word.Token.Kind == CssTokenKind.Ident && word.Token.Value is "inherit" or "initial" or "unset"))
+                    if (word.Token.Kind == CssTokenKind.Ident && word.Token.Value is "inherit" or "initial" or "unset")
+                    {
+                        specified["background-color"] = [word];
+                        specified["background-image"] = [word];
+                        specified["background-repeat"] = [word];
+                    }
+                    else if (UrlOf(word) is not null)
+                    {
+                        specified["background-image"] = [word];
+                    }
+                    else if (word.Token.Kind == CssTokenKind.Ident && word.Token.Value is "repeat" or "repeat-x" or "repeat-y" or "no-repeat")
+                    {
+                        specified["background-repeat"] = [word];
+                    }
+                    else if (CssValues.TryColor(word, CssColor.Black, out _))
                     {
                         specified["background-color"] = [word];
                     }
@@ -1242,6 +1291,17 @@ internal sealed class StyleResolver
                 ExpandFont(value, specified);
                 return;
         }
+    }
+
+    /// <summary>The URI of a <c>url()</c> value, or null.</summary>
+    internal static string? UrlOf(CssComponent component)
+    {
+        if (component.Token.Kind == CssTokenKind.Url && !component.IsFunction)
+        {
+            return component.Token.Value;
+        }
+
+        return component.IsFunctionNamed("url") && CssParser.Trim([.. component.Children!]) is [{ Token.Kind: CssTokenKind.String } argument] ? argument.Token.Value : null;
     }
 
     private static void SetBox(string pattern, List<CssComponent> words, Dictionary<string, IReadOnlyList<CssComponent>> specified)

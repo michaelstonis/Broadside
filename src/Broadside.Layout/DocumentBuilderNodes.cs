@@ -344,6 +344,8 @@ internal sealed class TableNode : BlockNode
 
     public TableBorder? Border { get; set; }
 
+    public bool? CollapseBorders { get; set; }
+
     public Length? Padding { get; set; }
 
     public PdfColor? HeaderBackground { get; set; }
@@ -419,6 +421,8 @@ internal sealed class CellNode
     public PdfColor? Background { get; set; }
 
     public Length? Padding { get; set; }
+
+    public CellBorders? Borders { get; set; }
 }
 
 /// <summary>Vertical space, dropped at the top of a page.</summary>
@@ -438,6 +442,8 @@ internal sealed class RuleNode : BlockNode
     public Length? Thickness { get; set; }
 
     public PdfColor? Color { get; set; }
+
+    public BorderLineStyle LineStyle { get; set; }
 }
 
 /// <summary>An engine block added as it is.</summary>

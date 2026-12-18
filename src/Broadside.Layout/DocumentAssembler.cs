@@ -266,6 +266,7 @@ internal sealed partial class DocumentAssembler
                     {
                         Thickness = rule.Thickness?.ToPoints() ?? 0.5,
                         Color = rule.Color ?? _theme.Border,
+                        LineStyle = rule.LineStyle,
                         SpaceBefore = rule.Local?.SpaceBefore?.ToPoints() ?? 6,
                         SpaceAfter = rule.Local?.SpaceAfter?.ToPoints() ?? 6,
                     });
@@ -615,6 +616,11 @@ internal sealed partial class DocumentAssembler
             style = style.WithPadding(new CellPadding(padding.ToPoints()));
         }
 
+        if (node.CollapseBorders is { } collapse)
+        {
+            style = style.WithCollapseBorders(collapse);
+        }
+
         if (node.HasHeaderBackground)
         {
             style = style.WithHeaderBackground(node.HeaderBackground);
@@ -701,6 +707,7 @@ internal sealed partial class DocumentAssembler
             RowSpan = cell.RowSpan,
             Background = cell.Background,
             Padding = cell.Padding is { } padding ? new CellPadding(padding.ToPoints()) : null,
+            Borders = cell.Borders,
             Scope = cell.Header && !headerRow ? TableHeaderScope.Row : TableHeaderScope.None,
         };
     }

@@ -335,6 +335,30 @@ public sealed class CssTests
     }
 
     [Fact]
+    public void Background_images_repeats_and_border_collapse_compute_and_the_shorthand_resets_them()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<table id=t><tr><td id=c>x</td></tr></table><div id=a>a</div><div id=b>b</div><div id=d>d</div>",
+            "#t { border-collapse: collapse } #a { background: url(a.png) red no-repeat } #b { background-image: url('b.png');"
+            + " background-repeat: repeat-y; background: blue } #d { background-image: none; background-repeat: round; border-collapse: x }");
+
+        Assert.True(StyleOf(resolver, ById(document, "t")).BorderCollapse);
+        Assert.True(StyleOf(resolver, ById(document, "c")).BorderCollapse);
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal("a.png", a.BackgroundImage);
+        Assert.Equal("no-repeat", a.BackgroundRepeat);
+        Assert.Equal(1, a.Background.Red);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.Null(b.BackgroundImage);
+        Assert.Equal("repeat", b.BackgroundRepeat);
+        ComputedStyle d = StyleOf(resolver, ById(document, "d"));
+        Assert.Null(d.BackgroundImage);
+        Assert.Equal("repeat", d.BackgroundRepeat);
+        Assert.False(d.BorderCollapse);
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
     public void Unsupported_properties_are_reported_and_known_print_properties_are_not()
     {
         (_, _, List<string> unsupported) = Setup("<p>x</p>", "p { float: left; transform: none; orphans: 2; -webkit-print-color-adjust: exact; color: red }");

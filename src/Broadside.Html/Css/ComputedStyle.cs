@@ -250,6 +250,15 @@ internal sealed class ComputedStyle
     /// <summary>Gets or sets the background color.</summary>
     public CssColor Background { get; set; } = new(0, 0, 0, 0);
 
+    /// <summary>Gets or sets the URI of the background image, or null for none (CSS 2.1 §14.2.1, <c>background-image</c>).</summary>
+    public string? BackgroundImage { get; set; }
+
+    /// <summary>Gets or sets how the background image repeats: <c>repeat</c>, <c>repeat-x</c>, <c>repeat-y</c> or <c>no-repeat</c> (CSS 2.1 §14.2.1).</summary>
+    public string BackgroundRepeat { get; set; } = "repeat";
+
+    /// <summary>Gets or sets whether a table's borders collapse (CSS 2.1 §17.6, <c>border-collapse</c>); inherited, false (separate) by default.</summary>
+    public bool BorderCollapse { get; set; }
+
     /// <summary>Gets or sets the width in points, or NaN for auto (see <see cref="WidthPercent"/>).</summary>
     public double Width { get; set; } = double.NaN;
 
@@ -342,6 +351,7 @@ internal sealed class ComputedStyle
         UnderlineColor = UnderlineColor,
         LineThroughColor = LineThroughColor,
         Quotes = Quotes,
+        BorderCollapse = BorderCollapse,
         Language = Language,
         Custom = Custom,
     };
