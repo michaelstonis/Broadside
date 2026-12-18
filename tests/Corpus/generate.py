@@ -6405,6 +6405,77 @@ def gen_output_intent_cmyk() -> bytes:
     ], version="2.0", binary=True, trailer_extra=b" /ID [<%s> <%s>]" % (identifier, identifier))
 
 
+PDFX_INFO = (b"<< /Title (Broadside PDF/X) /Producer (Broadside corpus) /CreationDate (D:20261201120000Z) "
+             b"/ModDate (D:20261201120000Z) /Trapped /False /GTS_PDFXVersion (%s) >>")
+"""The document information dictionary of the PDF/X corpus files: a title, both dates, Trapped False and GTS_PDFXVersion."""
+
+PDFX_INTENT = (b"<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (Custom) /OutputCondition (Broadside made-up press) "
+               b"/RegistryName (http://www.color.org) /Info (Broadside made-up press) /DestOutputProfile %d 0 R >>")
+"""The GTS_PDFX output intent of the PDF/X corpus files (14.11.5, Table 401), over the made-up CMYK press profile."""
+
+PDFX_TRIM = b" /TrimBox [36 36 576 756] /BleedBox [27 27 585 765]"
+"""The finished size of the PDF/X corpus pages, half an inch in from the Letter media box, with an eighth of an inch of bleed."""
+
+
+def gen_pdfx_cmyk_trimbox() -> bytes:
+    """A PDF/X-1a:2003 file (ISO 15930-4, not in Specs/; Ghent Workgroup descriptions): PDF 1.4, a GTS_PDFX output intent (14.11.5,
+    Table 401) whose DestOutputProfile is the made-up v2.1 prtr CMYK press of output-intent-cmyk.pdf, TrimBox inside BleedBox inside
+    MediaBox (14.11.2), DeviceCMYK and a Separation over DeviceCMYK only, no transparency, no fonts, and the document information
+    dictionary's Title, CreationDate, ModDate, Trapped /False and GTS_PDFXVersion (PDF/X-1a:2003). A bleed-through cyan square
+    reaches the BleedBox at the bottom left."""
+    content = (b"1 0 0 0 k 27 27 120 120 re f\n0.2 0.4 0.6 0.1 k 200 500 200 200 re f\n"
+               b"/CS0 cs 0.8 scn 200 250 200 200 re f\n")
+    separation = b"[/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 0.9 0.1] /N 1 >>]"
+    resources = b" /Resources << /ColorSpace << /CS0 " + separation + b" >> >>"
+    return simple_file([
+        (1, catalog(b" /OutputIntents [5 0 R]")),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=resources + PDFX_TRIM)),
+        (4, stream(b"", content)),
+        (5, PDFX_INTENT % 6),
+        (6, stream(b"/N 4", output_intent_profiles()["catalog"])),
+        (7, PDFX_INFO % b"PDF/X-1a:2003"),
+    ], version="1.4", binary=True, trailer_extra=b" /Info 7 0 R")
+
+
+XMP_PDFX4 = (b'<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+             b'<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+             b' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+             b'  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"'
+             b' xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:pdfxid="http://www.npes.org/pdfx/ns/id/"'
+             b' xmp:CreateDate="2026-12-01T12:00:00Z" xmp:ModifyDate="2026-12-01T12:00:00Z" pdf:Producer="Broadside corpus"'
+             b' pdf:Trapped="False" pdfxid:GTS_PDFXVersion="PDF/X-4">\n'
+             b'   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Broadside PDF/X</rdf:li></rdf:Alt></dc:title>\n'
+             b'  </rdf:Description>\n'
+             b' </rdf:RDF>\n'
+             b'</x:xmpmeta>\n'
+             b'<?xpacket end="w"?>')
+"""The XMP packet of pdfx-rgb-transparency.pdf: the title, both dates, pdf:Trapped False and pdfxid:GTS_PDFXVersion PDF/X-4."""
+
+
+def gen_pdfx_rgb_transparency() -> bytes:
+    """A PDF/X-4 file (ISO 15930-7, not in Specs/; Ghent Workgroup descriptions): PDF 1.6, the GTS_PDFX output intent of
+    pdfx-cmyk-trimbox.pdf, TrimBox and BleedBox, an XMP packet (14.3.2) with pdfxid:GTS_PDFXVersion PDF/X-4, and ICC-based RGB
+    colour (8.6.5.5, the v2.1 mntr RGB profile of icc_rgb_profile()) painted at constant alpha 0.5 (ExtGState ca, 11.6.4.4) inside a
+    page transparency group (11.6.6) with a DeviceCMYK square beneath. Conformant to PDF/X-4; PDF/X-1a forbids its ICC colour, its
+    transparency and its version."""
+    content = (b"0 1 1 0 k 150 400 250 250 re f\n"
+               b"/GS0 gs /CS0 cs 0.1 0.3 0.9 scn 250 300 250 250 re f\n")
+    resources = (b" /Resources << /ColorSpace << /CS0 [/ICCBased 6 0 R] >> /ExtGState << /GS0 << /Type /ExtGState /ca 0.5 >> >> >>"
+                 b" /Group << /Type /Group /S /Transparency /CS /DeviceCMYK >>")
+    return simple_file([
+        (1, catalog(b" /OutputIntents [5 0 R] /Metadata 9 0 R")),
+        (2, pages()),
+        (3, page(contents=4, resources=False, extra=resources + PDFX_TRIM)),
+        (4, stream(b"", content)),
+        (5, PDFX_INTENT % 7),
+        (6, stream(b"/N 3", icc_rgb_profile())),
+        (7, stream(b"/N 4", output_intent_profiles()["catalog"])),
+        (8, PDFX_INFO % b"PDF/X-4"),
+        (9, stream(b"/Type /Metadata /Subtype /XML", XMP_PDFX4)),
+    ], version="1.6", binary=True, trailer_extra=b" /Info 8 0 R")
+
+
 RENDERING_INTENT_PROFILE: list[bytes] = []
 """Filled lazily by rendering_intent_profile(): the CMYK profile of rendering-intents.pdf."""
 
@@ -9393,6 +9464,8 @@ FILES = {
     "icc-rgb-matrix.pdf": gen_icc_rgb_matrix,
     "icc-lut.pdf": gen_icc_lut,
     "output-intent-cmyk.pdf": gen_output_intent_cmyk,
+    "pdfx-cmyk-trimbox.pdf": gen_pdfx_cmyk_trimbox,
+    "pdfx-rgb-transparency.pdf": gen_pdfx_rgb_transparency,
     "rendering-intents.pdf": gen_rendering_intents,
     "form-xobject-nested.pdf": gen_form_xobject_nested,
     "extgstate-params.pdf": gen_extgstate_params,

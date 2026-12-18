@@ -125,6 +125,9 @@ internal sealed class AndroidDevice
     /// <summary>Gets whether the device app was built optimized, the only build whose allocation measurement means anything.</summary>
     public bool IsOptimizedBuild => Result(DeviceProtocol.BuildKey) == DeviceProtocol.Optimized;
 
+    /// <summary>Returns the nested content limit render's report (<see cref="DeviceProtocol.NestedLimitKey"/>).</summary>
+    public string NestedLimit() => Result(DeviceProtocol.NestedLimitKey);
+
     public long AllocationProbeBytes() => long.Parse(Result(DeviceProtocol.AllocationProbeKey), CultureInfo.InvariantCulture);
 
     /// <summary>Returns the mean time of one warm replay of the page on the device, in microseconds.</summary>

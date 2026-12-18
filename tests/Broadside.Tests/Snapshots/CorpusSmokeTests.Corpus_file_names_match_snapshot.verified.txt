@@ -149,6 +149,8 @@
   pattern-tiling-uncolored.pdf,
   pdf20-header.pdf,
   pdfa4e-3d.pdf,
+  pdfx-cmyk-trimbox.pdf,
+  pdfx-rgb-transparency.pdf,
   png-predictor.pdf,
   redact-mixed.pdf,
   redact-pii.pdf,
