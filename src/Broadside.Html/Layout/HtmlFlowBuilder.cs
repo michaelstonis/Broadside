@@ -32,13 +32,15 @@ internal sealed class HtmlFlowBuilder
 
     private readonly HtmlConversion _conversion;
     private readonly StyleResolver _resolver;
-    private readonly double _contentWidth;
+    private double _contentWidth;
     private readonly Dictionary<HtmlElement, ComputedStyle> _styles = [];
     private readonly HashSet<string> _usedIds = new(StringComparer.Ordinal);
     private readonly Queue<string> _pendingIds = new();
     private readonly FontCatalog _fonts;
     private readonly double _rootFontSize;
     private readonly Dictionary<HtmlElement, LoadedImage?> _images = [];
+    private readonly Dictionary<string, ImageSource?> _backgrounds = new(StringComparer.Ordinal);
+    private readonly Dictionary<HtmlElement, bool> _tableFrames = [];
     private double _pending;
     private double _available;
     private bool _emitted;
@@ -62,6 +64,102 @@ internal sealed class HtmlFlowBuilder
     /// <summary>Lays the body out into <paramref name="container"/>.</summary>
     public void Build(ContainerBuilder container)
     {
+        Prepare();
+        BuildRun(container, new PageRun(string.Empty, null, null), _contentWidth, documentStart: true);
+    }
+
+    /// <summary>A run of the body's children on one page type: from <see cref="From"/> (null for the first child) up to <see cref="Until"/> (null for the end).</summary>
+    /// <param name="Name">The page type name; the empty string for unnamed pages.</param>
+    /// <param name="From">The first node of the run, or null for the body's first child.</param>
+    /// <param name="Until">The node after the run, or null for the end of the body.</param>
+    public sealed record PageRun(string Name, HtmlNode? From, HtmlNode? Until);
+
+    /// <summary>
+    /// Splits the body's children into runs of one page type (CSS Paged Media Module Level 3 §8.1): a child's type is its <c>page</c>, or
+    /// its nearest ancestor's that is not <c>auto</c>, or the empty string. A different <c>page</c> deeper inside a child is reported and
+    /// follows the child's.
+    /// </summary>
+    public IReadOnlyList<PageRun> PageRuns()
+    {
+        HtmlElement body = _conversion.Document.Body;
+        string bodyPage = StyleOf(body).Page ?? StyleOf(_conversion.Document.Root).Page ?? string.Empty;
+        var runs = new List<PageRun>();
+        string current = bodyPage;
+        HtmlNode? start = body.FirstChild;
+        bool seen = false;
+        for (HtmlNode? node = body.FirstChild; node is not null; node = node.NextSibling)
+        {
+            if (node is not HtmlElement element || StyleOf(element) is not { Display: not CssDisplay.None } style)
+            {
+                continue;
+            }
+
+            string page = style.Page ?? bodyPage;
+            if (DeeperPage(element, page))
+            {
+                Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "page on elements inside the body's children (the child's page used)");
+            }
+
+            if (!seen)
+            {
+                // The first page's type is that of the first box (CSS Paged Media Module Level 3 §8.1).
+                (current, seen) = (page, true);
+            }
+            else if (page != current)
+            {
+                runs.Add(new PageRun(current, start, node));
+                (current, start) = (page, node);
+            }
+        }
+
+        runs.Add(new PageRun(current, start, null));
+        return runs;
+    }
+
+    /// <summary>Whether an element inside <paramref name="element"/> names a page other than <paramref name="page"/>.</summary>
+    private bool DeeperPage(HtmlElement element, string page)
+    {
+        var stack = new Stack<HtmlElement>(element.Elements());
+        while (stack.Count > 0)
+        {
+            HtmlElement next = stack.Pop();
+            ComputedStyle style = StyleOf(next);
+            if (style.Display == CssDisplay.None)
+            {
+                continue;
+            }
+
+            if (style.Page is { } named && named != page)
+            {
+                return true;
+            }
+
+            foreach (HtmlElement child in next.Elements())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Lays <paramref name="run"/> of the body out into <paramref name="container"/>, a page area <paramref name="contentWidth"/> wide.</summary>
+    public void BuildRun(ContainerBuilder container, PageRun run, double contentWidth, bool documentStart)
+    {
+        HtmlElement body = _conversion.Document.Body;
+        ComputedStyle bodyStyle = StyleOf(body);
+        _contentWidth = contentWidth;
+        _available = contentWidth;
+        _breakPending = false;
+        _emitted = false;
+        _marginTaken = false;
+        _pending = documentStart ? bodyStyle.Padding[0] : 0;
+        Blocks(container, body, bodyStyle, 0, run.From, run.Until);
+    }
+
+    /// <summary>Reports what the page itself does not draw and inserts the generated content, once before the body is laid out.</summary>
+    public void Prepare()
+    {
         HtmlElement body = _conversion.Document.Body;
         ComputedStyle rootStyle = StyleOf(_conversion.Document.Root);
         ComputedStyle bodyStyle = StyleOf(body);
@@ -72,13 +170,20 @@ internal sealed class HtmlFlowBuilder
             Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-color on the page");
         }
 
+        if (rootStyle.BackgroundImage is not null || bodyStyle.BackgroundImage is not null)
+        {
+            Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-image on the page");
+        }
+
         if (HasBorder(bodyStyle) || HasBorder(rootStyle))
         {
             Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "border on the page (html and body)");
         }
 
-        _pending = bodyStyle.Padding[0];
-        Blocks(container, body, bodyStyle, 0);
+        if (_resolver.HasPseudoElementRules)
+        {
+            new GeneratedContent(StyleOf, (element, style) => _styles[element] = style, Report).Generate(body);
+        }
     }
 
     /// <summary>Computes the style of a page-margin box from its declarations, over the root element's style.</summary>
@@ -101,10 +206,10 @@ internal sealed class HtmlFlowBuilder
 
     // Blocks.
 
-    private void Blocks(ContainerBuilder container, HtmlElement parent, ComputedStyle parentStyle, int depth)
+    private void Blocks(ContainerBuilder container, HtmlElement parent, ComputedStyle parentStyle, int depth, HtmlNode? from = null, HtmlNode? until = null)
     {
         var run = new List<InlineItem>();
-        for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
+        for (HtmlNode? node = from ?? parent.FirstChild; node is not null && node != until; node = node.NextSibling)
         {
             if (node is HtmlText text)
             {
@@ -136,7 +241,7 @@ internal sealed class HtmlFlowBuilder
             }
             else
             {
-                Collect(element, style, null, run, 0);
+                Collect(element, style, null, run, 0, role: null);
             }
         }
 
@@ -146,11 +251,78 @@ internal sealed class HtmlFlowBuilder
     private static bool IsBlockLevel(HtmlElement element, ComputedStyle style) =>
         element.Name is "hr" || style.Display is not (CssDisplay.Inline or CssDisplay.InlineBlock);
 
+    /// <summary>Whether <paramref name="style"/> paints a background: a color or an image (CSS 2.1 §14.2).</summary>
+    private static bool HasBackground(ComputedStyle style) => style.Background is { IsTransparent: false } || style.BackgroundImage is not null;
+
+    /// <summary>
+    /// Whether a table draws a box of its own around its cells: a background, or a border in the separated borders model (CSS 2.1
+    /// §17.6.1) with padding inside it or that the edge cells cannot draw on their outer sides (<see cref="TableFrameFitsCells"/>). Laid out as a box, the table
+    /// is measured and laid out once more per page it spans, so a border the cells can draw is drawn by them.
+    /// </summary>
+    private bool IsBoxedTable(HtmlElement element, ComputedStyle style) =>
+        HasBackground(style) || (!style.BorderCollapse && HasBorder(style) && (style.Padding.Any(static p => p > 0) || !TableFrameFitsCells(element)));
+
+    /// <summary>
+    /// Whether, in the separated borders model, the table's border can be drawn as the outer sides of its edge cells: every row reaches
+    /// the last column and no edge cell has a border of its own on an outer side. Adjacent to the cells, as the converter has no
+    /// <c>border-spacing</c>, the two are drawn alike.
+    /// </summary>
+    private bool TableFrameFitsCells(HtmlElement element)
+    {
+        if (_tableFrames.TryGetValue(element, out bool fits))
+        {
+            return fits;
+        }
+
+        List<HtmlElement> rows = [];
+        int headerCount = 0;
+        foreach (string group in (string[])["thead", "tbody", "tfoot"])
+        {
+            foreach (HtmlElement child in element.Elements())
+            {
+                if (StyleOf(child).Display == CssDisplay.None)
+                {
+                    continue;
+                }
+
+                if (child.Name == group)
+                {
+                    rows.AddRange(Rows(child));
+                }
+                else if (group == "tbody" && child.Name == "tr")
+                {
+                    rows.Add(child);
+                }
+            }
+
+            if (group == "thead")
+            {
+                headerCount = rows.Count;
+            }
+        }
+
+        fits = true;
+        int columnCount = rows.Count == 0 ? 0 : CountColumns(rows);
+        if (columnCount > 0)
+        {
+            int[] spanLimits = [.. Enumerable.Range(0, rows.Count).Select(r => r < headerCount ? headerCount - r : rows.Count - r)];
+            List<GridCell> cells = PlaceCells(rows, columnCount, spanLimits, out GridCell?[][] owners);
+            fits = owners.All(row => row[columnCount - 1] is not null) && cells.All(cell =>
+                (cell.Row != 0 || cell.Style.UsedBorder(0) <= 0)
+                && (cell.Column + cell.ColumnSpan < columnCount || cell.Style.UsedBorder(1) <= 0)
+                && (cell.Row + cell.RowSpan < rows.Count || cell.Style.UsedBorder(2) <= 0)
+                && (cell.Column != 0 || cell.Style.UsedBorder(3) <= 0));
+        }
+
+        _tableFrames[element] = fits;
+        return fits;
+    }
+
     private static bool HasBorder(ComputedStyle style) => style.UsedBorder(0) + style.UsedBorder(1) + style.UsedBorder(2) + style.UsedBorder(3) > 0;
 
     /// <summary>Whether a block draws a box of its own: a background, a border, or a size (CSS 2.1 §8.1, §10.2 to §10.7).</summary>
     private static bool IsBoxed(HtmlElement element, ComputedStyle style) =>
-        style.Background is { IsTransparent: false } || HasBorder(style)
+        HasBackground(style) || HasBorder(style)
         || (element.Name != "img" && (!double.IsNaN(style.Width) || !double.IsNaN(style.WidthPercent) || style.MinWidth.IsSet || style.MaxWidth.IsSet
             || !double.IsNaN(style.Height) || !double.IsNaN(style.MinHeight) || !double.IsNaN(style.MaxHeight)));
 
@@ -181,7 +353,7 @@ internal sealed class HtmlFlowBuilder
             _pending = Math.Max(_pending, Math.Max(0, style.Margin[0]));
         }
 
-        if (element.Name is not ("hr" or "table") && IsBoxed(element, style))
+        if (element.Name is "table" ? IsBoxedTable(element, style) : element.Name != "hr" && IsBoxed(element, style))
         {
             if (depth < MaxGroupDepth)
             {
@@ -202,9 +374,14 @@ internal sealed class HtmlFlowBuilder
             case "hr":
                 BeforeContent(container);
                 RuleElement rule = container.Rule().SpaceBefore(TakePending()).SpaceAfter(0);
-                if (style.UsedBorder(0) > 0)
+                if (SideOf(style, 0) is { Width: > 0 } line)
                 {
-                    _ = rule.Thickness(style.UsedBorder(0));
+                    // The rule is the top border of the hr: its width, style and color (CSS 2.1 §8.5).
+                    _ = rule.Thickness(line.Width).LineStyle(line.Style);
+                    if (style.BorderColor[0] is not null && line.Color is { } lineColor)
+                    {
+                        _ = rule.Color(lineColor);
+                    }
                 }
 
                 Emitted();
@@ -339,6 +516,14 @@ internal sealed class HtmlFlowBuilder
             Background = style.Background is { IsTransparent: false } background ? ToPdf(background) : null,
             Padding = new CellPadding(Clamp(style.Padding[0]), Clamp(style.Padding[1]), Clamp(style.Padding[2]), Clamp(style.Padding[3])),
             CornerRadius = Math.Clamp(style.BorderRadius[0], 0, 14_400),
+            BackgroundImage = BackgroundImageOf(style),
+            BackgroundRepeat = style.BackgroundRepeat switch
+            {
+                "repeat-x" => BackgroundRepeat.RepeatX,
+                "repeat-y" => BackgroundRepeat.RepeatY,
+                "no-repeat" => BackgroundRepeat.NoRepeat,
+                _ => BackgroundRepeat.Repeat,
+            },
         };
         if (style.BorderRadius[1] != style.BorderRadius[0] || style.BorderRadius[2] != style.BorderRadius[0] || style.BorderRadius[3] != style.BorderRadius[0])
         {
@@ -348,6 +533,46 @@ internal sealed class HtmlFlowBuilder
         return decoration;
 
         static double Clamp(double value) => Math.Clamp(value, 0, 14_400);
+    }
+
+    /// <summary>
+    /// The raster image <c>background-image</c> names, loaded once per URI, or null for none, an image that does not load, or SVG
+    /// (CSS 2.1 §14.2.1). Each case that draws nothing is reported.
+    /// </summary>
+    private ImageSource? BackgroundImageOf(ComputedStyle style)
+    {
+        if (style.BackgroundImage is not { } uri)
+        {
+            return null;
+        }
+
+        if (_backgrounds.TryGetValue(uri, out ImageSource? source))
+        {
+            return source;
+        }
+
+        // The resource loader reports a resource it could not load.
+        if (_conversion.Resources.Load(uri) is not { } data)
+        {
+            _backgrounds[uri] = null;
+            return null;
+        }
+
+        if (IsSvg(data.Span))
+        {
+            Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-image in SVG");
+        }
+        else if (Decodable(data) is { } decoded)
+        {
+            source = decoded;
+        }
+        else
+        {
+            Report.Add(LayoutDiagnostics.HtmlResourceNotLoaded, "an image in an unsupported format or with damaged data");
+        }
+
+        _backgrounds[uri] = source;
+        return source;
     }
 
     private BorderSide SideOf(ComputedStyle style, int side)
@@ -366,12 +591,20 @@ internal sealed class HtmlFlowBuilder
             "double" => BorderLineStyle.DoubleLine,
             _ => BorderLineStyle.Solid,
         };
-        if (kind is "groove" or "ridge" or "inset" or "outset")
+        if (kind is "groove" or "ridge")
         {
             Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "border-style: " + kind + " (drawn solid)");
         }
 
-        return new BorderSide(width, ToPdf(style.BorderColor[side] ?? style.Color), line);
+        CssColor color = style.BorderColor[side] ?? style.Color;
+        if (kind is "inset" or "outset" && (side is 0 or 3) == (kind == "inset"))
+        {
+            // An inset box is shaded on its top and left sides, an outset box on its bottom and right; the shade is the UA's to choose
+            // (CSS 2.1 §8.5.3): two thirds of the color.
+            color = color with { Red = color.Red * 2 / 3, Green = color.Green * 2 / 3, Blue = color.Blue * 2 / 3 };
+        }
+
+        return new BorderSide(width, ToPdf(color), line);
     }
 
     /// <summary>
@@ -382,6 +615,12 @@ internal sealed class HtmlFlowBuilder
     private void Box(ContainerBuilder container, HtmlElement element, ComputedStyle style, ComputedStyle parentStyle, int depth)
     {
         BoxDecoration decoration = DecorationOf(element, style);
+        if (element.Name == "table" && style.BorderCollapse)
+        {
+            // A collapsed table has no padding, and its border belongs to its outer cells (CSS 2.1 §17.6.2): only its background is drawn.
+            decoration = new BoxDecoration { Background = decoration.Background, BackgroundImage = decoration.BackgroundImage, BackgroundRepeat = decoration.BackgroundRepeat };
+        }
+
         if (InsetTop(decoration) == 0 && LeadingMargin(element) is > 0 and var leading)
         {
             _pending = Math.Max(_pending, leading);
@@ -535,6 +774,9 @@ internal sealed class HtmlFlowBuilder
             case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
                 Leaf(inner, element, style, level: element.Name[1] - '0');
                 return null;
+            case "table":
+                Table(inner, element, style, depth);
+                return null;
         }
 
         if (element.Name is "section" or "article" or "aside" or "nav" or "blockquote" or "figure" or "main" or "header" or "footer" or "address"
@@ -566,7 +808,7 @@ internal sealed class HtmlFlowBuilder
                     continue;
                 }
 
-                Collect(child, childStyle, null, run, 0);
+                Collect(child, childStyle, null, run, 0, role: null);
             }
         }
 
@@ -679,9 +921,10 @@ internal sealed class HtmlFlowBuilder
 
     /// <summary>
     /// A piece of inline content: text with its style, link and baseline rise, a line break (text "\n" when forced, empty at a block's
-    /// edge), or an image or inline block in the line (<see cref="Object"/>).
+    /// edge), or an image or inline block in the line (<see cref="Object"/>). <see cref="Role"/> is the structure type of the text
+    /// (<c>Strong</c> or <c>Em</c>), or null for <c>Span</c>.
     /// </summary>
-    private readonly record struct InlineItem(string Text, ComputedStyle Style, string? Href, bool IsBreak, double Rise = 0, InlineObject? Object = null);
+    private readonly record struct InlineItem(string Text, ComputedStyle Style, string? Href, bool IsBreak, double Rise = 0, InlineObject? Object = null, string? Role = null);
 
     /// <summary>An image in a line (<see cref="Source"/> set) or an inline block (<see cref="Content"/> set), with its element and style.</summary>
     private sealed record InlineObject(HtmlElement Element, ComputedStyle Style, ImageSource? Source, List<InlineItem>? Content);
@@ -732,19 +975,30 @@ internal sealed class HtmlFlowBuilder
         };
     }
 
-    private void Collect(HtmlElement element, ComputedStyle style, string? href, List<InlineItem> items, int depth, double rise = 0)
+    /// <summary>
+    /// Collects the inline content of <paramref name="element"/>. Text inside <c>strong</c> and <c>b</c> is tagged <c>Strong</c>, inside
+    /// <c>em</c> and <c>i</c> <c>Em</c>, the innermost of them deciding (ISO 32000-2 §14.8.4.7.2, Table 368).
+    /// </summary>
+    private void Collect(HtmlElement element, ComputedStyle style, string? href, List<InlineItem> items, int depth, string? role, double rise = 0)
     {
         if (depth > 256)
         {
             return;
         }
 
+        role = element.Name switch
+        {
+            "strong" or "b" => "Strong",
+            "em" or "i" => "Em",
+            _ => role,
+        };
+
         double own = RiseOf(element, style);
         rise = Math.Clamp(rise + own, -1_440, 1_440);
         switch (element.Name)
         {
             case "br":
-                items.Add(new InlineItem("\n", style, href, true));
+                items.Add(new InlineItem("\n", style, href, true, Role: role));
                 return;
             case "img":
                 if (LoadImage(element) is { IsSvg: false } image)
@@ -758,7 +1012,7 @@ internal sealed class HtmlFlowBuilder
                         Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "SVG images beside text (alternate text shown)");
                     }
 
-                    items.Add(new InlineItem(alt, style, href, false, rise));
+                    items.Add(new InlineItem(alt, style, href, false, rise, Role: role));
                 }
 
                 return;
@@ -786,7 +1040,7 @@ internal sealed class HtmlFlowBuilder
                 }
                 else if (node is HtmlElement child && StyleOf(child) is { Display: not CssDisplay.None } childStyle && !IgnoredElements.Contains(child.Name))
                 {
-                    Collect(child, childStyle, null, content, depth + 1);
+                    Collect(child, childStyle, null, content, depth + 1, role: null);
                 }
             }
 
@@ -799,7 +1053,7 @@ internal sealed class HtmlFlowBuilder
             Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "vertical-align: " + Keyword(style.VerticalAlign) + " on text (baseline used)");
         }
 
-        if (style.Display == CssDisplay.Inline && (style.Background is { IsTransparent: false } || HasBorder(style)))
+        if (style.Display == CssDisplay.Inline && (HasBackground(style) || HasBorder(style)))
         {
             Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-color and border on inline elements (use display: inline-block)");
         }
@@ -814,7 +1068,7 @@ internal sealed class HtmlFlowBuilder
         {
             if (node is HtmlText text)
             {
-                items.Add(new InlineItem(text.Text, style, href, false, rise));
+                items.Add(new InlineItem(text.Text, style, href, false, rise, Role: role));
             }
             else if (node is HtmlElement child && StyleOf(child) is { Display: not CssDisplay.None } childStyle)
             {
@@ -824,7 +1078,7 @@ internal sealed class HtmlFlowBuilder
                     continue;
                 }
 
-                Collect(child, childStyle, href, items, depth + 1, rise);
+                Collect(child, childStyle, href, items, depth + 1, role, rise);
             }
         }
 
@@ -1031,6 +1285,11 @@ internal sealed class HtmlFlowBuilder
                 _ = span.Rise(item.Rise);
             }
 
+            if (item.Role is { } role)
+            {
+                _ = span.Role(role);
+            }
+
             i++;
         }
     }
@@ -1164,6 +1423,8 @@ internal sealed class HtmlFlowBuilder
         Color = ToPdf(style.Color),
         Underline = style.Underline,
         StrikeThrough = style.LineThrough,
+        UnderlineColor = style.Underline && style.UnderlineColor is { } underline ? ToPdf(underline) : null,
+        StrikeThroughColor = style.LineThrough && style.LineThroughColor is { } lineThrough ? ToPdf(lineThrough) : null,
         Language = style.Language,
     };
 
@@ -1178,6 +1439,8 @@ internal sealed class HtmlFlowBuilder
         },
         LineHeight = style.LineHeight > 0 ? Math.Clamp(style.LineHeight, 0.5, 10) : null,
         FirstLineIndent = style.TextIndent > 0 ? Math.Min(style.TextIndent, _contentWidth / 2) : null,
+        Orphans = style.Orphans,
+        Widows = style.Widows,
     };
 
     /// <summary>Converts a CSS color to a device RGB color, blending a translucent one over white paper.</summary>
@@ -1231,7 +1494,7 @@ internal sealed class HtmlFlowBuilder
                     _pending = 0;
                     _available = Math.Max(1, available - Math.Max(18, style.Padding[3]));
                     ComputedStyle itemStyle = StyleOf(item);
-                    if (itemStyle.Background is { IsTransparent: false } || HasBorder(itemStyle))
+                    if (HasBackground(itemStyle) || HasBorder(itemStyle))
                     {
                         Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-color and border on list items (put them on a block inside)");
                     }
@@ -1414,6 +1677,11 @@ internal sealed class HtmlFlowBuilder
                 continue;
             }
 
+            if (child.Name is "thead" or "tbody" or "tfoot" or "colgroup" or "col" && HasBorder(childStyle))
+            {
+                Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "border on table row groups and columns");
+            }
+
             switch (child.Name)
             {
                 case "caption":
@@ -1465,28 +1733,24 @@ internal sealed class HtmlFlowBuilder
         double before = TakePending();
         string? id = TakeId();
         HtmlElement? firstCell = rows.SelectMany(static r => r.Elements()).FirstOrDefault(static c => c.Name is "td" or "th");
+        // A row span ends with its row group: the header rows, or the body and footer rows the layout keeps as one (HTML Standard §4.9.12).
+        int[] spanLimits = [.. Enumerable.Range(0, rows.Count).Select(r => r < header.Count ? header.Count - r : rows.Count - r)];
+        // Separated, a table border the edge cells can draw is drawn by them rather than by a box around the table.
+        bool frame = !style.BorderCollapse && HasBorder(style) && !IsBoxedTable(element, style);
+        TableBorders borders = CellBordersOf(style, rows, columnCount, spanLimits, frame);
         TableElement table = container.Table(builder =>
         {
             builder.Columns(widths);
-            // A row span ends with its row group: the header rows, or the body and footer rows the layout keeps as one (HTML Standard
-            // §4.9.12); the layout refuses a span past them.
-            foreach ((HtmlElement row, int index) in header.Select(static (row, index) => (row, index)))
+            for (int index = 0; index < rows.Count; index++)
             {
-                int limit = header.Count - index;
-                Row(builder.Header(r => Cells(r, row, columnCount, depth, limit)), row);
-            }
-
-            List<HtmlElement> rest = [.. body, .. footer];
-            foreach ((HtmlElement row, int index) in rest.Select(static (row, index) => (row, index)))
-            {
-                int limit = rest.Count - index;
-                Row(builder.Row(r => Cells(r, row, columnCount, depth, limit)), row);
+                HtmlElement row = rows[index];
+                int limit = spanLimits[index];
+                Row(index < header.Count ? builder.Header(r => Cells(r, row, columnCount, depth, borders, limit)) : builder.Row(r => Cells(r, row, columnCount, depth, borders, limit)), row);
             }
         });
 
         _ = table.SpaceBefore(before).SpaceAfter(0).HeaderBackground(null).RepeatHeaderRows(true);
-        (double borderWidth, CssColor? borderColor) = TableBorderOf(style, firstCell is null ? null : StyleOf(firstCell));
-        _ = borderWidth > 0 ? table.Border(new TableBorder(borderWidth, ToPdf(borderColor ?? style.Color))) : table.Border(TableBorder.None);
+        _ = table.Border(TableBorder.None).CollapseBorders(style.BorderCollapse);
         if (firstCell is not null)
         {
             _ = table.Padding(StyleOf(firstCell).Padding[3]);
@@ -1516,11 +1780,6 @@ internal sealed class HtmlFlowBuilder
         if (style.AvoidBreakInside)
         {
             _ = table.KeepTogether();
-        }
-
-        if (style.Background is { IsTransparent: false })
-        {
-            Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "background-color on table (use rows or cells)");
         }
 
         Emitted();
@@ -1618,21 +1877,217 @@ internal sealed class HtmlFlowBuilder
         : !double.IsNaN(style.WidthPercent) && style.WidthPercent > 0 ? ColumnWidth.Percent(Math.Min(style.WidthPercent, 100))
         : null;
 
-    private static (double Width, CssColor? Color) TableBorderOf(ComputedStyle table, ComputedStyle? cell)
+    /// <summary>
+    /// The border of each cell, side by side. Separated (CSS 2.1 §17.6.1), a cell draws its own border; collapsed (§17.6.2), the border
+    /// at each edge is the one that wins among the cells, the row and the table meeting there (§17.6.2.1): <c>hidden</c> turns it off,
+    /// then the wider wins, then the style (double, solid, dashed, dotted, ridge, outset, groove, inset), then a cell over a row over the
+    /// table, then the element further left or up. With <paramref name="frame"/>, separated, the edge cells draw the table's border on
+    /// their outer sides. Empty when no cell draws a border.
+    /// </summary>
+    private TableBorders CellBordersOf(ComputedStyle table, List<HtmlElement> rows, int columnCount, int[] spanLimits, bool frame)
     {
-        double width = Math.Max(Math.Max(table.UsedBorder(0), table.UsedBorder(1)), Math.Max(table.UsedBorder(2), table.UsedBorder(3)));
-        if (width > 0)
+        var result = new TableBorders();
+        List<GridCell> cells = PlaceCells(rows, columnCount, spanLimits, out GridCell?[][] owners);
+        foreach (GridCell cell in cells)
         {
-            return (width, table.BorderColor[0]);
+            CellBorders sides;
+            if (!table.BorderCollapse)
+            {
+                sides = new CellBorders(
+                    frame && cell.Row == 0 ? SideOf(table, 0) : SideOf(cell.Style, 0),
+                    frame && cell.Column + cell.ColumnSpan >= columnCount ? SideOf(table, 1) : SideOf(cell.Style, 1),
+                    frame && cell.Row + cell.RowSpan >= rows.Count ? SideOf(table, 2) : SideOf(cell.Style, 2),
+                    frame && cell.Column == 0 ? SideOf(table, 3) : SideOf(cell.Style, 3));
+            }
+            else
+            {
+                int last = cell.Row + cell.RowSpan - 1;
+                int right = cell.Column + cell.ColumnSpan;
+                ComputedStyle firstRow = StyleOf(rows[cell.Row]);
+                ComputedStyle lastRow = StyleOf(rows[last]);
+                sides = new CellBorders(
+                    Edge(cell, 0, cell.Row == 0 ? null : owners[cell.Row - 1][cell.Column], firstRow, cell.Row > 0 ? StyleOf(rows[cell.Row - 1]) : null, cell.Row == 0),
+                    Edge(cell, 1, right >= columnCount ? null : owners[cell.Row][right], firstRow, null, right >= columnCount),
+                    Edge(cell, 2, last + 1 >= rows.Count ? null : owners[last + 1][cell.Column], lastRow, last + 1 < rows.Count ? StyleOf(rows[last + 1]) : null, last + 1 >= rows.Count),
+                    Edge(cell, 3, cell.Column == 0 ? null : owners[cell.Row][cell.Column - 1], firstRow, null, cell.Column == 0));
+            }
+
+            if (sides.Top.Width > 0 || sides.Right.Width > 0 || sides.Bottom.Width > 0 || sides.Left.Width > 0)
+            {
+                result.Add(cell.Element, sides);
+            }
         }
 
-        if (cell is not null)
+        return result;
+
+        // The winning border of one edge: side 0 top, 1 right, 2 bottom, 3 left; the neighbor cell and row across it, the table outside.
+        BorderSide Edge(GridCell cell, int side, GridCell? neighbor, ComputedStyle row, ComputedStyle? neighborRow, bool outer)
         {
-            width = Math.Max(Math.Max(cell.UsedBorder(0), cell.UsedBorder(1)), Math.Max(cell.UsedBorder(2), cell.UsedBorder(3)));
-            return (width, cell.BorderColor[0] ?? cell.Color);
+            int opposite = (side + 2) % 4;
+            bool leftOrTop = side is 0 or 3;
+            var candidates = new List<(ComputedStyle Style, int Side, int Origin, int Order)>(5)
+            {
+                (cell.Style, side, 3, leftOrTop ? 1 : 0),
+            };
+            if (neighbor is not null)
+            {
+                candidates.Add((neighbor.Style, opposite, 3, leftOrTop ? 0 : 1));
+            }
+
+            // A row's top and bottom lie on every cell's edge; its left and right only on its first and last cells (CSS 2.1 §17.6.2).
+            if (side is 0 or 2 || outer)
+            {
+                candidates.Add((row, side, 2, leftOrTop ? 1 : 0));
+            }
+
+            if (side is 0 or 2 && neighborRow is not null)
+            {
+                candidates.Add((neighborRow, opposite, 2, leftOrTop ? 0 : 1));
+            }
+
+            if (outer)
+            {
+                candidates.Add((table, side, 1, 0));
+            }
+
+            (ComputedStyle Style, int Side, int Origin, int Order)? best = null;
+            foreach (var candidate in candidates)
+            {
+                string kind = candidate.Style.BorderStyle[candidate.Side];
+                if (kind == "hidden")
+                {
+                    return BorderSide.None;
+                }
+
+                if (candidate.Style.UsedBorder(candidate.Side) <= 0)
+                {
+                    continue;
+                }
+
+                if (best is not { } current || Wins(candidate, current))
+                {
+                    best = candidate;
+                }
+            }
+
+            return best is { } winner ? SideOf(winner.Style, winner.Side) : BorderSide.None;
         }
 
-        return (0, null);
+        static bool Wins((ComputedStyle Style, int Side, int Origin, int Order) a, (ComputedStyle Style, int Side, int Origin, int Order) b)
+        {
+            double aw = a.Style.UsedBorder(a.Side), bw = b.Style.UsedBorder(b.Side);
+            if (aw != bw)
+            {
+                return aw > bw;
+            }
+
+            int ar = StyleRank(a.Style.BorderStyle[a.Side]), br = StyleRank(b.Style.BorderStyle[b.Side]);
+            if (ar != br)
+            {
+                return ar > br;
+            }
+
+            return a.Origin != b.Origin ? a.Origin > b.Origin : a.Order < b.Order;
+        }
+
+        static int StyleRank(string kind) => kind switch
+        {
+            "double" => 8,
+            "solid" => 7,
+            "dashed" => 6,
+            "dotted" => 5,
+            "ridge" => 4,
+            "outset" => 3,
+            "groove" => 2,
+            "inset" => 1,
+            _ => 0,
+        };
+    }
+
+    /// <summary>The border of each cell that has one, each distinct border kept once (a border is large, and cells mostly repeat a few).</summary>
+    private sealed class TableBorders
+    {
+        private readonly Dictionary<HtmlElement, int> _cells = [];
+        private readonly Dictionary<CellBorders, int> _indexes = [];
+        private readonly List<CellBorders> _distinct = [];
+
+        public void Add(HtmlElement cell, CellBorders borders)
+        {
+            if (!_indexes.TryGetValue(borders, out int index))
+            {
+                index = _distinct.Count;
+                _distinct.Add(borders);
+                _indexes[borders] = index;
+            }
+
+            _cells[cell] = index;
+        }
+
+        public bool TryGet(HtmlElement cell, out CellBorders borders)
+        {
+            if (_cells.TryGetValue(cell, out int index))
+            {
+                borders = _distinct[index];
+                return true;
+            }
+
+            borders = default;
+            return false;
+        }
+    }
+
+    /// <summary>A cell placed on the table's grid.</summary>
+    private sealed record GridCell(HtmlElement Element, ComputedStyle Style, int Row, int Column, int ColumnSpan, int RowSpan);
+
+    /// <summary>Places the cells on the grid as the layout does (HTML Standard §4.9.12); <paramref name="owners"/> gives the cell over each slot.</summary>
+    private List<GridCell> PlaceCells(List<HtmlElement> rows, int columnCount, int[] spanLimits, out GridCell?[][] owners)
+    {
+        owners = new GridCell?[rows.Count][];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            owners[r] = new GridCell?[columnCount];
+        }
+
+        var cells = new List<GridCell>();
+        for (int r = 0; r < rows.Count; r++)
+        {
+            int column = 0;
+            int written = 0;
+            foreach (HtmlElement element in CellsOf(rows[r]))
+            {
+                if (written >= columnCount)
+                {
+                    break;
+                }
+
+                while (column < columnCount && owners[r][column] is not null)
+                {
+                    column++;
+                }
+
+                if (column >= columnCount)
+                {
+                    break;
+                }
+
+                int colspan = Math.Min(Span(element, "colspan", columnCount), columnCount - column);
+                int rowspan = Span(element, "rowspan", spanLimits[r]);
+                var cell = new GridCell(element, StyleOf(element), r, column, colspan, rowspan);
+                cells.Add(cell);
+                for (int y = r; y < r + rowspan; y++)
+                {
+                    for (int x = column; x < column + colspan; x++)
+                    {
+                        owners[y][x] ??= cell;
+                    }
+                }
+
+                column += colspan;
+                written += colspan;
+            }
+        }
+
+        return cells;
     }
 
     private void Row(RowElement row, HtmlElement element)
@@ -1649,7 +2104,7 @@ internal sealed class HtmlFlowBuilder
         }
     }
 
-    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth, int spanLimit)
+    private void Cells(RowBuilder row, HtmlElement element, int columnCount, int depth, TableBorders borders, int spanLimit)
     {
         int written = 0;
         foreach (HtmlElement cellElement in CellsOf(element))
@@ -1704,6 +2159,11 @@ internal sealed class HtmlFlowBuilder
                 _ => cell.AlignLeft(),
             };
             _ = cell.Padding(Math.Clamp(Math.Max(style.Padding[3], style.Padding[0]), 0, 144));
+            if (borders.TryGet(cellElement, out CellBorders sides))
+            {
+                _ = cell.Borders(sides);
+            }
+
             written += colspan;
         }
     }
@@ -1711,7 +2171,7 @@ internal sealed class HtmlFlowBuilder
     private string InlineText(HtmlElement element)
     {
         var items = new List<InlineItem>();
-        Collect(element, StyleOf(element), null, items, 0);
+        Collect(element, StyleOf(element), null, items, 0, role: null);
         return string.Concat(Normalize(items).Select(static i => i.IsBreak ? " " : i.Text)).Trim();
     }
 }

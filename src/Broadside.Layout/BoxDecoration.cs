@@ -1,4 +1,5 @@
 using Broadside.Graphics;
+using Broadside.Images;
 using Broadside.Structure;
 
 namespace Broadside.Layout.Flow;
@@ -18,6 +19,23 @@ public enum BorderLineStyle
 
     /// <summary>Two solid lines, each a third of the width, with a third between them.</summary>
     DoubleLine,
+}
+
+/// <summary>How a background image is repeated over the box.</summary>
+/// <remarks>CSS 2.1 §14.2.1 (<c>background-repeat</c>).</remarks>
+public enum BackgroundRepeat
+{
+    /// <summary>Tiled across and down the whole box.</summary>
+    Repeat,
+
+    /// <summary>Tiled across, in one row.</summary>
+    RepeatX,
+
+    /// <summary>Tiled down, in one column.</summary>
+    RepeatY,
+
+    /// <summary>Drawn once.</summary>
+    NoRepeat,
 }
 
 /// <summary>One side of a box border: its width, color and line style. A width of 0 draws nothing.</summary>
@@ -91,6 +109,27 @@ public sealed record BoxDecoration
         init => field = value is { Pattern: not null } ? throw new ArgumentException("A background color shall not be a pattern.", nameof(value)) : value;
     }
 
+    /// <summary>
+    /// Gets the background image, drawn over the background color, or null for none. Each image pixel is 0.75 points (the CSS reference
+    /// pixel); the first tile sits at the top left of the padding box and the tiles cover the border box, clipped to it. At most 4,096
+    /// tiles are drawn per page.
+    /// </summary>
+    /// <exception cref="ArgumentException">The source holds SVG.</exception>
+    /// <remarks>CSS 2.1 §14.2.1 (<c>background-image</c>, with <c>background-position</c> at its initial value, 0% 0%).</remarks>
+    public ImageSource? BackgroundImage
+    {
+        get;
+        init => field = value is { IsSvg: true } ? throw new ArgumentException("A background image shall be a raster image, not SVG.", nameof(value)) : value;
+    }
+
+    /// <summary>Gets how <see cref="BackgroundImage"/> repeats; <see cref="BackgroundRepeat.Repeat"/> by default.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not defined.</exception>
+    public BackgroundRepeat BackgroundRepeat
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown background repeat.");
+    }
+
     /// <summary>Gets the space between the border and the content, per side.</summary>
     public CellPadding Padding { get; init; }
 
@@ -120,7 +159,7 @@ public sealed record BoxDecoration
     internal double InsetLeft => Left.Width + Padding.Left;
 
     /// <summary>Gets whether anything is drawn: a background or a border side with a width.</summary>
-    internal bool IsVisible => Background is not null || Top.Width > 0 || Right.Width > 0 || Bottom.Width > 0 || Left.Width > 0;
+    internal bool IsVisible => Background is not null || BackgroundImage is not null || Top.Width > 0 || Right.Width > 0 || Bottom.Width > 0 || Left.Width > 0;
 
     /// <summary>
     /// Paints the background and the border of the box from <paramref name="x"/>, <paramref name="top"/> down <paramref name="height"/>,
@@ -146,6 +185,11 @@ public sealed record BoxDecoration
             canvas.SetFillColor(background);
             RoundedPath(canvas, outer, radius, openTop, openBottom);
             canvas.Fill();
+        }
+
+        if (BackgroundImage is { } source)
+        {
+            PaintImage(context, canvas, source, outer, radius, openTop, openBottom, t);
         }
 
         if (radius > 0 && Uniform(openTop, openBottom) is { } side)
@@ -178,6 +222,86 @@ public sealed record BoxDecoration
 
         canvas.RestoreState();
         context.EndPart();
+    }
+
+    /// <summary>The most tiles of a background image drawn on one page.</summary>
+    private const int MaxTiles = 4096;
+
+    /// <summary>Tiles <paramref name="source"/> from the top left of the padding box over the border box <paramref name="outer"/>, clipped to it.</summary>
+    private void PaintImage(FlowContext context, PdfCanvas canvas, ImageSource source, Edges outer, double radius, bool openTop, bool openBottom, double top)
+    {
+        PdfImage image = source.EmbedOnce(context.Document);
+        double tileWidth = image.Width * 0.75;
+        double tileHeight = image.Height * 0.75;
+        if (tileWidth <= 0 || tileHeight <= 0)
+        {
+            return;
+        }
+
+        double originX = outer.Left + Left.Width;
+        double originTop = outer.Top - top;
+        bool across = BackgroundRepeat is BackgroundRepeat.Repeat or BackgroundRepeat.RepeatX;
+        bool down = BackgroundRepeat is BackgroundRepeat.Repeat or BackgroundRepeat.RepeatY;
+        double firstX = across ? originX - (Math.Ceiling((originX - outer.Left) / tileWidth) * tileWidth) : originX;
+        double firstTop = down ? originTop + (Math.Ceiling((outer.Top - originTop) / tileHeight) * tileHeight) : originTop;
+        canvas.SaveState();
+        RoundedPath(canvas, outer, radius, openTop, openBottom);
+        canvas.Clip();
+        canvas.EndPath();
+        int tiles = 0;
+        for (double tileTop = firstTop; tileTop > outer.Bottom && tiles < MaxTiles; tileTop -= tileHeight)
+        {
+            for (double x = firstX; x < outer.Right && tiles < MaxTiles; x += tileWidth)
+            {
+                canvas.DrawImage(image, x, tileTop - tileHeight, tileWidth, tileHeight);
+                tiles++;
+                if (!across)
+                {
+                    break;
+                }
+            }
+
+            if (!down)
+            {
+                break;
+            }
+        }
+
+        canvas.RestoreState();
+    }
+
+    /// <summary>
+    /// Paints the four sides of a table cell's border around the box from <paramref name="x"/>, <paramref name="top"/>: centered on its
+    /// edges when <paramref name="collapse"/> (CSS 2.1 §17.6.2), inside it otherwise (§17.6.1).
+    /// </summary>
+    internal static void PaintSides(PdfCanvas canvas, CellBorders sides, double x, double top, double width, double height, bool collapse)
+    {
+        var widths = new Edges(sides.Left.Width, sides.Top.Width, sides.Right.Width, sides.Bottom.Width);
+        var outer = new Edges(x, top, x + width, top - height);
+        if (collapse)
+        {
+            outer = outer.Inset(widths, -0.5);
+        }
+
+        if (sides.Top.Width > 0)
+        {
+            PaintSide(canvas, sides.Top, outer, widths, 0);
+        }
+
+        if (sides.Right.Width > 0)
+        {
+            PaintSide(canvas, sides.Right, outer, widths, 1);
+        }
+
+        if (sides.Bottom.Width > 0)
+        {
+            PaintSide(canvas, sides.Bottom, outer, widths, 2);
+        }
+
+        if (sides.Left.Width > 0)
+        {
+            PaintSide(canvas, sides.Left, outer, widths, 3);
+        }
     }
 
     /// <summary>The side every drawn side matches (width, color and style), or null when they differ or none is drawn.</summary>

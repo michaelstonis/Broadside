@@ -843,6 +843,26 @@ public readonly ref struct SpanElement
     }
 
     /// <summary>
+    /// Tags the span as <c>Em</c> (emphasis) or <c>Strong</c> (strong importance) instead of <c>Span</c>; <c>Span</c> restores the default.
+    /// A link stays <c>Link</c>.
+    /// </summary>
+    /// <param name="structureType"><c>Span</c>, <c>Em</c> or <c>Strong</c>.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="structureType"/> is not one of the three.</exception>
+    /// <remarks>ISO 32000-2 §14.8.4.7.2, Table 368 (general inline level structure types; <c>Em</c> and <c>Strong</c> are PDF 2.0).</remarks>
+    public SpanElement Role(string structureType)
+    {
+        if (structureType is not ("Span" or "Em" or "Strong"))
+        {
+            throw new ArgumentException("A span is tagged Span, Em or Strong.", nameof(structureType));
+        }
+
+        _ = BuildContext.Check(_context);
+        _span!.StructureType = structureType == "Span" ? null : structureType;
+        return this;
+    }
+
+    /// <summary>
     /// Sets the span upright across one column of a vertical section (tate-chu-yoko): up to four characters, such as a two-digit number,
     /// side by side in one em. Horizontal sections ignore it.
     /// </summary>
@@ -1712,6 +1732,17 @@ public readonly ref struct RuleElement
     public RuleElement Color(PdfColor color)
     {
         Node.Color = color;
+        return this;
+    }
+
+    /// <summary>Sets how the line is drawn: solid (the default), dashed, dotted or double.</summary>
+    /// <param name="style">The line style.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not defined.</exception>
+    /// <remarks>CSS 2.1 §8.5.3; ISO 32000-2 §8.4.3.6 (the dash pattern).</remarks>
+    public RuleElement LineStyle(BorderLineStyle style)
+    {
+        Node.LineStyle = Enum.IsDefined(style) ? style : throw new ArgumentOutOfRangeException(nameof(style), style, "Unknown line style.");
         return this;
     }
 
