@@ -24,7 +24,7 @@ internal sealed class StyleResolver
         "line-height", "text-align", "text-indent", "text-decoration-line", "text-transform", "white-space", "list-style-type",
         "page-break-before", "page-break-after", "page-break-inside", "break-before", "break-after", "break-inside", "content", "min-width",
         "max-width", "min-height", "max-height", "box-sizing", "vertical-align", "border-top-left-radius", "border-top-right-radius",
-        "border-bottom-right-radius", "border-bottom-left-radius");
+        "border-bottom-right-radius", "border-bottom-left-radius", "counter-reset", "counter-increment", "quotes");
 
     /// <summary>The shorthands the resolver expands.</summary>
     public static readonly FrozenSet<string> Shorthands = FrozenSet.Create(StringComparer.Ordinal,
@@ -65,6 +65,7 @@ internal sealed class StyleResolver
             foreach (CssStyleRule rule in sheet.StyleRules)
             {
                 Index(rule);
+                HasPseudoElementRules |= rule.Selector.PseudoElement is not null;
                 foreach (CssDeclaration declaration in rule.Declarations)
                 {
                     Check(declaration.Property);
@@ -72,6 +73,9 @@ internal sealed class StyleResolver
             }
         }
     }
+
+    /// <summary>Gets a value indicating whether a rule selects a <c>::before</c> or <c>::after</c> pseudo-element.</summary>
+    public bool HasPseudoElementRules { get; }
 
     /// <summary>Reports <paramref name="property"/> when it is outside the subset.</summary>
     public void Check(string property)
@@ -107,6 +111,7 @@ internal sealed class StyleResolver
     public ComputedStyle Compute(HtmlElement element, ComputedStyle? parent, double rootFontSize)
     {
         var declarations = new List<(CssDeclaration Declaration, int Rank, int Specificity, int Order)>();
+        List<(CssDeclaration Declaration, int Rank, int Specificity, int Order)>? before = null, after = null;
         AddPresentationalHints(element, declarations);
         foreach (CssStyleRule rule in Candidates(element))
         {
@@ -126,9 +131,15 @@ internal sealed class StyleResolver
                 continue;
             }
 
+            List<(CssDeclaration, int, int, int)> target = rule.Selector.PseudoElement switch
+            {
+                null => declarations,
+                "before" => before ??= [],
+                _ => after ??= [],
+            };
             foreach (CssDeclaration declaration in rule.Declarations)
             {
-                declarations.Add((declaration, Rank(rule.Origin, declaration.Important), rule.Selector.Specificity, rule.Order));
+                target.Add((declaration, Rank(rule.Origin, declaration.Important), rule.Selector.Specificity, rule.Order));
             }
         }
 
@@ -141,7 +152,7 @@ internal sealed class StyleResolver
             }
         }
 
-        declarations.Sort(static (x, y) => x.Rank != y.Rank ? x.Rank.CompareTo(y.Rank) : x.Specificity != y.Specificity ? x.Specificity.CompareTo(y.Specificity) : x.Order.CompareTo(y.Order));
+        declarations.Sort(Cascade);
         ComputedStyle style = Apply(declarations.Select(static d => d.Declaration), parent, rootFontSize);
         string? language = element.GetAttribute("lang") ?? element.GetAttribute("xml:lang");
         if (language is not null)
@@ -149,7 +160,26 @@ internal sealed class StyleResolver
             style.Language = language.Length > 0 ? language : null;
         }
 
+        // The pseudo-elements inherit from their element; their other properties start from their initial values (CSS 2.1 §12.1).
+        style.Before = Pseudo(before, style, rootFontSize);
+        style.After = Pseudo(after, style, rootFontSize);
         return style;
+    }
+
+    private static int Cascade((CssDeclaration, int Rank, int Specificity, int Order) x, (CssDeclaration, int Rank, int Specificity, int Order) y) =>
+        x.Rank != y.Rank ? x.Rank.CompareTo(y.Rank) : x.Specificity != y.Specificity ? x.Specificity.CompareTo(y.Specificity) : x.Order.CompareTo(y.Order);
+
+    /// <summary>The style of a pseudo-element given the declarations of the rules that matched it, or null when it is not generated.</summary>
+    private ComputedStyle? Pseudo(List<(CssDeclaration Declaration, int Rank, int Specificity, int Order)>? declarations, ComputedStyle element, double rootFontSize)
+    {
+        if (declarations is null)
+        {
+            return null;
+        }
+
+        declarations.Sort(Cascade);
+        ComputedStyle style = Apply(declarations.Select(static d => d.Declaration), element, rootFontSize);
+        return style.Generates ? style : null;
     }
 
     /// <summary>Computes the style of a box described by <paramref name="declarations"/> alone (a page-margin box), from <paramref name="parent"/>.</summary>
@@ -355,7 +385,11 @@ internal sealed class StyleResolver
             ApplyProperty(property, value, style, inherited, lengths, noPercent);
         }
 
-        // Decorations propagate to descendants: a descendant's own 'none' does not remove them (CSS 2.1 §16.3.1).
+        // A decoration is drawn in the color of the element that declares it, and propagates to descendants: a descendant's own 'none'
+        // does not remove it, and its own color does not recolor it (CSS 2.1 §16.3.1).
+        bool declares = specified.ContainsKey("text-decoration-line");
+        style.UnderlineColor = declares && style.Underline ? style.Color : parent?.Underline == true ? parent.UnderlineColor : null;
+        style.LineThroughColor = declares && style.LineThrough ? style.Color : parent?.LineThrough == true ? parent.LineThroughColor : null;
         if (parent is not null)
         {
             style.Underline |= parent.Underline;
@@ -393,7 +427,7 @@ internal sealed class StyleResolver
     }
 
     private static bool IsInherited(string property) => property is "font-family" or "font-style" or "font-weight" or "color" or "line-height"
-        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type";
+        or "text-align" or "text-indent" or "text-transform" or "white-space" or "list-style-type" or "quotes";
 
     private static void ApplyGlobal(string property, Keyword keyword, ComputedStyle style, ComputedStyle parent)
     {
@@ -471,6 +505,18 @@ internal sealed class StyleResolver
             case "text-decoration-line":
                 style.Underline = source.Underline;
                 style.LineThrough = source.LineThrough;
+                break;
+            case "quotes":
+                style.Quotes = source.Quotes;
+                break;
+            case "counter-reset":
+                style.CounterReset = source.CounterReset;
+                break;
+            case "counter-increment":
+                style.CounterIncrement = source.CounterIncrement;
+                break;
+            case "content":
+                style.Content = source.Content;
                 break;
             default:
                 if (property.StartsWith("margin-", StringComparison.Ordinal))
@@ -750,6 +796,27 @@ internal sealed class StyleResolver
             case "content":
                 style.Content = value;
                 return;
+            case "counter-reset" or "counter-increment":
+                if (CounterList(value, property == "counter-reset" ? 0 : 1, ident) is { } counters)
+                {
+                    if (property == "counter-reset")
+                    {
+                        style.CounterReset = counters.Count > 0 ? counters : null;
+                    }
+                    else
+                    {
+                        style.CounterIncrement = counters.Count > 0 ? counters : null;
+                    }
+                }
+
+                return;
+            case "quotes":
+                if (QuoteList(value, ident) is { } quotes)
+                {
+                    style.Quotes = quotes;
+                }
+
+                return;
         }
 
         int side = SideOf(property);
@@ -792,6 +859,93 @@ internal sealed class StyleResolver
                 style.BorderColor[side] = borderColor;
             }
         }
+    }
+
+    /// <summary>The most counters one <c>counter-reset</c> or <c>counter-increment</c> names; the rest are dropped.</summary>
+    private const int MaxCountersPerDeclaration = 32;
+
+    /// <summary>
+    /// Parses <c>[ &lt;identifier&gt; &lt;integer&gt;? ]+ | none</c> (CSS 2.1 §12.4): an empty list for <c>none</c>, null for an invalid value,
+    /// which is ignored. A counter named <c>none</c>, <c>inherit</c> or <c>initial</c> makes the value invalid.
+    /// </summary>
+    private static List<(string Name, int Value)>? CounterList(IReadOnlyList<CssComponent> value, int fallback, string? ident)
+    {
+        if (ident == "none")
+        {
+            return [];
+        }
+
+        var counters = new List<(string, int)>();
+        string? name = null;
+        foreach (CssComponent component in value)
+        {
+            if (component.Token.Kind == CssTokenKind.WhiteSpace && component.Block == '\0')
+            {
+                continue;
+            }
+
+            if (component.Token.Kind == CssTokenKind.Ident && !component.IsFunction && component.Block == '\0')
+            {
+                if (name is not null)
+                {
+                    counters.Add((name, fallback));
+                }
+
+                name = component.Token.Value;
+                if (name.ToLowerInvariant() is "none" or "inherit" or "initial" or "unset")
+                {
+                    return null;
+                }
+            }
+            else if (component.Token.Kind == CssTokenKind.Number && component.Token.IsInteger && !component.IsFunction && name is not null)
+            {
+                counters.Add((name, (int)Math.Clamp(component.Token.Number, int.MinValue, int.MaxValue)));
+                name = null;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (name is not null)
+        {
+            counters.Add((name, fallback));
+        }
+
+        if (counters.Count == 0)
+        {
+            return null;
+        }
+
+        return counters.Count > MaxCountersPerDeclaration ? counters.GetRange(0, MaxCountersPerDeclaration) : counters;
+    }
+
+    /// <summary>Parses <c>[&lt;string&gt; &lt;string&gt;]+ | none</c> (CSS 2.1 §12.3.1); null for an invalid value.</summary>
+    private static string[]? QuoteList(IReadOnlyList<CssComponent> value, string? ident)
+    {
+        if (ident == "none")
+        {
+            return [];
+        }
+
+        var quotes = new List<string>();
+        foreach (CssComponent component in value)
+        {
+            if (component.Token.Kind == CssTokenKind.WhiteSpace && component.Block == '\0')
+            {
+                continue;
+            }
+
+            if (component.Token.Kind != CssTokenKind.String || component.IsFunction || component.Block != '\0')
+            {
+                return null;
+            }
+
+            quotes.Add(component.Token.Value);
+        }
+
+        return quotes.Count > 0 && quotes.Count % 2 == 0 ? [.. quotes.Take(64)] : null;
     }
 
     private static void ApplyDisplay(string? ident, ComputedStyle style)

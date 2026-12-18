@@ -966,10 +966,15 @@ internal sealed partial class DocumentAssembler
 
     private static bool NeedsStyle(Style full) => Visible(full.Color) is not null || full.Underline == true || full.StrikeThrough == true;
 
+    /// <summary>The colour a decoration is drawn in when it differs from the text's, or null.</summary>
+    private static PdfColor? DecorationColor(bool drawn, PdfColor? decoration, PdfColor? text) =>
+        drawn && decoration is { } value && value != (text ?? Black) ? value : null;
+
     /// <summary>Whether two resolved styles draw text the same way.</summary>
     private static bool SameText(Style a, Style b) =>
         ReferenceEquals(a.FontFamily, b.FontFamily) && a.FontSize == b.FontSize && a.Bold == b.Bold && a.Italic == b.Italic
-        && a.Underline == b.Underline && a.StrikeThrough == b.StrikeThrough && Visible(a.Color) == Visible(b.Color) && ReferenceEquals(a.Shaping, b.Shaping);
+        && a.Underline == b.Underline && a.StrikeThrough == b.StrikeThrough && Visible(a.Color) == Visible(b.Color) && ReferenceEquals(a.Shaping, b.Shaping)
+        && a.UnderlineColor == b.UnderlineColor && a.StrikeThroughColor == b.StrikeThroughColor;
 
     /// <summary>A text color worth writing: black writes none.</summary>
     private static PdfColor? Visible(PdfColor? color) => color is { } value && value != Black ? value : null;
@@ -977,10 +982,21 @@ internal sealed partial class DocumentAssembler
     private TextStyle TextStyleOf(Style full, PdfColor? color)
     {
         PdfCanvasFont font = Face(full.FontFamily!, FaceOf(full));
-        var key = new TextKey(font, full.FontSize!.Value, Visible(color), full.Underline == true, full.StrikeThrough == true, full.Shaping);
+        var key = new TextKey(font, full.FontSize!.Value, Visible(color), full.Underline == true, full.StrikeThrough == true, full.Shaping,
+            DecorationColor(full.Underline == true, full.UnderlineColor, color), DecorationColor(full.StrikeThrough == true, full.StrikeThroughColor, color));
         if (!_textStyles.TryGetValue(key, out TextStyle? style))
         {
             style = new TextStyle(font, key.Size).WithColor(key.Color).WithUnderline(key.Underline).WithStrikeThrough(key.StrikeThrough);
+            if (key.UnderlineColor is not null)
+            {
+                style = style.WithUnderlineColor(key.UnderlineColor);
+            }
+
+            if (key.StrikeThroughColor is not null)
+            {
+                style = style.WithStrikeThroughColor(key.StrikeThroughColor);
+            }
+
             if (key.Shaping is { } shaping)
             {
                 style = style.WithShaping(shaping);
@@ -1056,7 +1072,7 @@ internal sealed partial class DocumentAssembler
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Under), RuntimeHelpers.GetHashCode(Over));
     }
 
-    private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping);
+    private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping, PdfColor? UnderlineColor = null, PdfColor? StrikeThroughColor = null);
 
     private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating)
     {

@@ -82,3 +82,12 @@ Broadside.Layout.Flow.SpanElement.Rise(Broadside.Layout.Flow.Length rise) -> Bro
 Broadside.Layout.Flow.TextBuilder.Box(System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.InlineBoxElement
 Broadside.Layout.Flow.TextBuilder.DecorativeImage(Broadside.Layout.Flow.ImageSource! source) -> Broadside.Layout.Flow.InlineImageElement
 Broadside.Layout.Flow.TextBuilder.Image(Broadside.Layout.Flow.ImageSource! source, string! alternateText) -> Broadside.Layout.Flow.InlineImageElement
+Broadside.Layout.Flow.SpanElement.Role(string! structureType) -> Broadside.Layout.Flow.SpanElement
+Broadside.Layout.Flow.Style.StrikeThroughColor.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.Style.StrikeThroughColor.init -> void
+Broadside.Layout.Flow.Style.UnderlineColor.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.Style.UnderlineColor.init -> void
+Broadside.Layout.Flow.TextStyle.StrikeThroughColor.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.TextStyle.UnderlineColor.get -> Broadside.Graphics.PdfColor?
+Broadside.Layout.Flow.TextStyle.WithStrikeThroughColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!
+Broadside.Layout.Flow.TextStyle.WithUnderlineColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!

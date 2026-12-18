@@ -77,6 +77,11 @@ internal sealed class HtmlFlowBuilder
             Report.Add(LayoutDiagnostics.HtmlCssPropertyUnsupported, "border on the page (html and body)");
         }
 
+        if (_resolver.HasPseudoElementRules)
+        {
+            new GeneratedContent(StyleOf, (element, style) => _styles[element] = style, Report).Generate(body);
+        }
+
         _pending = bodyStyle.Padding[0];
         Blocks(container, body, bodyStyle, 0);
     }
@@ -136,7 +141,7 @@ internal sealed class HtmlFlowBuilder
             }
             else
             {
-                Collect(element, style, null, run, 0);
+                Collect(element, style, null, run, 0, role: null);
             }
         }
 
@@ -566,7 +571,7 @@ internal sealed class HtmlFlowBuilder
                     continue;
                 }
 
-                Collect(child, childStyle, null, run, 0);
+                Collect(child, childStyle, null, run, 0, role: null);
             }
         }
 
@@ -679,9 +684,10 @@ internal sealed class HtmlFlowBuilder
 
     /// <summary>
     /// A piece of inline content: text with its style, link and baseline rise, a line break (text "\n" when forced, empty at a block's
-    /// edge), or an image or inline block in the line (<see cref="Object"/>).
+    /// edge), or an image or inline block in the line (<see cref="Object"/>). <see cref="Role"/> is the structure type of the text
+    /// (<c>Strong</c> or <c>Em</c>), or null for <c>Span</c>.
     /// </summary>
-    private readonly record struct InlineItem(string Text, ComputedStyle Style, string? Href, bool IsBreak, double Rise = 0, InlineObject? Object = null);
+    private readonly record struct InlineItem(string Text, ComputedStyle Style, string? Href, bool IsBreak, double Rise = 0, InlineObject? Object = null, string? Role = null);
 
     /// <summary>An image in a line (<see cref="Source"/> set) or an inline block (<see cref="Content"/> set), with its element and style.</summary>
     private sealed record InlineObject(HtmlElement Element, ComputedStyle Style, ImageSource? Source, List<InlineItem>? Content);
@@ -732,19 +738,30 @@ internal sealed class HtmlFlowBuilder
         };
     }
 
-    private void Collect(HtmlElement element, ComputedStyle style, string? href, List<InlineItem> items, int depth, double rise = 0)
+    /// <summary>
+    /// Collects the inline content of <paramref name="element"/>. Text inside <c>strong</c> and <c>b</c> is tagged <c>Strong</c>, inside
+    /// <c>em</c> and <c>i</c> <c>Em</c>, the innermost of them deciding (ISO 32000-2 §14.8.4.7.2, Table 368).
+    /// </summary>
+    private void Collect(HtmlElement element, ComputedStyle style, string? href, List<InlineItem> items, int depth, string? role, double rise = 0)
     {
         if (depth > 256)
         {
             return;
         }
 
+        role = element.Name switch
+        {
+            "strong" or "b" => "Strong",
+            "em" or "i" => "Em",
+            _ => role,
+        };
+
         double own = RiseOf(element, style);
         rise = Math.Clamp(rise + own, -1_440, 1_440);
         switch (element.Name)
         {
             case "br":
-                items.Add(new InlineItem("\n", style, href, true));
+                items.Add(new InlineItem("\n", style, href, true, Role: role));
                 return;
             case "img":
                 if (LoadImage(element) is { IsSvg: false } image)
@@ -758,7 +775,7 @@ internal sealed class HtmlFlowBuilder
                         Report.Add(LayoutDiagnostics.HtmlLayoutFallback, "SVG images beside text (alternate text shown)");
                     }
 
-                    items.Add(new InlineItem(alt, style, href, false, rise));
+                    items.Add(new InlineItem(alt, style, href, false, rise, Role: role));
                 }
 
                 return;
@@ -786,7 +803,7 @@ internal sealed class HtmlFlowBuilder
                 }
                 else if (node is HtmlElement child && StyleOf(child) is { Display: not CssDisplay.None } childStyle && !IgnoredElements.Contains(child.Name))
                 {
-                    Collect(child, childStyle, null, content, depth + 1);
+                    Collect(child, childStyle, null, content, depth + 1, role: null);
                 }
             }
 
@@ -814,7 +831,7 @@ internal sealed class HtmlFlowBuilder
         {
             if (node is HtmlText text)
             {
-                items.Add(new InlineItem(text.Text, style, href, false, rise));
+                items.Add(new InlineItem(text.Text, style, href, false, rise, Role: role));
             }
             else if (node is HtmlElement child && StyleOf(child) is { Display: not CssDisplay.None } childStyle)
             {
@@ -824,7 +841,7 @@ internal sealed class HtmlFlowBuilder
                     continue;
                 }
 
-                Collect(child, childStyle, href, items, depth + 1, rise);
+                Collect(child, childStyle, href, items, depth + 1, role, rise);
             }
         }
 
@@ -1031,6 +1048,11 @@ internal sealed class HtmlFlowBuilder
                 _ = span.Rise(item.Rise);
             }
 
+            if (item.Role is { } role)
+            {
+                _ = span.Role(role);
+            }
+
             i++;
         }
     }
@@ -1164,6 +1186,8 @@ internal sealed class HtmlFlowBuilder
         Color = ToPdf(style.Color),
         Underline = style.Underline,
         StrikeThrough = style.LineThrough,
+        UnderlineColor = style.Underline && style.UnderlineColor is { } underline ? ToPdf(underline) : null,
+        StrikeThroughColor = style.LineThrough && style.LineThroughColor is { } lineThrough ? ToPdf(lineThrough) : null,
         Language = style.Language,
     };
 
@@ -1706,7 +1730,7 @@ internal sealed class HtmlFlowBuilder
     private string InlineText(HtmlElement element)
     {
         var items = new List<InlineItem>();
-        Collect(element, StyleOf(element), null, items, 0);
+        Collect(element, StyleOf(element), null, items, 0, role: null);
         return string.Concat(Normalize(items).Select(static i => i.IsBreak ? " " : i.Text)).Trim();
     }
 }

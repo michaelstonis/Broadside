@@ -123,6 +123,8 @@ public sealed class CssTests
     [InlineData("#main > ul li:first-child", 1, 1, 2)]
     [InlineData("a[href^='https']:not(.x)", 0, 2, 1)]
     [InlineData("*", 0, 0, 0)]
+    [InlineData("p.note::before", 0, 1, 2)]
+    [InlineData("li:after", 0, 0, 2)]
     public void Specificity_counts_ids_classes_and_types(string selector, int a, int b, int c)
     {
         (CssStyleSheet sheet, _) = ParseSheet(selector + " { }");
@@ -131,7 +133,8 @@ public sealed class CssTests
     }
 
     [Theory]
-    [InlineData("p::before { }", "pseudo-elements")]
+    [InlineData("p::first-letter { }", "pseudo-elements other than ::before and ::after")]
+    [InlineData("p::before span { }", null)]
     [InlineData("p:hover:has(a) { }", ":has()")]
     [InlineData("p:nth-child(2 of .x) { }", null)]
     [InlineData("svg|rect { }", "namespace prefixes")]
@@ -299,6 +302,35 @@ public sealed class CssTests
         ComputedStyle d = StyleOf(resolver, ById(document, "d"));
         Assert.Equal(50, d.VerticalAlignPercent);
         Assert.False(d.MaxWidth.IsSet, "a negative max-width is invalid and ignored");
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
+    public void Counters_quotes_pseudo_elements_and_decoration_colors_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=a>x</div><div id=b><span id=c>y</span></div><p id=d>z</p>",
+            "#a { counter-reset: x y 5 x; counter-increment: z -2; quotes: '<' '>' } #a::before { content: 'A'; color: red }"
+            + " #a::after { content: none } #b { counter-reset: none; quotes: 'odd'; color: blue; text-decoration: underline }"
+            + " #c { color: green } #d { counter-increment: none 2 }");
+
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal([("x", 0), ("y", 5), ("x", 0)], a.CounterReset);
+        Assert.Equal([("z", -2)], a.CounterIncrement);
+        Assert.Equal(["<", ">"], a.Quotes!);
+        Assert.NotNull(a.Before);
+        Assert.Equal(1, a.Before.Color.Red);
+        Assert.Equal(["<", ">"], a.Before.Quotes!);
+        Assert.Null(a.Before.CounterReset);
+        Assert.Null(a.After);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.Null(b.CounterReset);
+        Assert.Null(b.Quotes);
+        ComputedStyle c = StyleOf(resolver, ById(document, "c"));
+        Assert.True(c.Underline);
+        Assert.Equal(1, c.UnderlineColor!.Value.Blue);
+        Assert.Equal(0, c.UnderlineColor!.Value.Green);
+        Assert.Null(StyleOf(resolver, ById(document, "d")).CounterIncrement);
         Assert.Empty(unsupported);
     }
 

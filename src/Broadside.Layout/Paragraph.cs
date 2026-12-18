@@ -1484,13 +1484,13 @@ public sealed class Paragraph : FlowBlock
                 context.BeginPart(new FlowPart("Artifact", PdfArtifactType.Layout, null));
                 if (style.Underline)
                 {
-                    Bar(canvas, style, x, baseline + (style.FontSize * UnderlinePosition) - (thickness / 2), width, thickness);
+                    Bar(canvas, style.UnderlineColor ?? style.Color, x, baseline + (style.FontSize * UnderlinePosition) - (thickness / 2), width, thickness);
                 }
 
                 if (style.StrikeThrough)
                 {
                     double middle = style.Font.XHeight > 0 ? style.Font.XHeight * style.FontSize / 2000 : style.FontSize / 4;
-                    Bar(canvas, style, x, baseline + middle - (thickness / 2), width, thickness);
+                    Bar(canvas, style.StrikeThroughColor ?? style.Color, x, baseline + middle - (thickness / 2), width, thickness);
                 }
 
                 context.EndPart();
@@ -1565,10 +1565,10 @@ public sealed class Paragraph : FlowBlock
     }
 
     /// <summary>Fills a decoration bar in the run's colour.</summary>
-    private static void Bar(PdfCanvas canvas, TextStyle style, double x, double y, double width, double thickness)
+    private static void Bar(PdfCanvas canvas, PdfColor? fill, double x, double y, double width, double thickness)
     {
         canvas.SaveState();
-        if (style.Color is { } color)
+        if (fill is { } color)
         {
             canvas.SetFillColor(color);
         }

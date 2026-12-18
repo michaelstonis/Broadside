@@ -199,7 +199,7 @@ internal sealed class SpanNode
     public bool Upright { get; set; }
 
     /// <summary>The span's structure type instead of <c>Span</c> (<c>Em</c>, <c>Strong</c>, <c>Code</c>), or null; a link stays <c>Link</c>.</summary>
-    public string? StructureType { get; init; }
+    public string? StructureType { get; set; }
 
     /// <summary>The note of a footnote span (whose text is empty: the marker is its number), or null.</summary>
     public ContainerNode? Note { get; init; }

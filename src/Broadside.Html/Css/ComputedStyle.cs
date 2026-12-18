@@ -209,6 +209,15 @@ internal sealed class ComputedStyle
     /// <summary>Gets or sets a value indicating whether the text is struck through.</summary>
     public bool LineThrough { get; set; }
 
+    /// <summary>Gets or sets the color the underline is drawn in: that of the element that declared it (CSS 2.1 §16.3.1), or null.</summary>
+    public CssColor? UnderlineColor { get; set; }
+
+    /// <summary>Gets or sets the color the line through the text is drawn in: that of the element that declared it, or null.</summary>
+    public CssColor? LineThroughColor { get; set; }
+
+    /// <summary>Gets or sets the quotation marks, opening and closing pairs by nesting level; null for the converter's (CSS 2.1 §12.3.1).</summary>
+    public string[]? Quotes { get; set; }
+
     /// <summary>Gets or sets the language from the nearest <c>lang</c> attribute, or null.</summary>
     public string? Language { get; set; }
 
@@ -286,8 +295,27 @@ internal sealed class ComputedStyle
     /// <summary>Gets or sets a value indicating whether breaks inside the box are avoided.</summary>
     public bool AvoidBreakInside { get; set; }
 
-    /// <summary>Gets or sets the text of a page-margin box's <c>content</c>: strings and the page counters, or null.</summary>
+    /// <summary>Gets or sets the <c>content</c> of a pseudo-element or a page-margin box as specified, or null for <c>normal</c>.</summary>
     public IReadOnlyList<CssComponent>? Content { get; set; }
+
+    /// <summary>Gets or sets the counters <c>counter-reset</c> resets, in order, with their values; null for none (CSS 2.1 §12.4).</summary>
+    public IReadOnlyList<(string Name, int Value)>? CounterReset { get; set; }
+
+    /// <summary>Gets or sets the counters <c>counter-increment</c> increments, in order, with their steps; null for none.</summary>
+    public IReadOnlyList<(string Name, int Value)>? CounterIncrement { get; set; }
+
+    /// <summary>Gets or sets the style of the element's <c>::before</c> pseudo-element when one is generated, or null (CSS 2.1 §12.1).</summary>
+    public ComputedStyle? Before { get; set; }
+
+    /// <summary>Gets or sets the style of the element's <c>::after</c> pseudo-element when one is generated, or null.</summary>
+    public ComputedStyle? After { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a pseudo-element with this style is generated: its <c>content</c> is neither <c>normal</c> nor
+    /// <c>none</c> (CSS 2.1 §12.2) and its <c>display</c> is not <c>none</c>.
+    /// </summary>
+    public bool Generates => Display != CssDisplay.None && Content is { Count: > 0 } content
+        && !(content.Count == 1 && (content[0].Token.IsIdent("none") || content[0].Token.IsIdent("normal")) && !content[0].IsFunction);
 
     /// <summary>Gets a value indicating whether the face is bold (weight 600 or more).</summary>
     public bool Bold => FontWeight >= 600;
@@ -311,6 +339,9 @@ internal sealed class ComputedStyle
         ListStyleType = ListStyleType,
         Underline = Underline,
         LineThrough = LineThrough,
+        UnderlineColor = UnderlineColor,
+        LineThroughColor = LineThroughColor,
+        Quotes = Quotes,
         Language = Language,
         Custom = Custom,
     };
