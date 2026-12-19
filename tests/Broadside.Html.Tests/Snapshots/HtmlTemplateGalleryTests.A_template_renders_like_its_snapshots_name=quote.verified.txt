@@ -1,0 +1,24 @@
+﻿Title: Quotation Q-3307
+Language: en-GB
+Structure: Document(Div(H1,P),P,P,P,P,Table(THead(TR(TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P)),TR(TD(P),TD(P)))),P,Div(P(Strong),P))
+Diagnostics:
+  Information HtmlCssPropertyUnsupported: CSS properties outside the supported subset were ignored: border-spacing.
+
+Page 1 (595.28 x 841.89 pt)
+Quotation
+Litware Garden Design · Q-3307 · 18 December 2026
+Prepared for
+Margaret Hollis, 14 Orchard Lane, Bath BA1 2QT
+Project
+Rear garden redesign: terrace, planting and lighting
+Item Details Price
+Design Site survey, two concept plans and one revision
+Includes a scaled planting plan
+£850.00
+Terrace 18 m² sandstone paving on a sub-base, with drainage £4,320.00
+Planting Mixed border, 60 plants, mulch and a first-year care visit £1,240.00
+Lighting Six low-voltage spotlights with a timer £960.00
+Total (VAT included) £7,370.00
+Prices include VAT at 20%. A deposit of 25% is due on acceptance; the balance on completion.
+Acceptance. I accept this quotation and its terms.
+Signed: ______________________ Date: ____________

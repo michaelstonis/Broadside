@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Weekly timesheet</title>
+  <style>
+    @page { size: letter landscape; margin: 0.5in; @bottom-left { content: "Submitted through the payroll portal"; font-size: 7pt; color: #777; } }
+    body { font-family: Verdana, Helvetica, sans-serif; font-size: 8.5pt; }
+    h1 { font-size: 14pt; margin: 0 0 4pt; }
+    p.who { margin: 0 0 8pt; color: #333; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 0.5pt solid #7f8c8d; padding: 3pt; text-align: center; }
+    th { background-color: #2e86c1; color: #fff; }
+    th.project, td.project { text-align: left; }
+    tr.weekend td { background-color: #f2f3f4; }
+    tr.sum td { font-weight: bold; background-color: #d6eaf8; }
+    .notes { margin-top: 8pt; }
+    .notes li { margin-bottom: 2pt; }
+  </style>
+</head>
+<body>
+  <h1>Weekly timesheet</h1>
+  <p class="who">Employee: Noor Haddad &middot; ID 40217 &middot; Week of 7 December 2026 &middot; Department: Field Service</p>
+  <table>
+    <thead><tr><th class="project">Project</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th><th>Total</th></tr></thead>
+    <tbody>
+      <tr><td class="project">Boiler retrofit, Elm Street school</td><td>6.0</td><td>7.5</td><td>4.0</td><td>&nbsp;</td><td>3.0</td><td>&nbsp;</td><td>&nbsp;</td><td>20.5</td></tr>
+      <tr><td class="project">Preventive maintenance contracts</td><td>2.0</td><td>0.5</td><td>3.5</td><td>8.0</td><td>4.5</td><td>&nbsp;</td><td>&nbsp;</td><td>18.5</td></tr>
+      <tr><td class="project">Emergency call-out</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>2.5</td><td>&nbsp;</td><td>2.5</td></tr>
+      <tr class="sum"><td class="project">Total</td><td>8.0</td><td>8.0</td><td>7.5</td><td>8.0</td><td>7.5</td><td>2.5</td><td>0.0</td><td>41.5</td></tr>
+    </tbody>
+  </table>
+  <ul class="notes">
+    <li>Saturday call-out approved by the duty supervisor (ticket 7781).</li>
+    <li>Wednesday: half an hour unpaid for a medical appointment.</li>
+  </ul>
+</body>
+</html>

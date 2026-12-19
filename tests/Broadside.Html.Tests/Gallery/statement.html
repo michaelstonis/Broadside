@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Account statement, November 2026</title>
+  <style>
+    @page {
+      size: letter;
+      margin: 0.8in 0.7in;
+      @top-left { content: "First Example Bank"; font-size: 8pt; color: #555; }
+      @top-right { content: "Statement period: 1 - 30 November 2026"; font-size: 8pt; color: #555; }
+      @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; }
+    }
+    body { font-family: Helvetica, sans-serif; font-size: 9pt; }
+    h1 { font-size: 16pt; margin: 0 0 6pt; }
+    .summary { width: 60%; border: 0.75pt solid #888; margin-bottom: 12pt; }
+    .summary td { padding: 3pt 6pt; }
+    .summary td.num { text-align: right; }
+    table.activity { width: 100%; border-collapse: collapse; }
+    table.activity th { background-color: #333; color: #fff; padding: 3pt; text-align: left; }
+    table.activity td { padding: 2pt 3pt; border-bottom: 0.25pt solid #ccc; }
+    table.activity tr:nth-child(even) td { background-color: #f4f4f4; }
+    .num { text-align: right; }
+    p.note { font-size: 7.5pt; color: #666; margin-top: 10pt; }
+  </style>
+</head>
+<body>
+  <h1>Account statement</h1>
+  <p>Jordan Rivers &middot; Checking account ending 0193</p>
+  <table class="summary">
+    <tr><td>Opening balance</td><td class="num">$2,500.00</td></tr>
+    <tr><td>Deposits</td><td class="num">$14,800.00</td></tr>
+    <tr><td>Withdrawals</td><td class="num">$5,019.09</td></tr>
+    <tr><td><strong>Closing balance</strong></td><td class="num"><strong>$12,280.91</strong></td></tr>
+  </table>
+  <table class="activity">
+    <thead>
+      <tr><th>Date</th><th>Description</th><th class="num">Withdrawals</th><th class="num">Deposits</th><th class="num">Balance</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Nov 01</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">2,415.88</td></tr>
+      <tr><td>Nov 01</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">4,265.88</td></tr>
+      <tr><td>Nov 02</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">4,153.48</td></tr>
+      <tr><td>Nov 02</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">4,106.73</td></tr>
+      <tr><td>Nov 03</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">3,806.73</td></tr>
+      <tr><td>Nov 03</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">3,746.73</td></tr>
+      <tr><td>Nov 04</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">3,722.74</td></tr>
+      <tr><td>Nov 04</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">3,667.74</td></tr>
+      <tr><td>Nov 05</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">3,583.62</td></tr>
+      <tr><td>Nov 05</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">5,433.62</td></tr>
+      <tr><td>Nov 06</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">5,321.22</td></tr>
+      <tr><td>Nov 06</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">5,274.47</td></tr>
+      <tr><td>Nov 07</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">4,974.47</td></tr>
+      <tr><td>Nov 07</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">4,914.47</td></tr>
+      <tr><td>Nov 08</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">4,890.48</td></tr>
+      <tr><td>Nov 08</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">4,835.48</td></tr>
+      <tr><td>Nov 09</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">4,751.36</td></tr>
+      <tr><td>Nov 09</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">6,601.36</td></tr>
+      <tr><td>Nov 10</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">6,488.96</td></tr>
+      <tr><td>Nov 10</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">6,442.21</td></tr>
+      <tr><td>Nov 11</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">6,142.21</td></tr>
+      <tr><td>Nov 11</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">6,082.21</td></tr>
+      <tr><td>Nov 12</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">6,058.22</td></tr>
+      <tr><td>Nov 12</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">6,003.22</td></tr>
+      <tr><td>Nov 13</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">5,919.10</td></tr>
+      <tr><td>Nov 13</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">7,769.10</td></tr>
+      <tr><td>Nov 14</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">7,656.70</td></tr>
+      <tr><td>Nov 14</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">7,609.95</td></tr>
+      <tr><td>Nov 15</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">7,309.95</td></tr>
+      <tr><td>Nov 15</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">7,249.95</td></tr>
+      <tr><td>Nov 16</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">7,225.96</td></tr>
+      <tr><td>Nov 16</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">7,170.96</td></tr>
+      <tr><td>Nov 17</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">7,086.84</td></tr>
+      <tr><td>Nov 17</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">8,936.84</td></tr>
+      <tr><td>Nov 18</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">8,824.44</td></tr>
+      <tr><td>Nov 18</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">8,777.69</td></tr>
+      <tr><td>Nov 19</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">8,477.69</td></tr>
+      <tr><td>Nov 19</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">8,417.69</td></tr>
+      <tr><td>Nov 20</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">8,393.70</td></tr>
+      <tr><td>Nov 20</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">8,338.70</td></tr>
+      <tr><td>Nov 21</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">8,254.58</td></tr>
+      <tr><td>Nov 21</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">10,104.58</td></tr>
+      <tr><td>Nov 22</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">9,992.18</td></tr>
+      <tr><td>Nov 22</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">9,945.43</td></tr>
+      <tr><td>Nov 23</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">9,645.43</td></tr>
+      <tr><td>Nov 23</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">9,585.43</td></tr>
+      <tr><td>Nov 24</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">9,561.44</td></tr>
+      <tr><td>Nov 24</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">9,506.44</td></tr>
+      <tr><td>Nov 25</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">9,422.32</td></tr>
+      <tr><td>Nov 25</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">11,272.32</td></tr>
+      <tr><td>Nov 26</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">11,159.92</td></tr>
+      <tr><td>Nov 26</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">11,113.17</td></tr>
+      <tr><td>Nov 27</td><td>Transfer to savings</td><td class="num">300.00</td><td class="num"></td><td class="num">10,813.17</td></tr>
+      <tr><td>Nov 27</td><td>ATM withdrawal</td><td class="num">60.00</td><td class="num"></td><td class="num">10,753.17</td></tr>
+      <tr><td>Nov 28</td><td>Card purchase - Bookstore</td><td class="num">23.99</td><td class="num"></td><td class="num">10,729.18</td></tr>
+      <tr><td>Nov 28</td><td>Online payment - Phone</td><td class="num">55.00</td><td class="num"></td><td class="num">10,674.18</td></tr>
+      <tr><td>Nov 29</td><td>Card purchase - Grocery Mart</td><td class="num">84.12</td><td class="num"></td><td class="num">10,590.06</td></tr>
+      <tr><td>Nov 29</td><td>Direct deposit - Payroll</td><td class="num"></td><td class="num">1,850.00</td><td class="num">12,440.06</td></tr>
+      <tr><td>Nov 30</td><td>Utility payment - City Power</td><td class="num">112.40</td><td class="num"></td><td class="num">12,327.66</td></tr>
+      <tr><td>Nov 30</td><td>Card purchase - Fuel Stop</td><td class="num">46.75</td><td class="num"></td><td class="num">12,280.91</td></tr>
+    </tbody>
+  </table>
+  <p class="note">This statement is a sample document. Report discrepancies within 60 days of the statement date.</p>
+</body>
+</html>
