@@ -37,6 +37,8 @@ internal static class FuzzTargets
         ["alto"] = "*.alto.xml",
         ["svg"] = "*.svg",
         ["svg-css"] = "*.svg",
+        ["woff"] = "*.woff",
+        ["woff2"] = "*.woff2",
     };
 
     /// <summary>
@@ -103,6 +105,8 @@ internal static class FuzzTargets
         ["xmp-xml"] = XmpXmlTarget.Target,
         ["svg"] = SvgTargets.Svg,
         ["svg-css"] = SvgTargets.Css,
+        ["woff"] = WebFontTargets.Woff,
+        ["woff2"] = WebFontTargets.Woff2,
         ["fdf-import"] = FormDataTarget.Fdf,
         ["xfdf-import"] = FormDataTarget.Xfdf,
         ["rich-text"] = RichTextTarget.Target,

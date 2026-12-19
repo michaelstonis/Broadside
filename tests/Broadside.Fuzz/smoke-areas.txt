@@ -95,3 +95,5 @@ hyphenation-compiled        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$|^src/Broadsi
 docx-package                ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
 docx-document               ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
 tsl-parse                   ^src/Broadside\.Signatures\.TrustedLists/|^src/Broadside/Signatures/PdfTrust[^/]*\.cs$
+woff                        ^src/Broadside/Fonts/(WebFonts/|WebFont)
+woff2                       ^src/Broadside/Fonts/(WebFonts/|WebFont)|^src/Broadside/Fonts/TrueType/

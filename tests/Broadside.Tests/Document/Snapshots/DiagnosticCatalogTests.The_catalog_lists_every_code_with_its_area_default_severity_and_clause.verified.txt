@@ -709,3 +709,9 @@ Docx	DocxNumberingSimplified	Information	ISO/IEC 29500-1 §17.9
 Docx	DocxSectionBreakApproximated	Information	ISO/IEC 29500-1 §17.6.22
 Docx	DocxLinkDropped	Warning	ISO/IEC 29500-1 §17.16.22
 Docx	DocxTitleMissing	Warning	ISO 32000-2 §14.3.3
+WebFont	WebFontHeaderInvalid	Warning	WOFF File Format 1.0 §4; WOFF File Format 2.0 §3.2
+WebFont	WebFontDirectoryInvalid	Warning	WOFF File Format 1.0 §5; WOFF File Format 2.0 §4.1, §4.2
+WebFont	WebFontTableInvalid	Warning	WOFF File Format 1.0 §5, §6; WOFF File Format 2.0 §5
+WebFont	WebFontTransformInvalid	Warning	WOFF File Format 2.0 §5.1, §5.3, §5.4
+WebFont	WebFontTooLarge	Error	WOFF File Format 1.0 §6; WOFF File Format 2.0 Appendix C
+WebFont	WebFontInvalid	Error	WOFF File Format 1.0 §3, §4; WOFF File Format 2.0 §3, §4
