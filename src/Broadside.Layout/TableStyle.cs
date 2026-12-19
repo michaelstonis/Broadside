@@ -127,6 +127,7 @@ public sealed class TableStyle
         HeaderBackground = other.HeaderBackground;
         KeepRowsTogether = other.KeepRowsTogether;
         RepeatHeaderRows = other.RepeatHeaderRows;
+        CollapseBorders = other.CollapseBorders;
     }
 
     /// <summary>Padding 4 points, a 0.5 point black border, no backgrounds, rows split across pages, header rows repeated.</summary>
@@ -153,8 +154,21 @@ public sealed class TableStyle
     /// </summary>
     public bool RepeatHeaderRows { get; private init; } = true;
 
+    /// <summary>
+    /// True (the default) to draw each side of <see cref="TableCell.Borders"/> centered on its grid line, as one border shared with the
+    /// neighboring cell; false to draw it inside the cell, as a border of that cell alone.
+    /// </summary>
+    /// <remarks>CSS 2.1 §17.6.1 (the separated borders model) and §17.6.2 (the collapsing border model).</remarks>
+    public bool CollapseBorders { get; private init; } = true;
+
     /// <summary>Returns a copy with default cell padding <paramref name="padding"/>.</summary>
     public TableStyle WithPadding(CellPadding padding) => new(this) { Padding = padding };
+
+    /// <summary>Returns a copy that draws <see cref="TableCell.Borders"/> collapsed (centered on the grid lines) or separated (inside each cell).</summary>
+    /// <param name="collapse">True for the collapsing border model, false for the separated one.</param>
+    /// <returns>The style.</returns>
+    /// <remarks>CSS 2.1 §17.6.1 and §17.6.2.</remarks>
+    public TableStyle WithCollapseBorders(bool collapse) => new(this) { CollapseBorders = collapse };
 
     /// <summary>Returns a copy with default cell border <paramref name="border"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="border"/> is null.</exception>

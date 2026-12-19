@@ -296,6 +296,19 @@ public readonly ref struct TableElement
         return this;
     }
 
+    /// <summary>
+    /// Draws the cells' side-by-side borders (<see cref="CellElement.Borders"/>) collapsed, centered on the grid lines and shared by
+    /// neighboring cells (the default), or separated, inside each cell.
+    /// </summary>
+    /// <param name="collapse">True for the collapsing border model, false for the separated one.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>CSS 2.1 §17.6.1 and §17.6.2.</remarks>
+    public TableElement CollapseBorders(bool collapse = true)
+    {
+        Node.CollapseBorders = collapse;
+        return this;
+    }
+
     /// <summary>Sets the padding of every cell.</summary>
     /// <param name="padding">The padding on each side.</param>
     /// <returns>This builder.</returns>
@@ -578,6 +591,16 @@ public readonly ref struct CellElement
     public CellElement Padding(Length padding)
     {
         Node.Padding = padding.ToPoints() >= 0 ? padding : throw new ArgumentOutOfRangeException(nameof(padding), padding, "The padding shall not be negative.");
+        return this;
+    }
+
+    /// <summary>Gives the cell a border side by side, in place of the table's border; its widths are added to the cell's padding.</summary>
+    /// <param name="borders">The four sides.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>CSS 2.1 §17.6; ISO 32000-2 §14.8.5.4.2 (<c>BorderThickness</c>, <c>BorderColor</c>, <c>BorderStyle</c>).</remarks>
+    public CellElement Borders(CellBorders borders)
+    {
+        Node.Borders = _table!.Share(borders);
         return this;
     }
 
