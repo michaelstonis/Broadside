@@ -1,0 +1,26 @@
+﻿Title: Purchase order PO-55120
+Language: en-US
+Structure: Document(H1,Table(TBody(TR(TD(H2,P),TD(H2,P)))),Table(THead(TR(TH(P),TH(P),TH(P),TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P),TD(P),TD(P),TD(P)),TR(TD(P(Strong)),TD(P(Strong))))),L(LI(Lbl,LBody(P)),LI(Lbl,LBody(P)),LI(Lbl,LBody(P))),P)
+Diagnostics:
+
+Page 1 (612 x 792 pt)
+PURCHASE ORDER
+VENDOR
+Tailspin Fasteners Ltd.
+9 Industrial Way
+Dayton, OH 45402
+SHIP TO
+Proseware Assembly Plant 3
+Receiving dock B
+1200 River Road
+Columbus, OH 43215
+Line Part number Description Unit Qty Unit cost Extended
+1 HX-M8-40 Hex bolt M8 x 40, zinc plated box 120 12.40 1,488.00
+2 NUT-M8 Hex nut M8, class 8 box 120 5.10 612.00
+3 WSH-M8 Flat washer M8 box 240 2.35 564.00
+4 RIV-4.8 Blind rivet 4.8 mm, aluminum case 15 48.90 733.50
+Order total (USD) 3,397.50
+1. Deliver by 15 January 2027. Partial shipments require approval.
+2. Quote the PO number on every invoice, packing list and box.
+3. Certificates of conformance must accompany each lot.
+Approved by: Priya Natarajan, Purchasing Manager

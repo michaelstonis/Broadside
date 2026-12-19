@@ -1,0 +1,33 @@
+﻿Title: Letter of recommendation
+Language: en-US
+Structure: Document(Div(P),P,Div(P),P,P,P,P,P,P,P,P)
+Diagnostics:
+
+Page 1 (612 x 792 pt)
+Dr. Elena Marsh
+Fabrikam Research Institute
+77 Observatory Road
+Cambridge, MA 02139
+December 18, 2026
+Admissions Committee
+Graduate School of Engineering
+Adventure Works University
+Portland, OR 97201
+Dear members of the committee,
+I am writing to recommend Mr. Samuel Okafor for admission to your doctoral program in
+materials science. I supervised Samuel for two years as a research assistant in our thin-film
+laboratory, where he quickly became one of the most dependable members of the group.
+Samuel designed and built a deposition-rate monitor that cut our calibration time from a full
+day to under an hour. He documented the instrument thoroughly, trained three junior colleagues to
+use it, and presented the work at our regional symposium, where it was received with considerable
+interest. His curiosity is matched by care: every claim in his reports is backed by a measurement,
+and every measurement by a note on its uncertainty.
+Beyond the laboratory, Samuel is generous with his time. He organized a weekly reading
+group on characterization techniques that is still running after his departure, and he mentored two
+undergraduate students through their first independent projects.
+I recommend him without reservation. I am confident that he will make significant
+contributions to your program, and I would be glad to answer any questions you may have.
+Sincerely,
+Elena Marsh, Ph.D.
+Principal Investigator, Thin-Film Laboratory
+Enclosure: list of publications

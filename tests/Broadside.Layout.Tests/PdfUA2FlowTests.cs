@@ -278,6 +278,40 @@ public sealed class PdfUA2FlowTests
     }
 
     [Fact]
+    public void A_table_with_an_empty_cell_tags_every_cell_and_saves_as_PDF_UA_2()
+    {
+        // Issue #1030: an empty cell still gets its TD, so every row covers the columns of the first (ISO 14289-2 §8.2.5.26-4).
+        using PdfDocument document = PdfUAFlowTests.NewDocument();
+        var body = new ParagraphStyle(document.EmbedTrueTypeFont(Sans), 10);
+        static TableCell Empty() => new();
+        var table = new Table(ColumnWidth.Fixed(100), ColumnWidth.Fixed(100), ColumnWidth.Fixed(100)) { HeaderRows = 1 };
+        table.AddRow(new TableCell("Date", body), new TableCell("Withdrawals", body), Empty());
+        table.AddRow(new TableCell("May 1", body), Empty(), new TableCell("12", body));
+        table.AddRow(new TableCell("May 2", body) { ColumnSpan = 2 }, Empty());
+        table.AddRow(Empty(), Empty(), Empty());
+        var flow = new FlowDocument(PageSetup.Letter) { Tagging = Accessible };
+        flow.Add(new Paragraph("Activity", body) { StructureType = "H1" });
+        flow.Add(table);
+        flow.Render(document);
+
+        byte[] saved = PdfUAFlowTests.Saved(document, new PdfSaveOptions().WithPdfUAConformance(PdfUAConformance.PdfUA2));
+
+        Assert.DoesNotContain(document.Diagnostics, diagnostic => diagnostic.Kind == SavingDiagnostics.PdfUANonConformant || diagnostic.Kind == SavingDiagnostics.PdfUANotIdentified);
+        using PdfDocument reopened = PdfDocument.Open(saved);
+        Assert.Equal(2, reopened.Metadata!.Packet!.PdfUAPart);
+        PdfStructureElement[] rows = [.. Descendants(reopened.StructureTree!.Children[0]).Where(element => element.StandardType?.Name == "TR")];
+        Assert.Equal(["TH,TH,TH", "TD,TD,TD", "TD,TD", "TD,TD,TD"], rows.Select(row => string.Join(",", row.Children.OfType<PdfStructureElement>().Select(cell => cell.StandardType!.Name))));
+        PdfStructureElement[] cells = [.. rows.SelectMany(row => row.Children.OfType<PdfStructureElement>())];
+        Assert.Equal(new CosName("Column"), cells[2].GetAttributeValue(new CosName("Table"), new CosName("Scope")));
+        Assert.Empty(cells[2].Children);
+        Assert.Empty(cells[4].Children);
+        Assert.Equal(new CosInteger(2), cells[6].GetAttributeValue(new CosName("Table"), new CosName("ColSpan")));
+        Assert.Empty(cells[7].Children);
+        Assert.NotNull(cells[7].GetAttributeValue(new CosName("Table"), new CosName("Headers")));
+        Assert.All(cells[8..], cell => Assert.Empty(cell.Children));
+    }
+
+    [Fact]
     public void An_undefined_level_is_refused()
     {
         var options = new PdfSaveOptions();

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Purchase order PO-55120</title>
+  <style>
+    @page { size: letter; margin: 0.6in; @top-right { content: "PO-55120"; font-size: 9pt; font-weight: bold; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; } }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; }
+    h1 { font-size: 18pt; margin: 0 0 10pt; text-transform: uppercase; }
+    table.parties { width: 100%; margin-bottom: 12pt; }
+    table.parties td { width: 50%; vertical-align: top; padding: 6pt; border: 0.75pt solid #444; }
+    table.parties h2 { font-size: 8pt; margin: 0 0 3pt; text-transform: uppercase; color: #444; }
+    table.lines { width: 100%; border-collapse: collapse; }
+    table.lines th, table.lines td { border: 0.5pt solid #444; padding: 3pt 4pt; }
+    table.lines th { background-color: #d9d9d9; }
+    .num { text-align: right; }
+    .center { text-align: center; }
+    ol.conditions { font-size: 8pt; margin-top: 12pt; }
+    .approval { margin-top: 18pt; }
+  </style>
+</head>
+<body>
+  <h1>Purchase order</h1>
+  <table class="parties">
+    <tr>
+      <td><h2>Vendor</h2>Tailspin Fasteners Ltd.<br>9 Industrial Way<br>Dayton, OH 45402</td>
+      <td><h2>Ship to</h2>Proseware Assembly Plant 3<br>Receiving dock B<br>1200 River Road<br>Columbus, OH 43215</td>
+    </tr>
+  </table>
+  <table class="lines">
+    <thead><tr><th>Line</th><th>Part number</th><th>Description</th><th class="center">Unit</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Extended</th></tr></thead>
+    <tbody>
+      <tr><td class="center">1</td><td>HX-M8-40</td><td>Hex bolt M8 x 40, zinc plated</td><td class="center">box</td><td class="num">120</td><td class="num">12.40</td><td class="num">1,488.00</td></tr>
+      <tr><td class="center">2</td><td>NUT-M8</td><td>Hex nut M8, class 8</td><td class="center">box</td><td class="num">120</td><td class="num">5.10</td><td class="num">612.00</td></tr>
+      <tr><td class="center">3</td><td>WSH-M8</td><td>Flat washer M8</td><td class="center">box</td><td class="num">240</td><td class="num">2.35</td><td class="num">564.00</td></tr>
+      <tr><td class="center">4</td><td>RIV-4.8</td><td>Blind rivet 4.8 mm, aluminum</td><td class="center">case</td><td class="num">15</td><td class="num">48.90</td><td class="num">733.50</td></tr>
+      <tr><td colspan="6" class="num"><strong>Order total (USD)</strong></td><td class="num"><strong>3,397.50</strong></td></tr>
+    </tbody>
+  </table>
+  <ol class="conditions">
+    <li>Deliver by 15 January 2027. Partial shipments require approval.</li>
+    <li>Quote the PO number on every invoice, packing list and box.</li>
+    <li>Certificates of conformance must accompany each lot.</li>
+  </ol>
+  <p class="approval">Approved by: Priya Natarajan, Purchasing Manager</p>
+</body>
+</html>
