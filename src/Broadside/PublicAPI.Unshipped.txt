@@ -479,3 +479,20 @@ Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.I
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.FontDiagnostics.ShapingBudgetExhausted.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.Diagnostics.DiagnosticArea.WebFont = 36 -> Broadside.Diagnostics.DiagnosticArea
+Broadside.Diagnostics.WebFontDiagnostics
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontDirectoryInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontHeaderInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTableInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTooLarge.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTransformInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+const Broadside.Fonts.FontProgramContext.DefaultMaxDecodedWebFontLength = 67108864 -> long
+Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.get -> long
+Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.init -> void
+Broadside.Fonts.WebFont
+static Broadside.Fonts.WebFont.Detect(System.ReadOnlySpan<byte> data) -> Broadside.Fonts.WebFontFormat?
+static Broadside.Fonts.WebFont.Decode(System.ReadOnlySpan<byte> data, Broadside.Fonts.FontProgramContext? context = null) -> byte[]?
+Broadside.Fonts.WebFontFormat
+Broadside.Fonts.WebFontFormat.Woff = 0 -> Broadside.Fonts.WebFontFormat
+Broadside.Fonts.WebFontFormat.Woff2 = 1 -> Broadside.Fonts.WebFontFormat
