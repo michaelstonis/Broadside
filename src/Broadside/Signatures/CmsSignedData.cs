@@ -38,6 +38,7 @@ internal static class CmsSignedData
     private const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
     private const string PdfMacDataOid = "1.0.32004.1.2";
     private const string SignatureTimeStampOid = "1.2.840.113549.1.9.16.2.14";
+    private const string RevocationInfoArchivalOid = "1.2.840.113583.1.1.8";
 
     /// <summary>Gets the SHA3-256 digest algorithm (FIPS 202; ISO/TS 32001 §5.1.1).</summary>
     public static HashAlgorithmName Sha3_256 { get; } = new("SHA3-256");
@@ -167,7 +168,12 @@ internal static class CmsSignedData
     /// <paramref name="certificate"/> (RFC 5035 §3; ISO 32000-2 §12.8.3.4.3 f). No signing time: the signature dictionary's <c>M</c>
     /// carries it (§12.8.3.4.2).
     /// </summary>
-    public static byte[] SignedAttributes(ReadOnlySpan<byte> messageDigest, HashAlgorithmName digestAlgorithm, X509Certificate2 certificate)
+    public static byte[] SignedAttributes(
+        ReadOnlySpan<byte> messageDigest,
+        HashAlgorithmName digestAlgorithm,
+        X509Certificate2 certificate,
+        IReadOnlyList<byte[]>? ocspResponses = null,
+        IReadOnlyList<byte[]>? certificateRevocationLists = null)
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         using (writer.PushSetOf())
@@ -196,6 +202,18 @@ internal static class CmsSignedData
                 using (writer.PushSetOf())
                 {
                     WriteSigningCertificateV2(writer, digestAlgorithm, certificate);
+                }
+            }
+
+            if (ocspResponses is { Count: > 0 } || certificateRevocationLists is { Count: > 0 })
+            {
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier(RevocationInfoArchivalOid);
+                    using (writer.PushSetOf())
+                    {
+                        WriteRevocationInfoArchival(writer, ocspResponses ?? [], certificateRevocationLists ?? []);
+                    }
                 }
             }
         }
@@ -333,8 +351,23 @@ internal static class CmsSignedData
     /// unsigned attribute a later revision may add), plus <paramref name="timestampTokenSize"/> and its attribute for a signature
     /// time-stamp token.
     /// </summary>
-    public static int EstimateLength(SigningKey key, X509Certificate2 certificate, IReadOnlyList<X509Certificate2> chain, int timestampTokenSize = 0)
+    public static int EstimateLength(
+        SigningKey key,
+        X509Certificate2 certificate,
+        IReadOnlyList<X509Certificate2> chain,
+        int timestampTokenSize = 0,
+        IReadOnlyList<byte[]>? ocspResponses = null,
+        IReadOnlyList<byte[]>? certificateRevocationLists = null)
     {
+        // The revocation information attribute: its data, and the attribute, the archival and the two tagged sequences around it.
+        int revocation = 0;
+        foreach (byte[] encoded in (IEnumerable<byte[]>)[.. ocspResponses ?? [], .. certificateRevocationLists ?? []])
+        {
+            revocation += encoded.Length;
+        }
+
+        revocation += revocation > 0 ? 64 : 0;
+
         int certificates = certificate.RawData.Length;
         foreach (X509Certificate2 other in chain)
         {
@@ -345,13 +378,43 @@ internal static class CmsSignedData
         int signature = key.Type == SigningKeyType.Ecdsa ? (2 * (((key.Size + 7) / 8) + 3)) + 4 : (key.Size + 7) / 8;
         // The attribute around a token: its SEQUENCE, the OID, the SET, and the [1] set when it is the only unsigned attribute.
         int timestamp = timestampTokenSize > 0 ? timestampTokenSize + 32 : 0;
-        return certificates + (2 * certificate.IssuerName.RawData.Length) + signature + 1280 + timestamp;
+        return certificates + (2 * certificate.IssuerName.RawData.Length) + signature + 1280 + timestamp + revocation;
     }
 
     /// <summary>
     /// <c>SigningCertificateV2</c> with one <c>ESSCertIDv2</c>: the certificate's hash with the signature's digest algorithm (absent
     /// when SHA-256, the default) and the issuer and serial number (RFC 5035 §4, §5.4; ETSI EN 319 122-1 §5.2.2).
     /// </summary>
+    /// <summary>
+    /// Writes <c>RevocationInfoArchival</c> (ISO 32000-2 §12.8.3.3.2): <c>crl [0] EXPLICIT SEQUENCE OF CRLs</c> and
+    /// <c>ocsp [1] EXPLICIT SEQUENCE OF OCSPResponse</c>, each left out when empty.
+    /// </summary>
+    private static void WriteRevocationInfoArchival(AsnWriter writer, IReadOnlyList<byte[]> ocspResponses, IReadOnlyList<byte[]> certificateRevocationLists)
+    {
+        using (writer.PushSequence())
+        {
+            Write(0, certificateRevocationLists);
+            Write(1, ocspResponses);
+        }
+
+        void Write(int tag, IReadOnlyList<byte[]> items)
+        {
+            if (items.Count == 0)
+            {
+                return;
+            }
+
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, tag, isConstructed: true)))
+            using (writer.PushSequence())
+            {
+                foreach (byte[] item in items)
+                {
+                    writer.WriteEncodedValue(item);
+                }
+            }
+        }
+    }
+
     private static void WriteSigningCertificateV2(AsnWriter writer, HashAlgorithmName digestAlgorithm, X509Certificate2 certificate)
     {
         using (writer.PushSequence())

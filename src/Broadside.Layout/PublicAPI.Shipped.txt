@@ -152,6 +152,13 @@ Broadside.Layout.Flow.PageMargins.Right.get -> double
 Broadside.Layout.Flow.PageMargins.Right.init -> void
 Broadside.Layout.Flow.PageMargins.Top.get -> double
 Broadside.Layout.Flow.PageMargins.Top.init -> void
+Broadside.Layout.Flow.PageMargins.Deconstruct(out double Left, out double Top, out double Right, out double Bottom) -> void
+Broadside.Layout.Flow.PageMargins.Equals(Broadside.Layout.Flow.PageMargins other) -> bool
+override Broadside.Layout.Flow.PageMargins.GetHashCode() -> int
+static Broadside.Layout.Flow.PageMargins.operator !=(Broadside.Layout.Flow.PageMargins left, Broadside.Layout.Flow.PageMargins right) -> bool
+static Broadside.Layout.Flow.PageMargins.operator ==(Broadside.Layout.Flow.PageMargins left, Broadside.Layout.Flow.PageMargins right) -> bool
+~override Broadside.Layout.Flow.PageMargins.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.PageMargins.ToString() -> string
 Broadside.Layout.Flow.PageSetup
 Broadside.Layout.Flow.PageSetup.ContentHeight.get -> double
 Broadside.Layout.Flow.PageSetup.ContentWidth.get -> double
@@ -401,6 +408,14 @@ Broadside.Layout.Flow.Units.LengthUnits.extension(int).Cm.get -> Broadside.Layou
 Broadside.Layout.Flow.Units.LengthUnits.extension(int).In.get -> Broadside.Layout.Flow.Length
 Broadside.Layout.Flow.Units.LengthUnits.extension(int).Mm.get -> Broadside.Layout.Flow.Length
 Broadside.Layout.Flow.Units.LengthUnits.extension(int).Pt.get -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Cm(double value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Cm(int value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_In(double value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_In(int value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Mm(double value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Mm(int value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Pt(double value) -> Broadside.Layout.Flow.Length
+static Broadside.Layout.Flow.Units.LengthUnits.get_Pt(int value) -> Broadside.Layout.Flow.Length
 override Broadside.Layout.Flow.FontFamily.ToString() -> string!
 override Broadside.Layout.Flow.ImageSource.ToString() -> string!
 override Broadside.Layout.Flow.Length.ToString() -> string!
@@ -414,6 +429,14 @@ static Broadside.Layout.Flow.FontFamily.FromPrograms(System.ReadOnlyMemory<byte>
 static Broadside.Layout.Flow.FontFamily.Resolve(string! familyName) -> Broadside.Layout.Flow.FontFamily!
 static Broadside.Layout.Flow.FontFamily.Standard(Broadside.Layout.Flow.Standard14Family family) -> Broadside.Layout.Flow.FontFamily!
 static Broadside.Layout.Flow.HeadingStyles.Default.get -> Broadside.Layout.Flow.HeadingStyles!
+Broadside.Layout.Flow.HeadingStyles.<Clone>$() -> Broadside.Layout.Flow.HeadingStyles!
+Broadside.Layout.Flow.HeadingStyles.Equals(Broadside.Layout.Flow.HeadingStyles? other) -> bool
+Broadside.Layout.Flow.HeadingStyles.HeadingStyles() -> void
+override Broadside.Layout.Flow.HeadingStyles.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.HeadingStyles.GetHashCode() -> int
+override Broadside.Layout.Flow.HeadingStyles.ToString() -> string!
+static Broadside.Layout.Flow.HeadingStyles.operator !=(Broadside.Layout.Flow.HeadingStyles? left, Broadside.Layout.Flow.HeadingStyles? right) -> bool
+static Broadside.Layout.Flow.HeadingStyles.operator ==(Broadside.Layout.Flow.HeadingStyles? left, Broadside.Layout.Flow.HeadingStyles? right) -> bool
 static Broadside.Layout.Flow.ImageSource.FromBytes(System.ReadOnlyMemory<byte> bytes) -> Broadside.Layout.Flow.ImageSource!
 static Broadside.Layout.Flow.ImageSource.FromFile(string! path) -> Broadside.Layout.Flow.ImageSource!
 static Broadside.Layout.Flow.ImageSource.FromImage(Broadside.Images.PdfImage! image) -> Broadside.Layout.Flow.ImageSource!
@@ -440,6 +463,11 @@ static Broadside.Layout.Flow.Length.operator >=(Broadside.Layout.Flow.Length lef
 static Broadside.Layout.Flow.Length.Points(double points) -> Broadside.Layout.Flow.Length
 static Broadside.Layout.Flow.Length.Subtract(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> Broadside.Layout.Flow.Length
 static Broadside.Layout.Flow.Length.Zero.get -> Broadside.Layout.Flow.Length
+Broadside.Layout.Flow.Length.Equals(Broadside.Layout.Flow.Length other) -> bool
+override Broadside.Layout.Flow.Length.GetHashCode() -> int
+static Broadside.Layout.Flow.Length.operator !=(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> bool
+static Broadside.Layout.Flow.Length.operator ==(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> bool
+~override Broadside.Layout.Flow.Length.Equals(object obj) -> bool
 static Broadside.Layout.Flow.PageField.Count.get -> Broadside.Layout.Flow.PageField
 static Broadside.Layout.Flow.PageField.Label.get -> Broadside.Layout.Flow.PageField
 static Broadside.Layout.Flow.PageField.Number.get -> Broadside.Layout.Flow.PageField
@@ -543,6 +571,12 @@ Broadside.Layout.Flow.CellPadding.CellPadding(double top, double right, double b
 Broadside.Layout.Flow.CellPadding.Left.get -> double
 Broadside.Layout.Flow.CellPadding.Right.get -> double
 Broadside.Layout.Flow.CellPadding.Top.get -> double
+Broadside.Layout.Flow.CellPadding.Equals(Broadside.Layout.Flow.CellPadding other) -> bool
+override Broadside.Layout.Flow.CellPadding.GetHashCode() -> int
+static Broadside.Layout.Flow.CellPadding.operator !=(Broadside.Layout.Flow.CellPadding left, Broadside.Layout.Flow.CellPadding right) -> bool
+static Broadside.Layout.Flow.CellPadding.operator ==(Broadside.Layout.Flow.CellPadding left, Broadside.Layout.Flow.CellPadding right) -> bool
+~override Broadside.Layout.Flow.CellPadding.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.CellPadding.ToString() -> string
 Broadside.Layout.Flow.ColumnWidth
 static Broadside.Layout.Flow.ColumnWidth.Auto.get -> Broadside.Layout.Flow.ColumnWidth
 Broadside.Layout.Flow.ColumnWidth.ColumnWidth() -> void
@@ -551,6 +585,12 @@ Broadside.Layout.Flow.ColumnWidth.Kind.get -> Broadside.Layout.Flow.ColumnWidthK
 static Broadside.Layout.Flow.ColumnWidth.Percent(double percent) -> Broadside.Layout.Flow.ColumnWidth
 static Broadside.Layout.Flow.ColumnWidth.Proportional(double weight = 1) -> Broadside.Layout.Flow.ColumnWidth
 Broadside.Layout.Flow.ColumnWidth.Value.get -> double
+Broadside.Layout.Flow.ColumnWidth.Equals(Broadside.Layout.Flow.ColumnWidth other) -> bool
+override Broadside.Layout.Flow.ColumnWidth.GetHashCode() -> int
+static Broadside.Layout.Flow.ColumnWidth.operator !=(Broadside.Layout.Flow.ColumnWidth left, Broadside.Layout.Flow.ColumnWidth right) -> bool
+static Broadside.Layout.Flow.ColumnWidth.operator ==(Broadside.Layout.Flow.ColumnWidth left, Broadside.Layout.Flow.ColumnWidth right) -> bool
+~override Broadside.Layout.Flow.ColumnWidth.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.ColumnWidth.ToString() -> string
 Broadside.Layout.Flow.ColumnWidthKind
 Broadside.Layout.Flow.ColumnWidthKind.Auto = 0 -> Broadside.Layout.Flow.ColumnWidthKind
 Broadside.Layout.Flow.ColumnWidthKind.Fixed = 1 -> Broadside.Layout.Flow.ColumnWidthKind
@@ -614,16 +654,32 @@ static Broadside.Layout.Flow.PageSize.A4.get -> Broadside.Layout.Flow.PageSize
 static Broadside.Layout.Flow.PageSize.A5.get -> Broadside.Layout.Flow.PageSize
 static Broadside.Layout.Flow.PageSize.Legal.get -> Broadside.Layout.Flow.PageSize
 static Broadside.Layout.Flow.PageSize.Letter.get -> Broadside.Layout.Flow.PageSize
+Broadside.Layout.Flow.PageSize.Equals(Broadside.Layout.Flow.PageSize other) -> bool
+override Broadside.Layout.Flow.PageSize.GetHashCode() -> int
+static Broadside.Layout.Flow.PageSize.operator !=(Broadside.Layout.Flow.PageSize left, Broadside.Layout.Flow.PageSize right) -> bool
+static Broadside.Layout.Flow.PageSize.operator ==(Broadside.Layout.Flow.PageSize left, Broadside.Layout.Flow.PageSize right) -> bool
+~override Broadside.Layout.Flow.PageSize.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.PageSize.ToString() -> string
 static Broadside.Layout.Flow.PageText.FromString(string? text) -> Broadside.Layout.Flow.PageText
 static Broadside.Layout.Flow.PageText.implicit operator Broadside.Layout.Flow.PageText(string? text) -> Broadside.Layout.Flow.PageText
 static Broadside.Layout.Flow.PageText.operator !=(Broadside.Layout.Flow.PageText left, Broadside.Layout.Flow.PageText right) -> bool
 static Broadside.Layout.Flow.PageText.operator ==(Broadside.Layout.Flow.PageText left, Broadside.Layout.Flow.PageText right) -> bool
 static Broadside.Layout.Flow.PdfDocumentBuilderExtensions.extension(Broadside.PdfDocument!).Create(Broadside.PdfOptions! options, System.Action<Broadside.Layout.Flow.DocumentBuilder>! build) -> Broadside.PdfDocument!
 static Broadside.Layout.Flow.PdfDocumentBuilderExtensions.extension(Broadside.PdfDocument!).Create(System.Action<Broadside.Layout.Flow.DocumentBuilder>! build) -> Broadside.PdfDocument!
+static Broadside.Layout.Flow.PdfDocumentBuilderExtensions.AppendPages(this Broadside.PdfDocument! document, System.Action<Broadside.Layout.Flow.DocumentBuilder>! build) -> void
+static Broadside.Layout.Flow.PdfDocumentBuilderExtensions.Create(Broadside.PdfOptions! options, System.Action<Broadside.Layout.Flow.DocumentBuilder>! build) -> Broadside.PdfDocument!
+static Broadside.Layout.Flow.PdfDocumentBuilderExtensions.Create(System.Action<Broadside.Layout.Flow.DocumentBuilder>! build) -> Broadside.PdfDocument!
 static Broadside.Layout.Flow.Style.Empty.get -> Broadside.Layout.Flow.Style!
 static Broadside.Layout.Flow.TableBorder.None.get -> Broadside.Layout.Flow.TableBorder!
 Broadside.Layout.Flow.TableBorder.TableBorder(double width, Broadside.Graphics.PdfColor? color = null) -> void
 Broadside.Layout.Flow.TableBorder.Width.get -> double
+Broadside.Layout.Flow.TableBorder.<Clone>$() -> Broadside.Layout.Flow.TableBorder!
+Broadside.Layout.Flow.TableBorder.Equals(Broadside.Layout.Flow.TableBorder? other) -> bool
+override Broadside.Layout.Flow.TableBorder.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.TableBorder.GetHashCode() -> int
+override Broadside.Layout.Flow.TableBorder.ToString() -> string!
+static Broadside.Layout.Flow.TableBorder.operator !=(Broadside.Layout.Flow.TableBorder? left, Broadside.Layout.Flow.TableBorder? right) -> bool
+static Broadside.Layout.Flow.TableBorder.operator ==(Broadside.Layout.Flow.TableBorder? left, Broadside.Layout.Flow.TableBorder? right) -> bool
 Broadside.Layout.Flow.TableCell
 Broadside.Layout.Flow.TableCell.Background.get -> Broadside.Graphics.PdfColor?
 Broadside.Layout.Flow.TableCell.Background.init -> void
@@ -680,6 +736,13 @@ Broadside.Layout.Flow.PageOrientation.Landscape = 1 -> Broadside.Layout.Flow.Pag
 Broadside.Layout.Flow.PageOrientation.Portrait = 0 -> Broadside.Layout.Flow.PageOrientation
 Broadside.Layout.Flow.PageSetup.Orientation.get -> Broadside.Layout.Flow.PageOrientation
 Broadside.Layout.Flow.PageSetup.WithOrientation(Broadside.Layout.Flow.PageOrientation orientation) -> Broadside.Layout.Flow.PageSetup
+Broadside.Layout.Flow.PageSetup.Deconstruct(out double Width, out double Height, out Broadside.Layout.Flow.PageMargins Margins) -> void
+Broadside.Layout.Flow.PageSetup.Equals(Broadside.Layout.Flow.PageSetup other) -> bool
+override Broadside.Layout.Flow.PageSetup.GetHashCode() -> int
+static Broadside.Layout.Flow.PageSetup.operator !=(Broadside.Layout.Flow.PageSetup left, Broadside.Layout.Flow.PageSetup right) -> bool
+static Broadside.Layout.Flow.PageSetup.operator ==(Broadside.Layout.Flow.PageSetup left, Broadside.Layout.Flow.PageSetup right) -> bool
+~override Broadside.Layout.Flow.PageSetup.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.PageSetup.ToString() -> string
 Broadside.Layout.Flow.PageTemplate
 Broadside.Layout.Flow.PageTemplate.PageTemplate(Broadside.Layout.Flow.PageSetup setup) -> void
 Broadside.Layout.Flow.PageTemplate.Setup.get -> Broadside.Layout.Flow.PageSetup
@@ -775,6 +838,14 @@ Broadside.Layout.Flow.TextRun.Destination.get -> string?
 Broadside.Layout.Flow.TextRun.Destination.init -> void
 static Broadside.Layout.Flow.Theme.Default.get -> Broadside.Layout.Flow.Theme!
 static Broadside.Layout.Flow.Theme.Letter.get -> Broadside.Layout.Flow.Theme!
+Broadside.Layout.Flow.Theme.<Clone>$() -> Broadside.Layout.Flow.Theme!
+Broadside.Layout.Flow.Theme.Equals(Broadside.Layout.Flow.Theme? other) -> bool
+Broadside.Layout.Flow.Theme.Theme() -> void
+override Broadside.Layout.Flow.Theme.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.Theme.GetHashCode() -> int
+override Broadside.Layout.Flow.Theme.ToString() -> string!
+static Broadside.Layout.Flow.Theme.operator !=(Broadside.Layout.Flow.Theme? left, Broadside.Layout.Flow.Theme? right) -> bool
+static Broadside.Layout.Flow.Theme.operator ==(Broadside.Layout.Flow.Theme? left, Broadside.Layout.Flow.Theme? right) -> bool
 Broadside.Layout.Flow.BlockGroup
 Broadside.Layout.Flow.BlockGroup.BlockGroup(params System.Collections.Generic.IEnumerable<Broadside.Layout.Flow.FlowBlock!>! blocks) -> void
 Broadside.Layout.Flow.BlockGroup.Blocks.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.Flow.FlowBlock!>!
@@ -833,6 +904,13 @@ Broadside.Layout.Flow.PageInfo.Section.init -> void
 Broadside.Layout.Flow.PageInfo.Setup.get -> Broadside.Layout.Flow.PageSetup
 Broadside.Layout.Flow.PageInfo.Setup.init -> void
 Broadside.Layout.Flow.PageInfo.Width.get -> double
+Broadside.Layout.Flow.PageInfo.Deconstruct(out int Number, out int Count, out int Section, out bool IsFirstOfSection, out Broadside.Layout.Flow.PageSetup Setup) -> void
+Broadside.Layout.Flow.PageInfo.Equals(Broadside.Layout.Flow.PageInfo other) -> bool
+override Broadside.Layout.Flow.PageInfo.GetHashCode() -> int
+static Broadside.Layout.Flow.PageInfo.operator !=(Broadside.Layout.Flow.PageInfo left, Broadside.Layout.Flow.PageInfo right) -> bool
+static Broadside.Layout.Flow.PageInfo.operator ==(Broadside.Layout.Flow.PageInfo left, Broadside.Layout.Flow.PageInfo right) -> bool
+~override Broadside.Layout.Flow.PageInfo.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.PageInfo.ToString() -> string
 Broadside.Layout.Flow.PageTemplate.Decoration.get -> System.Action<Broadside.Graphics.PdfCanvas!, Broadside.Layout.Flow.PageInfo>?
 Broadside.Layout.Flow.PageTemplate.Decoration.init -> void
 Broadside.Layout.Flow.Rule
@@ -939,6 +1017,7 @@ Broadside.Layout.Flow.Barcode.Rows.get -> int
 Broadside.Layout.Flow.BarcodeCanvasExtensions
 Broadside.Layout.Flow.BarcodeCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!)
 Broadside.Layout.Flow.BarcodeCanvasExtensions.extension(Broadside.Graphics.PdfCanvas!).DrawBarcode(Broadside.Layout.Flow.Barcode! barcode, Broadside.PdfRectangle box, Broadside.Layout.Flow.BarcodeOptions? options = null) -> void
+static Broadside.Layout.Flow.BarcodeCanvasExtensions.DrawBarcode(this Broadside.Graphics.PdfCanvas! canvas, Broadside.Layout.Flow.Barcode! barcode, Broadside.PdfRectangle box, Broadside.Layout.Flow.BarcodeOptions? options = null) -> void
 Broadside.Layout.Flow.BarcodeKind
 Broadside.Layout.Flow.BarcodeKind.Code128 = 0 -> Broadside.Layout.Flow.BarcodeKind
 Broadside.Layout.Flow.BarcodeKind.Code39 = 2 -> Broadside.Layout.Flow.BarcodeKind
@@ -996,6 +1075,14 @@ Broadside.Layout.Flow.SectionBuilder.WritingMode(Broadside.Layout.Flow.FlowWriti
 Broadside.Layout.Flow.SpanElement.Upright() -> Broadside.Layout.Flow.SpanElement
 Broadside.Layout.Flow.Style.Hyphenation.get -> Broadside.Layout.Flow.Hyphenation?
 Broadside.Layout.Flow.Style.Hyphenation.init -> void
+Broadside.Layout.Flow.Style.<Clone>$() -> Broadside.Layout.Flow.Style!
+Broadside.Layout.Flow.Style.Equals(Broadside.Layout.Flow.Style? other) -> bool
+Broadside.Layout.Flow.Style.Style() -> void
+override Broadside.Layout.Flow.Style.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.Style.GetHashCode() -> int
+override Broadside.Layout.Flow.Style.ToString() -> string!
+static Broadside.Layout.Flow.Style.operator !=(Broadside.Layout.Flow.Style? left, Broadside.Layout.Flow.Style? right) -> bool
+static Broadside.Layout.Flow.Style.operator ==(Broadside.Layout.Flow.Style? left, Broadside.Layout.Flow.Style? right) -> bool
 Broadside.Layout.Flow.TextRun.Upright.get -> bool
 Broadside.Layout.Flow.TextRun.Upright.init -> void
 static Broadside.Layout.Flow.Hyphenation.None.get -> Broadside.Layout.Flow.Hyphenation!
@@ -1031,6 +1118,7 @@ Broadside.Layout.Flow.MarkdownOptions.WithImageResolver(System.Func<string!, Bro
 Broadside.Layout.Flow.PdfDocumentMarkdownExtensions
 Broadside.Layout.Flow.PdfDocumentMarkdownExtensions.extension(Broadside.PdfDocument!)
 static Broadside.Layout.Flow.PdfDocumentMarkdownExtensions.extension(Broadside.PdfDocument!).CreateFromMarkdown(string! markdown, Broadside.Layout.Flow.MarkdownOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
+static Broadside.Layout.Flow.PdfDocumentMarkdownExtensions.CreateFromMarkdown(string! markdown, Broadside.Layout.Flow.MarkdownOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
 Broadside.Layout.Flow.ContainerBuilder.Float(Broadside.Layout.Flow.FloatSide side, Broadside.Layout.Flow.Length width, System.Action<Broadside.Layout.Flow.ContainerBuilder>! build) -> Broadside.Layout.Flow.FloatElement
 Broadside.Layout.Flow.ContainerBuilder.Grid(System.Action<Broadside.Layout.Flow.GridBuilder>! build) -> Broadside.Layout.Flow.GridElement
 Broadside.Layout.Flow.DocumentBuilder.WithFootnotes(Broadside.Layout.Flow.FootnoteStyle! style) -> Broadside.Layout.Flow.DocumentBuilder

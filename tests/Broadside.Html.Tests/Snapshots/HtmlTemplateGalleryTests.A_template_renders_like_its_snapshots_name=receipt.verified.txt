@@ -1,0 +1,20 @@
+﻿Title: Receipt 88213
+Language: en-US
+Structure: Document(H1,P,P,P,Table(TBody(TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)))),P)
+Diagnostics:
+
+Page 1 (226.77 x 453.54 pt)
+CORNER BAKERY
+12 Market Street, Springfield
+Tel. 555-0134
+Receipt 88213 · 18/12/2026 08:14
+Register 2 · Clerk: Ana
+2 x Sourdough loaf 9.00
+1 x Almond croissant 3.75
+3 x Cinnamon roll 8.25
+1 x Large coffee 3.10
+Subtotal 24.10
+Tax 8% 1.93
+TOTAL 26.03
+Card ****4242 26.03
+THANK YOU FOR YOUR VISIT!

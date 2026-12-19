@@ -21,6 +21,7 @@ internal static class ApiDiff
         {
             HashSet<string> old = before.GetValueOrDefault(package) ?? [];
             HashSet<string> current = after.GetValueOrDefault(package) ?? [];
+            GeneratedMembers.RemoveFrom(old, current);
             List<string> added = [.. current.Except(old).Order(StringComparer.Ordinal)];
             List<string> removed = [.. old.Except(current).Order(StringComparer.Ordinal)];
             if (added.Count > 0 || removed.Count > 0)

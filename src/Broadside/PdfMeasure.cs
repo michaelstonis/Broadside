@@ -81,6 +81,11 @@ public sealed class PdfMeasure
     /// <remarks>ISO 32000-2 §12.9.1, Table 266.</remarks>
     public bool CanMeasure => CoordinateSystem == PdfMeasureCoordinateSystem.Rectilinear;
 
+    /// <summary>Gets the geospatial entries of the dictionary when it is geospatial (<c>Subtype</c> <c>GEO</c>, PDF 2.0), else <see langword="null"/>.</summary>
+    /// <remarks>ISO 32000-2 §12.10.2, Table 269. Exposed as stored: no position, distance or area is computed from it.</remarks>
+    public PdfGeospatialMeasure? Geospatial =>
+        CoordinateSystem == PdfMeasureCoordinateSystem.Geospatial ? new PdfGeospatialMeasure(_document, Dictionary, _owner) : null;
+
     /// <summary>Gets the scale ratio of the drawing as text (<c>R</c>), such as <c>1/4 in = 1 ft</c>, or <see langword="null"/>.</summary>
     /// <remarks>ISO 32000-2 §12.9.1, Table 267.</remarks>
     public string? ScaleRatio => Resolve(Dictionary.GetValueOrDefault(RKey)) is CosString text ? text.DecodeText() : null;

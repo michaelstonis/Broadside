@@ -233,6 +233,12 @@ internal static class CertificatePath
     /// </summary>
     internal static SignatureCheck VerifySigned(ReadOnlySpan<byte> signed, AlgorithmIdentifier algorithm, byte[] signature, PublicKey key)
     {
+        if (SignatureAlgorithms.IsPure(algorithm))
+        {
+            // RFC 8410 §6: an EdDSA certificate, CRL or OCSP signature is over the TBS bytes themselves.
+            return SignatureAlgorithms.VerifyMessage(algorithm, key, signed, signature);
+        }
+
         if (!SignatureAlgorithms.TryGetSignatureDigest(algorithm, null, out HashAlgorithmName digestAlgorithm) || !IncrementalDigest.IsSupported(digestAlgorithm))
         {
             return SignatureCheck.Unsupported;

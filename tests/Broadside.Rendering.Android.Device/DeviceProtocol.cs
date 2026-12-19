@@ -90,6 +90,13 @@ internal static class DeviceProtocol
     /// </summary>
     public const string BuildKey = "build";
 
+    /// <summary>
+    /// The result key of the nested content limit render (issue #956): <c>ContentSamples.RepeatedForm</c> rendered under a limit of
+    /// 10 runs, then with the default, as "diagnostic codes of the document after the first render|ARGB at x = 37|ARGB at x = 41|ARGB
+    /// of the second render at x = 397", each pixel on row 5 in hexadecimal.
+    /// </summary>
+    public const string NestedLimitKey = "nested-limit";
+
     /// <summary>The <see cref="BuildKey"/> value of an optimized (Release) build.</summary>
     public const string Optimized = "optimized";
 

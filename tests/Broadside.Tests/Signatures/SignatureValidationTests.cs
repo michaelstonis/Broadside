@@ -525,8 +525,10 @@ public sealed class SignatureValidationTests
     }
 
     [Fact]
-    public void A_pkcs1_signature_is_reported_as_unsupported()
+    public void A_cms_object_under_the_pkcs1_sub_filter_is_reported_as_unsupported()
     {
+        // §12.8.3.2: the Contents of an adbe.x509.rsa_sha1 signature is a PKCS #1 object in an octet string, not a CMS object; one that
+        // is something else is not validated as either (Pkcs1SignatureValidationTests has the real ones).
         using X509Certificate2 certificate = TestCertificates.SelfSigned("CN=Broadside signer");
         byte[] signed = SignCorpusFile("empty-page.pdf", new PdfCertificateSigner(certificate));
         SignedFileEditor.Replace(signed, "/SubFilter /adbe.pkcs7.detached", "/SubFilter /adbe.x509.rsa_sha1");

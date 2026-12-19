@@ -278,6 +278,79 @@ public sealed class ImageMaskRenderingTests
         Assert.Equal(new Rgba(255, 0, 0, 255), bitmap.At(72 + 37, 92 + 43));
     }
 
+    // A 2 x 1 stencil whose left sample paints (0 under the default Decode, §8.9.6.2) and whose right one does not.
+    private const string LeftHalf = "BI /W 2 /H 1 /IM true ID @ EI";
+
+    [Fact]
+    public void A_stencil_mask_in_a_shading_pattern_paints_the_shading_in_pattern_space_where_its_samples_say()
+    {
+        // §8.9.6.2: the stencil is painted with the current colour, here an axial shading from red at x = 72 to blue at x = 172 in
+        // the pattern's own space (the page's, §8.7.4.1), not the image's. The image covers device x 72 to 172, y 92 to 192; only
+        // its left half paints.
+        using Bitmap bitmap = RenderContent(
+            "/Pattern cs /P0 scn q 100 0 0 100 72 600 cm " + LeftHalf + " Q",
+            "/Pattern << /P0 << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [72 0 172 0] "
+            + "/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> >> >>");
+
+        foreach (int x in new[] { 74, 97, 120 })
+        {
+            double t = (x + 0.5 - 72) / 100;
+            Rgba pixel = bitmap.At(x, 142);
+            AssertNear(255 * (1 - t), pixel.R, 3);
+            Assert.Equal(0, pixel.G);
+            AssertNear(255 * t, pixel.B, 3);
+        }
+
+        Assert.Equal(White, bitmap.At(125, 142));
+        Assert.Equal(White, bitmap.At(170, 142));
+        Assert.Equal(White, bitmap.At(70, 142));
+        Assert.Equal(White, bitmap.At(97, 90));
+        Assert.Equal(White, bitmap.At(97, 194));
+    }
+
+    [Fact]
+    public void A_stencil_mask_in_a_tiling_pattern_tiles_the_cell_from_the_pattern_origin_where_its_samples_say()
+    {
+        // A 4 x 4 cell with a blue 2 x 2 square in its lower left corner, tiled from the page origin: blue where x mod 4 and
+        // y mod 4 are both under 2. Device row 191 is user y 600 to 601.
+        using Bitmap bitmap = RenderContent(
+            "/Pattern cs /P0 scn q 100 0 0 100 72 600 cm " + LeftHalf + " Q",
+            "/Pattern << /P0 5 0 R >>",
+            ContentSamples.Stream("0 0 1 rg 0 0 2 2 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >>"));
+
+        var blue = new Rgba(0, 0, 255, 255);
+        Assert.Equal(blue, bitmap.At(72, 191));
+        Assert.Equal(blue, bitmap.At(73, 190));
+        Assert.Equal(White, bitmap.At(74, 191));
+        Assert.Equal(White, bitmap.At(72, 189));
+        Assert.Equal(blue, bitmap.At(76, 187));
+        Assert.Equal(blue, bitmap.At(120, 191));
+
+        // Outside the image, and in its half that does not paint, the cells are not there.
+        Assert.Equal(White, bitmap.At(68, 191));
+        Assert.Equal(White, bitmap.At(124, 191));
+        Assert.Equal(White, bitmap.At(72, 195));
+    }
+
+    [Fact]
+    public void A_stencil_mask_in_a_pattern_under_a_soft_mask_paints_only_where_both_let_it()
+    {
+        // §11.6.5.1: the soft mask of the graphics state (an alpha mask covering the image's upper half, user y 650 to 700) applies
+        // to the painted stencil as to any object: the pattern shows in the left half's upper half only.
+        using Bitmap bitmap = RenderContent(
+            "/GS gs /Pattern cs /P0 scn q 100 0 0 100 72 600 cm " + LeftHalf + " Q",
+            "/Pattern << /P0 5 0 R >> /ExtGState << /GS << /SMask << /Type /Mask /S /Alpha /G 6 0 R >> >> >>",
+            ContentSamples.Stream("0 0 1 rg 0 0 4 4 re f", "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 /Resources << >>"),
+            ContentSamples.Stream("0 g 72 650 100 50 re f", "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >>"));
+
+        var blue = new Rgba(0, 0, 255, 255);
+        Assert.Equal(blue, bitmap.At(80, 100));
+        Assert.Equal(blue, bitmap.At(118, 140));
+        Assert.Equal(White, bitmap.At(80, 150));
+        Assert.Equal(White, bitmap.At(150, 100));
+        Assert.Equal(White, bitmap.At(150, 180));
+    }
+
     private static void AssertNear(double expected, byte actual, double tolerance) =>
         Assert.InRange(actual, expected - tolerance, expected + tolerance);
 

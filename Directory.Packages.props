@@ -19,8 +19,8 @@
   </ItemGroup>
 
   <ItemGroup Label="Backends (never referenced by the core)">
-    <PackageVersion Include="SkiaSharp" Version="4.153.1" />
-    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.360" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.371" />
   </ItemGroup>
 
   <ItemGroup Label="Viewer shells: Microsoft-shipped UI frameworks, never referenced by the core (ADR 0001)">
@@ -33,20 +33,20 @@
 
   <!--
     The Uno Platform viewer (#225) uses the Uno.Sdk single-project SDK, an MSBuild SDK: its exact version is pinned in global.json
-    ("msbuild-sdks": Uno.Sdk 6.7.49, the newest servicing release of Uno 6.7; Uno 7.0 shipped days ago), not here, because MSBuild
-    resolves SDKs before NuGet sees this file. That SDK version fixes Uno.WinUI (6.7.424) and every package it adds implicitly, and
-    it honors central package management: it reads these PackageVersion items and adds its own versioned references. The sample's
-    heads turn transitive pinning off (see samples/Broadside.Viewer.Uno.Sample), so Uno keeps its own SkiaSharp.
+    ("msbuild-sdks": Uno.Sdk 7.0.22), not here, because MSBuild resolves SDKs before NuGet sees this file. That SDK version fixes
+    Uno.WinUI (7.0.65) and every package it adds implicitly, and it honors central package management: it reads these PackageVersion
+    items and adds its own versioned references. The sample's heads turn transitive pinning off (see samples/Broadside.Viewer.Uno.Sample),
+    so Uno keeps its own SkiaSharp.
   -->
   <ItemGroup Label="Avalonia viewer (#224): Avalonia's own packages, never referenced by the core (ADR 0001)">
     <!-- The shell library references Avalonia only; Desktop and Fluent are the sample's, Headless and Skia the UI tests'. Avalonia.Skia
          brings its own SkiaSharp (3.119), so the sample and the tests turn off transitive pinning: the SkiaSharp pinned above is the
          Skia backend's, a different major version. -->
-    <PackageVersion Include="Avalonia" Version="12.1.4" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.1.4" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.4" />
-    <PackageVersion Include="Avalonia.Headless" Version="12.1.4" />
-    <PackageVersion Include="Avalonia.Skia" Version="12.1.4" />
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
   </ItemGroup>
 
   <ItemGroup Label="External signer samples (#662): referenced only by samples/guides/Signatures, never by the core or a package (ADR 0001, ADR 0011)">
@@ -65,31 +65,31 @@
   <ItemGroup Label="Build and analysis">
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.401" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 
   <ItemGroup Label="Tests, benchmarks, fuzzing">
-    <PackageVersion Include="xunit.v3" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- For libraries shared by test projects: the xunit.v3 core assembly without the executable entry point. -->
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
-    <PackageVersion Include="Verify.XunitV3" Version="33.3.2" />
+    <PackageVersion Include="Verify.XunitV3" Version="33.9.0" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="SharpFuzz" Version="2.3.0" />
     <!-- Drives a real browser for the Blazor WebAssembly viewer's tests (#221); never in a package. -->
     <PackageVersion Include="Microsoft.Playwright" Version="1.58.0" />
     <!-- An independent, fully managed PNG decoder (public domain port of stb_image) that checks the rasterizer's PNG output (#95); never in a package. -->
-    <PackageVersion Include="StbImageSharp" Version="2.30.15" />
+    <PackageVersion Include="StbImageSharp" Version="2.30.16" />
     <!-- An independent, fully managed barcode decoder that reads back the Layout barcode encoders' rendered symbols (#734); test projects only, never in a package. -->
     <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <!-- Compiles tiny assemblies with portable PDBs and chosen SourceLink maps for tools/PackageCheck's tests (#265); never in a package. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <!-- SkiaSharp's native library for Linux (SkiaSharp itself carries only the Windows and Apple ones), so the Skia backend's tests and
          benchmarks run on the Linux CI legs (#121); same version as SkiaSharp, never in a package: an application picks its own. -->
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <!-- The MAUI viewer (#226): MAUI itself and SkiaSharp's MAUI views, the platform libraries ADR 0001 allows that shell. -->
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.110" />
-    <PackageVersion Include="SkiaSharp.Views.Maui.Controls" Version="4.153.1" />
+    <PackageVersion Include="SkiaSharp.Views.Maui.Controls" Version="4.159.0" />
     <!-- The WinUI 3 viewer (#223): the Windows App SDK, the platform library ADR 0001 allows that shell; the version MAUI 10.0.110 uses
          on Windows, so the two shells pin the same one. -->
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="1.8.260529003" />

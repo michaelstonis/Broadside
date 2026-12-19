@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Broadside.Html/Broadside.Html.csproj" />
+    <ProjectReference Include="../../src/Broadside.Fonts.Standard14/Broadside.Fonts.Standard14.csproj" />
+    <ProjectReference Include="../Broadside.TestSupport/Broadside.TestSupport.csproj" />
+    <!-- The decorated template's rendering snapshot (issue #978), compared by decoded pixels. -->
+    <ProjectReference Include="../../src/Broadside.Rendering/Broadside.Rendering.csproj" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="StbImageSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Broadside.Tests/Writing/ExternalTool.cs" Link="Shared/ExternalTool.cs" />
+    <Compile Include="../Broadside.Tests/Writing/VeraPdf.cs" Link="Shared/VeraPdf.cs" />
+    <Compile Include="../Broadside.Layout.Tests/FlowContentRecorder.cs" Link="Shared/FlowContentRecorder.cs" />
+    <Compile Include="../Broadside.Rendering.Tests/PngSnapshots.cs" Link="Shared/PngSnapshots.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,3 +1,4 @@
+using Broadside.Diagnostics;
 using Broadside.Fonts.CharStrings;
 using Broadside.Graphics;
 
@@ -82,7 +83,11 @@ internal sealed class Type1FontProgram : FontProgram
     /// <summary>Gets each subroutine's charstring in <see cref="Pool"/>; a length of −1 for a missing one.</summary>
     internal (int Start, int Length)[] Subrs { get; }
 
-    /// <summary>Gets the multiple master weight vector, or <see langword="null"/>.</summary>
+    /// <summary>
+    /// Gets the multiple master weight vector: the program's <c>/WeightVector</c>, else the one its instance name gives (see
+    /// <see cref="Type1DesignVector"/>), else <see langword="null"/>.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §9.6.2.3; TN 5015 §3.2 and §3.7.</remarks>
     internal double[]? WeightVector { get; }
 
     /// <summary>Gets the context diagnostics are reported to.</summary>

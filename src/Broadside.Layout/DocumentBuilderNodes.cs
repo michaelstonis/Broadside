@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Broadside.Diagnostics;
 using Broadside.Forms;
 using Broadside.Graphics;
@@ -199,10 +200,41 @@ internal sealed class SpanNode
     public bool Upright { get; set; }
 
     /// <summary>The span's structure type instead of <c>Span</c> (<c>Em</c>, <c>Strong</c>, <c>Code</c>), or null; a link stays <c>Link</c>.</summary>
-    public string? StructureType { get; init; }
+    public string? StructureType { get; set; }
 
     /// <summary>The note of a footnote span (whose text is empty: the marker is its number), or null.</summary>
     public ContainerNode? Note { get; init; }
+
+    /// <summary>The image or box in the line this span stands for (whose text is empty), or null.</summary>
+    public InlineObjectNode? Object { get; init; }
+
+    /// <summary>How far the span's baseline is raised, in points; 0 for none.</summary>
+    public double Rise { get; set; }
+}
+
+/// <summary>An image in a line (<see cref="Source"/> set) or a box of spans in a line (<see cref="Spans"/> set).</summary>
+internal sealed class InlineObjectNode
+{
+    public ImageSource? Source { get; init; }
+
+    public string? AlternateText { get; init; }
+
+    /// <summary>The box's spans and their style, or null for an image.</summary>
+    public ParagraphNode? Spans { get; init; }
+
+    public Length? Width { get; set; }
+
+    public Length? Height { get; set; }
+
+    public Length? MinWidth { get; set; }
+
+    public Length? MaxWidth { get; set; }
+
+    public BoxDecoration? Decoration { get; set; }
+
+    public InlineAlignment Alignment { get; set; }
+
+    public Length Rise { get; set; }
 }
 
 /// <summary>A list and its items.</summary>
@@ -273,6 +305,27 @@ internal sealed class GroupNode : BlockNode
 
     /// <summary>How far the group's content is indented from the left, or null for none.</summary>
     public Length? Indent { get; set; }
+
+    /// <summary>How far the group's content is indented from the right, or null for none.</summary>
+    public Length? RightIndent { get; set; }
+
+    /// <summary>The decoration drawn around the group, or null for none.</summary>
+    public BoxDecoration? Decoration { get; set; }
+
+    /// <summary>The width of the border box, or null for the area's.</summary>
+    public Length? Width { get; set; }
+
+    /// <summary>The least width of the border box, or null.</summary>
+    public Length? MinWidth { get; set; }
+
+    /// <summary>The greatest width of the border box, or null.</summary>
+    public Length? MaxWidth { get; set; }
+
+    /// <summary>The least height of the border box, or null.</summary>
+    public Length? MinHeight { get; set; }
+
+    /// <summary>The greatest height of the border box, or null.</summary>
+    public Length? MaxHeight { get; set; }
 }
 
 /// <summary>A table: columns, header rows, body rows and its options.</summary>
@@ -291,6 +344,26 @@ internal sealed class TableNode : BlockNode
     public bool Striped { get; set; }
 
     public TableBorder? Border { get; set; }
+
+    public bool? CollapseBorders { get; set; }
+
+    private Dictionary<CellBorders, StrongBox<CellBorders>>? _borders;
+
+    /// <summary>
+    /// One box for each distinct cell border: a border is large (four sides of colors), and a table's cells mostly repeat a few, so
+    /// its cells share them.
+    /// </summary>
+    public StrongBox<CellBorders> Share(CellBorders borders)
+    {
+        _borders ??= [];
+        if (!_borders.TryGetValue(borders, out StrongBox<CellBorders>? box))
+        {
+            box = new StrongBox<CellBorders>(borders);
+            _borders[borders] = box;
+        }
+
+        return box;
+    }
 
     public Length? Padding { get; set; }
 
@@ -367,6 +440,9 @@ internal sealed class CellNode
     public PdfColor? Background { get; set; }
 
     public Length? Padding { get; set; }
+
+    /// <summary>The cell's borders, boxed and shared among the table's cells with equal ones (<see cref="TableNode.Share"/>).</summary>
+    public StrongBox<CellBorders>? Borders { get; set; }
 }
 
 /// <summary>Vertical space, dropped at the top of a page.</summary>
@@ -386,6 +462,8 @@ internal sealed class RuleNode : BlockNode
     public Length? Thickness { get; set; }
 
     public PdfColor? Color { get; set; }
+
+    public BorderLineStyle LineStyle { get; set; }
 }
 
 /// <summary>An engine block added as it is.</summary>

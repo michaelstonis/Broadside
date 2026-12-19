@@ -10,6 +10,7 @@
 *.sh text eol=lf
 *.pdf binary
 *.fdf binary
+*.epub binary
 *.png binary
 *.jpg binary
 *.ttf binary
@@ -22,3 +23,7 @@
 
 # The borderless-table ground truth (issue #659) is compared byte for byte: RFC 4180 records end with CR LF.
 tests/Corpus/borderless-tables/*.csv -text
+
+# The vendored conformance suites of Broadside.Html (issue #980) are kept byte for byte as fetched (a .dat file holds a CR).
+tests/Broadside.Html.Tests/Conformance/html5lib-tests/** -text
+tests/Broadside.Html.Tests/Conformance/wpt/** -text

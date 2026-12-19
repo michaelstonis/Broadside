@@ -1,0 +1,31 @@
+#nullable enable
+Broadside.Office.DocxSaveOptions
+Broadside.Office.DocxSaveOptions.DocxSaveOptions() -> void
+Broadside.Office.DocxSaveOptions.IncludeImages.get -> bool
+Broadside.Office.DocxSaveOptions.PageBreaks.get -> bool
+Broadside.Office.DocxSaveOptions.WithImages(bool include) -> Broadside.Office.DocxSaveOptions!
+Broadside.Office.DocxSaveOptions.WithPageBreaks(bool keep) -> Broadside.Office.DocxSaveOptions!
+Broadside.Office.LayoutTreeOfficeExtensions
+Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!)
+Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
+Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
+static Broadside.Office.LayoutTreeOfficeExtensions.SaveDocx(this Broadside.Layout.LayoutTree! tree, System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
+static Broadside.Office.LayoutTreeOfficeExtensions.SaveXlsx(this Broadside.Layout.LayoutTree! tree, System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
+Broadside.Office.OfficeDiagnostics
+const Broadside.Office.OfficeDiagnostics.CharacterReplaced = "OfficeCharacterReplaced" -> string!
+const Broadside.Office.OfficeDiagnostics.ContentDropped = "OfficeContentDropped" -> string!
+const Broadside.Office.OfficeDiagnostics.FigureNotExported = "OfficeFigureNotExported" -> string!
+const Broadside.Office.OfficeDiagnostics.LimitExceeded = "OfficeLimitExceeded" -> string!
+const Broadside.Office.OfficeDiagnostics.LinkNotExported = "OfficeLinkNotExported" -> string!
+Broadside.Office.PdfDocumentOfficeExtensions
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!)
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
+Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
+static Broadside.Office.PdfDocumentOfficeExtensions.SaveDocx(this Broadside.PdfDocument! document, System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
+static Broadside.Office.PdfDocumentOfficeExtensions.SaveXlsx(this Broadside.PdfDocument! document, System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
+Broadside.Office.XlsxSaveOptions
+Broadside.Office.XlsxSaveOptions.DetectNumbers.get -> bool
+Broadside.Office.XlsxSaveOptions.OneSheetPerTable.get -> bool
+Broadside.Office.XlsxSaveOptions.WithNumberDetection(bool detect) -> Broadside.Office.XlsxSaveOptions!
+Broadside.Office.XlsxSaveOptions.WithOneSheetPerTable(bool perTable) -> Broadside.Office.XlsxSaveOptions!
+Broadside.Office.XlsxSaveOptions.XlsxSaveOptions() -> void

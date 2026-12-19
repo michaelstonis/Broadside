@@ -16,7 +16,8 @@ namespace Broadside.Layout.Flow;
 /// <para>
 /// ISO 32000-2 §14.7.2 (structure elements), §14.7.5 (marked-content references), §14.8.2.2 (artifacts). Elements are created lazily: a
 /// container (<c>L</c>, <c>LI</c>, <c>Table</c>, <c>TR</c>, <c>Sect</c>...) is added to the tree only when its first content arrives, so an
-/// empty one leaves nothing behind and a list label (which arrives after <c>LBody</c> has begun) still becomes the item's first child. Only
+/// empty one leaves nothing behind, except a table cell (<c>TD</c>, <c>TH</c>), added when it begins so an empty cell still has its element
+/// (ISO 14289-2 §8.2.5.26); and a list label (which arrives after <c>LBody</c> has begun) still becomes the item's first child. Only
 /// leaves open marked content: plain paragraphs, images, labels and inline parts. A run with nothing to say (<c>Span</c> with no language) is
 /// tagged as content of its paragraph. A block or part begun again after a page break (or in the next fragment of a split table row) reuses its
 /// element, so it is one element with content on several pages.
@@ -270,6 +271,12 @@ internal sealed class FlowStructure : IStructureSink
         if (kind == NodeKind.Leaf)
         {
             Open(node, canvas);
+        }
+        else if (owner is TableCell && type is "TD" or "TH")
+        {
+            // A table cell is the one container added before its content: an empty cell still covers its columns, so every row holds a
+            // TD or TH per column of the first (ISO 14289-2 §8.2.5.26). It is an element with no kids and no marked content.
+            _ = Materialize(node);
         }
     }
 

@@ -1,0 +1,1 @@
+:root { --c: #123; --g: calc(1em + 2px) } @import url(x.css) print; @media print { p:nth-child(2n+1) > b ~ i, a[href^='h' i]:not(.x) { color: var(--c, red) !important; margin: var(--g) auto 0 } } @page :first { margin: 1in; @top-center { content: 'T' counter(page) } } @font-face { font-family: F; src: url(data:font/ttf;base64,AAEAAA==) }

@@ -38,6 +38,8 @@ public sealed class PdfImage
     private readonly ImageRole _role;
     private readonly CosReference? _owner;
 
+    private static readonly CosName MeasureKey = new("Measure");
+
     internal PdfImage(PdfDocument document, CosStream stream, CosReference? reference, ImageRole role, PdfImage? parent = null, CosReference? owner = null, PdfColorSpace? inlineColorSpace = null)
     {
         _document = document;
@@ -292,6 +294,14 @@ public sealed class PdfImage
     /// <summary>Gets the image's metadata stream (<c>Metadata</c>, PDF 1.4), or <see langword="null"/>.</summary>
     /// <remarks>ISO 32000-2 §8.9.5.1, Table 87, and §14.3.2.</remarks>
     public CosStream? Metadata => Resolve(ReadRaw(ImageNames.Metadata)) as CosStream;
+
+    /// <summary>Gets the scale and units, or the geospatial registration, of the image (<c>Measure</c>, PDF 2.0), or <see langword="null"/>.</summary>
+    /// <remarks>ISO 32000-2 §8.9.5.1, Table 87; §12.9 and §12.10.</remarks>
+    public PdfMeasure? Measure => PdfMeasure.Read(_document, ReadRaw(MeasureKey), Reference);
+
+    /// <summary>Gets the point data of the image (<c>PtData</c>, PDF 2.0): tables of extended data for points in it; empty when it has none.</summary>
+    /// <remarks>ISO 32000-2 §8.9.5.1, Table 87, and §12.10.5, Table 272.</remarks>
+    public IReadOnlyList<PdfPointData> PointData => PdfPointData.Read(_document, ReadRaw(PdfPointData.PtDataKey), Reference);
 
     /// <summary>Gets the image's key in the structural parent tree (<c>StructParent</c>, PDF 1.3), or <see langword="null"/>.</summary>
     /// <remarks>ISO 32000-2 §8.9.5.1, Table 87, and §14.7.5.4.</remarks>

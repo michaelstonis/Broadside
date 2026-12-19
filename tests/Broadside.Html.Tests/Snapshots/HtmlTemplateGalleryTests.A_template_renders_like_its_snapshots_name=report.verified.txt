@@ -1,0 +1,44 @@
+﻿Title: Quarterly operations report, Q4 2026
+Language: en-US
+Structure: Document(Sect(H1,P,P),Sect(H2,P,Div(P),H3,L(LI(Lbl,LBody(P)),LI(Lbl,LBody(P)),LI(Lbl,LBody(P)),LI(Lbl,LBody(P)))),Sect(H2,Table(Caption,THead(TR(TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD(P)))),P),Sect(H2,L(LI(Lbl,LBody(P)),LI(Lbl,LBody(P,L(LI(Lbl,LBody(P)),LI(Lbl,LBody(P))))),LI(Lbl,LBody(P))),P),Sect(H2,P))
+Diagnostics:
+
+Page 1 (595.28 x 841.89 pt)
+Quarterly operations report
+Fourth quarter 2026
+Prepared by the Operations Office for the Board of Directors
+
+Page 2 (595.28 x 841.89 pt)
+1. Summary
+The fourth quarter closed with on-time delivery at 96.4 percent, two points above the target set in January.
+Warehouse throughput rose for the third consecutive quarter while the cost per order fell, mostly because of the
+new sorting line commissioned in October.
+Our goal for 2027 is to keep the delivery rate above 95 percent while absorbing the volume of the
+two new regional accounts.
+Highlights
+• On-time delivery: 96.4 percent (target 94.5 percent).
+• Orders shipped: 182,450, up 7.2 percent on the third quarter.
+• Cost per order: $4.12, down from $4.37.
+• Lost-time incidents: none.
+2. Key indicators
+Indicators by month
+Indicator October November December
+Orders shipped 58,120 61,004 63,326
+On-time delivery 95.8% 96.5% 96.9%
+Cost per order $4.21 $4.10 $4.06
+Returns 1.9% 1.7% 2.2%
+December returns rose with the holiday volume, as in previous years; the rate stayed below the 2.5 percent
+threshold that triggers a review.
+3. Priorities for the next quarter
+1. Extend the sorting line to the second shift.
+2. Onboard the two regional accounts signed in November.
+1. Complete the carrier contracts by 31 January.
+2. Run a two-week pilot before full volume.
+3. Replace the handheld scanners at the north dock.
+Each priority has an owner and a budget approved in the December meeting. Progress will be reported monthly.
+
+Page 3 (595.28 x 841.89 pt)
+4. Appendix: method
+On-time delivery counts an order as on time when the carrier's first delivery scan is no later than the promised
+date. Cost per order divides the warehouse and transport costs of the quarter by the number of orders shipped; it
+excludes returns processing, which is reported separately.
