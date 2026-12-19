@@ -59,4 +59,71 @@ public sealed class BreakingChangeTests
         Assert.Contains("- Public API removed or changed in `Broadside`", result.Markdown, StringComparison.Ordinal);
         Assert.Contains("([diff](https://github.com/michaelstonis/Broadside/compare/v0.1.0...", result.Markdown, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Members_the_compiler_generates_are_left_out_of_the_public_api_diff()
+    {
+        // Before: what PublicApiAnalyzers 3.3.4 listed. After: what 5.x lists for the same types (#1004), plus one real addition to each.
+        const string before = """
+            #nullable enable
+            Broadside.Cell
+            Broadside.Cell.Cell(int Row, string! Text) -> void
+            Broadside.Cell.Row.get -> int
+            Broadside.Cell.Row.init -> void
+            Broadside.Cell.Text.get -> string!
+            Broadside.Cell.Text.init -> void
+            Broadside.Span
+            Broadside.Span.Span() -> void
+            Broadside.Span.Span(int Start, int Length = 0) -> void
+            Broadside.Span.Start.get -> int
+            Broadside.Span.Length.get -> int
+            Broadside.Note
+            Broadside.Note.Note() -> void
+            Broadside.PageExtensions
+            Broadside.PageExtensions.extension(Broadside.PdfPage!)
+            Broadside.PageExtensions.extension(Broadside.PdfPage!).SaveSvg(string! path) -> void
+            Broadside.PageExtensions.extension(Broadside.PdfPage!).Area.get -> double
+
+            """;
+        const string after = before + """
+            Broadside.Cell.<Clone>$() -> Broadside.Cell!
+            Broadside.Cell.Deconstruct(out int Row, out string! Text) -> void
+            Broadside.Cell.Equals(Broadside.Cell? other) -> bool
+            override Broadside.Cell.Equals(object? obj) -> bool
+            override Broadside.Cell.GetHashCode() -> int
+            override Broadside.Cell.ToString() -> string!
+            static Broadside.Cell.operator !=(Broadside.Cell? left, Broadside.Cell? right) -> bool
+            static Broadside.Cell.operator ==(Broadside.Cell? left, Broadside.Cell? right) -> bool
+            Broadside.Cell.Deconstruct(out int Row) -> void
+            Broadside.Span.Deconstruct(out int Start, out int Length) -> void
+            Broadside.Span.Equals(Broadside.Span other) -> bool
+            ~override Broadside.Span.Equals(object obj) -> bool
+            override Broadside.Span.GetHashCode() -> int
+            ~override Broadside.Span.ToString() -> string
+            static Broadside.Span.operator !=(Broadside.Span left, Broadside.Span right) -> bool
+            static Broadside.Span.operator ==(Broadside.Span left, Broadside.Span right) -> bool
+            override Broadside.Note.ToString() -> string!
+            static Broadside.PageExtensions.SaveSvg(this Broadside.PdfPage! page, string! path) -> void
+            static Broadside.PageExtensions.get_Area(Broadside.PdfPage! page) -> double
+            static Broadside.PageExtensions.Render(Broadside.PdfPage! page) -> void
+
+            """;
+        using var repo = new TempRepository();
+        repo.CommitFile("src/Broadside/PublicAPI.Shipped.txt", before, "build: ship the API")
+            .Tag("v0.1.0")
+            .CommitFile("src/Broadside/PublicAPI.Shipped.txt", after, "build(deps): take PublicApiAnalyzers 5.6.0");
+
+        PackageApiChange change = Assert.Single(ReleaseNotesGenerator.Generate(repo.Root, new ReleaseNotesOptions()).ApiChanges);
+
+        // A Deconstruct no primary constructor generates, an override on a class that is not a record, and a static method that no
+        // extension block member lowers to are the author's.
+        Assert.Equal(
+            [
+                "Broadside.Cell.Deconstruct(out int Row) -> void",
+                "override Broadside.Note.ToString() -> string!",
+                "static Broadside.PageExtensions.Render(Broadside.PdfPage! page) -> void",
+            ],
+            change.Added);
+        Assert.Empty(change.Removed);
+    }
 }

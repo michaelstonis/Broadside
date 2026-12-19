@@ -10,7 +10,8 @@ namespace Broadside.Layout.Flow;
 /// <remarks>
 /// <para>
 /// Text properties inherit into everything inside a scope: <see cref="FontFamily"/>, <see cref="FontSize"/>, <see cref="Bold"/>,
-/// <see cref="Italic"/>, <see cref="Underline"/>, <see cref="StrikeThrough"/>, <see cref="Color"/>, <see cref="LineHeight"/>,
+/// <see cref="Italic"/>, <see cref="Underline"/>, <see cref="StrikeThrough"/>, <see cref="Color"/>, <see cref="UnderlineColor"/>,
+/// <see cref="StrikeThroughColor"/>, <see cref="LineHeight"/>,
 /// <see cref="Alignment"/>, <see cref="FirstLineIndent"/>, <see cref="Language"/> and <see cref="Shaping"/>. Box properties
 /// (<see cref="SpaceBefore"/> and <see cref="SpaceAfter"/>) apply only to the element that carries them, so a group's space after does not
 /// add space after every child.
@@ -55,6 +56,24 @@ public sealed record Style
     {
         get;
         init => field = value is { Pattern: not null } ? throw new ArgumentException("A text color shall not be a pattern.", nameof(value)) : value;
+    }
+
+    /// <summary>Gets the color of the underline, or null to inherit (the text color when nothing sets one).</summary>
+    /// <exception cref="ArgumentException">The color is a pattern.</exception>
+    /// <remarks>CSS 2.1 §16.3.1: a decoration is drawn in the color of the element that declares it, which its descendants' text may not share.</remarks>
+    public PdfColor? UnderlineColor
+    {
+        get;
+        init => field = value is { Pattern: not null } ? throw new ArgumentException("A decoration color shall not be a pattern.", nameof(value)) : value;
+    }
+
+    /// <summary>Gets the color of the strike-through line, or null to inherit (the text color when nothing sets one).</summary>
+    /// <exception cref="ArgumentException">The color is a pattern.</exception>
+    /// <remarks>CSS 2.1 §16.3.1.</remarks>
+    public PdfColor? StrikeThroughColor
+    {
+        get;
+        init => field = value is { Pattern: not null } ? throw new ArgumentException("A decoration color shall not be a pattern.", nameof(value)) : value;
     }
 
     /// <summary>Gets the distance between baselines as a multiple of the font size, or null to inherit.</summary>
@@ -116,6 +135,30 @@ public sealed record Style
     /// <remarks>ISO 32000-2 §14.9.2 and §14.9.4.</remarks>
     public Hyphenation? Hyphenation { get; init; }
 
+    /// <summary>
+    /// Gets the fewest lines of a paragraph left at the bottom of a page when it breaks across pages, or null to inherit (1, no limit,
+    /// by default). A paragraph that would leave fewer starts on the next page.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>orphans</c>).</remarks>
+    public int? Orphans
+    {
+        get;
+        init => field = value is < 1 ? throw new ArgumentOutOfRangeException(nameof(value), value, "At least one line.") : value;
+    }
+
+    /// <summary>
+    /// Gets the fewest lines of a paragraph carried to the top of a page when it breaks across pages, or null to inherit (1, no limit,
+    /// by default). Lines move from the page before to make them up.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>widows</c>).</remarks>
+    public int? Widows
+    {
+        get;
+        init => field = value is < 1 ? throw new ArgumentOutOfRangeException(nameof(value), value, "At least one line.") : value;
+    }
+
     /// <summary>Returns this style with every property that <paramref name="other"/> sets taken from it.</summary>
     /// <param name="other">The nearer style, or null.</param>
     /// <returns>The merged style.</returns>
@@ -140,6 +183,8 @@ public sealed record Style
             Underline = other.Underline ?? Underline,
             StrikeThrough = other.StrikeThrough ?? StrikeThrough,
             Color = other.Color ?? Color,
+            UnderlineColor = other.UnderlineColor ?? UnderlineColor,
+            StrikeThroughColor = other.StrikeThroughColor ?? StrikeThroughColor,
             LineHeight = other.LineHeight ?? LineHeight,
             Alignment = other.Alignment ?? Alignment,
             SpaceBefore = other.SpaceBefore ?? SpaceBefore,
@@ -148,6 +193,8 @@ public sealed record Style
             Language = other.Language ?? Language,
             Shaping = other.Shaping ?? Shaping,
             Hyphenation = other.Hyphenation ?? Hyphenation,
+            Orphans = other.Orphans ?? Orphans,
+            Widows = other.Widows ?? Widows,
         };
     }
 

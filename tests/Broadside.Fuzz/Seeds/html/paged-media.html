@@ -1,0 +1,8 @@
+<style>
+@page wide { size: 600pt 300pt; @top-center { content: "Wide" } }
+@page :left { @bottom-left { content: "L" counter(page) } }
+@page :right { @bottom-right { content: "R" counter(page) } }
+.wide { page: wide }
+p { orphans: 3; widows: 3 }
+</style>
+<p>one<br>two<br>three<br>four</p><section class=wide><p>two</p><div style="page: other">x</div></section><p style="break-after: left">three</p><p>end</p>

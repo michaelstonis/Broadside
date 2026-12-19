@@ -71,6 +71,8 @@ public sealed class ParagraphStyle
         Direction = source.Direction;
         Hyphenation = source.Hyphenation;
         HyphenationLanguage = source.HyphenationLanguage;
+        Orphans = source.Orphans;
+        Widows = source.Widows;
     }
 
     /// <summary>The font text is shown in.</summary>
@@ -195,6 +197,28 @@ public sealed class ParagraphStyle
     /// <returns>The changed copy.</returns>
     /// <remarks>ISO 32000-2 §14.9.4.</remarks>
     public ParagraphStyle WithHyphenation(Hyphenation? hyphenation) => new(this) { Hyphenation = hyphenation };
+
+    /// <summary>The fewest lines left at the bottom of a page when the paragraph breaks across pages; 1 (no limit) by default.</summary>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>orphans</c>).</remarks>
+    public int Orphans { get; private init; } = 1;
+
+    /// <summary>The fewest lines carried to the top of a page when the paragraph breaks across pages; 1 (no limit) by default.</summary>
+    /// <remarks>CSS 2.1 §13.3.2 (<c>widows</c>).</remarks>
+    public int Widows { get; private init; } = 1;
+
+    /// <summary>Returns this style with other orphans: the paragraph starts on the next page rather than leave fewer lines at the bottom of one.</summary>
+    /// <param name="lines">The fewest lines, at least 1.</param>
+    /// <returns>The changed copy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lines"/> is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2.</remarks>
+    public ParagraphStyle WithOrphans(int lines) => new(this) { Orphans = lines >= 1 ? lines : throw new ArgumentOutOfRangeException(nameof(lines), lines, "At least one line.") };
+
+    /// <summary>Returns this style with other widows: lines move to the next page rather than leave fewer at its top.</summary>
+    /// <param name="lines">The fewest lines, at least 1.</param>
+    /// <returns>The changed copy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lines"/> is less than 1.</exception>
+    /// <remarks>CSS 2.1 §13.3.2.</remarks>
+    public ParagraphStyle WithWidows(int lines) => new(this) { Widows = lines >= 1 ? lines : throw new ArgumentOutOfRangeException(nameof(lines), lines, "At least one line.") };
 
     /// <summary>Returns this style with the language the builder resolved for it.</summary>
     internal ParagraphStyle WithHyphenationLanguage(string? language) => new(this) { HyphenationLanguage = language };

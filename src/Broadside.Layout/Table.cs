@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Broadside.Graphics;
 
 namespace Broadside.Layout.Flow;
@@ -58,6 +59,26 @@ public sealed class TableCell
 
     /// <summary>The cell's border, or null for the table style's.</summary>
     public TableBorder? Border { get; init; }
+
+    /// <summary>
+    /// The cell's border side by side, or null (the default) for <see cref="Border"/>. When set, it replaces <see cref="Border"/>, and
+    /// its widths are added to the cell's padding: half of each in the collapsing border model, all of each in the separated one.
+    /// </summary>
+    /// <remarks>CSS 2.1 §17.6.</remarks>
+    public CellBorders? Borders
+    {
+        // Held boxed, so a cell without borders stays as small as before (a table makes and copies many cells).
+        get => _borders?.Value;
+        init => _borders = value is { } borders ? new StrongBox<CellBorders>(borders) : null;
+    }
+
+    /// <summary>Sets <see cref="Borders"/> to a box shared with other cells.</summary>
+    internal StrongBox<CellBorders>? SharedBorders
+    {
+        init => _borders = value;
+    }
+
+    private readonly StrongBox<CellBorders>? _borders;
 
     /// <summary>The cells this header cell heads; <see cref="TableHeaderScope.None"/> (the default) for a data cell outside header rows.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined scope.</exception>
