@@ -10,8 +10,8 @@ namespace Broadside.Viewer.Blazor.BrowserTests;
 /// <summary>
 /// The browser image decoder (#373) against the managed decoder, in each browser, through the verification mode: Chromium's
 /// <c>ImageDecoder</c> YCbCr planes are bit-identical at full size and within the tolerance reduced; Firefox's decoder is within the
-/// tolerance; WebKit's page decodes with the managed codec by default, and its <c>createImageBitmap</c> path (the render worker's
-/// there) is within the tolerance, keeps an Exif-6 image's own orientation and does not convert an ICC-tagged image. Feature detection
+/// tolerance; a WebKit with <c>ImageDecoder</c> is held to the same calibrated contract, one without it decodes the page with the
+/// managed codec, and its <c>createImageBitmap</c> path (the render worker's there) is within the tolerance, keeps an Exif-6 image's own orientation and does not convert an ICC-tagged image. Feature detection
 /// decides the path; the user agent is never read.
 /// </summary>
 public sealed class BrowserImageDecoderTests(BrowserHost host)
@@ -32,22 +32,25 @@ public sealed class BrowserImageDecoderTests(BrowserHost host)
         host.Serve(files[1], Page(CatalogueSamples.Jpeg(1320, 948, DctChromaSubsampling.HorizontalAndVertical)));
         foreach (string file in files)
         {
+            Report full = await VerifyAsync(page, file, scale: 1.4, samplesPerPixel: 0, bitmapOnPage: false);
             if (browserName == "webkit")
             {
-                // No ImageDecoder in WebKit: the page decodes with the managed codec (readback would block it); the bitmap path is
-                // measured on request, as the render worker uses it.
-                Report managed = await VerifyAsync(page, file, scale: 1, samplesPerPixel: 0, bitmapOnPage: false);
-                Assert.Equal("none", managed.Decoder);
-                Assert.Empty(managed.Codes);
+                // The createImageBitmap path, measured on request (the render worker's where there is no ImageDecoder): WebKit
+                // interpolates subsampled chroma (max 27, 1.03% of pixels over 2 levels measured at 4:2:0), so 4:2:0 is not offered.
                 Report bitmap = await VerifyAsync(page, file, scale: 1, samplesPerPixel: 0, bitmapOnPage: true);
                 Assert.Equal("createImageBitmap", bitmap.Decoder);
-
-                // WebKit interpolates subsampled chroma (max 27, 1.03% of pixels over 2 levels measured at 4:2:0): not offered.
                 Assert.Equal(file == "photo-444.pdf" ? ["PlatformImageVerified"] : [], bitmap.Codes);
-                continue;
+                if (full.Decoder != "ImageDecoder")
+                {
+                    // No ImageDecoder in this WebKit: the page decodes with the managed codec (readback would block it).
+                    Assert.Equal("none", full.Decoder);
+                    Assert.Empty(full.Codes);
+                    continue;
+                }
+
+                // This WebKit has ImageDecoder (Playwright 1.66's does): it is held to the same contract as the other browsers below.
             }
 
-            Report full = await VerifyAsync(page, file, scale: 1.4, samplesPerPixel: 0, bitmapOnPage: false);
             Assert.SkipWhen(browserName == "firefox" && full.Decoder != "ImageDecoder", $"This Firefox has no ImageDecoder for JPEG ({full.Decoder}).");
             Assert.Equal("ImageDecoder", full.Decoder);
             if (browserName != "chromium" && file == "photo-420.pdf" && full.Codes.Length == 0)
