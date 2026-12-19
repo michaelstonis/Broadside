@@ -61,3 +61,11 @@ const Broadside.Html.EpubOptions.DefaultMaxPathDepth = 32 -> int
 const Broadside.Html.EpubOptions.DefaultMaxTotalLength = 1073741824 -> long
 static Broadside.Html.EpubConverter.Create(System.IO.Stream! epub, Broadside.Html.EpubOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
 static Broadside.Html.EpubOptions.Default.get -> Broadside.Html.EpubOptions!
+Broadside.Html.EpubOptions.<Clone>$() -> Broadside.Html.EpubOptions!
+Broadside.Html.EpubOptions.EpubOptions() -> void
+Broadside.Html.EpubOptions.Equals(Broadside.Html.EpubOptions? other) -> bool
+override Broadside.Html.EpubOptions.Equals(object? obj) -> bool
+override Broadside.Html.EpubOptions.GetHashCode() -> int
+override Broadside.Html.EpubOptions.ToString() -> string!
+static Broadside.Html.EpubOptions.operator !=(Broadside.Html.EpubOptions? left, Broadside.Html.EpubOptions? right) -> bool
+static Broadside.Html.EpubOptions.operator ==(Broadside.Html.EpubOptions? left, Broadside.Html.EpubOptions? right) -> bool
