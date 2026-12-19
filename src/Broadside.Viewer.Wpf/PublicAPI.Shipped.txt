@@ -49,6 +49,13 @@ Broadside.Viewer.Wpf.PdfViewState.PdfViewState() -> void
 Broadside.Viewer.Wpf.PdfViewState.PdfViewState(int PageIndex, int PageCount, double Zoom, bool IsLoading, bool IsRendering) -> void
 Broadside.Viewer.Wpf.PdfViewState.Zoom.get -> double
 Broadside.Viewer.Wpf.PdfViewState.Zoom.init -> void
+Broadside.Viewer.Wpf.PdfViewState.Deconstruct(out int PageIndex, out int PageCount, out double Zoom, out bool IsLoading, out bool IsRendering) -> void
+Broadside.Viewer.Wpf.PdfViewState.Equals(Broadside.Viewer.Wpf.PdfViewState other) -> bool
+override Broadside.Viewer.Wpf.PdfViewState.GetHashCode() -> int
+static Broadside.Viewer.Wpf.PdfViewState.operator !=(Broadside.Viewer.Wpf.PdfViewState left, Broadside.Viewer.Wpf.PdfViewState right) -> bool
+static Broadside.Viewer.Wpf.PdfViewState.operator ==(Broadside.Viewer.Wpf.PdfViewState left, Broadside.Viewer.Wpf.PdfViewState right) -> bool
+~override Broadside.Viewer.Wpf.PdfViewState.Equals(object obj) -> bool
+~override Broadside.Viewer.Wpf.PdfViewState.ToString() -> string
 Broadside.Viewer.Wpf.PdfViewStateChangedEventArgs
 Broadside.Viewer.Wpf.PdfViewStateChangedEventArgs.PdfViewStateChangedEventArgs(Broadside.Viewer.Wpf.PdfViewState state) -> void
 Broadside.Viewer.Wpf.PdfViewStateChangedEventArgs.State.get -> Broadside.Viewer.Wpf.PdfViewState

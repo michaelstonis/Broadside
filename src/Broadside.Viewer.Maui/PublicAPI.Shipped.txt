@@ -48,6 +48,13 @@ Broadside.Viewer.Maui.PdfViewState.PdfViewState() -> void
 Broadside.Viewer.Maui.PdfViewState.PdfViewState(int PageIndex, int PageCount, double Zoom, bool IsLoading, bool IsRendering) -> void
 Broadside.Viewer.Maui.PdfViewState.Zoom.get -> double
 Broadside.Viewer.Maui.PdfViewState.Zoom.init -> void
+Broadside.Viewer.Maui.PdfViewState.Deconstruct(out int PageIndex, out int PageCount, out double Zoom, out bool IsLoading, out bool IsRendering) -> void
+Broadside.Viewer.Maui.PdfViewState.Equals(Broadside.Viewer.Maui.PdfViewState other) -> bool
+override Broadside.Viewer.Maui.PdfViewState.GetHashCode() -> int
+static Broadside.Viewer.Maui.PdfViewState.operator !=(Broadside.Viewer.Maui.PdfViewState left, Broadside.Viewer.Maui.PdfViewState right) -> bool
+static Broadside.Viewer.Maui.PdfViewState.operator ==(Broadside.Viewer.Maui.PdfViewState left, Broadside.Viewer.Maui.PdfViewState right) -> bool
+~override Broadside.Viewer.Maui.PdfViewState.Equals(object obj) -> bool
+~override Broadside.Viewer.Maui.PdfViewState.ToString() -> string
 Broadside.Viewer.Maui.PdfViewStateChangedEventArgs
 Broadside.Viewer.Maui.PdfViewStateChangedEventArgs.PdfViewStateChangedEventArgs(Broadside.Viewer.Maui.PdfViewState state) -> void
 Broadside.Viewer.Maui.PdfViewStateChangedEventArgs.State.get -> Broadside.Viewer.Maui.PdfViewState
