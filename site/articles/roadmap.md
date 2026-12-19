@@ -39,6 +39,7 @@ From 1.1:
 | In | PDF | [Reading](reading.md) |
 | In, as images | PNG, JPEG, TIFF, GIF, BMP and WebP; SVG as vector graphics | [Writing](writing.md) |
 | In, as documents | Markdown (CommonMark and the GitHub extensions) | [Building documents](building-documents.md) |
+| In, as documents | EPUB 2 and EPUB 3 publications, through `Broadside.Html` | [HTML to PDF](html-to-pdf.md#epub) |
 | In, as a text layer | OCR output as hOCR, ALTO or word boxes | [Writing](writing.md) |
 | Out | PDF, including PDF/A and PDF/UA | [Writing](writing.md), [accessibility and conformance](accessibility-and-conformance.md) |
 | Out, as images | PNG, multipage TIFF, BMP and GIF; SVG as vectors | [Rendering](rendering.md) |
@@ -51,7 +52,6 @@ These were decided and each has its own issue:
 - **HTML and CSS to PDF** ([#635](https://github.com/michaelstonis/Broadside/issues/635)). A managed engine in its own package, `Broadside.Html`, for HTML and CSS written for print: invoices, receipts, statements, letters and reports, with `@page` rules, running headers and footers and page counters. Its output is tagged, so it can be saved as PDF/UA and PDF/A. It runs no JavaScript and does not try to render arbitrary web pages like a browser, and Broadside does not ship a package that drives a browser. For a web page that needs a browser, print it to PDF with Playwright or PuppeteerSharp and open the result in Broadside to merge, stamp, tag, convert to PDF/A or sign it.
 - **Word (DOCX) to PDF** ([#655](https://github.com/michaelstonis/Broadside/issues/655)). A managed DOCX reader in its own package, `Broadside.Office.Docx`, laid out through `Broadside.Layout`, with tagged output from Word's headings, lists, tables and alternate text. Line and page breaks will not always fall where Word puts them. Its first milestone (styles, paragraphs, lists, tables, inline pictures, links, sections with headers and footers) is in [Building documents](building-documents.md#word-documents-docx); floating content, text boxes and footnotes follow.
 - **PDF to Word (DOCX) and Excel (XLSX)** ([#674](https://github.com/michaelstonis/Broadside/issues/674)). A semantic export in its own package, `Broadside.Office`, from the layout tree: headings, paragraphs, lists, tables and figures become their Word equivalents, and tables become worksheets. It does not keep the page geometry. The first milestone is in `Broadside.Office` (see [Word and Excel export](extracting-text.md#word-and-excel-export)); figures other than JPEG pictures and running headers and footers come later.
-- **EPUB to PDF** ([#841](https://github.com/michaelstonis/Broadside/issues/841)), on top of the HTML engine once its first milestone ships.
 
 One more is a candidate that moves only if users ask for it:
 

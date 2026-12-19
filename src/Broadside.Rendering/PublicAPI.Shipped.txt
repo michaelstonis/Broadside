@@ -29,6 +29,13 @@ Broadside.Rendering.PixelSize.PixelSize() -> void
 Broadside.Rendering.PixelSize.PixelSize(int Width, int Height) -> void
 Broadside.Rendering.PixelSize.Width.get -> int
 Broadside.Rendering.PixelSize.Width.init -> void
+Broadside.Rendering.PixelSize.Deconstruct(out int Width, out int Height) -> void
+Broadside.Rendering.PixelSize.Equals(Broadside.Rendering.PixelSize other) -> bool
+override Broadside.Rendering.PixelSize.GetHashCode() -> int
+static Broadside.Rendering.PixelSize.operator !=(Broadside.Rendering.PixelSize left, Broadside.Rendering.PixelSize right) -> bool
+static Broadside.Rendering.PixelSize.operator ==(Broadside.Rendering.PixelSize left, Broadside.Rendering.PixelSize right) -> bool
+~override Broadside.Rendering.PixelSize.Equals(object obj) -> bool
+~override Broadside.Rendering.PixelSize.ToString() -> string
 Broadside.Rendering.ProgressiveRender
 Broadside.Rendering.ProgressiveRender.Continue(System.TimeSpan budget) -> bool
 Broadside.Rendering.ProgressiveRender.Dispose() -> void
@@ -86,6 +93,13 @@ Broadside.Rendering.PixelRectangle.X.get -> int
 Broadside.Rendering.PixelRectangle.X.init -> void
 Broadside.Rendering.PixelRectangle.Y.get -> int
 Broadside.Rendering.PixelRectangle.Y.init -> void
+Broadside.Rendering.PixelRectangle.Deconstruct(out int X, out int Y, out int Width, out int Height) -> void
+Broadside.Rendering.PixelRectangle.Equals(Broadside.Rendering.PixelRectangle other) -> bool
+override Broadside.Rendering.PixelRectangle.GetHashCode() -> int
+static Broadside.Rendering.PixelRectangle.operator !=(Broadside.Rendering.PixelRectangle left, Broadside.Rendering.PixelRectangle right) -> bool
+static Broadside.Rendering.PixelRectangle.operator ==(Broadside.Rendering.PixelRectangle left, Broadside.Rendering.PixelRectangle right) -> bool
+~override Broadside.Rendering.PixelRectangle.Equals(object obj) -> bool
+~override Broadside.Rendering.PixelRectangle.ToString() -> string
 Broadside.Rendering.RenderOptions.GetPixelRectangle(Broadside.PdfPage! page) -> Broadside.Rendering.PixelRectangle
 Broadside.Rendering.RenderOptions.Region.get -> Broadside.PdfRectangle?
 Broadside.Rendering.RenderOptions.Region.set -> void
@@ -195,6 +209,7 @@ Broadside.Rendering.ColorFilter.Grayscale = 2 -> Broadside.Rendering.ColorFilter
 Broadside.Rendering.PdfDocumentTiffExtensions
 Broadside.Rendering.PdfDocumentTiffExtensions.extension(Broadside.PdfDocument!)
 Broadside.Rendering.PdfDocumentTiffExtensions.extension(Broadside.PdfDocument!).SaveTiff(System.IO.Stream! stream, Broadside.Rendering.RenderOptions? render = null, Broadside.Rendering.TiffOptions? tiff = null) -> void
+static Broadside.Rendering.PdfDocumentTiffExtensions.SaveTiff(this Broadside.PdfDocument! document, System.IO.Stream! stream, Broadside.Rendering.RenderOptions? render = null, Broadside.Rendering.TiffOptions? tiff = null) -> void
 Broadside.Rendering.PdfThumbnailExtensions
 Broadside.Rendering.ThumbnailWritingOptions
 Broadside.Rendering.ThumbnailWritingOptions.Compression.get -> Broadside.Images.PdfImageCompression
@@ -262,6 +277,10 @@ Broadside.Rendering.PdfPageSvgExtensions.extension(Broadside.PdfPage!).SaveSvg(s
 Broadside.Rendering.PdfPageSvgExtensions.extension(Broadside.PdfPage!).SaveSvg(string! path, Broadside.Rendering.SvgOptions? options) -> void
 Broadside.Rendering.PdfPageSvgExtensions.extension(Broadside.PdfPage!).SaveSvg(System.IO.Stream! stream) -> void
 Broadside.Rendering.PdfPageSvgExtensions.extension(Broadside.PdfPage!).SaveSvg(System.IO.Stream! stream, Broadside.Rendering.SvgOptions? options) -> void
+static Broadside.Rendering.PdfPageSvgExtensions.SaveSvg(this Broadside.PdfPage! page, System.IO.Stream! stream) -> void
+static Broadside.Rendering.PdfPageSvgExtensions.SaveSvg(this Broadside.PdfPage! page, System.IO.Stream! stream, Broadside.Rendering.SvgOptions? options) -> void
+static Broadside.Rendering.PdfPageSvgExtensions.SaveSvg(this Broadside.PdfPage! page, string! path) -> void
+static Broadside.Rendering.PdfPageSvgExtensions.SaveSvg(this Broadside.PdfPage! page, string! path, Broadside.Rendering.SvgOptions? options) -> void
 Broadside.Rendering.SvgBackend
 Broadside.Rendering.SvgBackend.BeginAnnotation(in Broadside.Rendering.DisplayAnnotation annotation) -> void
 Broadside.Rendering.SvgBackend.Complete() -> void

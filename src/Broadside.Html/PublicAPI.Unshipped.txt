@@ -2,6 +2,7 @@
 Broadside.Html.HtmlContainerExtensions
 Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
 Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Html(string! html, Broadside.Html.HtmlOptions? options = null) -> void
+static Broadside.Html.HtmlContainerExtensions.Html(this Broadside.Layout.Flow.ContainerBuilder container, string! html, Broadside.Html.HtmlOptions? options = null) -> void
 Broadside.Html.HtmlConverter
 Broadside.Html.HtmlOptions
 Broadside.Html.HtmlOptions.BaseUri.get -> System.Uri?
@@ -26,9 +27,45 @@ Broadside.Html.HtmlOptions.WithLimits(int maxInputLength, int maxNestingDepth, i
 Broadside.Html.HtmlOptions.WithResourceResolver(System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>? resolver) -> Broadside.Html.HtmlOptions!
 Broadside.Html.HtmlOptions.WithTagging(bool tagged) -> Broadside.Html.HtmlOptions!
 Broadside.Html.HtmlOptions.WithUserStyleSheet(string? css) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.<Clone>$() -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.Equals(Broadside.Html.HtmlOptions? other) -> bool
+Broadside.Html.HtmlOptions.HtmlOptions() -> void
+override Broadside.Html.HtmlOptions.Equals(object? obj) -> bool
+override Broadside.Html.HtmlOptions.GetHashCode() -> int
+override Broadside.Html.HtmlOptions.ToString() -> string!
+static Broadside.Html.HtmlOptions.operator !=(Broadside.Html.HtmlOptions? left, Broadside.Html.HtmlOptions? right) -> bool
+static Broadside.Html.HtmlOptions.operator ==(Broadside.Html.HtmlOptions? left, Broadside.Html.HtmlOptions? right) -> bool
 const Broadside.Html.HtmlOptions.DefaultMaxElements = 100000 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxInputLength = 16777216 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxNestingDepth = 256 -> int
 static Broadside.Html.HtmlConverter.AppendPages(Broadside.PdfDocument! document, string! html, Broadside.Html.HtmlOptions? options = null) -> void
 static Broadside.Html.HtmlConverter.Create(string! html, Broadside.Html.HtmlOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
 static Broadside.Html.HtmlOptions.Default.get -> Broadside.Html.HtmlOptions!
+Broadside.Html.EpubConverter
+Broadside.Html.EpubOptions
+Broadside.Html.EpubOptions.Html.get -> Broadside.Html.HtmlOptions!
+Broadside.Html.EpubOptions.Html.init -> void
+Broadside.Html.EpubOptions.MaxEntries.get -> int
+Broadside.Html.EpubOptions.MaxEntries.init -> void
+Broadside.Html.EpubOptions.MaxEntryLength.get -> long
+Broadside.Html.EpubOptions.MaxEntryLength.init -> void
+Broadside.Html.EpubOptions.MaxPathDepth.get -> int
+Broadside.Html.EpubOptions.MaxPathDepth.init -> void
+Broadside.Html.EpubOptions.MaxTotalLength.get -> long
+Broadside.Html.EpubOptions.MaxTotalLength.init -> void
+Broadside.Html.EpubOptions.WithHtmlOptions(Broadside.Html.HtmlOptions! html) -> Broadside.Html.EpubOptions!
+Broadside.Html.EpubOptions.WithLimits(int maxEntries, long maxEntryLength, long maxTotalLength, int maxPathDepth) -> Broadside.Html.EpubOptions!
+const Broadside.Html.EpubOptions.DefaultMaxEntries = 10000 -> int
+const Broadside.Html.EpubOptions.DefaultMaxEntryLength = 67108864 -> long
+const Broadside.Html.EpubOptions.DefaultMaxPathDepth = 32 -> int
+const Broadside.Html.EpubOptions.DefaultMaxTotalLength = 1073741824 -> long
+static Broadside.Html.EpubConverter.Create(System.IO.Stream! epub, Broadside.Html.EpubOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
+static Broadside.Html.EpubOptions.Default.get -> Broadside.Html.EpubOptions!
+Broadside.Html.EpubOptions.<Clone>$() -> Broadside.Html.EpubOptions!
+Broadside.Html.EpubOptions.EpubOptions() -> void
+Broadside.Html.EpubOptions.Equals(Broadside.Html.EpubOptions? other) -> bool
+override Broadside.Html.EpubOptions.Equals(object? obj) -> bool
+override Broadside.Html.EpubOptions.GetHashCode() -> int
+override Broadside.Html.EpubOptions.ToString() -> string!
+static Broadside.Html.EpubOptions.operator !=(Broadside.Html.EpubOptions? left, Broadside.Html.EpubOptions? right) -> bool
+static Broadside.Html.EpubOptions.operator ==(Broadside.Html.EpubOptions? left, Broadside.Html.EpubOptions? right) -> bool

@@ -288,6 +288,22 @@ public sealed class HtmlConversionTests
     }
 
     [Fact]
+    public void A_table_with_an_empty_cell_saves_as_PDF_UA_2_with_a_TD_for_every_cell()
+    {
+        // Issue #1030: the empty td still becomes a TD, so the row covers both columns (ISO 14289-2 §8.2.5.26-4).
+        using PdfDocument document = HtmlConverter.Create(
+            "<html lang=en><title>Activity</title><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td></td></tr></table>",
+            configure: doc => doc.WithPdfUAConformance(PdfUAConformance.PdfUA2));
+
+        byte[] saved = Save(document);
+
+        Assert.Equal("Document(Table(TBody(TR(TH(P),TH(P)),TR(TD(P),TD))))", Shape(document));
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind == SavingDiagnostics.PdfUANonConformant || d.Kind == SavingDiagnostics.PdfUANotIdentified);
+        using PdfDocument reopened = PdfDocument.Open(saved);
+        Assert.Equal(2, reopened.Metadata!.Packet!.PdfUAPart);
+    }
+
+    [Fact]
     [Trait("Category", "VeraPdf")]
     public void An_invoice_passes_verapdf_PDF_UA_2()
     {
