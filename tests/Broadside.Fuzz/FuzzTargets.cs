@@ -37,14 +37,16 @@ internal static class FuzzTargets
         ["alto"] = "*.alto.xml",
         ["svg"] = "*.svg",
         ["svg-css"] = "*.svg",
+        ["woff"] = "*.woff",
+        ["woff2"] = "*.woff2",
     };
 
     /// <summary>
     /// The targets whose committed seeds (<c>Seeds/&lt;target&gt;/</c>) are also mutated, as no corpus file is of their format
-    /// (Markdown, issue #645; rich text XHTML, issue #532; DOCX packages and documents, issue #655; HTML and CSS, issue #635) or
+    /// (Markdown, issue #645; rich text XHTML, issue #532; DOCX packages and documents, issue #655; HTML and CSS, issue #635; EPUB containers, issue #841) or
     /// holds what the seeds do (ICC profiles with DToB and BToD tags, issue #522).
     /// </summary>
-    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "icc-profile", "rich-text", "docx-package", "docx-document", "html", "css" };
+    public static IReadOnlySet<string> MutatedCommittedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { "markdown", "hyphenation-patterns", "hyphenation-compiled", "tsl-parse", "icc-profile", "rich-text", "docx-package", "docx-document", "html", "css", "epub-container" };
 
     /// <summary>The corpus files that seed <paramref name="target"/>: every PDF file, then the files of its own format.</summary>
     public static string[] SeedFiles(string target)
@@ -103,6 +105,8 @@ internal static class FuzzTargets
         ["xmp-xml"] = XmpXmlTarget.Target,
         ["svg"] = SvgTargets.Svg,
         ["svg-css"] = SvgTargets.Css,
+        ["woff"] = WebFontTargets.Woff,
+        ["woff2"] = WebFontTargets.Woff2,
         ["fdf-import"] = FormDataTarget.Fdf,
         ["xfdf-import"] = FormDataTarget.Xfdf,
         ["rich-text"] = RichTextTarget.Target,
@@ -167,6 +171,7 @@ internal static class FuzzTargets
         ["tsl-parse"] = TrustedListTarget.Target,
         ["html"] = HtmlTarget.Html,
         ["css"] = HtmlTarget.Css,
+        ["epub-container"] = EpubTarget.Container,
     };
 
     /// <summary>

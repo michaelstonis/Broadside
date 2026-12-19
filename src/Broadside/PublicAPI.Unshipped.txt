@@ -40,6 +40,13 @@ Broadside.PdfTaggedPdfRuleViolation.Rule.get -> string!
 Broadside.PdfTaggedPdfRuleViolation.Rule.init -> void
 Broadside.PdfTaggedPdfRuleViolation.Standard.get -> string!
 Broadside.PdfTaggedPdfRuleViolation.Standard.init -> void
+Broadside.PdfTaggedPdfRuleViolation.Deconstruct(out string! Rule, out string! Message) -> void
+Broadside.PdfTaggedPdfRuleViolation.Equals(Broadside.PdfTaggedPdfRuleViolation other) -> bool
+override Broadside.PdfTaggedPdfRuleViolation.GetHashCode() -> int
+static Broadside.PdfTaggedPdfRuleViolation.operator !=(Broadside.PdfTaggedPdfRuleViolation left, Broadside.PdfTaggedPdfRuleViolation right) -> bool
+static Broadside.PdfTaggedPdfRuleViolation.operator ==(Broadside.PdfTaggedPdfRuleViolation left, Broadside.PdfTaggedPdfRuleViolation right) -> bool
+~override Broadside.PdfTaggedPdfRuleViolation.Equals(object obj) -> bool
+~override Broadside.PdfTaggedPdfRuleViolation.ToString() -> string
 Broadside.PdfTaggedPdfValidation
 Broadside.PdfTaggedPdfValidation.Conformance.get -> Broadside.PdfTaggedPdfConformance
 Broadside.PdfTaggedPdfValidation.UsesOnlyPdf17Namespace.get -> bool
@@ -145,6 +152,13 @@ Broadside.Signatures.PdfSignatureChanges.FieldsAltered.get -> int
 Broadside.Signatures.PdfSignatureChanges.FieldsAltered.init -> void
 Broadside.Signatures.PdfSignatureChanges.FieldsFilledIn.get -> int
 Broadside.Signatures.PdfSignatureChanges.FieldsFilledIn.init -> void
+Broadside.Signatures.PdfSignatureChanges.Deconstruct(out int PagesAltered, out int FieldsAltered, out int FieldsFilledIn) -> void
+Broadside.Signatures.PdfSignatureChanges.Equals(Broadside.Signatures.PdfSignatureChanges other) -> bool
+override Broadside.Signatures.PdfSignatureChanges.GetHashCode() -> int
+static Broadside.Signatures.PdfSignatureChanges.operator !=(Broadside.Signatures.PdfSignatureChanges left, Broadside.Signatures.PdfSignatureChanges right) -> bool
+static Broadside.Signatures.PdfSignatureChanges.operator ==(Broadside.Signatures.PdfSignatureChanges left, Broadside.Signatures.PdfSignatureChanges right) -> bool
+~override Broadside.Signatures.PdfSignatureChanges.Equals(object obj) -> bool
+~override Broadside.Signatures.PdfSignatureChanges.ToString() -> string
 Broadside.Signatures.PdfLegalAttestation
 Broadside.Signatures.PdfLegalAttestation.Dictionary.get -> Broadside.Objects.CosDictionary!
 Broadside.Signatures.PdfLegalAttestation.JavaScriptActions.get -> int?
@@ -370,6 +384,13 @@ Broadside.PdfXRuleViolation.Reference.get -> Broadside.Objects.CosReference?
 Broadside.PdfXRuleViolation.Reference.init -> void
 Broadside.PdfXRuleViolation.Rule.get -> string!
 Broadside.PdfXRuleViolation.Rule.init -> void
+Broadside.PdfXRuleViolation.Deconstruct(out string! Rule, out string! Message) -> void
+Broadside.PdfXRuleViolation.Equals(Broadside.PdfXRuleViolation other) -> bool
+override Broadside.PdfXRuleViolation.GetHashCode() -> int
+static Broadside.PdfXRuleViolation.operator !=(Broadside.PdfXRuleViolation left, Broadside.PdfXRuleViolation right) -> bool
+static Broadside.PdfXRuleViolation.operator ==(Broadside.PdfXRuleViolation left, Broadside.PdfXRuleViolation right) -> bool
+~override Broadside.PdfXRuleViolation.Equals(object obj) -> bool
+~override Broadside.PdfXRuleViolation.ToString() -> string
 Broadside.PdfXValidation
 Broadside.PdfXValidation.Conformance.get -> Broadside.PdfXConformance
 static Broadside.Diagnostics.SavingDiagnostics.PdfXNonConformant.get -> Broadside.Diagnostics.DiagnosticCode!
@@ -406,6 +427,10 @@ static Broadside.Diagnostics.LayoutDiagnostics.HtmlElementIgnored.get -> Broadsi
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlLayoutFallback.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlResourceNotLoaded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.LayoutDiagnostics.HtmlInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubPackageRepaired.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubFixedLayoutUnsupported.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubScriptedContentIgnored.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.LayoutDiagnostics.EpubInputLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 Broadside.PdfEmbeddedFileHint
 Broadside.PdfEmbeddedFileHint.FirstObjectNumber.get -> int
 Broadside.PdfEmbeddedFileHint.Length.get -> long
@@ -453,3 +478,21 @@ Broadside.PdfLinearization.OutdatedObjects.get -> System.Collections.Generic.IRe
 Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.ContentDiagnostics.ContentTextClipPointLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.FontDiagnostics.ShapingBudgetExhausted.get -> Broadside.Diagnostics.DiagnosticCode!
+Broadside.Diagnostics.DiagnosticArea.WebFont = 36 -> Broadside.Diagnostics.DiagnosticArea
+Broadside.Diagnostics.WebFontDiagnostics
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontDirectoryInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontHeaderInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTableInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTooLarge.get -> Broadside.Diagnostics.DiagnosticCode!
+static Broadside.Diagnostics.WebFontDiagnostics.WebFontTransformInvalid.get -> Broadside.Diagnostics.DiagnosticCode!
+const Broadside.Fonts.FontProgramContext.DefaultMaxDecodedWebFontLength = 67108864 -> long
+Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.get -> long
+Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.init -> void
+Broadside.Fonts.WebFont
+static Broadside.Fonts.WebFont.Detect(System.ReadOnlySpan<byte> data) -> Broadside.Fonts.WebFontFormat?
+static Broadside.Fonts.WebFont.Decode(System.ReadOnlySpan<byte> data, Broadside.Fonts.FontProgramContext? context = null) -> byte[]?
+Broadside.Fonts.WebFontFormat
+Broadside.Fonts.WebFontFormat.Woff = 0 -> Broadside.Fonts.WebFontFormat
+Broadside.Fonts.WebFontFormat.Woff2 = 1 -> Broadside.Fonts.WebFontFormat

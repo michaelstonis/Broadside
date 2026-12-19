@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Quarterly operations report, Q4 2026</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 25mm 20mm;
+      @top-center { content: "Quarterly operations report - Q4 2026"; font-size: 8pt; color: #777; }
+      @bottom-right { content: counter(page); font-size: 8pt; }
+    }
+    @page :first { @top-center { content: none; } }
+    body { font-family: Georgia, serif; font-size: 10.5pt; line-height: 1.4; counter-reset: chapter; }
+    h1 { font-family: Helvetica, sans-serif; font-size: 24pt; color: #0b3d2e; margin: 60mm 0 6pt; }
+    .subtitle { font-size: 13pt; color: #555; margin: 0 0 4pt; }
+    .cover { page-break-after: always; }
+    h2 { font-family: Helvetica, sans-serif; font-size: 14pt; color: #0b3d2e; border-bottom: 0.75pt solid #0b3d2e; padding-bottom: 2pt; counter-increment: chapter; page-break-after: avoid; }
+    h2::before { content: counter(chapter) ". "; }
+    h3 { font-family: Helvetica, sans-serif; font-size: 11pt; margin: 10pt 0 4pt; page-break-after: avoid; }
+    p { margin: 0 0 7pt; text-align: justify; orphans: 3; widows: 3; }
+    ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+    blockquote { margin: 8pt 18pt; padding: 6pt 10pt; border-left: 3pt solid #0b3d2e; background-color: #eef5f1; font-style: italic; }
+    table.kpi { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; }
+    table.kpi th, table.kpi td { border: 0.5pt solid #999; padding: 3pt 5pt; }
+    table.kpi th { background-color: #dfe9e4; }
+    td.num { text-align: right; }
+    .appendix { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <h1>Quarterly operations report</h1>
+    <p class="subtitle">Fourth quarter 2026</p>
+    <p class="subtitle">Prepared by the Operations Office for the Board of Directors</p>
+  </section>
+  <section>
+    <h2>Summary</h2>
+    <p>The fourth quarter closed with on-time delivery at 96.4 percent, two points above the target set in January. Warehouse throughput rose for the third consecutive quarter while the cost per order fell, mostly because of the new sorting line commissioned in October.</p>
+    <blockquote>Our goal for 2027 is to keep the delivery rate above 95 percent while absorbing the volume of the two new regional accounts.</blockquote>
+    <h3>Highlights</h3>
+    <ul>
+      <li>On-time delivery: 96.4 percent (target 94.5 percent).</li>
+      <li>Orders shipped: 182,450, up 7.2 percent on the third quarter.</li>
+      <li>Cost per order: $4.12, down from $4.37.</li>
+      <li>Lost-time incidents: none.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Key indicators</h2>
+    <table class="kpi">
+      <caption>Indicators by month</caption>
+      <thead><tr><th>Indicator</th><th>October</th><th>November</th><th>December</th></tr></thead>
+      <tbody>
+        <tr><td>Orders shipped</td><td class="num">58,120</td><td class="num">61,004</td><td class="num">63,326</td></tr>
+        <tr><td>On-time delivery</td><td class="num">95.8%</td><td class="num">96.5%</td><td class="num">96.9%</td></tr>
+        <tr><td>Cost per order</td><td class="num">$4.21</td><td class="num">$4.10</td><td class="num">$4.06</td></tr>
+        <tr><td>Returns</td><td class="num">1.9%</td><td class="num">1.7%</td><td class="num">2.2%</td></tr>
+      </tbody>
+    </table>
+    <p>December returns rose with the holiday volume, as in previous years; the rate stayed below the 2.5 percent threshold that triggers a review.</p>
+  </section>
+  <section>
+    <h2>Priorities for the next quarter</h2>
+    <ol>
+      <li>Extend the sorting line to the second shift.</li>
+      <li>Onboard the two regional accounts signed in November.
+        <ol type="a">
+          <li>Complete the carrier contracts by 31 January.</li>
+          <li>Run a two-week pilot before full volume.</li>
+        </ol>
+      </li>
+      <li>Replace the handheld scanners at the north dock.</li>
+    </ol>
+    <p>Each priority has an owner and a budget approved in the December meeting. Progress will be reported monthly.</p>
+  </section>
+  <section class="appendix">
+    <h2>Appendix: method</h2>
+    <p>On-time delivery counts an order as on time when the carrier's first delivery scan is no later than the promised date. Cost per order divides the warehouse and transport costs of the quarter by the number of orders shipped; it excludes returns processing, which is reported separately.</p>
+  </section>
+</body>
+</html>

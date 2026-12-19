@@ -13,11 +13,16 @@ internal sealed class ConversionReport
 
     private static readonly DiagnosticCode[] Order =
     [
-        LayoutDiagnostics.HtmlInputLimitExceeded, LayoutDiagnostics.HtmlResourceNotLoaded, LayoutDiagnostics.HtmlLayoutFallback,
+        LayoutDiagnostics.EpubInputLimitExceeded, LayoutDiagnostics.EpubPackageRepaired, LayoutDiagnostics.EpubFixedLayoutUnsupported,
+        LayoutDiagnostics.EpubScriptedContentIgnored, LayoutDiagnostics.HtmlInputLimitExceeded, LayoutDiagnostics.HtmlResourceNotLoaded, LayoutDiagnostics.HtmlLayoutFallback,
         LayoutDiagnostics.HtmlElementIgnored, LayoutDiagnostics.HtmlCssRuleUnsupported, LayoutDiagnostics.HtmlCssPropertyUnsupported,
     ];
 
+    /// <summary>The most diagnostics of other components (the web font decoder) a conversion passes on.</summary>
+    private const int MaxForwarded = 100;
+
     private readonly Dictionary<DiagnosticCode, SortedSet<string>> _subjects = [];
+    private readonly List<Diagnostic> _forwarded = [];
 
     /// <summary>Records <paramref name="subject"/> under <paramref name="code"/>.</summary>
     public void Add(DiagnosticCode code, string subject)
@@ -34,12 +39,30 @@ internal sealed class ConversionReport
         }
     }
 
+    /// <summary>Passes on a diagnostic another component reported, such as a repair the web font decoder made, as it is.</summary>
+    public void Forward(Diagnostic diagnostic)
+    {
+        if (_forwarded.Count < MaxForwarded)
+        {
+            _forwarded.Add(diagnostic);
+        }
+    }
+
+    /// <summary>Gets the diagnostics passed on through <see cref="Forward"/>, for tests.</summary>
+    public IReadOnlyList<Diagnostic> Forwarded => _forwarded;
+
     /// <summary>Gets the subjects recorded under <paramref name="code"/>, for tests.</summary>
     public IReadOnlyCollection<string> SubjectsOf(DiagnosticCode code) => _subjects.TryGetValue(code, out SortedSet<string>? set) ? set : [];
 
     /// <summary>Reports one diagnostic per code on <paramref name="document"/>.</summary>
     public void Flush(PdfDocument document)
     {
+        foreach (Diagnostic diagnostic in _forwarded)
+        {
+            document.ReportDiagnostic(diagnostic);
+        }
+
+        _forwarded.Clear();
         foreach (DiagnosticCode code in Order)
         {
             if (!_subjects.Remove(code, out SortedSet<string>? set))
@@ -60,6 +83,10 @@ internal sealed class ConversionReport
         nameof(LayoutDiagnostics.HtmlElementIgnored) => "HTML elements with no print rendering in the subset were left out: ",
         nameof(LayoutDiagnostics.HtmlLayoutFallback) => "Layout fell back to a simpler arrangement for: ",
         nameof(LayoutDiagnostics.HtmlResourceNotLoaded) => "Resources were not loaded (no resolver, refused, or unreadable): ",
+        nameof(LayoutDiagnostics.EpubPackageRepaired) => "The EPUB container or package document was repaired: ",
+        nameof(LayoutDiagnostics.EpubFixedLayoutUnsupported) => "Fixed-layout content documents were laid out as reflowable content: ",
+        nameof(LayoutDiagnostics.EpubScriptedContentIgnored) => "Scripted content documents were converted without running their scripts: ",
+        nameof(LayoutDiagnostics.EpubInputLimitExceeded) => "EPUB container limits were reached, and what is past them was not read: ",
         _ => "Input limits were reached, and content past them was left out: ",
     };
 }

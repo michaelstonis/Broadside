@@ -21,7 +21,7 @@ namespace Broadside.Viewer.Uno.Sample;
 /// <para>
 /// Desktop head (with the environment variable <c>BROADSIDE_UNO_SCRIPT=1</c>): the app runs a script through the view's own input
 /// path (pointer, wheel and key events as the view's handlers deliver them) and its public API: open, scroll, zoom, select, search,
-/// dark mode and the automation peers; prints one <c>BROADSIDE_STEP</c> line per step and <c>BROADSIDE_SCRIPT_OK</c> or
+/// dark mode, the automation peers and the reading mode; prints one <c>BROADSIDE_STEP</c> line per step and <c>BROADSIDE_SCRIPT_OK</c> or
 /// <c>BROADSIDE_SCRIPT_FAILED</c>, then exits with 0 or 1.
 /// </para>
 /// </remarks>
@@ -193,6 +193,48 @@ internal static partial class Automation
         }
     }
 
+    /// <summary>The text of every text block in the view's visual tree, depth first.</summary>
+    private static List<string> ShownText(DependencyObject root)
+    {
+        var text = new List<string>();
+        Walk(root, text);
+        return text;
+
+        static void Walk(DependencyObject node, List<string> text)
+        {
+            if (node is TextBlock block)
+            {
+                var runs = new StringBuilder(block.Text);
+                AppendInlines(block.Inlines, runs);
+                if (runs.Length > 0)
+                {
+                    text.Add(runs.ToString());
+                }
+            }
+
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+            {
+                Walk(VisualTreeHelper.GetChild(node, i), text);
+            }
+        }
+
+        static void AppendInlines(Microsoft.UI.Xaml.Documents.InlineCollection inlines, StringBuilder text)
+        {
+            foreach (Microsoft.UI.Xaml.Documents.Inline inline in inlines)
+            {
+                if (inline is Microsoft.UI.Xaml.Documents.Run run)
+                {
+                    text.Append(run.Text);
+                }
+                else if (inline is Microsoft.UI.Xaml.Documents.Span span)
+                {
+                    AppendInlines(span.Inlines, text);
+                }
+            }
+        }
+    }
+
     /// <summary>Applies one command (from the browser tests): open a document, or set dark mode.</summary>
     public static void Apply(MainPage page, JsonElement command)
     {
@@ -329,6 +371,15 @@ internal static partial class Automation
             int heading = text.IndexOf("Broadside");
             int paragraph = text.FindIndex(t => t.Contains("A paragraph with a link", StringComparison.Ordinal));
             return heading >= 0 && paragraph > heading ? null : "reading order: " + string.Join(" | ", text);
+        });
+
+        await Step("reflow", async () =>
+        {
+            // The reading mode's rows come from the shell's element factory; the tagged page's paragraph must be among them.
+            view.ViewMode = ViewMode.Reflow;
+            string? shown = await Until(() => ShownText(view).Any(t => t.Contains("A paragraph with a link", StringComparison.Ordinal)), "the reading mode's rows");
+            view.ViewMode = ViewMode.Pages;
+            return shown ?? await Until(() => Settled(controller), "the pages again");
         });
 
         await log.WriteLineAsync(ok ? "BROADSIDE_SCRIPT_OK" : "BROADSIDE_SCRIPT_FAILED");

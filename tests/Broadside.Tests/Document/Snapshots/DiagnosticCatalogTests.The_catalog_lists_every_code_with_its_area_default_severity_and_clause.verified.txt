@@ -363,6 +363,7 @@ Font	FontGlyphMappingFallback	Information	ISO 32000-2 §9.6.5.4
 Font	ColorGlyphTableInvalid	Warning	ISO 32000-2 §9.6.4
 Font	ColorGlyphTableUnsupported	Information	ISO 32000-2 §9.6.4
 Font	ColorGlyphApproximated	Information	ISO 32000-2 §9.6.4, §8.7.4.5, §11.3.5
+Font	ShapingBudgetExhausted	Warning	OpenType GSUB, GPOS
 CharString	FontCharstringStackOverflow	Error	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
 CharString	FontCharstringArgumentCount	Warning	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
 CharString	FontCharstringSubrOutOfRange	Warning	Adobe Technical Note #5177; Type 1 Font Format chapters 6 and 8
@@ -669,6 +670,10 @@ Layout	HtmlElementIgnored	Information	HTML Standard §13.2
 Layout	HtmlLayoutFallback	Warning	CSS 2.1 §9.2.4
 Layout	HtmlResourceNotLoaded	Warning	CSS Values and Units Level 3 §3.4
 Layout	HtmlInputLimitExceeded	Warning	HTML Standard §13.2
+Layout	EpubPackageRepaired	Warning	EPUB 3.3 §5.7
+Layout	EpubFixedLayoutUnsupported	Warning	EPUB 3.3 §8.2.2.1
+Layout	EpubScriptedContentIgnored	Information	EPUB 3.3 §6.3.2
+Layout	EpubInputLimitExceeded	Warning	EPUB 3.3 §4.3
 Redaction	RedactionImageRemovedWhole	Warning	ISO 32000-2 §8.9.5
 Redaction	RedactionTextRemovedWhole	Warning	ISO 32000-2 §9.4.3
 Redaction	RedactionFormRemovedWhole	Warning	ISO 32000-2 §8.10.1
@@ -705,3 +710,9 @@ Docx	DocxNumberingSimplified	Information	ISO/IEC 29500-1 §17.9
 Docx	DocxSectionBreakApproximated	Information	ISO/IEC 29500-1 §17.6.22
 Docx	DocxLinkDropped	Warning	ISO/IEC 29500-1 §17.16.22
 Docx	DocxTitleMissing	Warning	ISO 32000-2 §14.3.3
+WebFont	WebFontHeaderInvalid	Warning	WOFF File Format 1.0 §4; WOFF File Format 2.0 §3.2
+WebFont	WebFontDirectoryInvalid	Warning	WOFF File Format 1.0 §5; WOFF File Format 2.0 §4.1, §4.2
+WebFont	WebFontTableInvalid	Warning	WOFF File Format 1.0 §5, §6; WOFF File Format 2.0 §5
+WebFont	WebFontTransformInvalid	Warning	WOFF File Format 2.0 §5.1, §5.3, §5.4
+WebFont	WebFontTooLarge	Error	WOFF File Format 1.0 §6; WOFF File Format 2.0 Appendix C
+WebFont	WebFontInvalid	Error	WOFF File Format 1.0 §3, §4; WOFF File Format 2.0 §3, §4

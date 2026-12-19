@@ -111,4 +111,7 @@ public enum DiagnosticArea
 
     /// <summary>Converting Word documents (DOCX) to PDF (<see cref="DocxDiagnostics"/>; ISO/IEC 29500-1 §17, ISO/IEC 29500-2 §9).</summary>
     Docx,
+
+    /// <summary>Decoding WOFF and WOFF2 web fonts to sfnt font programs (<see cref="WebFontDiagnostics"/>; WOFF File Format 1.0, WOFF File Format 2.0).</summary>
+    WebFont,
 }

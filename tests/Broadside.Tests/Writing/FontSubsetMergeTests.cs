@@ -145,6 +145,35 @@ public sealed class FontSubsetMergeTests
     }
 
     [Fact]
+    public void An_invalid_one_byte_code_shows_CID_0_and_the_merge_keeps_every_valid_code_and_advance()
+    {
+        // Issue #1014 (font-subset-merge fuzz finding): the odd last byte of a string shown in an Identity-H font is a code in no
+        // codespace range, so it shows CID 0 (§9.7.6.3), which no font shows. Its value (1) is not CID 1: the merge keeps the glyph,
+        // width and text of every CID a font shows, and each valid code here extracts and advances as before. Text extraction reads
+        // the invalid code's value in the merged ToUnicode CMap under another code length, so its text may change (known limitation).
+        using PdfDocument document = PdfDocument.Create();
+        document.Pages.Add(document.Pages[0].MediaBox);
+        CosReference left = AddType0(document, "AAAAAA+BroadsideTest", Program(blank: [4, 5]), map: null, [1, 3], "AC");
+        CosReference right = AddType0(document, "BBBBBB+BroadsideTest", Program(blank: [1, 4]), map: null, [3, 5], "CE");
+        ShowCids(document, 0, left, [1, 3]);
+        CosReference content = document.AddObject(new CosStream(new CosDictionary(), "BT /F1 20 Tf 72 700 Td <0003000501> Tj ET"u8.ToArray()));
+        ShowCids(document, 1, right, [3, 5]);
+        document.Pages[1].Dictionary[new CosName("Contents")] = content;
+        Broadside.Text.TextPage before = document.Pages[1].ExtractText();
+        Assert.Equal(1u, before.Glyphs[2].CharacterCode);
+        Assert.Equal(1, before.Glyphs[2].CodeLength);
+
+        using PdfDocument reopened = PdfDocument.Open(Save(document, Merging()));
+
+        Assert.Equal(left, FontReference(reopened, 1));
+        Broadside.Text.TextPage after = reopened.Pages[1].ExtractText();
+        Assert.Equal(before.Glyphs.Count, after.Glyphs.Count);
+        Assert.Equal("CE", after.Text[..(after.Glyphs[1].TextStart + after.Glyphs[1].TextLength)]);
+        Assert.Equal(Geometry(document, 1), Geometry(reopened, 1));
+        Assert.Equal("AC", reopened.Pages[0].ExtractText().Text);
+    }
+
+    [Fact]
     public void A_subset_whose_glyph_for_a_shared_CID_differs_is_left_alone_with_a_diagnostic()
     {
         using PdfDocument first = PdfDocument.Open(Show(Program(), "AC"));

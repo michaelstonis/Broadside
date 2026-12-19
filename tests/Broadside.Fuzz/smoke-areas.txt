@@ -89,8 +89,11 @@ svg-css                     ^src/Broadside/(Css|Graphics/Svg)/
 markdown                    ^src/Broadside\.Layout/(Markdown[^/]*|ContainerBuilder|DocumentAssembler|DocumentBuilderNodes|PdfDocumentMarkdownExtensions)\.cs$
 html                        ^src/Broadside\.(Html/|Layout/(ContainerBuilder|DocumentAssembler|DocumentBuilderNodes|BlockGroup)\.cs$)
 css                         ^src/Broadside\.Html/(Css|Layout)/
+epub-container              ^src/Broadside\.Html/(Epub/|Epub[^/]*\.cs$|Layout/)
 hyphenation-patterns        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$
 hyphenation-compiled        ^src/Broadside\.Layout/Hyphen[^/]*\.cs$|^src/Broadside\.Layout\.Hyphenation/
 docx-package                ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
 docx-document               ^src/Broadside\.Office\.Docx/|^src/Broadside/Diagnostics/DocxDiagnostics\.cs$
 tsl-parse                   ^src/Broadside\.Signatures\.TrustedLists/|^src/Broadside/Signatures/PdfTrust[^/]*\.cs$
+woff                        ^src/Broadside/Fonts/(WebFonts/|WebFont)
+woff2                       ^src/Broadside/Fonts/(WebFonts/|WebFont)|^src/Broadside/Fonts/TrueType/

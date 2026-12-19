@@ -29,7 +29,7 @@
     <WasmEnableThreads>false</WasmEnableThreads>
     <!-- Uno's Skia renderer on both heads: the browser head draws on a canvas, as the desktop head draws in its window. -->
     <UnoFeatures>SkiaRenderer</UnoFeatures>
-    <UnoSplashScreenColor>#2B4C7E</UnoSplashScreenColor>
+    <UnoSplashScreenBackgroundColor>#2B4C7E</UnoSplashScreenBackgroundColor>
     <!--
       Uno's heads bring their own SkiaSharp (and its native libraries) at the version the Uno.Sdk fixes. The repository pins
       SkiaSharp for the Skia backend, and transitive pinning would force that version under Uno's managed and native assets alike;

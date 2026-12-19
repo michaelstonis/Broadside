@@ -353,24 +353,52 @@ internal static class CssParser
 
     private static void ParsePageRule(List<CssComponent> prelude, CssComponent block, CssStyleSheet sheet, CssParseContext context)
     {
-        // @page [name]? [:first | :left | :right | :blank]? (CSS Paged Media Module Level 3 §4.2); named pages are not supported.
-        string? pseudo = null;
+        // @page <page-selector-list>? where a selector is a page type name and pseudo-classes, :first, :left, :right or :blank
+        // (CSS Paged Media Module Level 3 §4.2, §4.3). A selector list that does not parse drops the rule.
+        var selectors = new List<(string? Name, List<string> PseudoClasses)>();
+        var current = (Name: (string?)null, PseudoClasses: new List<string>());
+        bool started = false;
         for (int i = 0; i < prelude.Count; i++)
         {
             CssComponent component = prelude[i];
-            if (component.Token.Kind == CssTokenKind.Ident && component.Block == '\0' && !component.IsFunction && (i == 0 || prelude[i - 1].Token.Kind != CssTokenKind.Colon))
+            if (component.Block != '\0' || component.IsFunction)
             {
-                context.OnUnsupportedRule?.Invoke("named pages");
                 return;
+            }
+
+            switch (component.Token.Kind)
+            {
+                case CssTokenKind.WhiteSpace:
+                    continue;
+                case CssTokenKind.Comma when started:
+                    selectors.Add(current);
+                    current = (null, []);
+                    started = false;
+                    continue;
+                case CssTokenKind.Ident when !started:
+                    current.Name = component.Token.Value;
+                    started = true;
+                    continue;
+                case CssTokenKind.Colon when i + 1 < prelude.Count && prelude[i + 1].Token.Kind is CssTokenKind.Ident or CssTokenKind.Function && prelude[i + 1].Block == '\0':
+                    string pseudoClass = prelude[i + 1].Token.Value.ToLowerInvariant();
+                    if (prelude[i + 1].IsFunction || pseudoClass is not ("first" or "left" or "right" or "blank"))
+                    {
+                        context.OnUnsupportedRule?.Invoke("@page :" + pseudoClass);
+                        return;
+                    }
+
+                    current.PseudoClasses.Add(pseudoClass);
+                    started = true;
+                    i++;
+                    continue;
+                default:
+                    return;
             }
         }
 
-        for (int i = 0; i + 1 < prelude.Count; i++)
+        if (started || selectors.Count == 0)
         {
-            if (prelude[i].Token.Kind == CssTokenKind.Colon && prelude[i + 1].Token.Kind == CssTokenKind.Ident)
-            {
-                pseudo = prelude[i + 1].Token.Value.ToLowerInvariant();
-            }
+            selectors.Add(current);
         }
 
         var declarations = new List<CssComponent>();
@@ -407,7 +435,12 @@ internal static class CssParser
             declarations.Add(component);
         }
 
-        sheet.PageRules.Add(new CssPageRule(pseudo, ReadDeclarations(declarations, out _), boxes, context.NextOrder++));
+        List<CssDeclaration> read = ReadDeclarations(declarations, out _);
+        int order = context.NextOrder++;
+        foreach ((string? name, List<string> pseudoClasses) in selectors)
+        {
+            sheet.PageRules.Add(new CssPageRule(name, pseudoClasses, read, boxes, order));
+        }
     }
 
     /// <summary>Reads the declarations of a block's contents (§5.5.5), dropping what is not a declaration.</summary>

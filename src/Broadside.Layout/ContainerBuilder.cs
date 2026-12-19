@@ -665,6 +665,65 @@ public readonly ref struct TextBuilder
     /// <summary>Ends the line: what follows starts on the next one.</summary>
     public void LineBreak() => Add(new SpanNode { Text = "\n", LineBreak = true });
 
+    /// <summary>
+    /// Adds an image in the line (<c>Figure</c>) with its alternate text: as large as its pixels in points unless sized, its bottom on the
+    /// baseline unless aligned otherwise.
+    /// </summary>
+    /// <param name="source">The image, PNG or JPEG.</param>
+    /// <param name="alternateText">What the image shows, for readers that cannot see it.</param>
+    /// <returns>The image's builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="alternateText"/> is null, empty or white space, or <paramref name="source"/> is SVG.</exception>
+    /// <remarks>ISO 32000-2 §14.8.4.8.5 (<c>Figure</c>), §14.9.3 (<c>Alt</c>) and §8.9.5 (image XObjects); CSS 2.1 §10.8 (<c>vertical-align</c>).</remarks>
+    public InlineImageElement Image(ImageSource source, string alternateText)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(alternateText);
+        return AddImage(new InlineObjectNode { Source = source, AlternateText = alternateText });
+    }
+
+    /// <summary>Adds an image in the line that carries no meaning, drawn as an artifact and skipped by assistive technology.</summary>
+    /// <param name="source">The image, PNG or JPEG.</param>
+    /// <returns>The image's builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="source"/> is SVG.</exception>
+    /// <remarks>ISO 32000-2 §14.8.2.2 (artifacts).</remarks>
+    public InlineImageElement DecorativeImage(ImageSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return AddImage(new InlineObjectNode { Source = source });
+    }
+
+    /// <summary>
+    /// Adds a box of text in the line (an inline block, tagged <c>Span</c>): its spans, described by <paramref name="build"/>, laid out in lines
+    /// of their own inside the box's decoration, as wide as their unwrapped text unless sized, placed on the line by its last baseline.
+    /// </summary>
+    /// <param name="build">Describes the box's spans; page references and footnotes are not accepted inside.</param>
+    /// <returns>The box's builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="build"/> is null.</exception>
+    /// <remarks>CSS 2.1 §9.2.2 (<c>inline-block</c>) and §10.8; ISO 32000-2 §14.8.4.7.2 (<c>Span</c>) and §14.8.2.2 (the decoration is an artifact).</remarks>
+    public InlineBoxElement Box(Action<TextBuilder> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        BuildContext context = BuildContext.Check(_context);
+        var box = new InlineObjectNode { Spans = new ParagraphNode { Spans = [] } };
+        _paragraph!.Spans!.Add(new SpanNode { Text = string.Empty, Object = box });
+        build(new TextBuilder(context, box.Spans));
+        return new InlineBoxElement(context, box);
+    }
+
+    private InlineImageElement AddImage(InlineObjectNode image)
+    {
+        if (image.Source!.IsSvg)
+        {
+            throw new ArgumentException("An image in a line is PNG or JPEG; place an SVG drawing as a block with ContainerBuilder.Svg.", nameof(image));
+        }
+
+        BuildContext context = BuildContext.Check(_context);
+        _paragraph!.Spans!.Add(new SpanNode { Text = string.Empty, Object = image });
+        return new InlineImageElement(context, image);
+    }
+
     private SpanElement Add(SpanNode span)
     {
         BuildContext context = BuildContext.Check(_context);
@@ -769,6 +828,37 @@ public readonly ref struct SpanElement
     {
         ArgumentException.ThrowIfNullOrEmpty(language);
         Local = Local with { Language = language };
+        return this;
+    }
+
+    /// <summary>Raises the span's baseline above the line's (lowers it when negative), as superscripts and subscripts are.</summary>
+    /// <param name="rise">The distance.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>ISO 32000-2 §9.3.7 (text rise, <c>Ts</c>); CSS 2.1 §10.8 (<c>vertical-align</c>: <c>sub</c>, <c>super</c> and lengths).</remarks>
+    public SpanElement Rise(Length rise)
+    {
+        _ = BuildContext.Check(_context);
+        _span!.Rise = rise.ToPoints();
+        return this;
+    }
+
+    /// <summary>
+    /// Tags the span as <c>Em</c> (emphasis) or <c>Strong</c> (strong importance) instead of <c>Span</c>; <c>Span</c> restores the default.
+    /// A link stays <c>Link</c>.
+    /// </summary>
+    /// <param name="structureType"><c>Span</c>, <c>Em</c> or <c>Strong</c>.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="structureType"/> is not one of the three.</exception>
+    /// <remarks>ISO 32000-2 §14.8.4.7.2, Table 368 (general inline level structure types; <c>Em</c> and <c>Strong</c> are PDF 2.0).</remarks>
+    public SpanElement Role(string structureType)
+    {
+        if (structureType is not ("Span" or "Em" or "Strong"))
+        {
+            throw new ArgumentException("A span is tagged Span, Em or Strong.", nameof(structureType));
+        }
+
+        _ = BuildContext.Check(_context);
+        _span!.StructureType = structureType == "Span" ? null : structureType;
         return this;
     }
 
@@ -1406,6 +1496,91 @@ public readonly ref struct GroupElement
         return this;
     }
 
+    /// <summary>
+    /// Draws <paramref name="decoration"/> around the group: its background under the content, its border around it, its padding between
+    /// them. A group that breaks across pages is sliced: its top side on the first page, its bottom side on the last.
+    /// </summary>
+    /// <param name="decoration">The decoration.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="decoration"/> is null.</exception>
+    /// <remarks>CSS 2.1 §8.1, §8.4, §8.5 and §14.2; ISO 32000-2 §14.8.2.2 (the decoration is a layout artifact; the group's structure is unchanged).</remarks>
+    public GroupElement Decoration(BoxDecoration decoration)
+    {
+        ArgumentNullException.ThrowIfNull(decoration);
+        _ = Scope;
+        _group!.Decoration = decoration;
+        return this;
+    }
+
+    /// <summary>Sets the width of the group's border box (decoration included); it starts at the left edge of the area it is laid out in.</summary>
+    /// <param name="width">The width.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is not positive.</exception>
+    /// <remarks>CSS 2.1 §10.3.3 (<c>width</c> of a block).</remarks>
+    public GroupElement Width(Length width)
+    {
+        _ = Scope;
+        _group!.Width = width.ToPoints() > 0 ? width : throw new ArgumentOutOfRangeException(nameof(width), width, "The width shall be positive.");
+        return this;
+    }
+
+    /// <summary>Sets the least width of the group's border box; it wins over <see cref="MaxWidth"/>.</summary>
+    /// <param name="width">The width.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative.</exception>
+    /// <remarks>CSS 2.1 §10.4 (<c>min-width</c>).</remarks>
+    public GroupElement MinWidth(Length width)
+    {
+        _ = Scope;
+        _group!.MinWidth = NotNegative(width, nameof(width));
+        return this;
+    }
+
+    /// <summary>Sets the greatest width of the group's border box.</summary>
+    /// <param name="width">The width.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative.</exception>
+    /// <remarks>CSS 2.1 §10.4 (<c>max-width</c>).</remarks>
+    public GroupElement MaxWidth(Length width)
+    {
+        _ = Scope;
+        _group!.MaxWidth = NotNegative(width, nameof(width));
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the least height of the group's border box, across the pages it spans: a shorter group grows at its bottom, down to the bottom
+    /// of its last page at most. It wins over <see cref="MaxHeight"/>.
+    /// </summary>
+    /// <param name="height">The height.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative.</exception>
+    /// <remarks>CSS 2.1 §10.7 (<c>min-height</c>).</remarks>
+    public GroupElement MinHeight(Length height)
+    {
+        _ = Scope;
+        _group!.MinHeight = NotNegative(height, nameof(height));
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the greatest height of the group's border box on one page: taller content overflows the box and what follows starts below the
+    /// box, as CSS draws overflow that is visible. A group that breaks across pages ignores it.
+    /// </summary>
+    /// <param name="height">The height.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative.</exception>
+    /// <remarks>CSS 2.1 §10.7 (<c>max-height</c>) and §11.1.1 (<c>overflow: visible</c>).</remarks>
+    public GroupElement MaxHeight(Length height)
+    {
+        _ = Scope;
+        _group!.MaxHeight = NotNegative(height, nameof(height));
+        return this;
+    }
+
+    private static Length NotNegative(Length value, string name) =>
+        value.ToPoints() >= 0 ? value : throw new ArgumentOutOfRangeException(name, value, "The length shall not be negative.");
+
     /// <summary>Tags the group as one structure element of <paramref name="structureType"/> (such as <c>Div</c>, <c>Sect</c> or <c>Aside</c>); without it the group adds no element.</summary>
     /// <param name="structureType">The structure type.</param>
     /// <returns>This builder.</returns>
@@ -1557,6 +1732,17 @@ public readonly ref struct RuleElement
     public RuleElement Color(PdfColor color)
     {
         Node.Color = color;
+        return this;
+    }
+
+    /// <summary>Sets how the line is drawn: solid (the default), dashed, dotted or double.</summary>
+    /// <param name="style">The line style.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not defined.</exception>
+    /// <remarks>CSS 2.1 §8.5.3; ISO 32000-2 §8.4.3.6 (the dash pattern).</remarks>
+    public RuleElement LineStyle(BorderLineStyle style)
+    {
+        Node.LineStyle = Enum.IsDefined(style) ? style : throw new ArgumentOutOfRangeException(nameof(style), style, "Unknown line style.");
         return this;
     }
 

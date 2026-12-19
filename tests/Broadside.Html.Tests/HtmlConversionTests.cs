@@ -1,6 +1,7 @@
 using Broadside.Diagnostics;
 using Broadside.Layout.Flow;
 using Broadside.Structure;
+using Broadside.TestSupport;
 using static Broadside.Html.Tests.HtmlTestSupport;
 
 namespace Broadside.Html.Tests;
@@ -185,6 +186,49 @@ public sealed class HtmlConversionTests
         Assert.StartsWith("BIG", TextOf(document), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("a.woff2")]
+    [InlineData("a.woff")]
+    public void A_WOFF_or_WOFF2_font_face_is_decoded_and_embedded(string file)
+    {
+        byte[] font = file.EndsWith('2')
+            ? Corpus.Bytes("web-font-minimal.woff2")
+            : WebFontBuilder.Woff(Corpus.Bytes("web-font-minimal.ttf"));
+        HtmlOptions options = HtmlOptions.Default
+            .WithBaseUri(new Uri("https://example.com/"))
+            .WithResourceResolver(uri => uri.AbsolutePath.EndsWith(file, StringComparison.Ordinal) ? font : null);
+
+        using PdfDocument document = Convert($"<style>@font-face {{ font-family: Web; src: url({file}) }} p {{ font-family: Web }}</style><p>HI</p>", options);
+
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded);
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind.Area == DiagnosticArea.WebFont);
+        Assert.Contains(EmbeddedFontNames(document), name => name.Contains("Broadside", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_WOFF2_font_face_that_cannot_be_decoded_is_reported_and_the_next_source_is_tried()
+    {
+        byte[] damaged = Corpus.Bytes("web-font-minimal.woff2")[..60];
+        byte[] fallback = Corpus.Bytes("web-font-minimal.ttf");
+        HtmlOptions options = HtmlOptions.Default
+            .WithBaseUri(new Uri("https://example.com/"))
+            .WithResourceResolver(uri => uri.AbsolutePath.EndsWith(".woff2", StringComparison.Ordinal) ? damaged : fallback);
+
+        using PdfDocument document = Convert("<style>@font-face { font-family: Web; src: url(a.woff2), url(a.ttf) } p { font-family: Web }</style><p>HI</p>", options);
+
+        Assert.Contains(document.Diagnostics, d => d.Kind == LayoutDiagnostics.HtmlResourceNotLoaded && d.Message.Contains("could not be decoded", StringComparison.Ordinal));
+        Assert.Contains(document.Diagnostics, d => d.Kind.Area == DiagnosticArea.WebFont);
+        Assert.Contains(EmbeddedFontNames(document), name => name.Contains("Broadside", StringComparison.Ordinal));
+    }
+
+    private static List<string> EmbeddedFontNames(PdfDocument document)
+    {
+        PdfPage page = document.Pages[0];
+        return document.Resolve(page.Resources?.GetValueOrDefault(new Broadside.Objects.CosName("Font"))) is Broadside.Objects.CosDictionary fonts
+            ? [.. fonts.Select(entry => page.GetFont(entry.Key.Value)?.BaseFont ?? string.Empty)]
+            : [];
+    }
+
     [Fact]
     public void Page_size_margins_and_margin_boxes_with_page_counters_come_from_page_rules()
     {
@@ -218,7 +262,7 @@ public sealed class HtmlConversionTests
     public void What_is_outside_the_subset_is_reported_once_per_kind_with_every_subject()
     {
         using PdfDocument document = Convert("""
-            <style>p { float: left; transform: rotate(1deg) } p::after { content: 'x' } @keyframes k {}</style>
+            <style>p { float: left; transform: rotate(1deg) } p::first-line { color: red } @keyframes k {}</style>
             <div style="display: flex"><p>a</p></div><p style="float: right">b</p>
             <script>alert(1)</script><form><input name=q><button>Go</button></form><canvas></canvas>
             """);
@@ -283,6 +327,22 @@ public sealed class HtmlConversionTests
 
         Assert.DoesNotContain(document.Diagnostics, d => d.Severity != DiagnosticSeverity.Information);
         Assert.DoesNotContain(document.Diagnostics, d => d.Kind == SavingDiagnostics.PdfUANonConformant);
+        using PdfDocument reopened = PdfDocument.Open(saved);
+        Assert.Equal(2, reopened.Metadata!.Packet!.PdfUAPart);
+    }
+
+    [Fact]
+    public void A_table_with_an_empty_cell_saves_as_PDF_UA_2_with_a_TD_for_every_cell()
+    {
+        // Issue #1030: the empty td still becomes a TD, so the row covers both columns (ISO 14289-2 §8.2.5.26-4).
+        using PdfDocument document = HtmlConverter.Create(
+            "<html lang=en><title>Activity</title><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td></td></tr></table>",
+            configure: doc => doc.WithPdfUAConformance(PdfUAConformance.PdfUA2));
+
+        byte[] saved = Save(document);
+
+        Assert.Equal("Document(Table(TBody(TR(TH(P),TH(P)),TR(TD(P),TD))))", Shape(document));
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind == SavingDiagnostics.PdfUANonConformant || d.Kind == SavingDiagnostics.PdfUANotIdentified);
         using PdfDocument reopened = PdfDocument.Open(saved);
         Assert.Equal(2, reopened.Metadata!.Packet!.PdfUAPart);
     }
