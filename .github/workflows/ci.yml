@@ -571,7 +571,7 @@ jobs:
           ref: ${{ github.head_ref }}
 
       - name: Download the measured sizes
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: size-probes-*
           path: ${{ runner.temp }}/sizes
@@ -999,7 +999,7 @@ jobs:
 
       - name: Download the harness
         if: env.RUN == 'true'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: fuzz-harness
           path: artifacts
