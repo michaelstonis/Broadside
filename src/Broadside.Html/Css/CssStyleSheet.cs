@@ -100,13 +100,26 @@ internal enum CssOrigin : byte
 /// <remarks>CSS Syntax Module Level 3 §8.1 (style rules).</remarks>
 internal sealed record CssStyleRule(CssSelector Selector, IReadOnlyList<CssDeclaration> Declarations, CssOrigin Origin, int Order);
 
-/// <summary>An <c>@page</c> rule: its page selector, declarations and margin boxes.</summary>
-/// <param name="PseudoClass">The page pseudo-class (<c>first</c>, <c>left</c>, <c>right</c>, <c>blank</c>), lowercase, or null for every page.</param>
+/// <summary>An <c>@page</c> rule for one page selector: the selector, declarations and margin boxes.</summary>
+/// <param name="Name">The page type name (case-sensitive), or null for pages of any type.</param>
+/// <param name="PseudoClasses">The page pseudo-classes (<c>first</c>, <c>left</c>, <c>right</c>, <c>blank</c>), lowercase; empty for every page.</param>
 /// <param name="Declarations">The page's declarations (<c>size</c>, <c>margin</c>, ...).</param>
 /// <param name="MarginBoxes">The margin boxes by name (<c>top-center</c>, ...), lowercase.</param>
 /// <param name="Order">Its position among every rule of the conversion.</param>
-/// <remarks>CSS Paged Media Module Level 3 §4.1 (the @page rule) and §5.1 (page-margin boxes).</remarks>
-internal sealed record CssPageRule(string? PseudoClass, IReadOnlyList<CssDeclaration> Declarations, IReadOnlyDictionary<string, IReadOnlyList<CssDeclaration>> MarginBoxes, int Order);
+/// <remarks>CSS Paged Media Module Level 3 §4.1 (the @page rule), §4.2 (page selectors), §4.3 (its grammar) and §5.1 (page-margin boxes).</remarks>
+internal sealed record CssPageRule(string? Name, IReadOnlyList<string> PseudoClasses, IReadOnlyList<CssDeclaration> Declarations, IReadOnlyDictionary<string, IReadOnlyList<CssDeclaration>> MarginBoxes, int Order)
+{
+    /// <summary>
+    /// The specificity of the selector (CSS Paged Media Module Level 3 §4.4): the page type name, then the <c>:first</c> and <c>:blank</c>
+    /// pseudo-classes, then the <c>:left</c> and <c>:right</c> ones, each count clamped to 255.
+    /// </summary>
+    public int Specificity => ((Name is null ? 0 : 1) << 16)
+        | (Math.Min(PseudoClasses.Count(static p => p is "first" or "blank"), 255) << 8)
+        | Math.Min(PseudoClasses.Count(static p => p is "left" or "right"), 255);
+
+    /// <summary>The pseudo-class of the selector when it has exactly one, else null.</summary>
+    public string? PseudoClass => PseudoClasses.Count == 1 ? PseudoClasses[0] : null;
+}
 
 /// <summary>A parsed style sheet: style rules (from <c>@media print</c> blocks too), page rules, font faces and imports, in order.</summary>
 /// <remarks>CSS Syntax Module Level 3 §8 (CSS style sheets). Immutable once parsed, so it may be shared.</remarks>

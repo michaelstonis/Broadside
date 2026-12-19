@@ -1,7 +1,8 @@
 namespace Broadside.Html.Css;
 
 /// <summary>The converter's default style sheet: the print-relevant part of the rendering rules every browser applies.</summary>
-/// <remarks>HTML Standard §15 (rendering: §15.3 non-replaced elements, §15.3.6 sections and headings, §15.3.8 lists, §15.3.9 tables).</remarks>
+/// <remarks>HTML Standard §15 (rendering: §15.3 non-replaced elements, §15.3.6 sections and headings, §15.3.8 lists, §15.3.9 tables);
+/// <c>q</c> draws its quotation marks through <c>::before</c> and <c>::after</c> (CSS 2.1 §12.3).</remarks>
 internal static class UserAgentStyleSheet
 {
     /// <summary>The sheet's text.</summary>
@@ -42,11 +43,15 @@ internal static class UserAgentStyleSheet
         i, em, cite, var, dfn, address { font-style: italic; }
         pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; }
         pre, listing, xmp, plaintext { white-space: pre; }
+        sub { vertical-align: sub; font-size: smaller; }
+        sup { vertical-align: super; font-size: smaller; }
         small { font-size: smaller; }
         big { font-size: larger; }
         u, ins { text-decoration: underline; }
         s, strike, del { text-decoration: line-through; }
         a:link { color: #0000ee; text-decoration: underline; }
+        q::before { content: open-quote; }
+        q::after { content: close-quote; }
         center { text-align: center; }
         nobr { white-space: nowrap; }
         """;

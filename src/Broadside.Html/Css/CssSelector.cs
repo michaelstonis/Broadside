@@ -28,20 +28,28 @@ internal sealed class CssMatchBudget(long steps)
 /// <c>:last-child</c>, <c>:first-of-type</c>, <c>:last-of-type</c>, <c>:only-child</c>, <c>:only-of-type</c>, <c>:empty</c>), §6.6.7
 /// (<c>:not()</c> of a simple selector), §6.6.1 (<c>:link</c> matches an <c>a</c> or <c>area</c> with <c>href</c>; the user action
 /// pseudo-classes never match on paper), §6.6.3 (<c>:lang()</c>), §8 (the descendant, child, next-sibling and subsequent-sibling
-/// combinators) and §9 (specificity). Pseudo-elements (§7) and pseudo-classes Level 3 does not define make the selector unsupported.
+/// combinators) and §9 (specificity). Of the pseudo-elements (§7), <c>::before</c> and <c>::after</c> (§7.4) end a selector; the others,
+/// and pseudo-classes Level 3 does not define, make the selector unsupported. CSS 2.1 §5.12.3 names the same two pseudo-elements.
 /// </remarks>
 internal sealed class CssSelector
 {
     private readonly Compound[] _compounds;
     private readonly char[] _combinators;
 
-    private CssSelector(Compound[] compounds, char[] combinators, int specificity, string text)
+    private CssSelector(Compound[] compounds, char[] combinators, int specificity, string text, string? pseudoElement)
     {
         _compounds = compounds;
         _combinators = combinators;
         Specificity = specificity;
         Text = text;
+        PseudoElement = pseudoElement;
     }
+
+    /// <summary>
+    /// Gets the pseudo-element the selector ends with, <c>before</c> or <c>after</c>, or null when it selects elements (Selectors Level 3
+    /// §7.4: <c>::before</c>, <c>::after</c> and their one-colon forms). The rest of the selector matches the element they belong to.
+    /// </summary>
+    public string? PseudoElement { get; }
 
     /// <summary>Gets the specificity, as <c>a * 65536 + b * 256 + c</c> with each count capped at 255 (Selectors Level 3 §9).</summary>
     public int Specificity { get; }
@@ -125,7 +133,13 @@ internal sealed class CssSelector
                 return false;
             }
 
-            compounds.Add(compound!);
+            if (compound!.PseudoElement is not null && components.Skip(index).Any(static c => !(c.Token.Kind == CssTokenKind.WhiteSpace && c.Block == '\0')))
+            {
+                // A pseudo-element ends the selector (Selectors Level 3 §7).
+                return false;
+            }
+
+            compounds.Add(compound);
             if (compounds.Count > 32)
             {
                 unsupported = "selectors of more than 32 compound selectors";
@@ -144,10 +158,17 @@ internal sealed class CssSelector
             compound.AddSpecificity(ref a, ref b, ref c);
         }
 
+        string? pseudoElement = compounds[^1].PseudoElement;
+        if (pseudoElement is not null)
+        {
+            // A pseudo-element counts as a type selector (Selectors Level 3 §9).
+            c++;
+        }
+
         int specificity = (Math.Min(a, 255) << 16) | (Math.Min(b, 255) << 8) | Math.Min(c, 255);
         compounds.Reverse();
         combinators.Reverse();
-        selector = new CssSelector([.. compounds], [.. combinators], specificity, CssComponent.Serialize(components));
+        selector = new CssSelector([.. compounds], [.. combinators], specificity, CssComponent.Serialize(components), pseudoElement);
         return true;
     }
 
@@ -262,6 +283,9 @@ internal sealed class CssSelector
         private readonly List<AttributeTest> _attributes = [];
         private readonly List<Pseudo> _pseudos = [];
 
+        /// <summary>Gets the pseudo-element that ends the compound (<c>before</c> or <c>after</c>), or null.</summary>
+        public string? PseudoElement { get; private set; }
+
         public static bool TryParse(List<CssComponent> components, ref int index, out Compound? compound, out string? unsupported)
         {
             compound = new Compound();
@@ -331,9 +355,20 @@ internal sealed class CssSelector
 
                 if (token.Kind == CssTokenKind.Colon)
                 {
-                    if (index + 1 < components.Count && components[index + 1].Token.Kind == CssTokenKind.Colon)
+                    // ::before and ::after, and the one-colon forms CSS 2.1 wrote them in (Selectors Level 3 §7.4).
+                    bool doubled = index + 1 < components.Count && components[index + 1].Token.Kind == CssTokenKind.Colon;
+                    int nameAt = doubled ? index + 2 : index + 1;
+                    if (nameAt < components.Count && components[nameAt] is { IsFunction: false, Block: '\0' } named && named.Token.Kind == CssTokenKind.Ident
+                        && named.Token.Value.ToLowerInvariant() is "before" or "after")
                     {
-                        unsupported = "pseudo-elements";
+                        compound.PseudoElement = named.Token.Value.ToLowerInvariant();
+                        index = nameAt + 1;
+                        break;
+                    }
+
+                    if (doubled)
+                    {
+                        unsupported = "pseudo-elements other than ::before and ::after";
                         return false;
                     }
 
@@ -445,7 +480,7 @@ internal sealed class CssSelector
                         {
                             List<CssComponent> inner = CssParser.Trim([.. arguments]);
                             int at = 0;
-                            if (!TryParse(inner, ref at, out Compound? negated, out unsupported) || at != inner.Count || !negated!.IsSimple)
+                            if (!TryParse(inner, ref at, out Compound? negated, out unsupported) || at != inner.Count || !negated!.IsSimple || negated.PseudoElement is not null)
                             {
                                 unsupported ??= ":not() of more than a simple selector";
                                 return false;
@@ -495,7 +530,7 @@ internal sealed class CssSelector
             };
             if (pseudo is null)
             {
-                unsupported = name is "before" or "after" or "first-line" or "first-letter" ? "pseudo-elements" : ":" + name;
+                unsupported = name is "first-line" or "first-letter" ? "pseudo-elements other than ::before and ::after" : ":" + name;
                 return false;
             }
 

@@ -13,6 +13,8 @@
     <PackageReference Include="xunit.v3" />
     <!-- An independent decoder for the barcode round trips (issue #734); test-only, never referenced by src/. -->
     <PackageReference Include="ZXing.Net" />
+    <!-- The decorated-block rendering snapshot (issue #978) is compared by decoded pixels. -->
+    <PackageReference Include="StbImageSharp" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +22,7 @@
     <Compile Include="../Broadside.Tests/Writing/VeraPdf.cs" Link="Shared/VeraPdf.cs" />
     <Compile Include="../Broadside.Tests/Writing/CosGraph.cs" Link="Shared/CosGraph.cs" />
     <Compile Include="../Broadside.Tests/Writing/CosSnapshot.cs" Link="Shared/CosSnapshot.cs" />
+    <Compile Include="../Broadside.Rendering.Tests/PngSnapshots.cs" Link="Shared/PngSnapshots.cs" />
     <!-- The document builder guide's samples (issue #397), snapshotted and validated as they are shipped. -->
     <Compile Include="../../samples/Broadside.BuilderSamples/Samples.cs" Link="BuilderSamples/Samples.cs" />
     <Compile Include="../../samples/Broadside.BuilderSamples/SampleData.cs" Link="BuilderSamples/SampleData.cs" />

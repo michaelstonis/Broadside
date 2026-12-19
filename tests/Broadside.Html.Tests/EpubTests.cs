@@ -79,6 +79,31 @@ public sealed class EpubTests
     }
 
     [Fact]
+    public void A_content_document_with_named_pages_lays_out_one_section_per_page_type_and_keeps_its_anchors()
+    {
+        EpubBuilder epub = EpubSamples.Epub3(
+            extraManifest: """<item id="ch3" href="text/chapter3.xhtml" media-type="application/xhtml+xml"/>""",
+            extraSpine: """<itemref idref="ch3"/>""")
+            .Add("OEBPS/text/chapter3.xhtml", EpubSamples.Xhtml("Chapter Three", """
+                <h1>Chapter Three</h1>
+                <p>Before the wide page.</p>
+                <aside id="wide"><p>On the wide page.</p></aside>
+                <p>After the wide page.</p>
+                """, "<style>@page wide { size: 600pt 300pt } aside { page: wide }</style>"));
+
+        using PdfDocument document = Convert(epub);
+
+        Assert.Equal(5, document.Pages.Count);
+        Assert.Equal(2, document.GetNamedDestination("OEBPS/text/chapter3.xhtml")?.PageIndex);
+        Assert.Equal(3, document.GetNamedDestination("OEBPS/text/chapter3.xhtml#wide")?.PageIndex);
+        Assert.Equal(600, document.Pages[3].MediaBox.Width, 3);
+        Assert.Contains("On the wide page.", document.Pages[3].ExtractText().PlainText, StringComparison.Ordinal);
+        Assert.Contains("After the wide page.", document.Pages[4].ExtractText().PlainText, StringComparison.Ordinal);
+        Assert.NotNull(document.GetNamedDestination("OEBPS/text/chapter2.xhtml#later"));
+        Assert.DoesNotContain(document.Diagnostics, d => d.Kind == LayoutDiagnostics.AnchorNotFound);
+    }
+
+    [Fact]
     public void Style_sheets_and_images_resolve_inside_the_container()
     {
         using PdfDocument document = Convert(EpubSamples.Epub3());

@@ -104,6 +104,36 @@ public sealed class CssTests
     }
 
     [Fact]
+    public void Page_selector_lists_split_into_rules_with_names_pseudo_classes_and_specificity()
+    {
+        (CssStyleSheet sheet, List<string> unsupported) = ParseSheet("@page Wide, :left:first { margin: 1in } @page a b { margin: 0 } @page :nth(1) { margin: 0 }");
+
+        Assert.Equal(2, sheet.PageRules.Count);
+        Assert.Equal(("Wide", 0x10000), (sheet.PageRules[0].Name, sheet.PageRules[0].Specificity));
+        Assert.Equal(["left", "first"], sheet.PageRules[1].PseudoClasses);
+        Assert.Equal(0x101, sheet.PageRules[1].Specificity);
+        Assert.Null(sheet.PageRules[1].PseudoClass);
+        Assert.Equal(sheet.PageRules[0].Order, sheet.PageRules[1].Order);
+        Assert.Contains("@page :nth", unsupported);
+    }
+
+    [Fact]
+    public void Orphans_widows_and_page_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=d><p id=p>x</p></div><p id=q>y</p>",
+            "#d { orphans: 3; widows: 4; page: Cover } #q { orphans: 0; widows: 2.5; page: auto }");
+
+        ComputedStyle parent = StyleOf(resolver, ById(document, "d"));
+        Assert.Equal((3, 4, "Cover"), (parent.Orphans, parent.Widows, parent.Page));
+        ComputedStyle child = StyleOf(resolver, ById(document, "p"));
+        Assert.Equal((3, 4, (string?)null), (child.Orphans, child.Widows, child.Page));
+        ComputedStyle initial = StyleOf(resolver, ById(document, "q"));
+        Assert.Equal((2, 2, (string?)null), (initial.Orphans, initial.Widows, initial.Page));
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
     public void Imports_load_through_the_context_and_stop_at_the_nesting_limit()
     {
         int loads = 0;
@@ -123,6 +153,8 @@ public sealed class CssTests
     [InlineData("#main > ul li:first-child", 1, 1, 2)]
     [InlineData("a[href^='https']:not(.x)", 0, 2, 1)]
     [InlineData("*", 0, 0, 0)]
+    [InlineData("p.note::before", 0, 1, 2)]
+    [InlineData("li:after", 0, 0, 2)]
     public void Specificity_counts_ids_classes_and_types(string selector, int a, int b, int c)
     {
         (CssStyleSheet sheet, _) = ParseSheet(selector + " { }");
@@ -131,7 +163,8 @@ public sealed class CssTests
     }
 
     [Theory]
-    [InlineData("p::before { }", "pseudo-elements")]
+    [InlineData("p::first-letter { }", "pseudo-elements other than ::before and ::after")]
+    [InlineData("p::before span { }", null)]
     [InlineData("p:hover:has(a) { }", ":has()")]
     [InlineData("p:nth-child(2 of .x) { }", null)]
     [InlineData("svg|rect { }", "namespace prefixes")]
@@ -270,6 +303,89 @@ public sealed class CssTests
         Assert.Equal(["Arial", "sans-serif"], a.FontFamilies);
         Assert.True(a.Underline);
         Assert.Equal("square", a.ListStyleType);
+    }
+
+    [Fact]
+    public void Size_limits_box_sizing_radii_and_vertical_align_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=a>x</div><div id=b>y</div><sup id=c>2</sup><span id=d>z</span>",
+            "#a { min-width: 50%; max-width: 3in; min-height: 20pt; max-height: 50%; box-sizing: border-box; border-radius: 4pt 8pt }"
+            + " #b { max-width: none; min-height: auto; border-radius: 2pt; border-top-right-radius: 6pt; vertical-align: -3pt }"
+            + " #d { vertical-align: 50%; max-width: -1pt }");
+
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal(50, a.MinWidth.Percent);
+        Assert.Equal(216, a.MaxWidth.Points, 6);
+        Assert.Equal(100, a.MinWidth.Resolve(200));
+        Assert.Equal(20, a.MinHeight);
+        Assert.True(double.IsNaN(a.MaxHeight), "a percentage height of an auto-height containing block is none");
+        Assert.True(a.BorderBox);
+        Assert.Equal([4.0, 8, 4, 8], a.BorderRadius);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.False(b.MaxWidth.IsSet);
+        Assert.True(double.IsNaN(b.MinHeight));
+        Assert.Equal([2.0, 6, 2, 2], b.BorderRadius);
+        Assert.Equal(CssVerticalAlign.Length, b.VerticalAlign);
+        Assert.Equal(-3, b.VerticalAlignLength);
+        Assert.Equal(CssVerticalAlign.Super, StyleOf(resolver, ById(document, "c")).VerticalAlign);
+        ComputedStyle d = StyleOf(resolver, ById(document, "d"));
+        Assert.Equal(50, d.VerticalAlignPercent);
+        Assert.False(d.MaxWidth.IsSet, "a negative max-width is invalid and ignored");
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
+    public void Counters_quotes_pseudo_elements_and_decoration_colors_compute()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<div id=a>x</div><div id=b><span id=c>y</span></div><p id=d>z</p>",
+            "#a { counter-reset: x y 5 x; counter-increment: z -2; quotes: '<' '>' } #a::before { content: 'A'; color: red }"
+            + " #a::after { content: none } #b { counter-reset: none; quotes: 'odd'; color: blue; text-decoration: underline }"
+            + " #c { color: green } #d { counter-increment: none 2 }");
+
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal([("x", 0), ("y", 5), ("x", 0)], a.CounterReset);
+        Assert.Equal([("z", -2)], a.CounterIncrement);
+        Assert.Equal(["<", ">"], a.Quotes!);
+        Assert.NotNull(a.Before);
+        Assert.Equal(1, a.Before.Color.Red);
+        Assert.Equal(["<", ">"], a.Before.Quotes!);
+        Assert.Null(a.Before.CounterReset);
+        Assert.Null(a.After);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.Null(b.CounterReset);
+        Assert.Null(b.Quotes);
+        ComputedStyle c = StyleOf(resolver, ById(document, "c"));
+        Assert.True(c.Underline);
+        Assert.Equal(1, c.UnderlineColor!.Value.Blue);
+        Assert.Equal(0, c.UnderlineColor!.Value.Green);
+        Assert.Null(StyleOf(resolver, ById(document, "d")).CounterIncrement);
+        Assert.Empty(unsupported);
+    }
+
+    [Fact]
+    public void Background_images_repeats_and_border_collapse_compute_and_the_shorthand_resets_them()
+    {
+        (HtmlDocument document, StyleResolver resolver, List<string> unsupported) = Setup(
+            "<table id=t><tr><td id=c>x</td></tr></table><div id=a>a</div><div id=b>b</div><div id=d>d</div>",
+            "#t { border-collapse: collapse } #a { background: url(a.png) red no-repeat } #b { background-image: url('b.png');"
+            + " background-repeat: repeat-y; background: blue } #d { background-image: none; background-repeat: round; border-collapse: x }");
+
+        Assert.True(StyleOf(resolver, ById(document, "t")).BorderCollapse);
+        Assert.True(StyleOf(resolver, ById(document, "c")).BorderCollapse);
+        ComputedStyle a = StyleOf(resolver, ById(document, "a"));
+        Assert.Equal("a.png", a.BackgroundImage);
+        Assert.Equal("no-repeat", a.BackgroundRepeat);
+        Assert.Equal(1, a.Background.Red);
+        ComputedStyle b = StyleOf(resolver, ById(document, "b"));
+        Assert.Null(b.BackgroundImage);
+        Assert.Equal("repeat", b.BackgroundRepeat);
+        ComputedStyle d = StyleOf(resolver, ById(document, "d"));
+        Assert.Null(d.BackgroundImage);
+        Assert.Equal("repeat", d.BackgroundRepeat);
+        Assert.False(d.BorderCollapse);
+        Assert.Empty(unsupported);
     }
 
     [Fact]

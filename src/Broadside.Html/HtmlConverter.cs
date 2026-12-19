@@ -36,8 +36,7 @@ public static class HtmlConverter
         {
             conversion.Describe(builder);
             configure?.Invoke(builder);
-            PageSetup page = builder.Theme.Page;
-            _ = builder.Section(section => conversion.BuildSection(section, page));
+            conversion.BuildSections(builder, builder.Theme.Page);
         });
         conversion.Report.Flush(document);
         return document;
@@ -59,8 +58,7 @@ public static class HtmlConverter
         var conversion = new HtmlConversion(html, options ?? HtmlOptions.Default);
         document.AppendPages(builder =>
         {
-            PageSetup page = builder.Theme.Page;
-            _ = builder.Section(section => conversion.BuildSection(section, page));
+            conversion.BuildSections(builder, builder.Theme.Page);
         });
         conversion.Report.Flush(document);
     }

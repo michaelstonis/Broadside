@@ -90,7 +90,9 @@ internal sealed class EpubConversion : IDisposable
             PageSetup page = builder.Theme.Page;
             foreach (ContentDocument content in _documents)
             {
-                _ = builder.Section(section => content.Conversion.BuildSection(section, page));
+                // Each content document starts a new section, one per run of its body on one page type; its first run carries
+                // the document's start anchor and :first page boxes.
+                content.Conversion.BuildSections(builder, page);
             }
         });
 

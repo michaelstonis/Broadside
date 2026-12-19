@@ -169,7 +169,25 @@ public sealed partial class Table
         return new CellResult(region.PageCount, region.Top - region.CursorY, region.OverflowedFirstPage);
     }
 
-    private CellPadding PaddingOf(TableCell cell) => cell.Padding ?? Style.Padding;
+    /// <summary>
+    /// The space between the cell's box and its content: its padding and, for <see cref="TableCell.Borders"/>, the part of each side that
+    /// lies inside the cell (half of it when collapsed, all of it when separated; CSS 2.1 §17.6.1 and §17.6.2).
+    /// </summary>
+    private CellPadding PaddingOf(TableCell cell)
+    {
+        CellPadding padding = cell.Padding ?? Style.Padding;
+        if (cell.Borders is not { } borders)
+        {
+            return padding;
+        }
+
+        double share = Style.CollapseBorders ? 0.5 : 1;
+        return new CellPadding(
+            padding.Top + (borders.Top.Width * share),
+            padding.Right + (borders.Right.Width * share),
+            padding.Bottom + (borders.Bottom.Width * share),
+            padding.Left + (borders.Left.Width * share));
+    }
 
     private void LayOutBody(FlowContext context, Grid grid, PageState state)
     {
@@ -433,7 +451,17 @@ public sealed partial class Table
         {
             TableCell cell = box.Placement.Cell;
             TableRow row = _rows[box.Placement.Row];
-            if (borders)
+            if (borders && cell.Borders is { } sides)
+            {
+                if (sides.IsVisible)
+                {
+                    canvas ??= Begin();
+                    canvas.SaveState();
+                    BoxDecoration.PaintSides(canvas, sides, box.X, box.Top, box.Width, box.Height, Style.CollapseBorders);
+                    canvas.RestoreState();
+                }
+            }
+            else if (borders)
             {
                 TableBorder border = cell.Border ?? Style.Border;
                 if (border.Width <= 0)

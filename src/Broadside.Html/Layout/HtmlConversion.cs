@@ -151,15 +151,28 @@ internal sealed class HtmlConversion
         }
     }
 
-    /// <summary>Lays the document out as one section: its page from <c>@page</c>, its page-margin boxes, then the body.</summary>
-    public void BuildSection(SectionBuilder section, PageSetup themePage)
+    /// <summary>
+    /// Lays the document out as one section per run of the body's content on one page type (CSS Paged Media Module Level 3 §8.1): each
+    /// with its page and page-margin boxes from <c>@page</c>, starting a new page where the page type changes.
+    /// </summary>
+    public void BuildSections(DocumentBuilder builder, PageSetup themePage)
     {
-        var page = new PagedMedia(_sheets, _options.DefaultPage ?? themePage, Report);
-        _ = section.Size(page.Page.Width, page.Page.Height)
-            .Margins(page.Page.Margins.Top, page.Page.Margins.Right, page.Page.Margins.Bottom, page.Page.Margins.Left);
-        HtmlFlowBuilder flow = CreateFlow(page.Page.ContentWidth);
-        page.ApplyMarginBoxes(section, flow);
-        _ = section.Content(c => flow.Build(c));
+        var paged = new PagedMedia(_sheets, _options.DefaultPage ?? themePage, Report);
+        HtmlFlowBuilder flow = CreateFlow(paged.Page.ContentWidth);
+        flow.Prepare();
+        IReadOnlyList<HtmlFlowBuilder.PageRun> runs = flow.PageRuns();
+        for (int index = 0; index < runs.Count; index++)
+        {
+            HtmlFlowBuilder.PageRun run = runs[index];
+            PageSetup page = paged.PageFor(run.Name);
+            bool documentStart = index == 0;
+            _ = builder.Section(section =>
+            {
+                _ = section.Size(page.Width, page.Height).Margins(page.Margins.Top, page.Margins.Right, page.Margins.Bottom, page.Margins.Left);
+                paged.ApplyMarginBoxes(section, flow, run.Name, documentStart);
+                _ = section.Content(c => flow.BuildRun(c, run, page.ContentWidth, documentStart));
+            });
+        }
     }
 
     /// <summary>Lays the body out into <paramref name="container"/>, a fragment of a larger document: no page setup, no metadata.</summary>
