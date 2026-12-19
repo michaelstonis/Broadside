@@ -16,7 +16,8 @@
     { "name": "Well-Tagged PDF", "pattern": "Well-Tagged PDF|WTPDF 1\\.0" },
     { "name": "PDF Declarations", "pattern": "PDF Declarations §" },
     { "name": "Adobe PostScript or font format reference", "pattern": "PostScript Language Reference|Adobe Type 1 Font Format" },
-    { "name": "W3C or WHATWG web specification", "pattern": "HTML Standard §|EPUB 3\\.3 §|EPUB Accessibility 1\\.1 §|CSS 2\\.1 §|CSS [A-Z][A-Za-z ]+ (?:Module )?Level \\d|Selectors Level \\d" }
+    { "name": "W3C or WHATWG web specification", "pattern": "HTML Standard §|EPUB 3\\.3 §|EPUB Accessibility 1\\.1 §|CSS 2\\.1 §|CSS [A-Z][A-Za-z ]+ (?:Module )?Level \\d|Selectors Level \\d" },
+    { "name": "W3C WOFF File Format", "pattern": "WOFF File Format [12]\\.0" }
   ],
 
   // For each conformance map, how a citation names its document. A row's implementing types must cite the row's clause (or a
@@ -42,6 +43,8 @@
     { "map": "pdf20-an003.md", "name": "PDF 2.0 Application Note 003", "document": "(?:PDF 2\\.0 )?Application Note 003" },
     { "map": "css-2.1.md", "name": "CSS 2.1", "document": "CSS 2\\.1" },
     { "map": "epub-3.3.md", "name": "EPUB 3.3", "document": "EPUB 3\\.3" },
+    { "map": "woff-1.0.md", "name": "WOFF File Format 1.0", "document": "WOFF File Format 1\\.0" },
+    { "map": "woff2.md", "name": "WOFF File Format 2.0", "document": "WOFF File Format 2\\.0" },
     { "map": "wtpdf-1.0.md", "name": "Well-Tagged PDF 1.0", "document": "Well-Tagged PDF(?: \\(WTPDF\\))? 1\\.0|WTPDF 1\\.0" }
   ],
 
