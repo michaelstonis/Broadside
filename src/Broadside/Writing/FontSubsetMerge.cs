@@ -32,7 +32,9 @@ namespace Broadside.Writing;
 /// shown CID must have ToUnicode text. With an Identity CMap, a CID a font does not show but whose text the font view still reads
 /// through a fallback (a blank glyph the program's own cmap maps) keeps that text in the merged ToUnicode CMap when no font of the set
 /// shows it. A content stream that shows a CID or code its own font does not show (a damaged font) may get
-/// another font's glyph after a merge: content streams are not scanned.
+/// another font's glyph after a merge: content streams are not scanned. So may an invalid code (§9.7.6.3, a code in no codespace
+/// range, such as the odd last byte of a string shown in an Identity-H font), which shows CID 0: text extraction reads its value
+/// in the ToUnicode CMap under another code length, so the merged CMap's entry for the CID of that value gives it text.
 /// </para>
 /// <para>
 /// Simple TrueType and Type 1 fonts (§9.6.2, §9.6.3) merge by one-byte code (<see cref="SimpleMember"/>): each code's glyph, width

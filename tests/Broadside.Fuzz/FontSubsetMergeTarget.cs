@@ -82,9 +82,33 @@ internal static class FontSubsetMergeTarget
     {
         Fonts.PdfTrueTypeFont font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
         Fonts.PdfType1Font font => font.Program is not null && font.GetGlyphId((byte)glyph.CharacterCode) is > 0 and int id && !Blank(font, id, (byte)glyph.CharacterCode),
-        Fonts.PdfType0Font { DescendantFont: { Program: not null } descendant } type0 => descendant.GetGlyphId((int)glyph.CharacterCode) is > 0 and int id && !Blank(type0, descendant, (int)glyph.CharacterCode, id),
+        Fonts.PdfType0Font { DescendantFont: { Program: not null } descendant } type0 => Cid(type0, glyph) is int cid && descendant.GetGlyphId(cid) is > 0 and int id && !Blank(type0, descendant, cid, id),
         _ => true,
     };
+
+    /// <summary>
+    /// The CID a Type 0 font's CMap selects for the glyph's code, or <see langword="null"/> for a code in no codespace range of the
+    /// CMap (§9.7.6.3: an invalid code, such as the odd last byte of a string shown in an Identity-H font, shows the glyph of CID 0,
+    /// which no font shows). The code's value is not its CID: text extraction still reads an invalid code's value in the ToUnicode
+    /// CMap, under another code length, so a merged ToUnicode CMap that lists that value for a CID another font shows gives it that
+    /// font's text (issue #1014; listed in docs/known-limitations.md).
+    /// </summary>
+    private static int? Cid(Fonts.PdfType0Font font, Text.TextGlyph glyph)
+    {
+        if (glyph.CodeLength is < 1 or > 4)
+        {
+            return null;
+        }
+
+        Span<byte> bytes = stackalloc byte[glyph.CodeLength];
+        for (int index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] = (byte)(glyph.CharacterCode >> (8 * (bytes.Length - 1 - index)));
+        }
+
+        Fonts.CharacterCode code = font.Encoding.ReadCode(bytes);
+        return code.IsValid && code.Length == glyph.CodeLength ? font.Encoding.GetCid(code) : null;
+    }
 
     /// <summary>Whether a simple font's code draws nothing, advances nothing and has no ToUnicode entry.</summary>
     private static bool Blank(Fonts.PdfSimpleFont font, int glyph, byte code)
