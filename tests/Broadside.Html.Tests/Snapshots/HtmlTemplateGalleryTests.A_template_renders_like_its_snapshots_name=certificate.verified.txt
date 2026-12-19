@@ -1,0 +1,12 @@
+﻿Title: Certificate of completion
+Language: en-US
+Structure: Document(Div(P,H1,P,P,P(Strong),Table(TBody(TR(TD(P),TD(P))))))
+Diagnostics:
+
+Page 1 (792 x 612 pt)
+WINGTIP TOYS ACADEMY
+Certificate of Completion
+This certifies that
+Aiko Tanaka
+has completed the 40-hour course Safe Toy Design and Testing on 12 December 2026.
+Course instructor Director of training

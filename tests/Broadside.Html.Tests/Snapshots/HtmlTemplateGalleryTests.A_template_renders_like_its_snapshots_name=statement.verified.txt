@@ -1,0 +1,76 @@
+﻿Title: Account statement, November 2026
+Language: en-US
+Structure: Document(H1,P,Table(TBody(TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P),TD(P)),TR(TD(P(Strong)),TD(P(Strong))))),Table(THead(TR(TH(P),TH(P),TH(P),TH(P),TH(P))),TBody(TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD,TD(P),TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)),TR(TD(P),TD(P),TD(P),TD,TD(P)))),P)
+Diagnostics:
+
+Page 1 (612 x 792 pt)
+Account statement
+Jordan Rivers · Checking account ending 0193
+Opening balance $2,500.00
+Deposits $14,800.00
+Withdrawals $5,019.09
+Closing balance $12,280.91
+Date Description Withdrawals Deposits Balance
+Nov 01 Card purchase - Grocery Mart 84.12 2,415.88
+Nov 01 Direct deposit - Payroll 1,850.00 4,265.88
+Nov 02 Utility payment - City Power 112.40 4,153.48
+Nov 02 Card purchase - Fuel Stop 46.75 4,106.73
+Nov 03 Transfer to savings 300.00 3,806.73
+Nov 03 ATM withdrawal 60.00 3,746.73
+Nov 04 Card purchase - Bookstore 23.99 3,722.74
+Nov 04 Online payment - Phone 55.00 3,667.74
+Nov 05 Card purchase - Grocery Mart 84.12 3,583.62
+Nov 05 Direct deposit - Payroll 1,850.00 5,433.62
+Nov 06 Utility payment - City Power 112.40 5,321.22
+Nov 06 Card purchase - Fuel Stop 46.75 5,274.47
+Nov 07 Transfer to savings 300.00 4,974.47
+Nov 07 ATM withdrawal 60.00 4,914.47
+Nov 08 Card purchase - Bookstore 23.99 4,890.48
+Nov 08 Online payment - Phone 55.00 4,835.48
+Nov 09 Card purchase - Grocery Mart 84.12 4,751.36
+Nov 09 Direct deposit - Payroll 1,850.00 6,601.36
+Nov 10 Utility payment - City Power 112.40 6,488.96
+Nov 10 Card purchase - Fuel Stop 46.75 6,442.21
+Nov 11 Transfer to savings 300.00 6,142.21
+Nov 11 ATM withdrawal 60.00 6,082.21
+Nov 12 Card purchase - Bookstore 23.99 6,058.22
+Nov 12 Online payment - Phone 55.00 6,003.22
+Nov 13 Card purchase - Grocery Mart 84.12 5,919.10
+Nov 13 Direct deposit - Payroll 1,850.00 7,769.10
+Nov 14 Utility payment - City Power 112.40 7,656.70
+Nov 14 Card purchase - Fuel Stop 46.75 7,609.95
+Nov 15 Transfer to savings 300.00 7,309.95
+
+Page 2 (612 x 792 pt)
+Nov 15 ATM withdrawal 60.00 7,249.95
+Nov 16 Card purchase - Bookstore 23.99 7,225.96
+Nov 16 Online payment - Phone 55.00 7,170.96
+Nov 17 Card purchase - Grocery Mart 84.12 7,086.84
+Nov 17 Direct deposit - Payroll 1,850.00 8,936.84
+Nov 18 Utility payment - City Power 112.40 8,824.44
+Nov 18 Card purchase - Fuel Stop 46.75 8,777.69
+Nov 19 Transfer to savings 300.00 8,477.69
+Nov 19 ATM withdrawal 60.00 8,417.69
+Nov 20 Card purchase - Bookstore 23.99 8,393.70
+Nov 20 Online payment - Phone 55.00 8,338.70
+Nov 21 Card purchase - Grocery Mart 84.12 8,254.58
+Nov 21 Direct deposit - Payroll 1,850.00 10,104.58
+Nov 22 Utility payment - City Power 112.40 9,992.18
+Nov 22 Card purchase - Fuel Stop 46.75 9,945.43
+Nov 23 Transfer to savings 300.00 9,645.43
+Nov 23 ATM withdrawal 60.00 9,585.43
+Nov 24 Card purchase - Bookstore 23.99 9,561.44
+Nov 24 Online payment - Phone 55.00 9,506.44
+Nov 25 Card purchase - Grocery Mart 84.12 9,422.32
+Nov 25 Direct deposit - Payroll 1,850.00 11,272.32
+Nov 26 Utility payment - City Power 112.40 11,159.92
+Nov 26 Card purchase - Fuel Stop 46.75 11,113.17
+Nov 27 Transfer to savings 300.00 10,813.17
+Nov 27 ATM withdrawal 60.00 10,753.17
+Nov 28 Card purchase - Bookstore 23.99 10,729.18
+Nov 28 Online payment - Phone 55.00 10,674.18
+Nov 29 Card purchase - Grocery Mart 84.12 10,590.06
+Nov 29 Direct deposit - Payroll 1,850.00 12,440.06
+Nov 30 Utility payment - City Power 112.40 12,327.66
+Nov 30 Card purchase - Fuel Stop 46.75 12,280.91
+This statement is a sample document. Report discrepancies within 60 days of the statement date.

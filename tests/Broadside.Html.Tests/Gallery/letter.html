@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Letter of recommendation</title>
+  <style>
+    @page { size: letter; margin: 1in 1.1in; }
+    @page :first { @top-right { content: "Fabrikam Research Institute"; font-family: Times, serif; font-size: 9pt; color: #444; } }
+    body { font-family: "Times New Roman", Times, serif; font-size: 11.5pt; line-height: 1.45; }
+    .sender { text-align: right; margin-bottom: 18pt; }
+    .date { margin-bottom: 18pt; }
+    .recipient { margin-bottom: 18pt; }
+    p { text-align: justify; text-indent: 0; margin: 0 0 9pt; orphans: 2; widows: 2; }
+    p.body + p.body { text-indent: 18pt; }
+    .closing { margin-top: 18pt; }
+    .signature { margin-top: 36pt; }
+    .enclosure { margin-top: 24pt; font-size: 9.5pt; font-style: italic; }
+  </style>
+</head>
+<body>
+  <address class="sender">Dr. Elena Marsh<br>Fabrikam Research Institute<br>77 Observatory Road<br>Cambridge, MA 02139</address>
+  <p class="date">December 18, 2026</p>
+  <address class="recipient">Admissions Committee<br>Graduate School of Engineering<br>Adventure Works University<br>Portland, OR 97201</address>
+  <p>Dear members of the committee,</p>
+  <p class="body">I am writing to recommend Mr. Samuel Okafor for admission to your doctoral program in materials science. I supervised Samuel for two years as a research assistant in our thin-film laboratory, where he quickly became one of the most dependable members of the group.</p>
+  <p class="body">Samuel designed and built a deposition-rate monitor that cut our calibration time from a full day to under an hour. He documented the instrument thoroughly, trained three junior colleagues to use it, and presented the work at our regional symposium, where it was received with considerable interest. His curiosity is matched by care: every claim in his reports is backed by a measurement, and every measurement by a note on its uncertainty.</p>
+  <p class="body">Beyond the laboratory, Samuel is generous with his time. He organized a weekly reading group on characterization techniques that is still running after his departure, and he mentored two undergraduate students through their first independent projects.</p>
+  <p class="body">I recommend him without reservation. I am confident that he will make significant contributions to your program, and I would be glad to answer any questions you may have.</p>
+  <p class="closing">Sincerely,</p>
+  <p class="signature">Elena Marsh, Ph.D.<br>Principal Investigator, Thin-Film Laboratory</p>
+  <p class="enclosure">Enclosure: list of publications</p>
+</body>
+</html>
