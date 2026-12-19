@@ -2,6 +2,7 @@
 Broadside.Html.HtmlContainerExtensions
 Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
 Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Html(string! html, Broadside.Html.HtmlOptions? options = null) -> void
+static Broadside.Html.HtmlContainerExtensions.Html(this Broadside.Layout.Flow.ContainerBuilder container, string! html, Broadside.Html.HtmlOptions? options = null) -> void
 Broadside.Html.HtmlConverter
 Broadside.Html.HtmlOptions
 Broadside.Html.HtmlOptions.BaseUri.get -> System.Uri?
@@ -26,6 +27,14 @@ Broadside.Html.HtmlOptions.WithLimits(int maxInputLength, int maxNestingDepth, i
 Broadside.Html.HtmlOptions.WithResourceResolver(System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>? resolver) -> Broadside.Html.HtmlOptions!
 Broadside.Html.HtmlOptions.WithTagging(bool tagged) -> Broadside.Html.HtmlOptions!
 Broadside.Html.HtmlOptions.WithUserStyleSheet(string? css) -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.<Clone>$() -> Broadside.Html.HtmlOptions!
+Broadside.Html.HtmlOptions.Equals(Broadside.Html.HtmlOptions? other) -> bool
+Broadside.Html.HtmlOptions.HtmlOptions() -> void
+override Broadside.Html.HtmlOptions.Equals(object? obj) -> bool
+override Broadside.Html.HtmlOptions.GetHashCode() -> int
+override Broadside.Html.HtmlOptions.ToString() -> string!
+static Broadside.Html.HtmlOptions.operator !=(Broadside.Html.HtmlOptions? left, Broadside.Html.HtmlOptions? right) -> bool
+static Broadside.Html.HtmlOptions.operator ==(Broadside.Html.HtmlOptions? left, Broadside.Html.HtmlOptions? right) -> bool
 const Broadside.Html.HtmlOptions.DefaultMaxElements = 100000 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxInputLength = 16777216 -> int
 const Broadside.Html.HtmlOptions.DefaultMaxNestingDepth = 256 -> int

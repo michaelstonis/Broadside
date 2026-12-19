@@ -15,17 +15,36 @@ Broadside.AI.DocumentAnswer.Excerpts.get -> System.Collections.Generic.IReadOnly
 Broadside.AI.DocumentAnswer.Excerpts.init -> void
 Broadside.AI.DocumentAnswer.Text.get -> string!
 Broadside.AI.DocumentAnswer.Text.init -> void
+Broadside.AI.DocumentAnswer.<Clone>$() -> Broadside.AI.DocumentAnswer!
+Broadside.AI.DocumentAnswer.Deconstruct(out string! Text, out System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>! Citations, out System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutChunk!>! Excerpts) -> void
+Broadside.AI.DocumentAnswer.Equals(Broadside.AI.DocumentAnswer? other) -> bool
+override Broadside.AI.DocumentAnswer.Equals(object? obj) -> bool
+override Broadside.AI.DocumentAnswer.GetHashCode() -> int
+override Broadside.AI.DocumentAnswer.ToString() -> string!
+static Broadside.AI.DocumentAnswer.operator !=(Broadside.AI.DocumentAnswer? left, Broadside.AI.DocumentAnswer? right) -> bool
+static Broadside.AI.DocumentAnswer.operator ==(Broadside.AI.DocumentAnswer? left, Broadside.AI.DocumentAnswer? right) -> bool
 Broadside.AI.EmbeddedChunk
 Broadside.AI.EmbeddedChunk.Chunk.get -> Broadside.Layout.LayoutChunk!
 Broadside.AI.EmbeddedChunk.Chunk.init -> void
 Broadside.AI.EmbeddedChunk.EmbeddedChunk(Broadside.Layout.LayoutChunk! Chunk, Microsoft.Extensions.AI.Embedding<float>! Embedding) -> void
 Broadside.AI.EmbeddedChunk.Embedding.get -> Microsoft.Extensions.AI.Embedding<float>!
 Broadside.AI.EmbeddedChunk.Embedding.init -> void
+Broadside.AI.EmbeddedChunk.<Clone>$() -> Broadside.AI.EmbeddedChunk!
+Broadside.AI.EmbeddedChunk.Deconstruct(out Broadside.Layout.LayoutChunk! Chunk, out Microsoft.Extensions.AI.Embedding<float>! Embedding) -> void
+Broadside.AI.EmbeddedChunk.Equals(Broadside.AI.EmbeddedChunk? other) -> bool
+override Broadside.AI.EmbeddedChunk.Equals(object? obj) -> bool
+override Broadside.AI.EmbeddedChunk.GetHashCode() -> int
+override Broadside.AI.EmbeddedChunk.ToString() -> string!
+static Broadside.AI.EmbeddedChunk.operator !=(Broadside.AI.EmbeddedChunk? left, Broadside.AI.EmbeddedChunk? right) -> bool
+static Broadside.AI.EmbeddedChunk.operator ==(Broadside.AI.EmbeddedChunk? left, Broadside.AI.EmbeddedChunk? right) -> bool
 Broadside.AI.PdfDocumentAIExtensions
 Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!)
 Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).AskAsync(Microsoft.Extensions.AI.IChatClient! client, string! question, Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>? embeddings = null, Broadside.AI.AskOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.AI.DocumentAnswer!>!
 Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).EmbedChunksAsync(Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>! generator, Broadside.Layout.ChunkOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Broadside.AI.EmbeddedChunk!>!>!
 Broadside.AI.PdfDocumentAIExtensions.extension(Broadside.PdfDocument!).SummarizeAsync(Microsoft.Extensions.AI.IChatClient! client, Broadside.AI.SummaryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+static Broadside.AI.PdfDocumentAIExtensions.AskAsync(this Broadside.PdfDocument! document, Microsoft.Extensions.AI.IChatClient! client, string! question, Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>? embeddings = null, Broadside.AI.AskOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Broadside.AI.DocumentAnswer!>!
+static Broadside.AI.PdfDocumentAIExtensions.EmbedChunksAsync(this Broadside.PdfDocument! document, Microsoft.Extensions.AI.IEmbeddingGenerator<string!, Microsoft.Extensions.AI.Embedding<float>!>! generator, Broadside.Layout.ChunkOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Broadside.AI.EmbeddedChunk!>!>!
+static Broadside.AI.PdfDocumentAIExtensions.SummarizeAsync(this Broadside.PdfDocument! document, Microsoft.Extensions.AI.IChatClient! client, Broadside.AI.SummaryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 Broadside.AI.SummaryOptions
 Broadside.AI.SummaryOptions.BatchCharacters.get -> int
 Broadside.AI.SummaryOptions.ChatOptions.get -> Microsoft.Extensions.AI.ChatOptions?

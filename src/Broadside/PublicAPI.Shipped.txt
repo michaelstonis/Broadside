@@ -277,6 +277,13 @@ Broadside.Annotations.PdfRectangleDifferences.Right.get -> double
 Broadside.Annotations.PdfRectangleDifferences.Right.init -> void
 Broadside.Annotations.PdfRectangleDifferences.Top.get -> double
 Broadside.Annotations.PdfRectangleDifferences.Top.init -> void
+Broadside.Annotations.PdfRectangleDifferences.Deconstruct(out double Left, out double Top, out double Right, out double Bottom) -> void
+Broadside.Annotations.PdfRectangleDifferences.Equals(Broadside.Annotations.PdfRectangleDifferences other) -> bool
+override Broadside.Annotations.PdfRectangleDifferences.GetHashCode() -> int
+static Broadside.Annotations.PdfRectangleDifferences.operator !=(Broadside.Annotations.PdfRectangleDifferences left, Broadside.Annotations.PdfRectangleDifferences right) -> bool
+static Broadside.Annotations.PdfRectangleDifferences.operator ==(Broadside.Annotations.PdfRectangleDifferences left, Broadside.Annotations.PdfRectangleDifferences right) -> bool
+~override Broadside.Annotations.PdfRectangleDifferences.Equals(object obj) -> bool
+~override Broadside.Annotations.PdfRectangleDifferences.ToString() -> string
 Broadside.Annotations.PdfRedactAnnotation
 Broadside.Annotations.PdfRedactAnnotation.DefaultAppearance.get -> string?
 Broadside.Annotations.PdfRedactAnnotation.InteriorColor.get -> Broadside.Annotations.PdfDeviceColor?
@@ -692,6 +699,13 @@ Broadside.Fonts.CharacterCode.Length.get -> int
 Broadside.Fonts.CharacterCode.Length.init -> void
 Broadside.Fonts.CharacterCode.Value.get -> uint
 Broadside.Fonts.CharacterCode.Value.init -> void
+Broadside.Fonts.CharacterCode.Deconstruct(out uint Value, out int Length, out bool IsValid) -> void
+Broadside.Fonts.CharacterCode.Equals(Broadside.Fonts.CharacterCode other) -> bool
+override Broadside.Fonts.CharacterCode.GetHashCode() -> int
+static Broadside.Fonts.CharacterCode.operator !=(Broadside.Fonts.CharacterCode left, Broadside.Fonts.CharacterCode right) -> bool
+static Broadside.Fonts.CharacterCode.operator ==(Broadside.Fonts.CharacterCode left, Broadside.Fonts.CharacterCode right) -> bool
+~override Broadside.Fonts.CharacterCode.Equals(object obj) -> bool
+~override Broadside.Fonts.CharacterCode.ToString() -> string
 Broadside.Fonts.CidGlyph
 Broadside.Fonts.CidGlyph.AppliesWordSpacing.get -> bool
 Broadside.Fonts.CidGlyph.Cid.get -> int
@@ -706,6 +720,13 @@ Broadside.Fonts.CidGlyph.VerticalMetrics.get -> Broadside.Fonts.CidVerticalMetri
 Broadside.Fonts.CidGlyph.VerticalMetrics.init -> void
 Broadside.Fonts.CidGlyph.Width.get -> double
 Broadside.Fonts.CidGlyph.Width.init -> void
+Broadside.Fonts.CidGlyph.Deconstruct(out Broadside.Fonts.CharacterCode Code, out int Cid, out int GlyphId, out double Width, out Broadside.Fonts.CidVerticalMetrics VerticalMetrics) -> void
+Broadside.Fonts.CidGlyph.Equals(Broadside.Fonts.CidGlyph other) -> bool
+override Broadside.Fonts.CidGlyph.GetHashCode() -> int
+static Broadside.Fonts.CidGlyph.operator !=(Broadside.Fonts.CidGlyph left, Broadside.Fonts.CidGlyph right) -> bool
+static Broadside.Fonts.CidGlyph.operator ==(Broadside.Fonts.CidGlyph left, Broadside.Fonts.CidGlyph right) -> bool
+~override Broadside.Fonts.CidGlyph.Equals(object obj) -> bool
+~override Broadside.Fonts.CidGlyph.ToString() -> string
 Broadside.Fonts.CidSystemInfo
 Broadside.Fonts.CidSystemInfo.CidSystemInfo(string! Registry, string! Ordering, int Supplement) -> void
 Broadside.Fonts.CidSystemInfo.IsCompatibleWith(Broadside.Fonts.CidSystemInfo! other) -> bool
@@ -715,6 +736,14 @@ Broadside.Fonts.CidSystemInfo.Registry.get -> string!
 Broadside.Fonts.CidSystemInfo.Registry.init -> void
 Broadside.Fonts.CidSystemInfo.Supplement.get -> int
 Broadside.Fonts.CidSystemInfo.Supplement.init -> void
+Broadside.Fonts.CidSystemInfo.<Clone>$() -> Broadside.Fonts.CidSystemInfo!
+Broadside.Fonts.CidSystemInfo.Deconstruct(out string! Registry, out string! Ordering, out int Supplement) -> void
+Broadside.Fonts.CidSystemInfo.Equals(Broadside.Fonts.CidSystemInfo? other) -> bool
+override Broadside.Fonts.CidSystemInfo.Equals(object? obj) -> bool
+override Broadside.Fonts.CidSystemInfo.GetHashCode() -> int
+override Broadside.Fonts.CidSystemInfo.ToString() -> string!
+static Broadside.Fonts.CidSystemInfo.operator !=(Broadside.Fonts.CidSystemInfo? left, Broadside.Fonts.CidSystemInfo? right) -> bool
+static Broadside.Fonts.CidSystemInfo.operator ==(Broadside.Fonts.CidSystemInfo? left, Broadside.Fonts.CidSystemInfo? right) -> bool
 Broadside.Fonts.CidVerticalMetrics
 Broadside.Fonts.CidVerticalMetrics.CidVerticalMetrics() -> void
 Broadside.Fonts.CidVerticalMetrics.CidVerticalMetrics(double VerticalAdvance, double PositionX, double PositionY) -> void
@@ -724,6 +753,13 @@ Broadside.Fonts.CidVerticalMetrics.PositionY.get -> double
 Broadside.Fonts.CidVerticalMetrics.PositionY.init -> void
 Broadside.Fonts.CidVerticalMetrics.VerticalAdvance.get -> double
 Broadside.Fonts.CidVerticalMetrics.VerticalAdvance.init -> void
+Broadside.Fonts.CidVerticalMetrics.Deconstruct(out double VerticalAdvance, out double PositionX, out double PositionY) -> void
+Broadside.Fonts.CidVerticalMetrics.Equals(Broadside.Fonts.CidVerticalMetrics other) -> bool
+override Broadside.Fonts.CidVerticalMetrics.GetHashCode() -> int
+static Broadside.Fonts.CidVerticalMetrics.operator !=(Broadside.Fonts.CidVerticalMetrics left, Broadside.Fonts.CidVerticalMetrics right) -> bool
+static Broadside.Fonts.CidVerticalMetrics.operator ==(Broadside.Fonts.CidVerticalMetrics left, Broadside.Fonts.CidVerticalMetrics right) -> bool
+~override Broadside.Fonts.CidVerticalMetrics.Equals(object obj) -> bool
+~override Broadside.Fonts.CidVerticalMetrics.ToString() -> string
 Broadside.Fonts.CMap
 Broadside.Fonts.CMap.GetCid(Broadside.Fonts.CharacterCode code) -> int
 Broadside.Fonts.CMap.IsIdentity.get -> bool
@@ -945,6 +981,13 @@ Broadside.Fonts.GlyphMetrics.GlyphMetrics() -> void
 Broadside.Fonts.GlyphMetrics.GlyphMetrics(double AdvanceWidth, double LeftSideBearing) -> void
 Broadside.Fonts.GlyphMetrics.LeftSideBearing.get -> double
 Broadside.Fonts.GlyphMetrics.LeftSideBearing.init -> void
+Broadside.Fonts.GlyphMetrics.Deconstruct(out double AdvanceWidth, out double LeftSideBearing) -> void
+Broadside.Fonts.GlyphMetrics.Equals(Broadside.Fonts.GlyphMetrics other) -> bool
+override Broadside.Fonts.GlyphMetrics.GetHashCode() -> int
+static Broadside.Fonts.GlyphMetrics.operator !=(Broadside.Fonts.GlyphMetrics left, Broadside.Fonts.GlyphMetrics right) -> bool
+static Broadside.Fonts.GlyphMetrics.operator ==(Broadside.Fonts.GlyphMetrics left, Broadside.Fonts.GlyphMetrics right) -> bool
+~override Broadside.Fonts.GlyphMetrics.Equals(object obj) -> bool
+~override Broadside.Fonts.GlyphMetrics.ToString() -> string
 Broadside.Fonts.GlyphOutline
 Broadside.Fonts.GlyphOutline.Clear() -> void
 Broadside.Fonts.GlyphOutline.Close() -> void
@@ -1060,6 +1103,13 @@ Broadside.Graphics.ComponentRange.Maximum.get -> double
 Broadside.Graphics.ComponentRange.Maximum.init -> void
 Broadside.Graphics.ComponentRange.Minimum.get -> double
 Broadside.Graphics.ComponentRange.Minimum.init -> void
+Broadside.Graphics.ComponentRange.Deconstruct(out double Minimum, out double Maximum) -> void
+Broadside.Graphics.ComponentRange.Equals(Broadside.Graphics.ComponentRange other) -> bool
+override Broadside.Graphics.ComponentRange.GetHashCode() -> int
+static Broadside.Graphics.ComponentRange.operator !=(Broadside.Graphics.ComponentRange left, Broadside.Graphics.ComponentRange right) -> bool
+static Broadside.Graphics.ComponentRange.operator ==(Broadside.Graphics.ComponentRange left, Broadside.Graphics.ComponentRange right) -> bool
+~override Broadside.Graphics.ComponentRange.Equals(object obj) -> bool
+~override Broadside.Graphics.ComponentRange.ToString() -> string
 Broadside.Graphics.DeviceColorModel
 Broadside.Graphics.DeviceColorModel.Cmyk = 2 -> Broadside.Graphics.DeviceColorModel
 Broadside.Graphics.DeviceColorModel.Gray = 1 -> Broadside.Graphics.DeviceColorModel
@@ -1882,6 +1932,12 @@ Broadside.Text.TextExtractionOptions.WithExpansions(bool apply = true) -> Broads
 Broadside.Text.TextExtractionOptions.WithReadingOrder(Broadside.Text.TextReadingOrder order) -> Broadside.Text.TextExtractionOptions!
 Broadside.Text.TextGlyph.Language.get -> string?
 Broadside.Text.TextGlyph.StructureElement.get -> Broadside.Structure.PdfStructureElement?
+Broadside.Text.TextGlyph.Equals(Broadside.Text.TextGlyph other) -> bool
+override Broadside.Text.TextGlyph.GetHashCode() -> int
+static Broadside.Text.TextGlyph.operator !=(Broadside.Text.TextGlyph left, Broadside.Text.TextGlyph right) -> bool
+static Broadside.Text.TextGlyph.operator ==(Broadside.Text.TextGlyph left, Broadside.Text.TextGlyph right) -> bool
+~override Broadside.Text.TextGlyph.Equals(object obj) -> bool
+~override Broadside.Text.TextGlyph.ToString() -> string
 Broadside.Text.TextGlyphFlags.AlternateDescription = 16 -> Broadside.Text.TextGlyphFlags
 Broadside.Text.TextGlyphFlags.Expansion = 32 -> Broadside.Text.TextGlyphFlags
 Broadside.Text.TextReadingOrder
@@ -1897,6 +1953,12 @@ Broadside.Text.TextLine.Quad.get -> Broadside.Graphics.Quad
 Broadside.Text.TextLine.TextLine() -> void
 Broadside.Text.TextLine.WordCount.get -> int
 Broadside.Text.TextLine.WordStart.get -> int
+Broadside.Text.TextLine.Equals(Broadside.Text.TextLine other) -> bool
+override Broadside.Text.TextLine.GetHashCode() -> int
+static Broadside.Text.TextLine.operator !=(Broadside.Text.TextLine left, Broadside.Text.TextLine right) -> bool
+static Broadside.Text.TextLine.operator ==(Broadside.Text.TextLine left, Broadside.Text.TextLine right) -> bool
+~override Broadside.Text.TextLine.Equals(object obj) -> bool
+~override Broadside.Text.TextLine.ToString() -> string
 Broadside.Text.TextPage
 Broadside.Text.TextPage.GetGlyphText(in Broadside.Text.TextGlyph glyph) -> System.ReadOnlySpan<char>
 Broadside.Text.TextPage.GetLineText(in Broadside.Text.TextLine line) -> System.ReadOnlySpan<char>
@@ -1913,6 +1975,12 @@ Broadside.Text.TextWord.Quad.get -> Broadside.Graphics.Quad
 Broadside.Text.TextWord.TextLength.get -> int
 Broadside.Text.TextWord.TextStart.get -> int
 Broadside.Text.TextWord.TextWord() -> void
+Broadside.Text.TextWord.Equals(Broadside.Text.TextWord other) -> bool
+override Broadside.Text.TextWord.GetHashCode() -> int
+static Broadside.Text.TextWord.operator !=(Broadside.Text.TextWord left, Broadside.Text.TextWord right) -> bool
+static Broadside.Text.TextWord.operator ==(Broadside.Text.TextWord left, Broadside.Text.TextWord right) -> bool
+~override Broadside.Text.TextWord.Equals(object obj) -> bool
+~override Broadside.Text.TextWord.ToString() -> string
 const Broadside.Content.ContentOptions.DefaultMaxNestingDepth = 50 -> int
 const Broadside.Content.ContentOptions.DefaultMaxOperands = 65536 -> int
 const Broadside.Content.ContentOptions.DefaultMaxSaveDepth = 4096 -> int
@@ -2282,6 +2350,12 @@ override Broadside.Graphics.Matrix.Equals(object? obj) -> bool
 override Broadside.Graphics.Matrix.GetHashCode() -> int
 override Broadside.Graphics.Matrix.ToString() -> string!
 override Broadside.Graphics.PathPoint.ToString() -> string!
+Broadside.Graphics.PathPoint.Deconstruct(out double X, out double Y) -> void
+Broadside.Graphics.PathPoint.Equals(Broadside.Graphics.PathPoint other) -> bool
+override Broadside.Graphics.PathPoint.GetHashCode() -> int
+static Broadside.Graphics.PathPoint.operator !=(Broadside.Graphics.PathPoint left, Broadside.Graphics.PathPoint right) -> bool
+static Broadside.Graphics.PathPoint.operator ==(Broadside.Graphics.PathPoint left, Broadside.Graphics.PathPoint right) -> bool
+~override Broadside.Graphics.PathPoint.Equals(object obj) -> bool
 override Broadside.Graphics.PdfCalGrayColorSpace.ComponentCount.get -> int
 override Broadside.Graphics.PdfCalGrayColorSpace.Family.get -> Broadside.Graphics.PdfColorSpaceFamily
 override Broadside.Graphics.PdfCalRgbColorSpace.ComponentCount.get -> int
@@ -2364,6 +2438,13 @@ static Broadside.Fonts.CMap.IdentityV.get -> Broadside.Fonts.CMap!
 static Broadside.Fonts.CMap.Parse(System.ReadOnlySpan<byte> data, Broadside.Fonts.CMapContext? context = null) -> Broadside.Fonts.CMap!
 static Broadside.Graphics.CieXyz.D50.get -> Broadside.Graphics.CieXyz
 static Broadside.Graphics.CieXyz.D65.get -> Broadside.Graphics.CieXyz
+Broadside.Graphics.CieXyz.Deconstruct(out double X, out double Y, out double Z) -> void
+Broadside.Graphics.CieXyz.Equals(Broadside.Graphics.CieXyz other) -> bool
+override Broadside.Graphics.CieXyz.GetHashCode() -> int
+static Broadside.Graphics.CieXyz.operator !=(Broadside.Graphics.CieXyz left, Broadside.Graphics.CieXyz right) -> bool
+static Broadside.Graphics.CieXyz.operator ==(Broadside.Graphics.CieXyz left, Broadside.Graphics.CieXyz right) -> bool
+~override Broadside.Graphics.CieXyz.Equals(object obj) -> bool
+~override Broadside.Graphics.CieXyz.ToString() -> string
 static Broadside.Graphics.ColorConversion.FromState(in Broadside.Graphics.GraphicsState state, Broadside.Graphics.DeviceColorModel target) -> Broadside.Graphics.ColorConversion
 static Broadside.Graphics.IccProfileHeader.Parse(System.ReadOnlySpan<byte> profile) -> Broadside.Graphics.IccProfileHeader?
 static Broadside.Graphics.ManagedColorManagement.Classic.get -> Broadside.Graphics.ManagedColorManagement!
@@ -2395,6 +2476,12 @@ static Broadside.Graphics.PdfDeviceCmykColorSpace.Instance.get -> Broadside.Grap
 static Broadside.Graphics.PdfDeviceGrayColorSpace.Instance.get -> Broadside.Graphics.PdfDeviceGrayColorSpace!
 static Broadside.Graphics.PdfDeviceRgbColorSpace.Instance.get -> Broadside.Graphics.PdfDeviceRgbColorSpace!
 static Broadside.Graphics.Quad.FromRectangle(Broadside.Graphics.Matrix matrix, double left, double bottom, double right, double top) -> Broadside.Graphics.Quad
+Broadside.Graphics.Quad.Deconstruct(out Broadside.Graphics.PathPoint BottomLeft, out Broadside.Graphics.PathPoint BottomRight, out Broadside.Graphics.PathPoint TopRight, out Broadside.Graphics.PathPoint TopLeft) -> void
+Broadside.Graphics.Quad.Equals(Broadside.Graphics.Quad other) -> bool
+override Broadside.Graphics.Quad.GetHashCode() -> int
+static Broadside.Graphics.Quad.operator !=(Broadside.Graphics.Quad left, Broadside.Graphics.Quad right) -> bool
+static Broadside.Graphics.Quad.operator ==(Broadside.Graphics.Quad left, Broadside.Graphics.Quad right) -> bool
+~override Broadside.Graphics.Quad.Equals(object obj) -> bool
 static Broadside.Images.ImageDecodeMap.Create(System.ReadOnlySpan<double> decode, int components, int bitsPerComponent) -> Broadside.Images.ImageDecodeMap!
 static Broadside.Images.ImageRows.ColorKey(System.ReadOnlySpan<ushort> raw, int components, System.ReadOnlySpan<double> ranges, System.Span<byte> coverage) -> void
 static Broadside.Images.ImageRows.MaskIndex(int index, int size, int maskSize) -> int
@@ -3664,6 +3751,12 @@ Broadside.Fonts.Type3GlyphMetrics.Kind.get -> Broadside.Fonts.Type3GlyphKind
 Broadside.Fonts.Type3GlyphMetrics.Type3GlyphMetrics() -> void
 Broadside.Fonts.Type3GlyphMetrics.WidthX.get -> double
 Broadside.Fonts.Type3GlyphMetrics.WidthY.get -> double
+Broadside.Fonts.Type3GlyphMetrics.Equals(Broadside.Fonts.Type3GlyphMetrics other) -> bool
+override Broadside.Fonts.Type3GlyphMetrics.GetHashCode() -> int
+static Broadside.Fonts.Type3GlyphMetrics.operator !=(Broadside.Fonts.Type3GlyphMetrics left, Broadside.Fonts.Type3GlyphMetrics right) -> bool
+static Broadside.Fonts.Type3GlyphMetrics.operator ==(Broadside.Fonts.Type3GlyphMetrics left, Broadside.Fonts.Type3GlyphMetrics right) -> bool
+~override Broadside.Fonts.Type3GlyphMetrics.Equals(object obj) -> bool
+~override Broadside.Fonts.Type3GlyphMetrics.ToString() -> string
 Broadside.PdfObjectNumbering
 Broadside.PdfObjectNumbering.Automatic = 0 -> Broadside.PdfObjectNumbering
 Broadside.PdfObjectNumbering.Compact = 1 -> Broadside.PdfObjectNumbering
@@ -3821,6 +3914,13 @@ Broadside.Content.ContentOperatorRange.Length.get -> int
 Broadside.Content.ContentOperatorRange.Length.init -> void
 Broadside.Content.ContentOperatorRange.Offset.get -> int
 Broadside.Content.ContentOperatorRange.Offset.init -> void
+Broadside.Content.ContentOperatorRange.Deconstruct(out Broadside.Content.ContentOperatorCode Code, out int Offset, out int Length) -> void
+Broadside.Content.ContentOperatorRange.Equals(Broadside.Content.ContentOperatorRange other) -> bool
+override Broadside.Content.ContentOperatorRange.GetHashCode() -> int
+static Broadside.Content.ContentOperatorRange.operator !=(Broadside.Content.ContentOperatorRange left, Broadside.Content.ContentOperatorRange right) -> bool
+static Broadside.Content.ContentOperatorRange.operator ==(Broadside.Content.ContentOperatorRange left, Broadside.Content.ContentOperatorRange right) -> bool
+~override Broadside.Content.ContentOperatorRange.Equals(object obj) -> bool
+~override Broadside.Content.ContentOperatorRange.ToString() -> string
 Broadside.Graphics.PdfFormXObject.RewriteContent(Broadside.Content.ContentEditor! editor) -> bool
 Broadside.Graphics.PdfFormXObject.RewriteContent(Broadside.Content.ContentEditor! editor, Broadside.Content.ContentOptions! options) -> bool
 Broadside.PdfPage.RewriteContent(Broadside.Content.ContentEditor! editor) -> bool
@@ -3880,6 +3980,12 @@ Broadside.Rendering.DisplayGlyph.DisplayGlyph() -> void
 Broadside.Rendering.DisplayGlyph.GlyphId.get -> int
 Broadside.Rendering.DisplayGlyph.HorizontalScale.get -> double
 Broadside.Rendering.DisplayGlyph.TextMatrix.get -> Broadside.Graphics.Matrix
+Broadside.Rendering.DisplayGlyph.Equals(Broadside.Rendering.DisplayGlyph other) -> bool
+override Broadside.Rendering.DisplayGlyph.GetHashCode() -> int
+static Broadside.Rendering.DisplayGlyph.operator !=(Broadside.Rendering.DisplayGlyph left, Broadside.Rendering.DisplayGlyph right) -> bool
+static Broadside.Rendering.DisplayGlyph.operator ==(Broadside.Rendering.DisplayGlyph left, Broadside.Rendering.DisplayGlyph right) -> bool
+~override Broadside.Rendering.DisplayGlyph.Equals(object obj) -> bool
+~override Broadside.Rendering.DisplayGlyph.ToString() -> string
 Broadside.Rendering.GlyphRun
 Broadside.Rendering.GlyphRun.FillColor.get -> Broadside.Rendering.DisplayColor
 Broadside.Rendering.GlyphRun.Fills.get -> bool
@@ -3909,6 +4015,12 @@ Broadside.PdfPage.OutputIntents.get -> System.Collections.Generic.IReadOnlyList<
 Broadside.Graphics.GraphicsState.OutputIntent.get -> Broadside.PdfOutputIntent?
 Broadside.Graphics.ColorConversion.OutputIntent.get -> Broadside.PdfOutputIntent?
 Broadside.Graphics.ColorConversion.OutputIntent.init -> void
+Broadside.Graphics.ColorConversion.Equals(Broadside.Graphics.ColorConversion other) -> bool
+override Broadside.Graphics.ColorConversion.GetHashCode() -> int
+static Broadside.Graphics.ColorConversion.operator !=(Broadside.Graphics.ColorConversion left, Broadside.Graphics.ColorConversion right) -> bool
+static Broadside.Graphics.ColorConversion.operator ==(Broadside.Graphics.ColorConversion left, Broadside.Graphics.ColorConversion right) -> bool
+~override Broadside.Graphics.ColorConversion.Equals(object obj) -> bool
+~override Broadside.Graphics.ColorConversion.ToString() -> string
 Broadside.PdfObjectCopier
 Broadside.PdfObjectCopier.Copy(Broadside.Objects.CosObject! value) -> Broadside.Objects.CosObject!
 Broadside.PdfObjectCopier.CopyPage(Broadside.PdfPage! page) -> Broadside.Objects.CosReference!
@@ -4090,6 +4202,12 @@ Broadside.Rendering.HitTestGlyph.Quad.get -> Broadside.Graphics.Quad
 Broadside.Rendering.HitTestGlyph.RenderingMode.get -> Broadside.Graphics.TextRenderingMode
 Broadside.Rendering.HitTestGlyph.TextLength.get -> int
 Broadside.Rendering.HitTestGlyph.TextStart.get -> int
+Broadside.Rendering.HitTestGlyph.Equals(Broadside.Rendering.HitTestGlyph other) -> bool
+override Broadside.Rendering.HitTestGlyph.GetHashCode() -> int
+static Broadside.Rendering.HitTestGlyph.operator !=(Broadside.Rendering.HitTestGlyph left, Broadside.Rendering.HitTestGlyph right) -> bool
+static Broadside.Rendering.HitTestGlyph.operator ==(Broadside.Rendering.HitTestGlyph left, Broadside.Rendering.HitTestGlyph right) -> bool
+~override Broadside.Rendering.HitTestGlyph.Equals(object obj) -> bool
+~override Broadside.Rendering.HitTestGlyph.ToString() -> string
 Broadside.Rendering.HitTestIndex
 Broadside.Rendering.HitTestIndex.Find(Broadside.Graphics.PathPoint point, Broadside.Rendering.HitTestKinds kinds) -> Broadside.Rendering.HitTestMatches
 Broadside.Rendering.HitTestIndex.Find(Broadside.PdfRectangle area, Broadside.Rendering.HitTestKinds kinds) -> Broadside.Rendering.HitTestMatches
@@ -4107,6 +4225,13 @@ Broadside.Rendering.HitTestItem.Index.get -> int
 Broadside.Rendering.HitTestItem.Index.init -> void
 Broadside.Rendering.HitTestItem.Kind.get -> Broadside.Rendering.HitTestKinds
 Broadside.Rendering.HitTestItem.Kind.init -> void
+Broadside.Rendering.HitTestItem.Deconstruct(out Broadside.Rendering.HitTestKinds Kind, out int Index) -> void
+Broadside.Rendering.HitTestItem.Equals(Broadside.Rendering.HitTestItem other) -> bool
+override Broadside.Rendering.HitTestItem.GetHashCode() -> int
+static Broadside.Rendering.HitTestItem.operator !=(Broadside.Rendering.HitTestItem left, Broadside.Rendering.HitTestItem right) -> bool
+static Broadside.Rendering.HitTestItem.operator ==(Broadside.Rendering.HitTestItem left, Broadside.Rendering.HitTestItem right) -> bool
+~override Broadside.Rendering.HitTestItem.Equals(object obj) -> bool
+~override Broadside.Rendering.HitTestItem.ToString() -> string
 Broadside.Rendering.HitTestKinds
 Broadside.Rendering.HitTestKinds.All = Broadside.Rendering.HitTestKinds.Glyphs | Broadside.Rendering.HitTestKinds.Images | Broadside.Rendering.HitTestKinds.Paths | Broadside.Rendering.HitTestKinds.Links -> Broadside.Rendering.HitTestKinds
 Broadside.Rendering.HitTestKinds.Glyphs = 1 -> Broadside.Rendering.HitTestKinds
@@ -4132,6 +4257,13 @@ Broadside.Rendering.HitTestShape.HitTestShape() -> void
 Broadside.Rendering.HitTestShape.HitTestShape(Broadside.Graphics.Quad Quad, Broadside.PdfRectangle Bounds) -> void
 Broadside.Rendering.HitTestShape.Quad.get -> Broadside.Graphics.Quad
 Broadside.Rendering.HitTestShape.Quad.init -> void
+Broadside.Rendering.HitTestShape.Deconstruct(out Broadside.Graphics.Quad Quad, out Broadside.PdfRectangle Bounds) -> void
+Broadside.Rendering.HitTestShape.Equals(Broadside.Rendering.HitTestShape other) -> bool
+override Broadside.Rendering.HitTestShape.GetHashCode() -> int
+static Broadside.Rendering.HitTestShape.operator !=(Broadside.Rendering.HitTestShape left, Broadside.Rendering.HitTestShape right) -> bool
+static Broadside.Rendering.HitTestShape.operator ==(Broadside.Rendering.HitTestShape left, Broadside.Rendering.HitTestShape right) -> bool
+~override Broadside.Rendering.HitTestShape.Equals(object obj) -> bool
+~override Broadside.Rendering.HitTestShape.ToString() -> string
 Broadside.PdfCacheStatistics
 Broadside.PdfCacheStatistics.Budget.get -> long
 Broadside.PdfCacheStatistics.Budget.init -> void
@@ -4149,6 +4281,13 @@ Broadside.PdfCacheStatistics.PdfCacheStatistics() -> void
 Broadside.PdfCacheStatistics.PdfCacheStatistics(long Budget, long Bytes, long PeakBytes, int Count, long Hits, long Misses, long Evictions) -> void
 Broadside.PdfCacheStatistics.PeakBytes.get -> long
 Broadside.PdfCacheStatistics.PeakBytes.init -> void
+Broadside.PdfCacheStatistics.Deconstruct(out long Budget, out long Bytes, out long PeakBytes, out int Count, out long Hits, out long Misses, out long Evictions) -> void
+Broadside.PdfCacheStatistics.Equals(Broadside.PdfCacheStatistics other) -> bool
+override Broadside.PdfCacheStatistics.GetHashCode() -> int
+static Broadside.PdfCacheStatistics.operator !=(Broadside.PdfCacheStatistics left, Broadside.PdfCacheStatistics right) -> bool
+static Broadside.PdfCacheStatistics.operator ==(Broadside.PdfCacheStatistics left, Broadside.PdfCacheStatistics right) -> bool
+~override Broadside.PdfCacheStatistics.Equals(object obj) -> bool
+~override Broadside.PdfCacheStatistics.ToString() -> string
 Broadside.PdfDocument.CacheStatistics.get -> Broadside.PdfDocumentCacheStatistics!
 Broadside.PdfDocumentCacheStatistics
 Broadside.PdfDocumentCacheStatistics.Content.get -> Broadside.PdfCacheStatistics
@@ -4160,6 +4299,14 @@ Broadside.PdfDocumentCacheStatistics.Glyphs.init -> void
 Broadside.PdfDocumentCacheStatistics.Images.get -> Broadside.PdfCacheStatistics
 Broadside.PdfDocumentCacheStatistics.Images.init -> void
 Broadside.PdfDocumentCacheStatistics.PdfDocumentCacheStatistics(Broadside.PdfCacheStatistics Content, Broadside.PdfCacheStatistics Images, Broadside.PdfCacheStatistics Glyphs, Broadside.PdfCacheStatistics DisplayLists) -> void
+Broadside.PdfDocumentCacheStatistics.<Clone>$() -> Broadside.PdfDocumentCacheStatistics!
+Broadside.PdfDocumentCacheStatistics.Deconstruct(out Broadside.PdfCacheStatistics Content, out Broadside.PdfCacheStatistics Images, out Broadside.PdfCacheStatistics Glyphs, out Broadside.PdfCacheStatistics DisplayLists) -> void
+Broadside.PdfDocumentCacheStatistics.Equals(Broadside.PdfDocumentCacheStatistics? other) -> bool
+override Broadside.PdfDocumentCacheStatistics.Equals(object? obj) -> bool
+override Broadside.PdfDocumentCacheStatistics.GetHashCode() -> int
+override Broadside.PdfDocumentCacheStatistics.ToString() -> string!
+static Broadside.PdfDocumentCacheStatistics.operator !=(Broadside.PdfDocumentCacheStatistics? left, Broadside.PdfDocumentCacheStatistics? right) -> bool
+static Broadside.PdfDocumentCacheStatistics.operator ==(Broadside.PdfDocumentCacheStatistics? left, Broadside.PdfDocumentCacheStatistics? right) -> bool
 Broadside.PdfOptions.ContentCacheBudget.get -> long
 Broadside.PdfOptions.ContentCacheBudget.set -> void
 Broadside.PdfOptions.DisplayListCacheBudget.get -> long
@@ -4218,6 +4365,12 @@ Broadside.Rendering.DisplayDeviceParameters.Halftone.get -> Broadside.Objects.Co
 Broadside.Rendering.DisplayDeviceParameters.HalftoneOrigin.get -> Broadside.Graphics.PathPoint?
 Broadside.Rendering.DisplayDeviceParameters.OverprintMode.get -> int
 Broadside.Rendering.DisplayDeviceParameters.StrokeOverprint.get -> bool
+Broadside.Rendering.DisplayDeviceParameters.Equals(Broadside.Rendering.DisplayDeviceParameters other) -> bool
+override Broadside.Rendering.DisplayDeviceParameters.GetHashCode() -> int
+static Broadside.Rendering.DisplayDeviceParameters.operator !=(Broadside.Rendering.DisplayDeviceParameters left, Broadside.Rendering.DisplayDeviceParameters right) -> bool
+static Broadside.Rendering.DisplayDeviceParameters.operator ==(Broadside.Rendering.DisplayDeviceParameters left, Broadside.Rendering.DisplayDeviceParameters right) -> bool
+~override Broadside.Rendering.DisplayDeviceParameters.Equals(object obj) -> bool
+~override Broadside.Rendering.DisplayDeviceParameters.ToString() -> string
 Broadside.PdfPage.CreateDisplayList(Broadside.Rendering.DisplayLayers layers) -> Broadside.Rendering.DisplayList!
 Broadside.PdfPage.CreateDisplayList(Broadside.Rendering.DisplayLayers layers, Broadside.Rendering.DisplayIntent intent, Broadside.Content.ContentOptions! options) -> Broadside.Rendering.DisplayList!
 Broadside.Rendering.DisplayAnnotation
@@ -4231,6 +4384,12 @@ Broadside.Rendering.DisplayAnnotation.NoZoom.get -> bool
 Broadside.Rendering.DisplayAnnotation.Opacity.get -> double
 Broadside.Rendering.DisplayAnnotation.Rectangle.get -> Broadside.PdfRectangle
 Broadside.Rendering.DisplayAnnotation.Reference.get -> Broadside.Objects.CosReference?
+Broadside.Rendering.DisplayAnnotation.Equals(Broadside.Rendering.DisplayAnnotation other) -> bool
+override Broadside.Rendering.DisplayAnnotation.GetHashCode() -> int
+static Broadside.Rendering.DisplayAnnotation.operator !=(Broadside.Rendering.DisplayAnnotation left, Broadside.Rendering.DisplayAnnotation right) -> bool
+static Broadside.Rendering.DisplayAnnotation.operator ==(Broadside.Rendering.DisplayAnnotation left, Broadside.Rendering.DisplayAnnotation right) -> bool
+~override Broadside.Rendering.DisplayAnnotation.Equals(object obj) -> bool
+~override Broadside.Rendering.DisplayAnnotation.ToString() -> string
 Broadside.Rendering.DisplayIntent
 Broadside.Rendering.DisplayIntent.Print = 1 -> Broadside.Rendering.DisplayIntent
 Broadside.Rendering.DisplayIntent.View = 0 -> Broadside.Rendering.DisplayIntent
@@ -4370,6 +4529,13 @@ Broadside.Images.PdfImageLayout.PdfImageLayout() -> void
 Broadside.Images.PdfImageLayout.PdfImageLayout(int Width, int Height, Broadside.Graphics.PdfColorSpace! ColorSpace, int BitsPerComponent = 8) -> void
 Broadside.Images.PdfImageLayout.Width.get -> int
 Broadside.Images.PdfImageLayout.Width.init -> void
+Broadside.Images.PdfImageLayout.Deconstruct(out int Width, out int Height, out Broadside.Graphics.PdfColorSpace! ColorSpace, out int BitsPerComponent) -> void
+Broadside.Images.PdfImageLayout.Equals(Broadside.Images.PdfImageLayout other) -> bool
+override Broadside.Images.PdfImageLayout.GetHashCode() -> int
+static Broadside.Images.PdfImageLayout.operator !=(Broadside.Images.PdfImageLayout left, Broadside.Images.PdfImageLayout right) -> bool
+static Broadside.Images.PdfImageLayout.operator ==(Broadside.Images.PdfImageLayout left, Broadside.Images.PdfImageLayout right) -> bool
+~override Broadside.Images.PdfImageLayout.Equals(object obj) -> bool
+~override Broadside.Images.PdfImageLayout.ToString() -> string
 Broadside.PdfDocument.CreateImage(System.ReadOnlySpan<byte> samples, Broadside.Images.PdfImageLayout layout, Broadside.Images.PdfImageCompression compression) -> Broadside.Images.PdfImage!
 Broadside.PdfDocument.CreateImage(System.ReadOnlySpan<byte> samples, System.ReadOnlySpan<byte> alpha, Broadside.Images.PdfImageLayout layout, Broadside.Images.PdfImageCompression compression) -> Broadside.Images.PdfImage!
 Broadside.PdfDocument.CreateImageFromJpeg(System.ReadOnlySpan<byte> jpeg) -> Broadside.Images.PdfImage!
@@ -4396,6 +4562,13 @@ Broadside.Fonts.ShapedGlyph.XOffset.get -> double
 Broadside.Fonts.ShapedGlyph.XOffset.init -> void
 Broadside.Fonts.ShapedGlyph.YOffset.get -> double
 Broadside.Fonts.ShapedGlyph.YOffset.init -> void
+Broadside.Fonts.ShapedGlyph.Deconstruct(out int Code, out int Cluster, out double Advance, out double XOffset, out double YOffset) -> void
+Broadside.Fonts.ShapedGlyph.Equals(Broadside.Fonts.ShapedGlyph other) -> bool
+override Broadside.Fonts.ShapedGlyph.GetHashCode() -> int
+static Broadside.Fonts.ShapedGlyph.operator !=(Broadside.Fonts.ShapedGlyph left, Broadside.Fonts.ShapedGlyph right) -> bool
+static Broadside.Fonts.ShapedGlyph.operator ==(Broadside.Fonts.ShapedGlyph left, Broadside.Fonts.ShapedGlyph right) -> bool
+~override Broadside.Fonts.ShapedGlyph.Equals(object obj) -> bool
+~override Broadside.Fonts.ShapedGlyph.ToString() -> string
 Broadside.Fonts.ShapedText
 Broadside.Fonts.ShapedText.Font.get -> Broadside.Fonts.PdfCanvasFont!
 Broadside.Fonts.ShapedText.Glyphs.get -> System.ReadOnlySpan<Broadside.Fonts.ShapedGlyph>
@@ -4470,6 +4643,12 @@ Broadside.Layout.LayoutExtent.LayoutExtent() -> void
 Broadside.Layout.LayoutExtent.Page.get -> Broadside.Layout.LayoutPage!
 Broadside.Layout.LayoutExtent.TextLength.get -> int
 Broadside.Layout.LayoutExtent.TextStart.get -> int
+Broadside.Layout.LayoutExtent.Equals(Broadside.Layout.LayoutExtent other) -> bool
+override Broadside.Layout.LayoutExtent.GetHashCode() -> int
+static Broadside.Layout.LayoutExtent.operator !=(Broadside.Layout.LayoutExtent left, Broadside.Layout.LayoutExtent right) -> bool
+static Broadside.Layout.LayoutExtent.operator ==(Broadside.Layout.LayoutExtent left, Broadside.Layout.LayoutExtent right) -> bool
+~override Broadside.Layout.LayoutExtent.Equals(object obj) -> bool
+~override Broadside.Layout.LayoutExtent.ToString() -> string
 Broadside.Layout.LayoutFigure
 Broadside.Layout.LayoutFigure.BoundingBox.get -> Broadside.PdfRectangle?
 Broadside.Layout.LayoutHeading
@@ -4637,6 +4816,13 @@ Broadside.Graphics.PdfGradientStop.Offset.get -> double
 Broadside.Graphics.PdfGradientStop.Offset.init -> void
 Broadside.Graphics.PdfGradientStop.Color.get -> Broadside.Graphics.PdfColor
 Broadside.Graphics.PdfGradientStop.Color.init -> void
+Broadside.Graphics.PdfGradientStop.Deconstruct(out double Offset, out Broadside.Graphics.PdfColor Color) -> void
+Broadside.Graphics.PdfGradientStop.Equals(Broadside.Graphics.PdfGradientStop other) -> bool
+override Broadside.Graphics.PdfGradientStop.GetHashCode() -> int
+static Broadside.Graphics.PdfGradientStop.operator !=(Broadside.Graphics.PdfGradientStop left, Broadside.Graphics.PdfGradientStop right) -> bool
+static Broadside.Graphics.PdfGradientStop.operator ==(Broadside.Graphics.PdfGradientStop left, Broadside.Graphics.PdfGradientStop right) -> bool
+~override Broadside.Graphics.PdfGradientStop.Equals(object obj) -> bool
+~override Broadside.Graphics.PdfGradientStop.ToString() -> string
 Broadside.Graphics.PdfLatticeMeshBuilder
 Broadside.Graphics.PdfLatticeMeshBuilder.PdfLatticeMeshBuilder(Broadside.Graphics.PdfColorSpace! colorSpace, int verticesPerRow) -> void
 Broadside.Graphics.PdfLatticeMeshBuilder.PdfLatticeMeshBuilder(Broadside.Graphics.PdfColorSpace! colorSpace, Broadside.Graphics.PdfFunction! function, int verticesPerRow) -> void
@@ -5000,6 +5186,12 @@ Broadside.Images.PlatformImageRequest.ChromaHorizontalSubsampling.get -> int
 Broadside.Images.PlatformImageRequest.ChromaHorizontalSubsampling.init -> void
 Broadside.Images.PlatformImageRequest.ChromaVerticalSubsampling.get -> int
 Broadside.Images.PlatformImageRequest.ChromaVerticalSubsampling.init -> void
+Broadside.Images.PlatformImageRequest.Equals(Broadside.Images.PlatformImageRequest other) -> bool
+override Broadside.Images.PlatformImageRequest.GetHashCode() -> int
+static Broadside.Images.PlatformImageRequest.operator !=(Broadside.Images.PlatformImageRequest left, Broadside.Images.PlatformImageRequest right) -> bool
+static Broadside.Images.PlatformImageRequest.operator ==(Broadside.Images.PlatformImageRequest left, Broadside.Images.PlatformImageRequest right) -> bool
+~override Broadside.Images.PlatformImageRequest.Equals(object obj) -> bool
+~override Broadside.Images.PlatformImageRequest.ToString() -> string
 Broadside.Rendering.DisplayImage.TryGetPlatformData(Broadside.Images.PlatformImageFeatures features, out Broadside.Images.PlatformImageRequest request, out System.ReadOnlyMemory<byte> data) -> bool
 Broadside.PdfDocument.UsesPlatformImageDecoder(string! name) -> bool
 Broadside.Images.YCbCrConversion
@@ -5745,6 +5937,13 @@ Broadside.Images.ImageGeometry.ImageGeometry() -> void
 Broadside.Images.ImageGeometry.ImageGeometry(int Width, int Height, int Components, int BitsPerComponent) -> void
 Broadside.Images.ImageGeometry.Width.get -> int
 Broadside.Images.ImageGeometry.Width.init -> void
+Broadside.Images.ImageGeometry.Deconstruct(out int Width, out int Height, out int Components, out int BitsPerComponent) -> void
+Broadside.Images.ImageGeometry.Equals(Broadside.Images.ImageGeometry other) -> bool
+override Broadside.Images.ImageGeometry.GetHashCode() -> int
+static Broadside.Images.ImageGeometry.operator !=(Broadside.Images.ImageGeometry left, Broadside.Images.ImageGeometry right) -> bool
+static Broadside.Images.ImageGeometry.operator ==(Broadside.Images.ImageGeometry left, Broadside.Images.ImageGeometry right) -> bool
+~override Broadside.Images.ImageGeometry.Equals(object obj) -> bool
+~override Broadside.Images.ImageGeometry.ToString() -> string
 Broadside.Images.AdobeColorTransform
 Broadside.Images.AdobeColorTransform.Unknown = 0 -> Broadside.Images.AdobeColorTransform
 Broadside.Images.AdobeColorTransform.YCbCr = 1 -> Broadside.Images.AdobeColorTransform
@@ -5761,6 +5960,13 @@ Broadside.Filters.ImageFilterContext.TryCreateImage(Broadside.Images.ImageGeomet
 Broadside.Filters.ImageHeader.Geometry.get -> Broadside.Images.ImageGeometry
 Broadside.Filters.ImageHeader.Geometry.init -> void
 Broadside.Filters.ImageHeader.ImageHeader(Broadside.Images.ImageGeometry Geometry) -> void
+Broadside.Filters.ImageHeader.Deconstruct(out Broadside.Images.ImageGeometry Geometry) -> void
+Broadside.Filters.ImageHeader.Equals(Broadside.Filters.ImageHeader other) -> bool
+override Broadside.Filters.ImageHeader.GetHashCode() -> int
+static Broadside.Filters.ImageHeader.operator !=(Broadside.Filters.ImageHeader left, Broadside.Filters.ImageHeader right) -> bool
+static Broadside.Filters.ImageHeader.operator ==(Broadside.Filters.ImageHeader left, Broadside.Filters.ImageHeader right) -> bool
+~override Broadside.Filters.ImageHeader.Equals(object obj) -> bool
+~override Broadside.Filters.ImageHeader.ToString() -> string
 Broadside.Images.DecodedImage.AdobeTransform.get -> Broadside.Images.AdobeColorTransform?
 Broadside.Images.DecodedImage.Geometry.get -> Broadside.Images.ImageGeometry
 Broadside.Images.DecodedImageBuilder.AdobeTransform.get -> Broadside.Images.AdobeColorTransform?
@@ -5823,6 +6029,12 @@ Broadside.Images.ExtractedImage.Image.get -> Broadside.Images.PdfImage!
 Broadside.Images.ExtractedImage.Name.get -> Broadside.Objects.CosName?
 Broadside.Images.ExtractedImage.Quad.get -> Broadside.Graphics.Quad
 Broadside.Images.ExtractedImage.RenderingIntent.get -> Broadside.Graphics.RenderingIntent
+Broadside.Images.ExtractedImage.Equals(Broadside.Images.ExtractedImage other) -> bool
+override Broadside.Images.ExtractedImage.GetHashCode() -> int
+static Broadside.Images.ExtractedImage.operator !=(Broadside.Images.ExtractedImage left, Broadside.Images.ExtractedImage right) -> bool
+static Broadside.Images.ExtractedImage.operator ==(Broadside.Images.ExtractedImage left, Broadside.Images.ExtractedImage right) -> bool
+~override Broadside.Images.ExtractedImage.Equals(object obj) -> bool
+~override Broadside.Images.ExtractedImage.ToString() -> string
 Broadside.Images.ExtractedImageFlags
 Broadside.Images.ExtractedImageFlags.Artifact = 8 -> Broadside.Images.ExtractedImageFlags
 Broadside.Images.ExtractedImageFlags.Hidden = 4 -> Broadside.Images.ExtractedImageFlags
@@ -6052,6 +6264,13 @@ Broadside.Text.TextMatch.TextMatch() -> void
 Broadside.Text.TextMatch.TextMatch(int PageIndex, string! Text, int TextStart, int GlyphStart, int GlyphCount, System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! Quads, Broadside.PdfRectangle Bounds) -> void
 Broadside.Text.TextMatch.TextStart.get -> int
 Broadside.Text.TextMatch.TextStart.init -> void
+Broadside.Text.TextMatch.Deconstruct(out int PageIndex, out string! Text, out int TextStart, out int GlyphStart, out int GlyphCount, out System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! Quads, out Broadside.PdfRectangle Bounds) -> void
+Broadside.Text.TextMatch.Equals(Broadside.Text.TextMatch other) -> bool
+override Broadside.Text.TextMatch.GetHashCode() -> int
+static Broadside.Text.TextMatch.operator !=(Broadside.Text.TextMatch left, Broadside.Text.TextMatch right) -> bool
+static Broadside.Text.TextMatch.operator ==(Broadside.Text.TextMatch left, Broadside.Text.TextMatch right) -> bool
+~override Broadside.Text.TextMatch.Equals(object obj) -> bool
+~override Broadside.Text.TextMatch.ToString() -> string
 Broadside.Text.TextPage.Find(Broadside.Text.TextQuery! query) -> System.Collections.Generic.IReadOnlyList<Broadside.Text.TextMatch>!
 Broadside.Text.TextQuery
 Broadside.Text.TextQuery.IsRegex.get -> bool
@@ -6471,6 +6690,7 @@ Broadside.PdfDocument.CreateImagesFromWebP(System.ReadOnlySpan<byte> webp) -> Sy
 Broadside.PdfImagePageExtensions
 Broadside.PdfImagePageExtensions.extension(Broadside.PdfDocument!)
 Broadside.PdfImagePageExtensions.extension(Broadside.PdfDocument!).AppendImagePages(System.ReadOnlySpan<byte> encoded) -> void
+static Broadside.PdfImagePageExtensions.AppendImagePages(this Broadside.PdfDocument! document, System.ReadOnlySpan<byte> encoded) -> void
 static Broadside.Diagnostics.ImageDiagnostics.ImageImportRepaired.get -> Broadside.Diagnostics.DiagnosticCode!
 Broadside.Diagnostics.DiagnosticArea.Svg = 33 -> Broadside.Diagnostics.DiagnosticArea
 Broadside.Diagnostics.SvgDiagnostics
@@ -6531,6 +6751,14 @@ Broadside.Text.TextChange.OldQuads.init -> void
 Broadside.Text.TextChange.OldText.get -> string!
 Broadside.Text.TextChange.OldText.init -> void
 Broadside.Text.TextChange.TextChange(Broadside.Text.TextChangeKind Kind, int OldPageIndex, string! OldText, System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! OldQuads, int NewPageIndex, string! NewText, System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! NewQuads) -> void
+Broadside.Text.TextChange.<Clone>$() -> Broadside.Text.TextChange!
+Broadside.Text.TextChange.Deconstruct(out Broadside.Text.TextChangeKind Kind, out int OldPageIndex, out string! OldText, out System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! OldQuads, out int NewPageIndex, out string! NewText, out System.Collections.Generic.IReadOnlyList<Broadside.Graphics.Quad>! NewQuads) -> void
+Broadside.Text.TextChange.Equals(Broadside.Text.TextChange? other) -> bool
+override Broadside.Text.TextChange.Equals(object? obj) -> bool
+override Broadside.Text.TextChange.GetHashCode() -> int
+override Broadside.Text.TextChange.ToString() -> string!
+static Broadside.Text.TextChange.operator !=(Broadside.Text.TextChange? left, Broadside.Text.TextChange? right) -> bool
+static Broadside.Text.TextChange.operator ==(Broadside.Text.TextChange? left, Broadside.Text.TextChange? right) -> bool
 Broadside.Text.TextChangeKind
 Broadside.Text.TextChangeKind.Changed = 2 -> Broadside.Text.TextChangeKind
 Broadside.Text.TextChangeKind.Deleted = 1 -> Broadside.Text.TextChangeKind
@@ -6651,6 +6879,13 @@ Broadside.PdfBatesRange.Last.get -> string!
 Broadside.PdfBatesRange.Last.init -> void
 Broadside.PdfBatesRange.LastNumber.get -> long
 Broadside.PdfBatesRange.LastNumber.init -> void
+Broadside.PdfBatesRange.Deconstruct(out long FirstNumber, out long LastNumber, out string! First, out string! Last) -> void
+Broadside.PdfBatesRange.Equals(Broadside.PdfBatesRange other) -> bool
+override Broadside.PdfBatesRange.GetHashCode() -> int
+static Broadside.PdfBatesRange.operator !=(Broadside.PdfBatesRange left, Broadside.PdfBatesRange right) -> bool
+static Broadside.PdfBatesRange.operator ==(Broadside.PdfBatesRange left, Broadside.PdfBatesRange right) -> bool
+~override Broadside.PdfBatesRange.Equals(object obj) -> bool
+~override Broadside.PdfBatesRange.ToString() -> string
 Broadside.PdfDocument.AddBatesNumbers(Broadside.PdfBatesNumbering! numbering, System.Range? pages = null) -> Broadside.PdfBatesRange
 Broadside.PdfARuleViolation.Reference.get -> Broadside.Objects.CosReference?
 Broadside.PdfARuleViolation.Reference.init -> void
@@ -6678,6 +6913,13 @@ Broadside.IPdfRuleViolation.Message.get -> string!
 Broadside.IPdfRuleViolation.Reference.get -> Broadside.Objects.CosReference?
 Broadside.IPdfRuleViolation.Rule.get -> string!
 Broadside.PdfARuleViolation.Clause.get -> string!
+Broadside.PdfARuleViolation.Deconstruct(out string! Rule, out string! Message) -> void
+Broadside.PdfARuleViolation.Equals(Broadside.PdfARuleViolation other) -> bool
+override Broadside.PdfARuleViolation.GetHashCode() -> int
+static Broadside.PdfARuleViolation.operator !=(Broadside.PdfARuleViolation left, Broadside.PdfARuleViolation right) -> bool
+static Broadside.PdfARuleViolation.operator ==(Broadside.PdfARuleViolation left, Broadside.PdfARuleViolation right) -> bool
+~override Broadside.PdfARuleViolation.Equals(object obj) -> bool
+~override Broadside.PdfARuleViolation.ToString() -> string
 Broadside.PdfConformanceValidation<TViolation>
 Broadside.PdfConformanceValidation<TViolation>.IsClaimed.get -> bool
 Broadside.PdfConformanceValidation<TViolation>.IsConformant.get -> bool
@@ -6686,6 +6928,13 @@ Broadside.PdfConformanceValidation<TViolation>.Violations.get -> System.Collecti
 Broadside.PdfAValidation.Conformance.get -> Broadside.PdfAConformance
 Broadside.PdfDocument.ValidatePdfA(Broadside.PdfAConformance? conformance = null) -> Broadside.PdfAValidation!
 Broadside.PdfUARuleViolation.Clause.get -> string!
+Broadside.PdfUARuleViolation.Deconstruct(out string! Rule, out string! Message) -> void
+Broadside.PdfUARuleViolation.Equals(Broadside.PdfUARuleViolation other) -> bool
+override Broadside.PdfUARuleViolation.GetHashCode() -> int
+static Broadside.PdfUARuleViolation.operator !=(Broadside.PdfUARuleViolation left, Broadside.PdfUARuleViolation right) -> bool
+static Broadside.PdfUARuleViolation.operator ==(Broadside.PdfUARuleViolation left, Broadside.PdfUARuleViolation right) -> bool
+~override Broadside.PdfUARuleViolation.Equals(object obj) -> bool
+~override Broadside.PdfUARuleViolation.ToString() -> string
 Broadside.Forms.PdfAcroForm.RemoveField(Broadside.Forms.PdfSignatureField! field) -> void
 Broadside.Forms.PdfSignatureField.ClearSignature() -> void
 Broadside.PdfDocument.RemoveSignatures() -> Broadside.Signatures.PdfSignatureRemoval!
@@ -6774,6 +7023,14 @@ Broadside.Text.OcrLine.Language.init -> void
 Broadside.Text.OcrLine.OcrLine(System.Collections.Generic.IReadOnlyList<Broadside.Text.OcrWord!>! Words, double BaselineAngle = 0, string? Language = null) -> void
 Broadside.Text.OcrLine.Words.get -> System.Collections.Generic.IReadOnlyList<Broadside.Text.OcrWord!>!
 Broadside.Text.OcrLine.Words.init -> void
+Broadside.Text.OcrLine.<Clone>$() -> Broadside.Text.OcrLine!
+Broadside.Text.OcrLine.Deconstruct(out System.Collections.Generic.IReadOnlyList<Broadside.Text.OcrWord!>! Words, out double BaselineAngle, out string? Language) -> void
+Broadside.Text.OcrLine.Equals(Broadside.Text.OcrLine? other) -> bool
+override Broadside.Text.OcrLine.Equals(object? obj) -> bool
+override Broadside.Text.OcrLine.GetHashCode() -> int
+override Broadside.Text.OcrLine.ToString() -> string!
+static Broadside.Text.OcrLine.operator !=(Broadside.Text.OcrLine? left, Broadside.Text.OcrLine? right) -> bool
+static Broadside.Text.OcrLine.operator ==(Broadside.Text.OcrLine? left, Broadside.Text.OcrLine? right) -> bool
 Broadside.Text.OcrPage
 Broadside.Text.OcrPage.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Broadside.Diagnostics.Diagnostic!>!
 Broadside.Text.OcrPage.Height.get -> double
@@ -6790,6 +7047,14 @@ Broadside.Text.OcrWord.Confidence.init -> void
 Broadside.Text.OcrWord.OcrWord(string! Text, Broadside.PdfRectangle Bounds, double Confidence = 1, double Angle = 0) -> void
 Broadside.Text.OcrWord.Text.get -> string!
 Broadside.Text.OcrWord.Text.init -> void
+Broadside.Text.OcrWord.<Clone>$() -> Broadside.Text.OcrWord!
+Broadside.Text.OcrWord.Deconstruct(out string! Text, out Broadside.PdfRectangle Bounds, out double Confidence, out double Angle) -> void
+Broadside.Text.OcrWord.Equals(Broadside.Text.OcrWord? other) -> bool
+override Broadside.Text.OcrWord.Equals(object? obj) -> bool
+override Broadside.Text.OcrWord.GetHashCode() -> int
+override Broadside.Text.OcrWord.ToString() -> string!
+static Broadside.Text.OcrWord.operator !=(Broadside.Text.OcrWord? left, Broadside.Text.OcrWord? right) -> bool
+static Broadside.Text.OcrWord.operator ==(Broadside.Text.OcrWord? left, Broadside.Text.OcrWord? right) -> bool
 Broadside.Text.TextLayerOptions
 Broadside.Text.TextLayerOptions.MinConfidence.get -> double
 Broadside.Text.TextLayerOptions.Tag.get -> bool
@@ -6972,6 +7237,14 @@ static Broadside.PdfMeasure.CreateRectilinear(string! scaleRatio, System.Collect
 static Broadside.PdfMeasure.CreateUniform(double pointsPerUnit, string! unit, int precision = 2) -> Broadside.PdfMeasure!
 static Broadside.PdfNumberFormat.Format(double value, System.Collections.Generic.IReadOnlyList<Broadside.PdfNumberFormat!>! formats) -> string!
 static Broadside.PdfNumberFormat.TryFormat(double value, System.Collections.Generic.IReadOnlyList<Broadside.PdfNumberFormat!>! formats, System.Span<char> destination, out int charsWritten) -> bool
+Broadside.PdfNumberFormat.<Clone>$() -> Broadside.PdfNumberFormat!
+Broadside.PdfNumberFormat.Deconstruct(out string! Unit, out double ConversionFactor) -> void
+Broadside.PdfNumberFormat.Equals(Broadside.PdfNumberFormat? other) -> bool
+override Broadside.PdfNumberFormat.Equals(object? obj) -> bool
+override Broadside.PdfNumberFormat.GetHashCode() -> int
+override Broadside.PdfNumberFormat.ToString() -> string!
+static Broadside.PdfNumberFormat.operator !=(Broadside.PdfNumberFormat? left, Broadside.PdfNumberFormat? right) -> bool
+static Broadside.PdfNumberFormat.operator ==(Broadside.PdfNumberFormat? left, Broadside.PdfNumberFormat? right) -> bool
 Broadside.PdfSaveOptions.MaximumVersion.get -> Broadside.PdfVersion?
 Broadside.PdfSaveOptions.MaximumVersion.set -> void
 Broadside.PdfSaveOptions.WithMaximumVersion(Broadside.PdfVersion? version) -> Broadside.PdfSaveOptions!
@@ -7021,6 +7294,14 @@ Broadside.Layout.LayoutChunk.Nodes.get -> System.Collections.Generic.IReadOnlyLi
 Broadside.Layout.LayoutChunk.Nodes.init -> void
 Broadside.Layout.LayoutChunk.Text.get -> string!
 Broadside.Layout.LayoutChunk.Text.init -> void
+Broadside.Layout.LayoutChunk.<Clone>$() -> Broadside.Layout.LayoutChunk!
+Broadside.Layout.LayoutChunk.Deconstruct(out string! Text, out System.Collections.Generic.IReadOnlyList<string!>! HeadingPath, out int FirstPageIndex, out int LastPageIndex, out System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutNode!>! Nodes) -> void
+Broadside.Layout.LayoutChunk.Equals(Broadside.Layout.LayoutChunk? other) -> bool
+override Broadside.Layout.LayoutChunk.Equals(object? obj) -> bool
+override Broadside.Layout.LayoutChunk.GetHashCode() -> int
+override Broadside.Layout.LayoutChunk.ToString() -> string!
+static Broadside.Layout.LayoutChunk.operator !=(Broadside.Layout.LayoutChunk? left, Broadside.Layout.LayoutChunk? right) -> bool
+static Broadside.Layout.LayoutChunk.operator ==(Broadside.Layout.LayoutChunk? left, Broadside.Layout.LayoutChunk? right) -> bool
 Broadside.Layout.LayoutTree.Chunk(Broadside.Layout.ChunkOptions? options = null) -> System.Collections.Generic.IEnumerable<Broadside.Layout.LayoutChunk!>!
 Broadside.Images.PdfMrcOptions
 Broadside.Images.PdfMrcOptions.PdfMrcOptions() -> void
@@ -7068,12 +7349,28 @@ Broadside.Text.ExtractedField.PageIndex.get -> int
 Broadside.Text.ExtractedField.PageIndex.init -> void
 Broadside.Text.ExtractedField.Value.get -> string?
 Broadside.Text.ExtractedField.Value.init -> void
+Broadside.Text.ExtractedField.<Clone>$() -> Broadside.Text.ExtractedField!
+Broadside.Text.ExtractedField.Deconstruct(out string! Name, out string? Value, out int PageIndex, out Broadside.Graphics.Quad? Bounds, out double Confidence) -> void
+Broadside.Text.ExtractedField.Equals(Broadside.Text.ExtractedField? other) -> bool
+override Broadside.Text.ExtractedField.Equals(object? obj) -> bool
+override Broadside.Text.ExtractedField.GetHashCode() -> int
+override Broadside.Text.ExtractedField.ToString() -> string!
+static Broadside.Text.ExtractedField.operator !=(Broadside.Text.ExtractedField? left, Broadside.Text.ExtractedField? right) -> bool
+static Broadside.Text.ExtractedField.operator ==(Broadside.Text.ExtractedField? left, Broadside.Text.ExtractedField? right) -> bool
 Broadside.Text.ExtractedTable
 Broadside.Text.ExtractedTable.ExtractedTable(string! Name, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>! Rows) -> void
 Broadside.Text.ExtractedTable.Name.get -> string!
 Broadside.Text.ExtractedTable.Name.init -> void
 Broadside.Text.ExtractedTable.Rows.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
 Broadside.Text.ExtractedTable.Rows.init -> void
+Broadside.Text.ExtractedTable.<Clone>$() -> Broadside.Text.ExtractedTable!
+Broadside.Text.ExtractedTable.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>! Rows) -> void
+Broadside.Text.ExtractedTable.Equals(Broadside.Text.ExtractedTable? other) -> bool
+override Broadside.Text.ExtractedTable.Equals(object? obj) -> bool
+override Broadside.Text.ExtractedTable.GetHashCode() -> int
+override Broadside.Text.ExtractedTable.ToString() -> string!
+static Broadside.Text.ExtractedTable.operator !=(Broadside.Text.ExtractedTable? left, Broadside.Text.ExtractedTable? right) -> bool
+static Broadside.Text.ExtractedTable.operator ==(Broadside.Text.ExtractedTable? left, Broadside.Text.ExtractedTable? right) -> bool
 Broadside.Text.ExtractionResult
 Broadside.Text.ExtractionResult.Fields.get -> System.Collections.Generic.IReadOnlyList<Broadside.Text.ExtractedField!>!
 Broadside.Text.ExtractionResult.SaveJson(System.IO.Stream! stream) -> void
