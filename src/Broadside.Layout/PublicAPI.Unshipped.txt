@@ -125,3 +125,23 @@ Broadside.Layout.Flow.Style.Orphans.get -> int?
 Broadside.Layout.Flow.Style.Orphans.init -> void
 Broadside.Layout.Flow.Style.Widows.get -> int?
 Broadside.Layout.Flow.Style.Widows.init -> void
+Broadside.Layout.Flow.BorderSide.Equals(Broadside.Layout.Flow.BorderSide other) -> bool
+Broadside.Layout.Flow.BoxDecoration.<Clone>$() -> Broadside.Layout.Flow.BoxDecoration!
+Broadside.Layout.Flow.BoxDecoration.BoxDecoration() -> void
+Broadside.Layout.Flow.BoxDecoration.Equals(Broadside.Layout.Flow.BoxDecoration? other) -> bool
+Broadside.Layout.Flow.CellBorders.Equals(Broadside.Layout.Flow.CellBorders other) -> bool
+override Broadside.Layout.Flow.BorderSide.GetHashCode() -> int
+override Broadside.Layout.Flow.BoxDecoration.Equals(object? obj) -> bool
+override Broadside.Layout.Flow.BoxDecoration.GetHashCode() -> int
+override Broadside.Layout.Flow.BoxDecoration.ToString() -> string!
+override Broadside.Layout.Flow.CellBorders.GetHashCode() -> int
+static Broadside.Layout.Flow.BorderSide.operator !=(Broadside.Layout.Flow.BorderSide left, Broadside.Layout.Flow.BorderSide right) -> bool
+static Broadside.Layout.Flow.BorderSide.operator ==(Broadside.Layout.Flow.BorderSide left, Broadside.Layout.Flow.BorderSide right) -> bool
+static Broadside.Layout.Flow.BoxDecoration.operator !=(Broadside.Layout.Flow.BoxDecoration? left, Broadside.Layout.Flow.BoxDecoration? right) -> bool
+static Broadside.Layout.Flow.BoxDecoration.operator ==(Broadside.Layout.Flow.BoxDecoration? left, Broadside.Layout.Flow.BoxDecoration? right) -> bool
+static Broadside.Layout.Flow.CellBorders.operator !=(Broadside.Layout.Flow.CellBorders left, Broadside.Layout.Flow.CellBorders right) -> bool
+static Broadside.Layout.Flow.CellBorders.operator ==(Broadside.Layout.Flow.CellBorders left, Broadside.Layout.Flow.CellBorders right) -> bool
+~override Broadside.Layout.Flow.BorderSide.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.BorderSide.ToString() -> string
+~override Broadside.Layout.Flow.CellBorders.Equals(object obj) -> bool
+~override Broadside.Layout.Flow.CellBorders.ToString() -> string

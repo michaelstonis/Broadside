@@ -306,7 +306,7 @@ public sealed partial class PdfView : IReflowViewer
             return existing;
         }
 
-        var list = new ItemsRepeater { ItemsSource = _reflow!.Items, ItemTemplate = RowTemplate() };
+        var list = new ItemsRepeater { ItemsSource = _reflow!.Items, ItemTemplate = new RowFactory(this) };
         var scroller = new ScrollViewer
         {
             Content = list,
@@ -339,7 +339,7 @@ public sealed partial class PdfView : IReflowViewer
             scroller.Background = new SolidColorBrush(FrameView.ToColor(_controller.LatestFrame.Theme.Chrome));
             scroller.FlowDirection = ((IDocumentViewer)this).IsRightToLeft() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             AutomationProperties.SetName(scroller, ShellText.Get(this, "reflow.name"));
-            list.ItemTemplate = RowTemplate();
+            list.ItemTemplate = new RowFactory(this);
         }
 
         _viewChanged?.Invoke(this, EventArgs.Empty);
@@ -407,11 +407,19 @@ public sealed partial class PdfView : IReflowViewer
         return true;
     }
 
-    // Each row is built in code from its item, the data context the repeater gives it; rows differ in kind, so none is reused as another.
-    private DataTemplate RowTemplate() => new(() =>
+    /// <summary>
+    /// Builds each row of the reading mode in code from its item: a row is never recycled, since rows differ in kind. Uno 7 dropped
+    /// the code-built <see cref="DataTemplate"/> constructor, so the repeater takes an element factory, as in the WinUI shell; Uno's
+    /// repeater reads the <see cref="IElementFactoryShim"/> form (its <c>Microsoft.UI.Xaml.ElementFactoryGetArgs.Data</c> is not
+    /// implemented).
+    /// </summary>
+    private sealed partial class RowFactory(PdfView owner) : IElementFactoryShim
     {
-        var row = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        row.DataContextChanged += (_, e) => row.Content = e.NewValue is ReflowItem item ? BuildReflowRow(item) : null;
-        return row;
-    });
+        public UIElement GetElement(Microsoft.UI.Xaml.Controls.ElementFactoryGetArgs args) =>
+            args.Data is ReflowItem item ? owner.BuildReflowRow(item) : new TextBlock();
+
+        public void RecycleElement(Microsoft.UI.Xaml.Controls.ElementFactoryRecycleArgs args)
+        {
+        }
+    }
 }
