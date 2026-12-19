@@ -77,8 +77,12 @@ internal sealed class OpenTypeLayout
     /// The adjustment of the advance of glyph <paramref name="left"/> followed by <paramref name="right"/> under the default
     /// features (the font's <c>GPOS</c> pair kerning, else its <c>kern</c> table), in thousandths of the font size.
     /// </summary>
-    public double PairAdjustment(int left, int right)
+    public double PairAdjustment(int left, int right) => PairAdjustment(left, right, out _);
+
+    /// <summary>As the overload without <paramref name="exhausted"/>, which tells whether the <c>GPOS</c> lookups ran out of the pair's work budget.</summary>
+    public double PairAdjustment(int left, int right, out bool exhausted)
     {
+        exhausted = false;
         ShapePlan plan = PlanFor(TextShaping.Default, 0);
         GlyphBuffer buffer = GlyphBuffer.Rent();
         try
@@ -87,7 +91,7 @@ internal sealed class OpenTypeLayout
             buffer.Add(new ShapingGlyph { Glyph = right, Cluster = 1, Mask = ShapePlan.Global, Class = GdefTable.BaseGlyph });
             if (Gpos is { } gpos && plan.Positioning.Length > 0)
             {
-                OpenTypeShaper.ApplyPositioning(gpos, Gdef, Scale, plan.Positioning, buffer, rightToLeft: false);
+                OpenTypeShaper.ApplyPositioning(gpos, Gdef, Scale, plan.Positioning, buffer, rightToLeft: false, out exhausted);
             }
 
             return buffer[0].XAdvance + (plan.Kerning && Kern is { } kern ? kern.Pair(left, right) * Scale : 0);

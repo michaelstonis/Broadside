@@ -248,8 +248,21 @@ internal sealed class EmbeddedCanvasFont : PdfCanvasFont
 
     /// <inheritdoc/>
     /// <remarks>The program's <c>GPOS</c> pair adjustment under the default features, else its <c>kern</c> table (OpenType "GPOS" lookup type 2, "kern" format 0).</remarks>
-    internal override int GetKerning(in CanvasGlyph left, in CanvasGlyph right) =>
-        !IsVertical && _subset.Layout is { } layout ? (int)Math.Round(layout.PairAdjustment(left.Key, right.Key)) : 0;
+    internal override int GetKerning(in CanvasGlyph left, in CanvasGlyph right)
+    {
+        if (IsVertical || _subset.Layout is not { } layout)
+        {
+            return 0;
+        }
+
+        double adjustment = layout.PairAdjustment(left.Key, right.Key, out bool exhausted);
+        if (exhausted)
+        {
+            OpenType.OpenTypeShaper.ReportExhausted(this, substitution: false);
+        }
+
+        return (int)Math.Round(adjustment);
+    }
 
     /// <summary>A glyph's advance along the line: its width, or in the vertical font its vertical advance (§9.2.4, w0 or w1).</summary>
     private double AdvanceOf(int glyph) => _verticalAdvance is { } vertical ? vertical(glyph) : _subset.WidthOf(glyph);

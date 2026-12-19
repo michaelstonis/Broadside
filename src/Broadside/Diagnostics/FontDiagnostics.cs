@@ -201,6 +201,11 @@ public static class FontDiagnostics
     public static DiagnosticCode ColorGlyphApproximated { get; } = new(nameof(ColorGlyphApproximated), DiagnosticArea.Font, DiagnosticSeverity.Information, "ISO 32000-2 §9.6.4, §8.7.4.5, §11.3.5",
         "A color glyph uses a COLR version 1 feature PDF has no exact equivalent for (a sweep gradient, or a Porter-Duff composite mode). It is written as close as PDF allows: a sweep as wedges of interpolated color, a composite mode as source over.");
 
+    /// <summary>Gets the <c>ShapingBudgetExhausted</c> code.</summary>
+    /// <remarks>OpenType specification, "GSUB — Glyph Substitution Table" and "GPOS — Glyph Positioning Table"; shaped text is shown per ISO 32000-2 §9.4.3</remarks>
+    public static DiagnosticCode ShapingBudgetExhausted { get; } = new(nameof(ShapingBudgetExhausted), DiagnosticArea.Font, DiagnosticSeverity.Warning, "OpenType GSUB, GPOS",
+        "Shaping a run of text with an OpenType font's GSUB or GPOS lookups took more work than its budget allows (a damaged or hostile table, or an extremely complex run). Shaping stops there: the text is shaped in part, the lookups not reached left unapplied. Reported once per font.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -243,5 +248,6 @@ public static class FontDiagnostics
         ColorGlyphTableInvalid,
         ColorGlyphTableUnsupported,
         ColorGlyphApproximated,
+        ShapingBudgetExhausted,
     ];
 }

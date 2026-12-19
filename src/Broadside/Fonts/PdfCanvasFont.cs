@@ -121,6 +121,7 @@ public abstract class PdfCanvasFont
     /// <returns>The advance in unscaled text space units, without character spacing, word spacing or horizontal scaling.</returns>
     /// <exception cref="ArgumentException">A character of <paramref name="text"/> has no code in this font (the message names it).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not finite.</exception>
+    /// <exception cref="Diagnostics.DiagnosticException">The document is strict and shaping ran out of its work budget (<see cref="Diagnostics.FontDiagnostics.ShapingBudgetExhausted"/>).</exception>
     /// <remarks>ISO 32000-2 §9.2.4 and §9.4.4 (with <c>Tc</c> = <c>Tw</c> = 0 and <c>Th</c> = 1); the kerning is the font's own (for a Standard 14 font, the AFM <c>KPX</c> pairs).</remarks>
     public double MeasureWidth(ReadOnlySpan<char> text, double fontSize, bool kerning)
     {
@@ -157,6 +158,7 @@ public abstract class PdfCanvasFont
     /// <returns>The advance in unscaled text space units, without character spacing, word spacing or horizontal scaling.</returns>
     /// <exception cref="ArgumentException">A character of <paramref name="text"/> has no glyph in this font (the message names it).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not finite.</exception>
+    /// <exception cref="Diagnostics.DiagnosticException">The document is strict and shaping ran out of its work budget (<see cref="Diagnostics.FontDiagnostics.ShapingBudgetExhausted"/>).</exception>
     /// <remarks>OpenType specification, GSUB; ISO 32000-2 §9.2.4 and §9.4.4.</remarks>
     public double MeasureWidth(ReadOnlySpan<char> text, double fontSize, TextShaping shaping)
     {
@@ -180,6 +182,7 @@ public abstract class PdfCanvasFont
     /// <param name="shaping">How the text is shaped (<see cref="TextShaping.Default"/> for the defaults).</param>
     /// <returns>The shaped text, to show with <see cref="PdfCanvas.ShowText(ShapedText)"/> while this font is the canvas's font.</returns>
     /// <exception cref="ArgumentException">A character of <paramref name="text"/> has no glyph in this font (the message names it).</exception>
+    /// <exception cref="Diagnostics.DiagnosticException">The document is strict and shaping ran out of its work budget (<see cref="Diagnostics.FontDiagnostics.ShapingBudgetExhausted"/>).</exception>
     /// <remarks>
     /// OpenType specification, "GSUB — Glyph Substitution Table" (lookup types 1–8), "GPOS — Glyph Positioning Table" (lookup types
     /// 1–9), "kern" and "Developing OpenType Fonts for Arabic Script"; Unicode §9.2 (cursive joining); UAX #9 rule L4 (mirroring). Shown glyphs map back to their text through the font's <c>ToUnicode</c> CMap
