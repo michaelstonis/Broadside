@@ -95,12 +95,80 @@ public sealed partial class PdfDocument
                 : $"The file cannot conform to {options.PdfAConformance.Describe()}: {violation.Message} (rule {violation.Rule}, a level A check Broadside makes beyond veraPDF's profile, {violation.Rule[..violation.Rule.LastIndexOf('-')]}).",
             objectReference: violation.Reference);
 
-    /// <summary>Records that a lenient save does not claim the conformance it could not meet.</summary>
-    private void ReportNotIdentified(PdfSaveOptions options) =>
+    /// <summary>
+    /// Records that a lenient save does not claim the conformance it could not meet, and, when the document already claimed a PDF/A
+    /// level (<paramref name="staleClaim"/>), that the save removes that claim (issue #1002).
+    /// </summary>
+    private void ReportNotIdentified(PdfSaveOptions options, string? staleClaim) =>
         _diagnostics.Report(
             SavingDiagnostics.PdfANotIdentified,
             DiagnosticSeverity.Information,
-            $"The file is saved without the {options.PdfAConformance.Describe()} identification, output intent or other PDF/A changes: the document cannot conform (see the PdfANonConformant diagnostics).");
+            staleClaim is null
+                ? $"The file is saved without the {options.PdfAConformance.Describe()} identification, output intent or other PDF/A changes: the document cannot conform (see the PdfANonConformant diagnostics)."
+                : $"The file is saved without the {options.PdfAConformance.Describe()} identification, output intent or other PDF/A changes: the document cannot conform (see the PdfANonConformant diagnostics). The document's existing {staleClaim} identification is removed from its XMP packet (pdfaid properties and any extension schema describing pdfaid), so the saved file makes no PDF/A claim.");
+
+    /// <summary>
+    /// The PDF/A level the document's XMP packet claims, such as <c>PDF/A-2b</c>, or <c>pdfaid</c> when the identification names no
+    /// part; <see langword="null"/> when the packet has no property in the PDF/A identification schema (ISO 19005-2, veraPDF rules
+    /// 6.6.4-1 to 6.6.4-3).
+    /// </summary>
+    private string? DescribePdfAIdentification()
+    {
+        if (Metadata?.Packet is not { } packet || !packet.Properties.Any(property => property.NamespaceName == XmpNamespaces.PdfAIdentification))
+        {
+            return null;
+        }
+
+        return packet.PdfAPart is { } part
+            ? string.Create(CultureInfo.InvariantCulture, $"PDF/A-{part}{packet.PdfAConformance?.ToLowerInvariant()}")
+            : "pdfaid";
+    }
+
+    /// <summary>
+    /// The change step of a lenient PDF/A save that does not identify the file (issue #1002): takes the PDF/A identification out of the
+    /// XMP packet, every property of the <c>pdfaid</c> schema (<c>part</c>, <c>conformance</c>, <c>amd</c>, <c>corr</c>, <c>rev</c>;
+    /// ISO 19005-2, veraPDF rules 6.6.4-1 to 6.6.4-3; ISO 19005-4 rules 6.7.3-2 to 6.7.3-5), and each <c>pdfaExtension:schemas</c>
+    /// entry whose <c>pdfaSchema:namespaceURI</c> is the <c>pdfaid</c> namespace (ISO 19005-2 6.6.2.3.2), so the file claims no level it
+    /// was saved without meeting. Every other property and extension schema entry (PDF/UA, PDF/X, Factur-X, ...) is kept; the container
+    /// goes only when no entry is left.
+    /// </summary>
+    /// <param name="layout">The version the save writes, whose metadata layout the packet keeps.</param>
+    /// <returns>Whether the packet changed.</returns>
+    private bool RemovePdfAIdentification(PdfVersion layout)
+    {
+        if (Metadata?.Packet is not { } packet)
+        {
+            return false;
+        }
+
+        var writer = new DocumentMetadataWriter(this);
+        bool changed = false;
+        foreach (XmpProperty identification in packet.Properties.Where(property => property.NamespaceName == XmpNamespaces.PdfAIdentification))
+        {
+            _ = writer.SetProperty(XmpNamespaces.PdfAIdentification, identification.Name, null);
+            changed = true;
+        }
+
+        if (packet.GetProperty(PdfAExtensionNamespace, "schemas") is { Kind: XmpPropertyKind.UnorderedArray } schemas
+            && schemas.Items.Any(DescribesPdfAIdentification))
+        {
+            List<XmpProperty> kept = [.. schemas.Items.Where(item => !DescribesPdfAIdentification(item))];
+            _ = kept.Count == 0
+                ? writer.SetProperty(PdfAExtensionNamespace, "schemas", null)
+                : writer.SetProperty(XmpProperty.Array(PdfAExtensionNamespace, "schemas", XmpPropertyKind.UnorderedArray, kept));
+            changed = true;
+        }
+
+        if (changed)
+        {
+            writer.Commit(Now(), createPacket: false, layout: layout);
+        }
+
+        return changed;
+
+        static bool DescribesPdfAIdentification(XmpProperty item) =>
+            item.GetField(PdfASchemaNamespace, "namespaceURI")?.Value == XmpNamespaces.PdfAIdentification;
+    }
 
     /// <summary>
     /// Adds to <paramref name="features"/> what a conformant PDF/A save writes (<see cref="VersionedFeatures.PdfAOutput"/>) and, for
