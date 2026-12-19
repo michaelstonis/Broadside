@@ -14,6 +14,8 @@ public sealed class PdfSignatureOptions
 {
     private HashAlgorithmName? _digestAlgorithm;
     private PdfCertificationPermissions? _certification;
+    private IReadOnlyList<byte[]> _ocspResponses = [];
+    private IReadOnlyList<byte[]> _certificateRevocationLists = [];
 
     /// <summary>
     /// Gets or sets the fully qualified name of the signature field to sign. An unsigned signature field of that name is signed; when
@@ -69,6 +71,53 @@ public sealed class PdfSignatureOptions
     /// RFC 5816; ETSI EN 319 142-1 (B-T).
     /// </remarks>
     public PdfTimestampClient? TimestampClient { get; set; }
+
+    /// <summary>
+    /// Gets or sets the DER-encoded OCSP responses (RFC 6960) to put in the signature as revocation information for the signer's
+    /// certificate and its issuers. Empty by default. See <see cref="WithRevocationInformation"/>.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.8.3.3.1 and §12.8.3.3.2 (PDF 1.6).</remarks>
+    public IReadOnlyList<byte[]> OcspResponses
+    {
+        get => _ocspResponses;
+        set => _ocspResponses = [.. value ?? throw new ArgumentNullException(nameof(value))];
+    }
+
+    /// <summary>
+    /// Gets or sets the DER-encoded certificate revocation lists (RFC 5280) to put in the signature as revocation information for the
+    /// signer's certificate and its issuers. Empty by default. See <see cref="WithRevocationInformation"/>.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §12.8.3.3.1 and §12.8.3.3.2 (PDF 1.6): "CRLs can be large and therefore require more pre-allocated space".</remarks>
+    public IReadOnlyList<byte[]> CertificateRevocationLists
+    {
+        get => _certificateRevocationLists;
+        set => _certificateRevocationLists = [.. value ?? throw new ArgumentNullException(nameof(value))];
+    }
+
+    /// <summary>
+    /// Sets the revocation information the signature carries: <see cref="OcspResponses"/> and <see cref="CertificateRevocationLists"/>,
+    /// written as the <c>adbe-revocationInfoArchival</c> signed attribute of an <see cref="PdfSignatureSubFilter.AdobePkcs7Detached"/>
+    /// signature, so a validator can check the signer's chain without fetching anything. The caller obtains the data before signing
+    /// (the attribute is signed); nothing is fetched or checked here. The room for it is reserved, and the signature needs PDF 1.6.
+    /// </summary>
+    /// <param name="ocspResponses">The DER-encoded OCSP responses.</param>
+    /// <param name="certificateRevocationLists">The DER-encoded CRLs.</param>
+    /// <returns>These options.</returns>
+    /// <remarks>
+    /// ISO 32000-2 §12.8.3.3.1 (revocation information as a signed attribute, PDF 1.6) and §12.8.3.3.2
+    /// (<c>RevocationInfoArchival</c>), whose rules apply to "signatures with a SubFilter value other than ETSI.CAdES.detached":
+    /// signing with <see cref="PdfSignatureSubFilter.EtsiCadesDetached"/> refuses revocation information, which belongs in the document
+    /// security store instead (<see cref="PdfDocument.AddValidationData"/>, §12.8.4.3). Data that does not decode is refused before
+    /// anything changes.
+    /// </remarks>
+    public PdfSignatureOptions WithRevocationInformation(IEnumerable<byte[]> ocspResponses, IEnumerable<byte[]> certificateRevocationLists)
+    {
+        ArgumentNullException.ThrowIfNull(ocspResponses);
+        ArgumentNullException.ThrowIfNull(certificateRevocationLists);
+        OcspResponses = [.. ocspResponses];
+        CertificateRevocationLists = [.. certificateRevocationLists];
+        return this;
+    }
 
     /// <summary>
     /// Gets or sets the digest algorithm for the byte range digest and the signed attributes: SHA-256, SHA-384, SHA-512 or, as

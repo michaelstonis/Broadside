@@ -12,7 +12,7 @@ namespace Broadside.Fuzz;
 /// <remarks>
 /// RFC 3161 §2.4.2; ISO 32000-2 §12.8.3.3.1 and §12.8.5. The smoke runner feeds whole corpus files, which are no responses: an input
 /// starting with <c>%PDF-</c> is turned into <see cref="ValidResponse"/> with up to 16 bytes changed at positions the file's bytes
-/// choose, so its mutations corrupt a response that answers the request. <c>--seeds</c> writes <see cref="ValidResponse"/> itself.
+/// choose, so its mutations corrupt a response that answers the request. <c>--seeds</c> writes <see cref="Seeds"/>.
 /// </remarks>
 internal static class TimestampResponseTarget
 {
@@ -48,7 +48,44 @@ internal static class TimestampResponseTarget
     /// set), one signer (an empty SignerInfo: the client does not verify the signature) and a TSTInfo with the request's imprint and
     /// nonce, an accuracy, ordering false and a TSA name.
     /// </summary>
-    public static byte[] ValidResponse()
+    public static byte[] ValidResponse() => Build(new Shape());
+
+    /// <summary>
+    /// The seeds <c>--seeds</c> writes (issue #617): <see cref="ValidResponse"/> and one response per way the client turns a response
+    /// down or reads it differently, so the scheduled run starts from each path rather than reaching them by mutation alone. Every
+    /// PKIStatus with and without status strings and failure bits, a granted response without a token, tokens of other content
+    /// types, without a TSTInfo or with two signers, imprints of another algorithm or value, without or with another nonce, without
+    /// certificates, with CRLs and with TSTInfo extensions, and a response cut short.
+    /// </summary>
+    public static IEnumerable<byte[]> Seeds()
+    {
+        yield return ValidResponse();
+        yield return Build(new Shape { Status = 1 });
+        for (int status = 2; status <= 6; status++)
+        {
+            yield return Build(new Shape { Status = status });
+            yield return Build(new Shape { Status = status, Text = ["refused", "try later"], FailureBits = [0x80, 0x00, 0x03] });
+        }
+
+        yield return Build(new Shape { Status = 2, FailureBits = [0xA4, 0x01, 0xC0, 0x40], Unknown = true });
+        yield return Build(new Shape { StatusNotInteger = true });
+        yield return Build(new Shape { Token = false });
+        yield return Build(new Shape { ContentType = "1.2.840.113549.1.7.1" });
+        yield return Build(new Shape { EncapsulatedType = "1.2.840.113549.1.7.1" });
+        yield return Build(new Shape { Encapsulated = false });
+        yield return Build(new Shape { Signers = 2 });
+        yield return Build(new Shape { ImprintAlgorithm = "1.3.14.3.2.26" });
+        yield return Build(new Shape { Imprint = [.. Enumerable.Repeat((byte)0xA5, 32)] });
+        yield return Build(new Shape { Nonce = null });
+        yield return Build(new Shape { Nonce = [0x01, 0x02] });
+        yield return Build(new Shape { Certificates = false });
+        yield return Build(new Shape { Crls = true });
+        yield return Build(new Shape { Extensions = true });
+        byte[] valid = ValidResponse();
+        yield return valid[..(valid.Length / 2)];
+    }
+
+    private static byte[] Build(Shape shape)
     {
         var info = new AsnWriter(AsnEncodingRules.DER);
         using (info.PushSequence())
@@ -59,10 +96,10 @@ internal static class TimestampResponseTarget
             {
                 using (info.PushSequence())
                 {
-                    info.WriteObjectIdentifier(Sha256Oid);
+                    info.WriteObjectIdentifier(shape.ImprintAlgorithm);
                 }
 
-                info.WriteOctetString(Imprint);
+                info.WriteOctetString(shape.Imprint);
             }
 
             info.WriteInteger(7);
@@ -73,10 +110,24 @@ internal static class TimestampResponseTarget
             }
 
             info.WriteBoolean(false);
-            info.WriteIntegerUnsigned(Nonce);
+            if (shape.Nonce is { } nonce)
+            {
+                info.WriteIntegerUnsigned(nonce);
+            }
+
             using (info.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
             {
                 info.WriteCharacterString(UniversalTagNumber.IA5String, "tsa", new Asn1Tag(TagClass.ContextSpecific, 1));
+            }
+
+            if (shape.Extensions)
+            {
+                using (info.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true)))
+                using (info.PushSequence())
+                {
+                    info.WriteObjectIdentifier("1.3.6.1.4.1.32473.1.2");
+                    info.WriteOctetString([0x05, 0x00]);
+                }
             }
         }
 
@@ -85,43 +136,133 @@ internal static class TimestampResponseTarget
         {
             using (writer.PushSequence())
             {
-                writer.WriteInteger(0);
-            }
-
-            using (writer.PushSequence())
-            {
-                writer.WriteObjectIdentifier("1.2.840.113549.1.7.2");
-                using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
-                using (writer.PushSequence())
+                if (shape.StatusNotInteger)
                 {
-                    writer.WriteInteger(3);
-                    using (writer.PushSetOf())
-                    {
-                    }
+                    writer.WriteBoolean(true);
+                }
+                else
+                {
+                    writer.WriteInteger(shape.Status);
+                }
 
+                if (shape.Text is { } text)
+                {
                     using (writer.PushSequence())
                     {
-                        writer.WriteObjectIdentifier(TimestampProtocol.TstInfoOid);
-                        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+                        foreach (string line in text)
                         {
-                            writer.WriteOctetString(info.Encode());
+                            writer.WriteCharacterString(UniversalTagNumber.UTF8String, line);
                         }
                     }
-
-                    using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
-                    {
-                    }
-
-                    using (writer.PushSetOf())
-                    using (writer.PushSequence())
-                    {
-                        writer.WriteInteger(1);
-                    }
                 }
+
+                if (shape.Unknown)
+                {
+                    writer.WriteOctetString([0x01]);
+                }
+
+                if (shape.FailureBits is { } bits)
+                {
+                    writer.WriteBitString(bits);
+                }
+            }
+
+            if (shape.Token)
+            {
+                WriteToken(writer, shape, info.Encode());
             }
         }
 
         return writer.Encode();
+    }
+
+    private static void WriteToken(AsnWriter writer, Shape shape, byte[] tstInfo)
+    {
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier(shape.ContentType);
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(3);
+                using (writer.PushSetOf())
+                {
+                }
+
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier(shape.EncapsulatedType);
+                    if (shape.Encapsulated)
+                    {
+                        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+                        {
+                            writer.WriteOctetString(tstInfo);
+                        }
+                    }
+                }
+
+                if (shape.Certificates)
+                {
+                    using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+                    {
+                    }
+                }
+
+                if (shape.Crls)
+                {
+                    using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true)))
+                    {
+                    }
+                }
+
+                using (writer.PushSetOf())
+                {
+                    for (int signer = 0; signer < shape.Signers; signer++)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            writer.WriteInteger(1 + signer);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>What <see cref="Build"/> writes; the defaults are <see cref="ValidResponse"/>.</summary>
+    private sealed record Shape
+    {
+        public int Status { get; init; }
+
+        public bool StatusNotInteger { get; init; }
+
+        public string[]? Text { get; init; }
+
+        public byte[]? FailureBits { get; init; }
+
+        public bool Unknown { get; init; }
+
+        public bool Token { get; init; } = true;
+
+        public string ContentType { get; init; } = "1.2.840.113549.1.7.2";
+
+        public string EncapsulatedType { get; init; } = TimestampProtocol.TstInfoOid;
+
+        public bool Encapsulated { get; init; } = true;
+
+        public int Signers { get; init; } = 1;
+
+        public string ImprintAlgorithm { get; init; } = Sha256Oid;
+
+        public byte[] Imprint { get; init; } = TimestampResponseTarget.Imprint;
+
+        public byte[]? Nonce { get; init; } = TimestampResponseTarget.Nonce;
+
+        public bool Certificates { get; init; } = true;
+
+        public bool Crls { get; init; }
+
+        public bool Extensions { get; init; }
     }
 
     private static byte[] Perturb(ReadOnlySpan<byte> file)

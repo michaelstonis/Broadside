@@ -222,6 +222,29 @@ Console.WriteLine($"{html.Length} characters of HTML");
 
 The HTML of an untagged file is only as good as [layout detection](#the-layout-tree): check the structure it found with `PdfDocument.AutoTag` (see [automatic tagging](accessibility-and-conformance.md#tagging-an-existing-file)) before you publish it.
 
+## Word and Excel export
+
+The `Broadside.Office` package writes the layout tree as a Word document and its tables as an Excel workbook, for people who need to edit a contract or analyze a statement's tables. Import `Broadside.Office` and call `SaveDocx` or `SaveXlsx` on a document or a `LayoutTree`:
+
+```csharp
+using Broadside.Office;
+
+using PdfDocument document = PdfDocument.Open("report.pdf");
+using (FileStream docx = File.Create("report.docx"))
+{
+    document.SaveDocx(docx);
+}
+
+using FileStream xlsx = File.Create("report-tables.xlsx");
+document.SaveXlsx(xlsx, new XlsxSaveOptions().WithOneSheetPerTable(false));
+```
+
+The export is semantic, not a copy of the page: headings take the `Heading1` to `Heading6` styles, paragraphs flow freely, lists become Word numbered or bulleted lists (a list with no numbering keeps its labels as text), tables become Word tables with their header rows and merged cells (a table split over pages is one table), links with an `http`, `https` or `mailto` URI become hyperlinks, and each run keeps the font family, size, bold and italic of its glyphs. A figure that is one upright baseline JPEG is passed through as a picture with its alternate text; any other figure is written as its alternate text. `DocxSaveOptions.WithPageBreaks(true)` starts each PDF page's content on a new Word page; `WithImages(false)` leaves pictures out.
+
+In the workbook each table is a worksheet (`Table 1`, `Table 2`, ...), or with `WithOneSheetPerTable(false)` each page's tables share a worksheet, one below the other. Header rows are bold and frozen and spanning cells are merged. Cells whose whole text is a number, a percentage or a currency amount become numbers (`WithNumberDetection(false)` turns that off), read with the decimal and group separators of the document's language; identifiers with leading zeros, numbers with more than 15 digits and dates stay text. A cell is never written as a formula, so text such as `=HYPERLINK(...)` from a hostile file stays text.
+
+The same file always gives the same bytes. Page geometry, columns and positioned text are not kept, and PowerPoint is not a goal (see the [roadmap](roadmap.md)). When the export cannot carry content over (a figure it cannot pass through, a link to a script, a table wider than Word allows), it records one diagnostic per kind in `PdfDocument.Diagnostics`, such as `OfficeFigureNotExported`; the codes are listed on `OfficeDiagnostics`. A document opened in strict mode throws the first one after the file is written. Like the HTML, a Word file from an untagged PDF is only as good as [layout detection](#the-layout-tree).
+
 ## Searching text
 
 `PdfDocument.FindText`, `PdfPage.FindText` and `TextPage.Find` find a `TextQuery` in the same text `ExtractText` returns. A page is searched as its words in reading order joined by single spaces, the breaks between lines included, so a phrase matches across a line break, and any run of white space in the query matches one such break. Each `TextMatch` has the text it covers, its page, the range of `TextPage.Glyphs` that shows it (`GlyphStart`, `GlyphCount`), one quad per line it covers and their `Bounds`. `PdfDocument.FindText` is lazy: it extracts one page at a time as you enumerate, keeps nothing between pages, and takes an optional page range and cancellation token.

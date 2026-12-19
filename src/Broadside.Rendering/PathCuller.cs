@@ -164,6 +164,41 @@ internal sealed class PathCuller
         return Cull(path, toDevice, left, top, right, bottom, reach, cut: !snapping, clip: false);
     }
 
+    /// <summary>
+    /// Whether the fill of a glyph's outline lies wholly outside the rectangle, so a backend can skip the glyph without changing a pixel
+    /// of it: the bounds of the outline's points (a curve stays within its control points, §8.5.2.2) mapped through
+    /// <paramref name="glyphToDevice"/>, widened by <see cref="Margin"/>, miss the rectangle. A glyph run crosses many tiles, and most of
+    /// its glyphs miss each one. False when culling is off (<see cref="Enabled"/>), and for an empty outline or anything that is not a
+    /// number. Allocates nothing.
+    /// </summary>
+    /// <remarks>ISO 32000-2 §9.2.4 (glyph outlines are filled), §9.3.6 (text rendering modes that fill).</remarks>
+    /// <param name="outline">The glyph's outline in glyph space.</param>
+    /// <param name="glyphToDevice">The transform from glyph space to device pixels.</param>
+    /// <param name="left">The left edge of the device rectangle that can show anything.</param>
+    /// <param name="top">Its top edge.</param>
+    /// <param name="right">Its right edge.</param>
+    /// <param name="bottom">Its bottom edge.</param>
+    public bool MissesGlyph(PathView outline, scoped in Matrix glyphToDevice, double left, double top, double right, double bottom)
+    {
+        ReadOnlySpan<PathPoint> points = outline.Points;
+        if (!Enabled || points.IsEmpty)
+        {
+            return false;
+        }
+
+        Bounds(points, out double minX, out double minY, out double maxX, out double maxY);
+        PathPoint a = glyphToDevice.Transform(minX, minY);
+        PathPoint b = glyphToDevice.Transform(maxX, minY);
+        PathPoint c = glyphToDevice.Transform(maxX, maxY);
+        PathPoint d = glyphToDevice.Transform(minX, maxY);
+
+        // NaN compares false everywhere, so an outline that cannot be bounded is drawn.
+        return Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X)) + Margin < left
+            || Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)) - Margin > right
+            || Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y)) + Margin < top
+            || Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)) - Margin > bottom;
+    }
+
     /// <summary>Returns the largest factor by which the linear part of <paramref name="m"/> stretches a vector.</summary>
     private static double MaxScale(in Matrix m)
     {

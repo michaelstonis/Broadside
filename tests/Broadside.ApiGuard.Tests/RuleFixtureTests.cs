@@ -101,7 +101,11 @@ public sealed class RuleFixtureTests
             PublicApiFiles.Nullable(
                 "Fixture",
                 [
-                    ("A/PublicAPI.Unshipped.txt", ["#nullable enable", "Broadside.X.Y() -> void", "~Broadside.X.Z(string s) -> void"]),
+                    ("A/PublicAPI.Unshipped.txt",
+                    [
+                        "#nullable enable", "Broadside.X.Y() -> void", "~Broadside.X.Z(string s) -> void",
+                        "~override Broadside.X.R.Equals(object obj) -> bool", "~override Broadside.X.R.ToString() -> string",
+                    ]),
                     ("B/PublicAPI.Shipped.txt", ["Broadside.X.W() -> void"]),
                     ("C/PublicAPI.Shipped.txt", []),
                 ]),

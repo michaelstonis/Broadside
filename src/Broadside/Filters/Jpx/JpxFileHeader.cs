@@ -63,7 +63,9 @@ internal readonly record struct JpxChannelDefinition(int Channel, int Type, int 
 /// <summary>The JP2 Header box's colour and channel boxes, as a PDF reader needs them.</summary>
 /// <remarks>
 /// ITU-T T.800 I.5.3 (Image Header, Bits Per Component, Colour Specification, Palette, Component Mapping, Channel Definition);
-/// other boxes (resolution, XML, UUID, unknown) are skipped (I.8). The Image Header is not needed: SIZ wins (I.5.3.1).
+/// other boxes (resolution, XML, UUID, unknown) are skipped (I.8). The Image Header is not needed for decoding: SIZ wins (I.5.3.1);
+/// its component count and bit depth, and whether a Bits Per Component box is present, are kept for the PDF/A check (veraPDF rule
+/// 6.2.8.3, which tests the file format's boxes).
 /// </remarks>
 internal sealed class JpxFileHeader
 {
@@ -72,6 +74,8 @@ internal sealed class JpxFileHeader
     private const uint PaletteBox = 0x70636C72; // 'pclr'
     private const uint MappingBox = 0x636D6170; // 'cmap'
     private const uint DefinitionBox = 0x63646566; // 'cdef'
+    private const uint ImageHeaderBox = 0x69686472; // 'ihdr'
+    private const uint BitDepthBox = 0x62706363; // 'bpcc'
 
     public static JpxFileHeader Empty { get; } = new();
 
@@ -82,6 +86,15 @@ internal sealed class JpxFileHeader
     public JpxComponentMapping[]? Mapping { get; private set; }
 
     public JpxChannelDefinition[]? Channels { get; private set; }
+
+    /// <summary>The Image Header box's NC, the number of components, or -1 without one (T.800 I.5.3.1, Table I.3).</summary>
+    public int Components { get; private set; } = -1;
+
+    /// <summary>The Image Header box's BPC byte: bit depth minus one in bits 0-6, signed in bit 7, 255 when it varies; -1 without one.</summary>
+    public int BitDepth { get; private set; } = -1;
+
+    /// <summary>Whether the JP2 Header box holds a Bits Per Component box (T.800 I.5.3.2).</summary>
+    public bool HasBitDepthBox { get; private set; }
 
     /// <summary>Reads the JP2 Header box of a JP2/JPX file, or returns <see cref="Empty"/> for a raw codestream or a file without one.</summary>
     public static JpxFileHeader Read(ReadOnlySpan<byte> data, CodecReporter reporter)
@@ -115,6 +128,13 @@ internal sealed class JpxFileHeader
                         break;
                     case DefinitionBox:
                         header.Channels ??= ReadDefinitions(body);
+                        break;
+                    case ImageHeaderBox when body.Length >= 14 && header.Components < 0:
+                        header.Components = BinaryPrimitives.ReadUInt16BigEndian(body[8..]);
+                        header.BitDepth = body[10];
+                        break;
+                    case BitDepthBox:
+                        header.HasBitDepthBox = true;
                         break;
                     case ColorBox:
                         reporter.Report(JpxDiagnostics.JpxBoxInvalid, DiagnosticSeverity.Warning, "A JPEG 2000 colour specification box is too short; it is ignored.");

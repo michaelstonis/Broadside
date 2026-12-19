@@ -364,6 +364,27 @@ public static class ContentSamples
             Stream(indices.ToString(), image + $"/Width 32 /Height 32 /BitsPerComponent 4 /ColorSpace [/Indexed /DeviceRGB 15 <{palette}>]"));
     }
 
+    /// <summary>The cost one run of <see cref="RepeatedForm"/>'s form charges against the nested content limit: its 22 bytes plus 256.</summary>
+    public const long RepeatedFormRunCost = 22 + 256;
+
+    /// <summary>
+    /// A 400 x 10 page that paints one form 100 times, each a black 2 x 10 bar at x = 4 i (ISO 32000-2 §8.10.1): a limit of
+    /// n × <see cref="RepeatedFormRunCost"/> runs the first n, then one <c>ContentNestedLengthExceeded</c> diagnostic; the default runs all.
+    /// </summary>
+    /// <returns>The file.</returns>
+    public static byte[] RepeatedForm()
+    {
+        string paints = string.Concat(Enumerable.Range(0, 100).Select(i => $"q 1 0 0 1 {i * 4} 0 cm /X Do Q "));
+        return File(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 10] /Resources << /XObject << /X 5 0 R >> >> /Contents 4 0 R >>",
+            Stream(paints),
+            Stream("0 0 0 rg 0 0 2 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 4 10]"),
+        ]);
+    }
+
     /// <summary>A stream object whose data is <paramref name="data"/> (Latin-1), with <paramref name="entries"/> in its dictionary.</summary>
     public static string Stream(string data, string entries = "") =>
         $"<< {entries} /Length {Encoding.Latin1.GetByteCount(data)} >>\nstream\n{data}\nendstream";

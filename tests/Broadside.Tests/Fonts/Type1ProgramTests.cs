@@ -243,6 +243,84 @@ public sealed class Type1ProgramTests
         Assert.Equal(["FontType1BlendUnavailable"], Codes(context));
     }
 
+    private const string OneBlend = "0 500 hsbw 0 0 rmoveto 100 200 2 14 callothersubr pop hlineto 100 vlineto closepath endchar";
+
+    [Theory]
+    [InlineData("TestMM_550_", "M 0,0 L 200,0 L 200,100 Z")] // ISO 32000-2 §9.6.2.3: spaces as underscores; (550 − 200) / 700 = 0.5
+    [InlineData("TestMM_375wt", "M 0,0 L 150,0 L 150,100 Z")] // TN 5015 §3.7: MyriadMM_367wd_450wt; 0.25
+    [InlineData("TestMM_100_", "M 0,0 L 100,0 L 100,100 Z")] // below the axis: its lower limit, the first master
+    [InlineData("TestMM_1200_", "M 0,0 L 300,0 L 300,100 Z")] // beyond it: its upper limit, the second master
+    public void A_multiple_master_program_without_a_WeightVector_takes_it_from_the_design_coordinates_in_the_BaseFont(string baseFont, string expected)
+    {
+        // TN 5015 §3.7 to §3.9: the name's design coordinate, normalized through BlendDesignMap, weighs the two masters (1 − n, n).
+        Type1Builder builder = Builder().Glyph("x", OneBlend);
+        builder.ClearTextExtra = "/FontInfo 3 dict dup begin\n/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n/BlendAxisTypes [/Weight] def\nend readonly def\n";
+        var context = new FontProgramContext { FaceName = baseFont };
+
+        FontProgram program = Parse(builder, context);
+
+        Assert.Equal(expected, OutlineText.Of(program, 1));
+        Assert.Equal(["FontType1WeightVectorDerived"], Codes(context));
+        Assert.Equal(DiagnosticSeverity.Warning, context.Diagnostics[0].Severity);
+    }
+
+    [Fact]
+    public void Design_coordinates_are_normalized_piecewise_and_weigh_the_masters_at_the_corners_of_the_design_space()
+    {
+        // TN 5015 §3.5 Example 2's weight and optical size axes and Appendix D's weights for four masters at [0 0] [1 0] [0 1] [1 1]:
+        // weight 700 is 0.5 + 200/400 × 0.5 = 0.75, size 8.5 is 2.5/5 × 0.5 = 0.25, so V = (0.1875, 0.5625, 0.0625, 0.1875) and
+        // 100 + 16 × 0.5625 + 32 × 0.0625 + 64 × 0.1875 = 123.
+        Type1Builder builder = Builder().Glyph("x", "0 500 hsbw 0 0 rmoveto 100 16 32 64 4 14 callothersubr pop hlineto 100 vlineto closepath endchar");
+        builder.ClearTextExtra = "/BlendDesignPositions [[0 0] [1 0] [0 1] [1 1]] def\n/BlendDesignMap [[[200 0] [500 .5] [900 1]] [[6 0] [11 .5] [72 1]]] def\n";
+        var context = new FontProgramContext { FaceName = "TestMM_700_8.5_" };
+
+        Assert.Equal("M 0,0 L 123,0 L 123,100 Z", OutlineText.Of(Parse(builder, context), 1));
+        Assert.Equal(["FontType1WeightVectorDerived"], Codes(context));
+    }
+
+    [Fact]
+    public void The_program_s_own_WeightVector_wins_over_the_name_and_its_FontName_serves_when_the_BaseFont_names_no_instance()
+    {
+        const string design = "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n";
+
+        // A snapshot's WeightVector is the instance (ISO 32000-2 §9.6.2.3, TN 5015 §3.2): nothing is derived, nothing reported.
+        Type1Builder snapshot = Builder().Glyph("x", OneBlend);
+        snapshot.ClearTextExtra = design + "/WeightVector [0.25 0.75] def\n";
+        var context = new FontProgramContext { FaceName = "TestMM_550_" };
+        Assert.Equal("M 0,0 L 250,0 L 250,100 Z", OutlineText.Of(Parse(snapshot, context), 1));
+        Assert.Empty(context.Diagnostics);
+
+        // TN 5015 §3.7: the instance's own FontName carries the coordinates too.
+        Type1Builder named = Builder().Glyph("x", OneBlend);
+        named.FontName = "TestMM_900_";
+        named.ClearTextExtra = design;
+        context = new FontProgramContext { FaceName = "Renamed" };
+        Assert.Equal("M 0,0 L 300,0 L 300,100 Z", OutlineText.Of(Parse(named, context), 1));
+        Assert.Equal(["FontType1WeightVectorDerived"], Codes(context));
+    }
+
+    [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [0.5] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // an intermediate design
+    [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [0]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // two designs on one corner
+    [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[900 0] [200 1]]] def\n")] // design coordinates descend
+    [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0]]] def\n")] // one point is no mapping
+    [InlineData("TestMM_550_", "/BlendDesignPositions [[0] [1]] def\n")] // no map
+    [InlineData("TestMM_550_300_", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // more coordinates than axes
+    [InlineData("TestMM", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // no coordinates
+    [InlineData("550_TestMM", "/BlendDesignPositions [[0] [1]] def\n/BlendDesignMap [[[200 0] [900 1]]] def\n")] // none after the underscore
+    // [Theory] comes last, where tools/ConformanceCheck finds it: the brackets in the data above end its attribute scan.
+    [Theory]
+    public void A_name_or_design_space_that_gives_no_weights_leaves_the_first_master(string baseFont, string clearText)
+    {
+        // TN 5015 §3.9: only masters on the corners of the design space have the simple linear weighting; a font with intermediate
+        // designs configures its own ConvertDesignVector procedure, which is not run.
+        Type1Builder builder = Builder().Glyph("x", OneBlend);
+        builder.ClearTextExtra = clearText;
+        var context = new FontProgramContext { FaceName = baseFont };
+
+        Assert.Equal("M 0,0 L 100,0 L 100,100 Z", OutlineText.Of(Parse(builder, context), 1));
+        Assert.Equal(["FontType1BlendUnavailable"], Codes(context));
+    }
+
     [Fact]
     public void Counter_control_OtherSubrs_and_hint_commands_leave_the_outline_alone()
     {

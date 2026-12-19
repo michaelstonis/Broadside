@@ -218,12 +218,14 @@ public sealed class DisplayListGroupTests
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
 
+        // The two glyphs are the elements of the text object's knockout group (§9.3.8), each its own group of fill and stroke.
         // Glyph B's box runs from (50, 0) to (280, 460) in glyph space: (100.5, 100) to (102.8, 104.6) on the page, widened by half
         // the line width times the miter limit.
         List<string> operations = recorder.Operations;
         Assert.Equal(2, operations.Count(line => line.StartsWith("group FillAndStroke knockout bbox [", StringComparison.Ordinal)));
         Assert.Equal(2, operations.Count(line => line.StartsWith("glyphs FillStroke", StringComparison.Ordinal)));
-        string[] box = operations[0]["group FillAndStroke knockout bbox [".Length..].Split(']')[0].Split(' ');
+        Assert.StartsWith("group Text knockout bbox [", operations[0]);
+        string[] box = operations.First(line => line.StartsWith("group FillAndStroke", StringComparison.Ordinal))["group FillAndStroke knockout bbox [".Length..].Split(']')[0].Split(' ');
         double[] bounds = [.. box.Select(value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture))];
         Assert.Equal([95.5, 95, 107.8, 109.6], bounds, (expected, actual) => Math.Abs(expected - actual) < 1e-9);
     }
@@ -267,9 +269,11 @@ public sealed class DisplayListGroupTests
     public void A_region_replay_hands_a_group_over_once_or_skips_it_whole()
     {
         using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(
-            Encoding.Latin1.GetBytes("/Half gs /Fm0 Do 500 500 10 10 re f"),
+            Encoding.Latin1.GetBytes("/Stroke gs /Fm0 Do 500 500 10 10 re f"),
             States + " /XObject << /Fm0 5 0 R >>",
             Form("/Group << /S /Transparency >> /BBox [0 0 100 100]", "10 10 20 20 re f")));
+
+        // Nothing here blends, so the page records no page group (§11.4.7), which a region replay would hand over whole.
         DisplayList list = document.Pages[0].CreateDisplayList();
         var inside = new RecordingBackend();
         var outside = new RecordingBackend();
@@ -278,9 +282,9 @@ public sealed class DisplayListGroupTests
         list.Replay(outside, new PdfRectangle(400, 400, 600, 600));
 
         // Bounded by its content (10..30), the group reaches the backend once, its content through the group alone.
-        Assert.Single(inside.Operations, line => line.StartsWith("group", StringComparison.Ordinal));
+        Assert.Single(inside.Operations, line => line.StartsWith("group Transparency", StringComparison.Ordinal));
         Assert.Single(inside.Operations, line => line.StartsWith("fill nonzero M 10 10", StringComparison.Ordinal));
-        Assert.DoesNotContain(outside.Operations, line => line.StartsWith("group", StringComparison.Ordinal) || line.StartsWith("fill nonzero M 10 10", StringComparison.Ordinal));
+        Assert.DoesNotContain(outside.Operations, line => line.StartsWith("group Transparency", StringComparison.Ordinal) || line.StartsWith("fill nonzero M 10 10", StringComparison.Ordinal));
         Assert.Contains(outside.Operations, line => line.StartsWith("fill nonzero M 500 500", StringComparison.Ordinal));
     }
 
@@ -300,12 +304,13 @@ public sealed class DisplayListGroupTests
 
         document.Pages[0].CreateDisplayList().Replay(recorder);
 
-        string[] groups = [.. recorder.Operations.Where(line => line.StartsWith("group", StringComparison.Ordinal))];
+        List<string> operations = RecordingBackend.WithoutPageGroup(recorder.Operations);
+        string[] groups = [.. operations.Where(line => line.StartsWith("group", StringComparison.Ordinal))];
         Assert.Equal(2, groups.Length);
         Assert.All(groups, line => Assert.StartsWith("group Transparency opacity 0.25 Multiply bbox [0 0 1000 1000] [", line));
         Assert.EndsWith(" 100 100]", groups[0], StringComparison.Ordinal);
         Assert.EndsWith(" 110 100]", groups[1], StringComparison.Ordinal);
-        Assert.Equal(2, recorder.Operations.Count(line => line == "end group"));
+        Assert.Equal(2, operations.Count(line => line == "end group"));
     }
 
     private static string Form(string entries, string content, string resources = "") =>
@@ -316,6 +321,8 @@ public sealed class DisplayListGroupTests
         using PdfDocument document = PdfDocument.Open(ContentSamples.OnePage(Encoding.Latin1.GetBytes(content), States + " " + resources, objects));
         var recorder = new RecordingBackend();
         document.Pages[0].CreateDisplayList().Replay(recorder);
-        return recorder.Operations;
+
+        // Content that blends is recorded in the page group (§11.4.7, DisplayListTransparencyTests); these tests look inside it.
+        return RecordingBackend.WithoutPageGroup(recorder.Operations);
     }
 }

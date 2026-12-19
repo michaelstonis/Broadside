@@ -5,6 +5,7 @@ using Broadside.Filters;
 using Broadside.Fonts;
 using Broadside.Forms;
 using Broadside.Objects;
+using Broadside.Security;
 
 namespace Broadside.Writing;
 
@@ -16,7 +17,7 @@ namespace Broadside.Writing;
 /// <remarks>
 /// <para>
 /// Fixed: encryption (6.1.3-2, removed by the save), a catalog version above the part's base (6.1.2-1), LZWDecode streams
-/// (6.1.7.2-1, stored decoded and recompressed by the save), output intents' <c>DestOutputProfileRef</c> (6.2.3-3), transfer
+/// (6.1.7.2-1, stored decoded and recompressed by the save), Identity Crypt filters (6.1.7.2-1, removed), output intents' <c>DestOutputProfileRef</c> (6.2.3-3), transfer
 /// functions, halftone phases and halftones of other types (6.2.5-1 to 6.2.5-4), image alternates, OPI and interpolation (6.2.8-1
 /// to 6.2.8-3), OPI, PostScript passthrough and reference entries of form XObjects (6.2.9-1, 6.2.9-2), blend modes ISO 32000-1
 /// does not define (6.2.10-1, made Normal), non-embedded simple fonts (6.2.11.4.1-1), annotations PDF/A forbids (6.3.1-1, removed
@@ -1385,6 +1386,39 @@ internal sealed partial class PdfAConverter
         }
     }
 
+    /// <summary>
+    /// Removes a stream's first filter when it is <c>Crypt</c> with the <c>Identity</c> crypt filter, named or by default (ISO 32000-2
+    /// §7.4.10, Table 14): it leaves the data as it is, and veraPDF rule 6.1.7.2-1 allows Crypt only with an Identity name its decode
+    /// parameters state.
+    /// </summary>
+    private void RemoveIdentityCrypt(CosStream stream)
+    {
+        if (!DocumentDecryptor.TryReadCryptFilterName(stream.Dictionary, Resolve, out CosName? name) || !name.Equals(FilterNames.Identity))
+        {
+            return;
+        }
+
+        if (Resolve(stream.Dictionary.GetValueOrDefault(FilterNames.Filter)) is CosArray { Count: > 1 } chain)
+        {
+            stream.Dictionary[FilterNames.Filter] = new CosArray(chain.Skip(1));
+            if (Resolve(stream.Dictionary.GetValueOrDefault(DecodeParms)) is CosArray { Count: > 0 } parameters)
+            {
+                stream.Dictionary[DecodeParms] = new CosArray(parameters.Skip(1));
+            }
+            else
+            {
+                _ = stream.Dictionary.Remove(DecodeParms);
+            }
+        }
+        else
+        {
+            _ = stream.Dictionary.Remove(FilterNames.Filter);
+            _ = stream.Dictionary.Remove(DecodeParms);
+        }
+
+        Changed("streams' Identity Crypt filters, which leave the data as it is, are removed (rule 6.1.7.2-1)");
+    }
+
     /// <summary>Stores an LZWDecode stream decoded (the save compresses it with FlateDecode; rule 6.1.7.2-1).</summary>
     private void ConvertStream(CosStream stream)
     {
@@ -1413,6 +1447,7 @@ internal sealed partial class PdfAConverter
                 break;
         }
 
+        RemoveIdentityCrypt(stream);
         CosObject filter = Resolve(stream.Dictionary.GetValueOrDefault(FilterNames.Filter));
         CosObject[] filters = filter is CosArray array ? [.. array.Select(item => Resolve(item))] : [filter];
         if (!filters.Any(item => item is CosName { Value: "LZWDecode" or "LZW" }))

@@ -1,8 +1,8 @@
 namespace Broadside.Diagnostics;
 
-/// <summary>The codes of the diagnostics about saving: the version written, object numbers, and PDF/A, PDF/UA and Well-Tagged PDF conformance.</summary>
+/// <summary>The codes of the diagnostics about saving: the version written, object numbers, and PDF/A, PDF/UA, Well-Tagged PDF and PDF/X conformance.</summary>
 /// <remarks>
-/// <para>ISO 32000-2 §7.5; ISO 19005; ISO 14289. Each code is reported under <see cref="DiagnosticArea.Saving"/>; see <see cref="DiagnosticCatalog"/> for every area.</para>
+/// <para>ISO 32000-2 §7.5; ISO 19005; ISO 14289; ISO 15930. Each code is reported under <see cref="DiagnosticArea.Saving"/>; see <see cref="DiagnosticCatalog"/> for every area.</para>
 /// </remarks>
 public static class SavingDiagnostics
 {
@@ -86,6 +86,16 @@ public static class SavingDiagnostics
     public static DiagnosticCode FontSubsetNotMerged { get; } = new(nameof(FontSubsetNotMerged), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 32000-2 §9.9.2",
         "A save that merges font subsets left a subset as it is, although another font has the same name: its kind is not merged, its objects are shared, or its program, encoding, widths or ToUnicode text conflict with the others. The message says why.");
 
+    /// <summary>Gets the <c>PdfXNonConformant</c> code.</summary>
+    /// <remarks>ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions</remarks>
+    public static DiagnosticCode PdfXNonConformant { get; } = new(nameof(PdfXNonConformant), DiagnosticArea.Saving, DiagnosticSeverity.Warning, "ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions",
+        "The file cannot conform to the requested PDF/X level because a rule is violated. The violation is reported and the save continues without the PDF/X identification, or in strict mode writes nothing.");
+
+    /// <summary>Gets the <c>PdfXNotIdentified</c> code.</summary>
+    /// <remarks>ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions</remarks>
+    public static DiagnosticCode PdfXNotIdentified { get; } = new(nameof(PdfXNotIdentified), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 15930-4 (PDF/X-1a), ISO 15930-7 (PDF/X-4); Ghent Workgroup rule descriptions",
+        "The file is saved without the PDF/X identification or output intent because it cannot conform to the requested level. This records that no PDF/X claim is made.");
+
     /// <summary>Gets every code of this area, in declaration order.</summary>
     internal static DiagnosticCode[] Codes { get; } =
     [
@@ -100,6 +110,8 @@ public static class SavingDiagnostics
         PdfUANotIdentified,
         WellTaggedNonConformant,
         WellTaggedNotDeclared,
+        PdfXNonConformant,
+        PdfXNotIdentified,
         ConformanceOverridden,
         InvoiceNotPdfA3,
         DuplicateObjectsMerged,

@@ -59,6 +59,17 @@ public sealed class SvgOptions
     /// <remarks>ISO 32000-2 §12.5.3 and §8.11.4.4.</remarks>
     public DisplayIntent Intent { get; private set; }
 
+    /// <summary>
+    /// Gets how much nested content (forms, tiling pattern cells, Type 3 glyph descriptions, soft masks and appearances) the page's
+    /// display-list build may run, as <see cref="Content.ContentOptions.MaxNestedContentLength"/> does;
+    /// <see cref="Content.ContentOptions.DefaultMaxNestedContentLength"/> (64 MiB) by default.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-2 §8.10.1. Lower it to write untrusted files in less time and memory; past it the further nested streams are not run,
+    /// with one <c>ContentNestedLengthExceeded</c> diagnostic.
+    /// </remarks>
+    public long MaxNestedContentLength { get; private set; } = Content.ContentOptions.DefaultMaxNestedContentLength;
+
     /// <summary>Returns a copy with <see cref="Text"/> set.</summary>
     /// <param name="mode">How text is written.</param>
     /// <returns>The copy.</returns>
@@ -152,6 +163,18 @@ public sealed class SvgOptions
     {
         SvgOptions copy = Copy();
         copy.Intent = intent;
+        return copy;
+    }
+
+    /// <summary>Returns a copy with <see cref="MaxNestedContentLength"/> set.</summary>
+    /// <param name="maxNestedContentLength">The nested content the page's build may run, in bytes.</param>
+    /// <returns>The copy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public SvgOptions WithMaxNestedContentLength(long maxNestedContentLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNestedContentLength);
+        SvgOptions copy = Copy();
+        copy.MaxNestedContentLength = maxNestedContentLength;
         return copy;
     }
 

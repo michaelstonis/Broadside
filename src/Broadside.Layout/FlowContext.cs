@@ -186,6 +186,9 @@ internal sealed class FlowContext : IDisposable
         _diagnostics.Add(new Diagnostic(code.Name, code.DefaultSeverity, message));
     }
 
+    /// <summary>The baseline of the last line a paragraph placed in this context, or NaN before any (an inline box's baseline).</summary>
+    public double LastBaseline { get; set; } = double.NaN;
+
     /// <summary>The lowest the cursor has been after placed content (<see cref="Advance"/>); <see cref="Top"/> before any.</summary>
     public double ContentBottom { get; private set; }
 

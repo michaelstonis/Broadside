@@ -40,6 +40,40 @@ internal static class TextStringDecoder
     }
 
     /// <summary>
+    /// Decodes a text string and gives the language its text starts in: the language identifier of an escape sequence at its very
+    /// start (§7.9.2.2.2, <c>en</c> or <c>en-US</c>), which overrides the prevailing <c>Lang</c> (§14.9.2.1); <see langword="null"/>
+    /// when the string starts with none. Escape sequences further in are removed, as <see cref="Decode(ReadOnlySpan{byte})"/> does.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from <see cref="Decode(ReadOnlySpan{byte})"/>, which every reader of a text string calls, so that only a
+    /// program that reads languages carries this.
+    /// </remarks>
+    public static string Decode(ReadOnlySpan<byte> bytes, out string? language)
+    {
+        string text;
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
+        {
+            ReadOnlySpan<byte> body = bytes[2..];
+            text = Encoding.BigEndianUnicode.GetString(body[..(body.Length & ~1)]);
+        }
+        else if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+        {
+            text = Encoding.UTF8.GetString(bytes[3..]);
+        }
+        else
+        {
+            language = null;
+            return Decode(bytes);
+        }
+
+        // The language of the text from its start: the code, and the country code when there is one.
+        language = text.Length > 3 && text[0] == Escape && text[3] == Escape ? text[1..3]
+            : text.Length > 5 && text[0] == Escape && text[5] == Escape && text[3] != Escape ? string.Concat(text.AsSpan(1, 2), "-", text.AsSpan(3, 2))
+            : null;
+        return RemoveLanguageEscapes(text);
+    }
+
+    /// <summary>
     /// Removes language escape sequences (§7.9.2.2.2): ESC, a two-character language code, an optional two-character country code,
     /// ESC. An ESC that does not open such a sequence is kept.
     /// </summary>

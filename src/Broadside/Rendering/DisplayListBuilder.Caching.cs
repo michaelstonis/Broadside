@@ -25,7 +25,7 @@ internal sealed partial class DisplayListBuilder
         }
 
         var key = new DisplayListKey(page.Dictionary, layers, intent, options.MaxOperands, options.MaxSaveDepth, options.MaxNestingDepth,
-            options.TransientFieldAppearances && (layers & DisplayLayers.FormFields) != 0,
+            options.MaxNestedContentLength, options.TransientFieldAppearances && (layers & DisplayLayers.FormFields) != 0,
             options.RedactionPreview && (layers & DisplayLayers.Annotations) != 0);
         if (document.Caches.DisplayLists.TryGet(key, out DisplayListEntry? cached))
         {

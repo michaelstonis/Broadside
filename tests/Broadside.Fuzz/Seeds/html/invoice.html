@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <title>Invoice 2026-0042</title>
+  <style>
+    :root { --accent: #1a5276; }
+    @page { size: letter; margin: 0.75in; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #666; } }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #222; }
+    h1 { color: var(--accent); font-size: 20pt; margin: 0 0 4pt; }
+    .muted { color: #666; }
+    table.items { width: 100%; border: 0.5pt solid #999; }
+    table.items th { background: #eaf2f8; text-align: left; padding: 4pt; }
+    table.items td { padding: 4pt; }
+    td.num, th.num { text-align: right; }
+    tr.total td { font-weight: bold; }
+    footer { margin-top: 18pt; font-size: 8pt; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Invoice</h1>
+    <p class="muted">No. 2026-0042 &middot; Issued 16 December 2026</p>
+  </header>
+  <section>
+    <h2>Bill to</h2>
+    <address>Example Corp<br>1 Main Street<br>Springfield</address>
+  </section>
+  <table class="items">
+    <caption>Items</caption>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+      <tr><td>Consulting</td><td class="num">10</td><td class="num">$150.00</td><td class="num">$1,500.00</td></tr>
+      <tr><td>Support</td><td class="num">1</td><td class="num">$300.00</td><td class="num">$300.00</td></tr>
+      <tr class="total"><td colspan="3">Total</td><td class="num">$1,800.00</td></tr>
+    </tbody>
+  </table>
+  <footer><p>Payment due within 30 days. Questions: <a href="mailto:billing@example.com">billing@example.com</a></p></footer>
+</body>
+</html>

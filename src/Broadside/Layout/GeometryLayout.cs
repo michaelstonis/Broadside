@@ -109,6 +109,9 @@ internal sealed partial class GeometryLayout
     /// <summary>Gets how deep the cut of the last page laid out recursed: below <see cref="MaxDepth"/> unless the page needs it.</summary>
     internal int DeepestCut { get; private set; }
 
+    /// <summary>Gets the steps the stream-table kind gutters of the last page laid out took: words swept and gaps judged.</summary>
+    internal long KindGutterSteps { get; private set; }
+
     /// <summary>Takes this thread's detector, or a new one.</summary>
     /// <returns>An empty detector.</returns>
     public static GeometryLayout Rent()
@@ -472,6 +475,7 @@ internal sealed partial class GeometryLayout
         count = Lattices(analysis, items[..count]);
         count = Figures(analysis, items, count);
         DeepestCut = 0;
+        KindGutterSteps = 0;
         Cut(items[..count], 0, columnsFirst: false);
         for (int index = 0; index < original; index++)
         {

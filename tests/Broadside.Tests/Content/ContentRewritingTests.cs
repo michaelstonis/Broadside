@@ -291,6 +291,25 @@ public sealed class ContentRewritingTests
         Assert.Equal(" " + scanned, Decoded(before, before.Pages[0]));
     }
 
+    [Fact]
+    public void An_abandoned_inline_image_is_pinned_with_l_0_when_an_edit_changes_the_keyword_glued_to_id()
+    {
+        // ISO 32000-2 §8.9.7. The keyword after the dictionary is "IDq", not ID, so the image is abandoned and the glued keyword
+        // reads as ID and q. Replacing q writes its text on a line of its own, which would leave ID alone after the dictionary: read
+        // again, the image would be valid and the replacement its data (fuzz finding, redact target, run 50101753899). The rewrite
+        // writes the abandoned image with L 0 and no data, which paints what it painted, so the replacement stays content.
+        using PdfDocument document = PdfDocument.Open(ContentPdf.Build("BI /W 1 /H 1 /BPC 8 /CS /G IDq Q"));
+        PdfPage page = document.Pages[0];
+
+        page.RewriteContent(new ScriptedEditor(editor => editor.Replace(2, "10 10 5 5 re f q"u8)));
+
+        Assert.StartsWith("BI\n/W 1\n/H 1\n/BPC 8\n/CS /G\n/L 0 ID\n\nEI", Decoded(document, page), StringComparison.Ordinal);
+        var events = new RecordingProcessor();
+        page.ProcessContent(events);
+        Assert.Equal(1, events.Count("PaintImage"));
+        Assert.Equal(1, events.Count("PaintPath"));
+    }
+
     /// <summary>
     /// An inline image without <c>L</c> ended by <c>EI</c>, a rectangle, then text inside an unterminated string, with a control byte
     /// exactly one past the 75 bytes the reader looks at after the <c>EI</c>.

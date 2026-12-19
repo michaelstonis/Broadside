@@ -163,7 +163,7 @@ internal sealed partial class PdfAChecker
     /// <summary>What the level A rules check of the content walk.</summary>
     private sealed class LevelAContent(PdfAChecker checker) : ITaggedContentVisitor
     {
-        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged)
+        public void MarkedContentBegun(TaggedContentState state, CosDictionary? properties, bool artifact, bool tagged, PdfStructureElement? element)
         {
             if (properties is not null && checker.Resolve(properties.GetValueOrDefault(Lang)) is CosString text
                 && text.DecodeText() is { Length: > 0 } language && !checker.IsLanguage(language))

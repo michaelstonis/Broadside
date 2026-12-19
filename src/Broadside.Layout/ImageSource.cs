@@ -40,6 +40,7 @@ public sealed class ImageSource
     private ReadOnlyMemory<byte> _bytes;
     private bool _loaded;
     private System.Runtime.CompilerServices.ConditionalWeakTable<PdfDocument, PdfFormXObject>? _forms;
+    private System.Runtime.CompilerServices.ConditionalWeakTable<PdfDocument, PdfImage>? _images;
 
     private ImageSource(string? path, ReadOnlyMemory<byte> bytes, PdfImage? image)
     {
@@ -109,6 +110,22 @@ public sealed class ImageSource
             Format.WebP => document.CreateImageFromWebP(bytes),
             _ => document.CreateImageFromJpeg(bytes),
         };
+    }
+
+    /// <summary>Embeds the image in <paramref name="document"/> once per document however often it is drawn (a box background, issue #981).</summary>
+    internal PdfImage EmbedOnce(PdfDocument document)
+    {
+        lock (_gate)
+        {
+            _images ??= [];
+            if (!_images.TryGetValue(document, out PdfImage? image))
+            {
+                image = Embed(document);
+                _images.Add(document, image);
+            }
+
+            return image;
+        }
     }
 
     /// <summary>Gets a value indicating whether the source holds SVG (issue #643); reads a file source the first time.</summary>

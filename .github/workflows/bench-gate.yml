@@ -1,8 +1,8 @@
 # Benchmark regression gate (issues #139, #389), in two parts. On every pull request that touches library, benchmark or corpus
 # code, the `allocations` jobs measure every benchmark case of the pull request once and the gate fails on any allocation that
 # differs from bench/baselines/gate/allocations.json. Times are compared only where they matter: on pull requests whose diff
-# touches a hot path (HOT_PATHS below), on pull requests labelled `perf`, on pull requests into main, nightly on the integration
-# branch (NIGHTLY_BRANCH) and on the "Run workflow" button. Then the `measure` jobs run every benchmark of the pull request and of
+# touches a hot path (HOT_PATHS below), on pull requests labelled `perf`, on pull requests into main, nightly on main
+# (NIGHTLY_BRANCH) and on the "Run workflow" button. Then the `measure` jobs run every benchmark of the pull request and of
 # its base commit side by side on the same runner and the gate also fails on any case measurably slower than the base; beside
 # them the `measure-avx512-off` jobs time every case again with AVX-512 disabled, so a regression that only processors without
 # it show (register pressure, issue #539) fails whatever processor the runners have. Every job records its runner's processor
@@ -22,7 +22,7 @@ on:
       - 'Directory.Packages.props'
       - 'global.json'
       - '.github/workflows/bench-gate.yml'
-  # Nightly: the integration branch against the commit the previous nightly measured; a regression opens or updates an issue.
+  # Nightly: main (NIGHTLY_BRANCH) against the commit the previous nightly measured; a regression opens or updates an issue.
   # GitHub runs schedules from the default branch's copy of this file only.
   schedule:
     - cron: '17 2 * * *'
@@ -59,7 +59,7 @@ env:
   # Methods with one case per corpus file split their cases over the shards (bench/Broadside.Benchmarks/BenchmarkPartition.cs).
   SPLIT: Broadside.Benchmarks.OpenAndWalkBenchmarks.OpenAndWalk
   # The branch the nightly run measures.
-  NIGHTLY_BRANCH: spec/33-broadside-v1
+  NIGHTLY_BRANCH: main
   # A pull request whose diff touches one of these (an extended regular expression over the changed paths) compares times: the
   # lexer and parsing, the content interpreter, filters and codecs, the rasterizer and rendering, colour, fonts and text, and the
   # SDK, runtime and package versions. Anything else gets times by the `perf` label, before main, or the next nightly.
@@ -436,8 +436,13 @@ jobs:
           title="Nightly benchmark gate failed on ${NIGHTLY_BRANCH}"
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           {
-            echo "The [nightly benchmark gate](${run_url}) failed on \`${NIGHTLY_BRANCH}\` at \`${HEAD:0:10}\`, against \`${BASE:0:10}\`"
-            echo "([what was merged in between](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${BASE}...${HEAD}))."
+            if [ -n "${HEAD}" ] && [ -n "${BASE}" ]; then
+              echo "The [nightly benchmark gate](${run_url}) failed on \`${NIGHTLY_BRANCH}\` at \`${HEAD:0:10}\`, against \`${BASE:0:10}\`"
+              echo "([what was merged in between](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${BASE}...${HEAD}))."
+            else
+              # The plan job failed before it chose the commits (#904): say so instead of printing empty commits and a broken link.
+              echo "The [nightly benchmark gate](${run_url}) failed on \`${NIGHTLY_BRANCH}\` before its \`plan\` job chose the commits to compare; see that job's log."
+            fi
             echo
             head -c 60000 "${RUNNER_TEMP}/gate-summary.md" 2>/dev/null || echo "The comparison did not run; see the run's log."
           } > "${RUNNER_TEMP}/issue.md"
