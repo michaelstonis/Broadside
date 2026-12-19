@@ -59,6 +59,13 @@ Broadside.Viewer.Avalonia.PdfViewState.PdfViewState() -> void
 Broadside.Viewer.Avalonia.PdfViewState.PdfViewState(int PageIndex, int PageCount, double Zoom, bool IsLoading, bool IsRendering) -> void
 Broadside.Viewer.Avalonia.PdfViewState.Zoom.get -> double
 Broadside.Viewer.Avalonia.PdfViewState.Zoom.init -> void
+Broadside.Viewer.Avalonia.PdfViewState.Deconstruct(out int PageIndex, out int PageCount, out double Zoom, out bool IsLoading, out bool IsRendering) -> void
+Broadside.Viewer.Avalonia.PdfViewState.Equals(Broadside.Viewer.Avalonia.PdfViewState other) -> bool
+override Broadside.Viewer.Avalonia.PdfViewState.GetHashCode() -> int
+static Broadside.Viewer.Avalonia.PdfViewState.operator !=(Broadside.Viewer.Avalonia.PdfViewState left, Broadside.Viewer.Avalonia.PdfViewState right) -> bool
+static Broadside.Viewer.Avalonia.PdfViewState.operator ==(Broadside.Viewer.Avalonia.PdfViewState left, Broadside.Viewer.Avalonia.PdfViewState right) -> bool
+~override Broadside.Viewer.Avalonia.PdfViewState.Equals(object obj) -> bool
+~override Broadside.Viewer.Avalonia.PdfViewState.ToString() -> string
 Broadside.Viewer.Avalonia.PdfViewStateChangedEventArgs
 Broadside.Viewer.Avalonia.PdfViewStateChangedEventArgs.PdfViewStateChangedEventArgs(Broadside.Viewer.Avalonia.PdfViewState state) -> void
 Broadside.Viewer.Avalonia.PdfViewStateChangedEventArgs.State.get -> Broadside.Viewer.Avalonia.PdfViewState

@@ -218,7 +218,7 @@ public sealed class HtmlConversionTests
     public void What_is_outside_the_subset_is_reported_once_per_kind_with_every_subject()
     {
         using PdfDocument document = Convert("""
-            <style>p { float: left; transform: rotate(1deg) } p::after { content: 'x' } @keyframes k {}</style>
+            <style>p { float: left; transform: rotate(1deg) } p::first-line { color: red } @keyframes k {}</style>
             <div style="display: flex"><p>a</p></div><p style="float: right">b</p>
             <script>alert(1)</script><form><input name=q><button>Go</button></form><canvas></canvas>
             """);

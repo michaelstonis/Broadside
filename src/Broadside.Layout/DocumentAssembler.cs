@@ -247,6 +247,12 @@ internal sealed partial class DocumentAssembler
                         StructureType = group.Role ?? "Div",
                         Indent = group.Indent?.ToPoints() ?? 0,
                         RightIndent = group.RightIndent?.ToPoints() ?? 0,
+                        Decoration = group.Decoration,
+                        Width = group.Width?.ToPoints() ?? double.NaN,
+                        MinWidth = group.MinWidth?.ToPoints() ?? 0,
+                        MaxWidth = group.MaxWidth?.ToPoints() ?? double.PositiveInfinity,
+                        MinHeight = group.MinHeight?.ToPoints() ?? 0,
+                        MaxHeight = group.MaxHeight?.ToPoints() ?? double.PositiveInfinity,
                     });
                     break;
                 case SpacerNode spacer:
@@ -260,6 +266,7 @@ internal sealed partial class DocumentAssembler
                     {
                         Thickness = rule.Thickness?.ToPoints() ?? 0.5,
                         Color = rule.Color ?? _theme.Border,
+                        LineStyle = rule.LineStyle,
                         SpaceBefore = rule.Local?.SpaceBefore?.ToPoints() ?? 6,
                         SpaceAfter = rule.Local?.SpaceAfter?.ToPoints() ?? 6,
                     });
@@ -343,6 +350,17 @@ internal sealed partial class DocumentAssembler
             Style spanFull = span.Link is null && span.Destination is null ? Merge(full, span.Local) : Merge(Merge(full, _link), span.Local);
             string? spanLanguage = string.Equals(spanFull.Language, full.Language, StringComparison.OrdinalIgnoreCase) ? null : spanFull.Language;
             TextStyle? spanStyle = SameText(spanFull, full) && !NeedsStyle(full) ? null : TextStyleOf(spanFull, Visible(spanFull.Color));
+            if (span.Rise != 0)
+            {
+                spanStyle = (spanStyle ?? style.TextStyle).WithRise(span.Rise);
+            }
+
+            if (span.Object is { } inline)
+            {
+                content.Add(inline.Spans is { } boxSpans ? InlineBoxOf(inline, boxSpans, spanFull, scope, full.Language) : InlineImageOf(inline, spanLanguage));
+                continue;
+            }
+
             if (span.LineBreak)
             {
                 content.Add(new TextRun(span.Text));
@@ -377,6 +395,46 @@ internal sealed partial class DocumentAssembler
         }
 
         return new Paragraph(content, style) { StructureType = structureType, Language = language, Id = id };
+    }
+
+    /// <summary>An image in a line, as large as its pixels in points unless sized (the other side following its aspect ratio).</summary>
+    private InlineImage InlineImageOf(InlineObjectNode node, string? language)
+    {
+        PdfImage image = Embed(node.Source!);
+        double aspect = image.Height / (double)image.Width;
+        (double width, double height) = (node.Width, node.Height) switch
+        {
+            ({ } w, { } h) => (w.ToPoints(), h.ToPoints()),
+            ({ } w, null) => (w.ToPoints(), w.ToPoints() * aspect),
+            (null, { } h) => (h.ToPoints() / aspect, h.ToPoints()),
+            _ => ((double)image.Width, (double)image.Height),
+        };
+
+        CheckAlternateText(node.AlternateText);
+        return new InlineImage(image, width, height)
+        {
+            AlternateText = node.AlternateText,
+            StructureType = node.AlternateText is null ? "Artifact" : "Figure",
+            Language = node.AlternateText is null ? null : language,
+            Alignment = node.Alignment,
+            Rise = node.Rise.ToPoints(),
+        };
+    }
+
+    /// <summary>A box of spans in a line: its spans in the span's resolved style with the box's own on top.</summary>
+    private InlineBox InlineBoxOf(InlineObjectNode node, ParagraphNode spans, Style spanFull, Style? scope, string? language)
+    {
+        Paragraph inner = Paragraph(null, spans.Spans, Merge(spanFull, spans.Local), "Span", language, null, scope);
+        return new InlineBox(inner.Content, inner.Style)
+        {
+            Decoration = node.Decoration,
+            Width = node.Width?.ToPoints(),
+            MinWidth = node.MinWidth?.ToPoints() ?? 0,
+            MaxWidth = node.MaxWidth?.ToPoints() ?? double.PositiveInfinity,
+            Alignment = node.Alignment,
+            Rise = node.Rise.ToPoints(),
+            Language = inner.Language,
+        };
     }
 
     /// <summary>
@@ -576,6 +634,11 @@ internal sealed partial class DocumentAssembler
             style = style.WithPadding(new CellPadding(padding.ToPoints()));
         }
 
+        if (node.CollapseBorders is { } collapse)
+        {
+            style = style.WithCollapseBorders(collapse);
+        }
+
         if (node.HasHeaderBackground)
         {
             style = style.WithHeaderBackground(node.HeaderBackground);
@@ -662,6 +725,7 @@ internal sealed partial class DocumentAssembler
             RowSpan = cell.RowSpan,
             Background = cell.Background,
             Padding = cell.Padding is { } padding ? new CellPadding(padding.ToPoints()) : null,
+            SharedBorders = cell.Borders,
             Scope = cell.Header && !headerRow ? TableHeaderScope.Row : TableHeaderScope.None,
         };
     }
@@ -892,7 +956,9 @@ internal sealed partial class DocumentAssembler
             full.SpaceBefore?.ToPoints() ?? 0,
             full.SpaceAfter?.ToPoints() ?? 0,
             full.Shaping,
-            HyphenationOf(full));
+            HyphenationOf(full),
+            full.Orphans ?? 1,
+            full.Widows ?? 1);
         if (!_paragraphStyles.TryGetValue(key, out ParagraphStyle? style))
         {
             style = new ParagraphStyle(font, key.Size)
@@ -901,6 +967,11 @@ internal sealed partial class DocumentAssembler
                 .WithFirstLineIndent(key.FirstLineIndent)
                 .WithSpaceBefore(key.SpaceBefore)
                 .WithSpaceAfter(key.SpaceAfter);
+            if (key.Orphans > 1 || key.Widows > 1)
+            {
+                style = style.WithOrphans(key.Orphans).WithWidows(key.Widows);
+            }
+
             if (key.Shaping is { } shaping)
             {
                 style = style.WithShaping(shaping);
@@ -927,10 +998,15 @@ internal sealed partial class DocumentAssembler
 
     private static bool NeedsStyle(Style full) => Visible(full.Color) is not null || full.Underline == true || full.StrikeThrough == true;
 
+    /// <summary>The colour a decoration is drawn in when it differs from the text's, or null.</summary>
+    private static PdfColor? DecorationColor(bool drawn, PdfColor? decoration, PdfColor? text) =>
+        drawn && decoration is { } value && value != (text ?? Black) ? value : null;
+
     /// <summary>Whether two resolved styles draw text the same way.</summary>
     private static bool SameText(Style a, Style b) =>
         ReferenceEquals(a.FontFamily, b.FontFamily) && a.FontSize == b.FontSize && a.Bold == b.Bold && a.Italic == b.Italic
-        && a.Underline == b.Underline && a.StrikeThrough == b.StrikeThrough && Visible(a.Color) == Visible(b.Color) && ReferenceEquals(a.Shaping, b.Shaping);
+        && a.Underline == b.Underline && a.StrikeThrough == b.StrikeThrough && Visible(a.Color) == Visible(b.Color) && ReferenceEquals(a.Shaping, b.Shaping)
+        && a.UnderlineColor == b.UnderlineColor && a.StrikeThroughColor == b.StrikeThroughColor;
 
     /// <summary>A text color worth writing: black writes none.</summary>
     private static PdfColor? Visible(PdfColor? color) => color is { } value && value != Black ? value : null;
@@ -938,10 +1014,21 @@ internal sealed partial class DocumentAssembler
     private TextStyle TextStyleOf(Style full, PdfColor? color)
     {
         PdfCanvasFont font = Face(full.FontFamily!, FaceOf(full));
-        var key = new TextKey(font, full.FontSize!.Value, Visible(color), full.Underline == true, full.StrikeThrough == true, full.Shaping);
+        var key = new TextKey(font, full.FontSize!.Value, Visible(color), full.Underline == true, full.StrikeThrough == true, full.Shaping,
+            DecorationColor(full.Underline == true, full.UnderlineColor, color), DecorationColor(full.StrikeThrough == true, full.StrikeThroughColor, color));
         if (!_textStyles.TryGetValue(key, out TextStyle? style))
         {
             style = new TextStyle(font, key.Size).WithColor(key.Color).WithUnderline(key.Underline).WithStrikeThrough(key.StrikeThrough);
+            if (key.UnderlineColor is not null)
+            {
+                style = style.WithUnderlineColor(key.UnderlineColor);
+            }
+
+            if (key.StrikeThroughColor is not null)
+            {
+                style = style.WithStrikeThroughColor(key.StrikeThroughColor);
+            }
+
             if (key.Shaping is { } shaping)
             {
                 style = style.WithShaping(shaping);
@@ -1017,9 +1104,9 @@ internal sealed partial class DocumentAssembler
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Under), RuntimeHelpers.GetHashCode(Over));
     }
 
-    private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping);
+    private readonly record struct TextKey(PdfCanvasFont Font, double Size, PdfColor? Color, bool Underline, bool StrikeThrough, TextShaping? Shaping, PdfColor? UnderlineColor = null, PdfColor? StrikeThroughColor = null);
 
-    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating)
+    private readonly record struct ParagraphKey(PdfCanvasFont Font, double Size, double LineHeight, TextAlignment Alignment, double FirstLineIndent, double SpaceBefore, double SpaceAfter, TextShaping? Shaping, (Hyphenation? Hyphenation, string? Language) Hyphenating, int Orphans, int Widows)
     {
         public Hyphenation? Hyphenation => Hyphenating.Hyphenation;
 

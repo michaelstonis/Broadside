@@ -46,6 +46,13 @@ Broadside.Viewer.Blazor.PdfViewerState.PdfViewerState() -> void
 Broadside.Viewer.Blazor.PdfViewerState.PdfViewerState(int PageIndex, int PageCount, double Zoom, bool IsLoading) -> void
 Broadside.Viewer.Blazor.PdfViewerState.Zoom.get -> double
 Broadside.Viewer.Blazor.PdfViewerState.Zoom.init -> void
+Broadside.Viewer.Blazor.PdfViewerState.Deconstruct(out int PageIndex, out int PageCount, out double Zoom, out bool IsLoading) -> void
+Broadside.Viewer.Blazor.PdfViewerState.Equals(Broadside.Viewer.Blazor.PdfViewerState other) -> bool
+override Broadside.Viewer.Blazor.PdfViewerState.GetHashCode() -> int
+static Broadside.Viewer.Blazor.PdfViewerState.operator !=(Broadside.Viewer.Blazor.PdfViewerState left, Broadside.Viewer.Blazor.PdfViewerState right) -> bool
+static Broadside.Viewer.Blazor.PdfViewerState.operator ==(Broadside.Viewer.Blazor.PdfViewerState left, Broadside.Viewer.Blazor.PdfViewerState right) -> bool
+~override Broadside.Viewer.Blazor.PdfViewerState.Equals(object obj) -> bool
+~override Broadside.Viewer.Blazor.PdfViewerState.ToString() -> string
 Broadside.Viewer.Blazor.PdfViewer.Redraw() -> void
 Broadside.Viewer.Blazor.PdfViewer.TileObserver.get -> System.Action<Broadside.Viewer.TileSchedulerEvent>?
 Broadside.Viewer.Blazor.PdfViewer.TileObserver.set -> void

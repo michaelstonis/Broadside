@@ -39,6 +39,8 @@ public sealed class TextStyle
         Color = source.Color;
         Underline = source.Underline;
         StrikeThrough = source.StrikeThrough;
+        UnderlineColor = source.UnderlineColor;
+        StrikeThroughColor = source.StrikeThroughColor;
         Kerning = source.Kerning;
         Shaping = source.Shaping;
         Rise = source.Rise;
@@ -65,6 +67,14 @@ public sealed class TextStyle
 
     /// <summary>Whether a line is drawn through the run.</summary>
     public bool StrikeThrough { get; private init; }
+
+    /// <summary>The fill colour of the underline, or null for <see cref="Color"/>.</summary>
+    /// <remarks>CSS 2.1 §16.3.1 (a decoration takes the colour of the element that declares it).</remarks>
+    public PdfColor? UnderlineColor { get; private init; }
+
+    /// <summary>The fill colour of the strike-through line, or null for <see cref="Color"/>.</summary>
+    /// <remarks>CSS 2.1 §16.3.1.</remarks>
+    public PdfColor? StrikeThroughColor { get; private init; }
 
     /// <summary>Whether the font's kerning applies (the <c>kern</c> feature of <see cref="Shaping"/>).</summary>
     public bool Kerning { get; private init; }
@@ -134,6 +144,18 @@ public sealed class TextStyle
     /// <returns>The changed style.</returns>
     public TextStyle WithStrikeThrough(bool strikeThrough) => new(this) { StrikeThrough = strikeThrough };
 
+    /// <summary>Returns a copy whose underline is drawn in <paramref name="color"/>.</summary>
+    /// <param name="color">The colour, or null for the text's. A pattern colour is not accepted.</param>
+    /// <returns>The changed style.</returns>
+    /// <exception cref="ArgumentException"><paramref name="color"/> is a pattern colour.</exception>
+    public TextStyle WithUnderlineColor(PdfColor? color) => new(this) { UnderlineColor = NoPattern(color, nameof(color)) };
+
+    /// <summary>Returns a copy whose strike-through line is drawn in <paramref name="color"/>.</summary>
+    /// <param name="color">The colour, or null for the text's. A pattern colour is not accepted.</param>
+    /// <returns>The changed style.</returns>
+    /// <exception cref="ArgumentException"><paramref name="color"/> is a pattern colour.</exception>
+    public TextStyle WithStrikeThroughColor(PdfColor? color) => new(this) { StrikeThroughColor = NoPattern(color, nameof(color)) };
+
     /// <summary>Returns a copy with kerning on or off.</summary>
     /// <param name="kerning">Whether to kern.</param>
     /// <returns>The changed style.</returns>
@@ -154,6 +176,9 @@ public sealed class TextStyle
 
     /// <summary>The depth below the baseline of the font's glyph box, in points (negative or zero).</summary>
     internal double Descent => Font.Descent * FontSize / 1000;
+
+    private static PdfColor? NoPattern(PdfColor? color, string name) =>
+        color is { Pattern: not null } ? throw new ArgumentException("A decoration colour shall not be a pattern.", name) : color;
 
     private static double Positive(double value, string name) =>
         double.IsFinite(value) && value > 0 ? value : throw new ArgumentOutOfRangeException(name, value, "The value shall be positive and finite.");

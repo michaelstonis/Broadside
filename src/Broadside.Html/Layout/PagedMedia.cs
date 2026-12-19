@@ -5,14 +5,16 @@ using Broadside.Layout.Flow;
 namespace Broadside.Html.Layout;
 
 /// <summary>
-/// The page a document asks for through <c>@page</c>: its size and margins, and the text of its top and bottom page-margin boxes with
-/// the page counters, on every page and on the first.
+/// The pages a document asks for through <c>@page</c>: for each page type, its size and margins, and the text of its top and bottom
+/// page-margin boxes with the page counters, on left and right pages and on the first page of the document.
 /// </summary>
 /// <remarks>
-/// CSS 2.1 §13.2 (page boxes) and CSS Paged Media Module Level 3 §4.1 (the @page rule), §4.2.2 (<c>:first</c>), §5 (page-margin boxes: <c>top-left</c>,
-/// <c>top-center</c>, <c>top-right</c>, <c>bottom-left</c>, <c>bottom-center</c>, <c>bottom-right</c>), §6.1 (the <c>page</c> and
-/// <c>pages</c> counters) and §7.1 (<c>size</c>). Margin boxes on the sides and corners, and the <c>:left</c>, <c>:right</c> and
-/// <c>:blank</c> selectors, are reported as unsupported.
+/// CSS 2.1 §13.2 (page boxes) and CSS Paged Media Module Level 3 §3.3 (page progression: the first page is a right page), §4.1 (the @page
+/// rule), §4.2 (page selectors: page type names, <c>:left</c> and <c>:right</c> §4.2.1, <c>:first</c> §4.2.2, <c>:blank</c> §4.2.3),
+/// §4.4 (cascading by page specificity), §5 (page-margin boxes: <c>top-left</c>, <c>top-center</c>, <c>top-right</c>, <c>bottom-left</c>,
+/// <c>bottom-center</c>, <c>bottom-right</c>), §6.1 (the <c>page</c> and <c>pages</c> counters), §7.1 (<c>size</c>) and §8.1 (named
+/// pages). Margin boxes on the sides and corners, and size and margins of <c>:first</c>, <c>:left</c> and <c>:right</c> pages, are
+/// reported as unsupported; no page is blank, as the converter adds no page to make a break land on a left or right page.
 /// </remarks>
 internal sealed class PagedMedia
 {
@@ -30,108 +32,134 @@ internal sealed class PagedMedia
         ["ledger"] = (792, 1224),
     };
 
-    private readonly Dictionary<string, IReadOnlyList<CssDeclaration>> _boxes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, IReadOnlyList<CssDeclaration>> _firstBoxes = new(StringComparer.Ordinal);
+    private readonly List<CssPageRule> _rules;
+    private readonly PageSetup _fallback;
     private readonly ConversionReport _report;
+    private readonly Dictionary<string, PageSetup> _pages = new(StringComparer.Ordinal);
 
     /// <summary>Reads the page rules of <paramref name="sheets"/> over <paramref name="fallback"/>.</summary>
     public PagedMedia(IEnumerable<CssStyleSheet> sheets, PageSetup fallback, ConversionReport report)
     {
         _report = report;
-        double width = fallback.Width, height = fallback.Height;
-        double[] margins = [fallback.Margins.Top, fallback.Margins.Right, fallback.Margins.Bottom, fallback.Margins.Left];
-        bool firstHasBoxes = false;
-        foreach (CssPageRule rule in sheets.SelectMany(static s => s.PageRules).OrderBy(static r => r.Order))
+        _fallback = fallback;
+        _rules = [.. sheets.SelectMany(static s => s.PageRules).OrderBy(static r => r.Specificity).ThenBy(static r => r.Order)];
+        foreach (CssPageRule rule in _rules)
         {
-            switch (rule.PseudoClass)
+            if (rule.Declarations.Count == 0 || rule.PseudoClasses.Count == 0 || rule.PseudoClasses.Contains("blank"))
             {
-                case null:
-                    ApplyPageDeclarations(rule.Declarations, ref width, ref height, margins);
-                    foreach ((string name, IReadOnlyList<CssDeclaration> declarations) in rule.MarginBoxes)
-                    {
-                        _boxes[name] = declarations;
-                    }
+                continue;
+            }
 
-                    break;
-                case "first":
-                    if (rule.Declarations.Count > 0)
-                    {
-                        report.Add(LayoutDiagnostics.HtmlCssRuleUnsupported, "@page :first size and margins");
-                    }
+            report.Add(LayoutDiagnostics.HtmlCssRuleUnsupported, rule.PseudoClasses.Contains("first") ? "@page :first size and margins" : "@page :left and :right size and margins");
+        }
 
-                    foreach ((string name, IReadOnlyList<CssDeclaration> declarations) in rule.MarginBoxes)
-                    {
-                        _firstBoxes[name] = declarations;
-                        firstHasBoxes = true;
-                    }
-
-                    break;
-                default:
-                    report.Add(LayoutDiagnostics.HtmlCssRuleUnsupported, "@page :" + rule.PseudoClass);
-                    break;
+        foreach (string name in _rules.SelectMany(static r => r.MarginBoxes.Keys).Distinct(StringComparer.Ordinal))
+        {
+            if (name is not ("top-left" or "top-center" or "top-right" or "bottom-left" or "bottom-center" or "bottom-right"))
+            {
+                report.Add(LayoutDiagnostics.HtmlCssRuleUnsupported, "@" + name);
             }
         }
 
-        HasFirstPageBoxes = firstHasBoxes;
+        Page = PageFor(string.Empty);
+    }
+
+    /// <summary>Gets the page of the unnamed page type.</summary>
+    public PageSetup Page { get; }
+
+    /// <summary>The size and margins of pages of type <paramref name="name"/> (the empty string for unnamed pages): the rules without pseudo-classes that select them, by specificity.</summary>
+    public PageSetup PageFor(string name)
+    {
+        if (_pages.TryGetValue(name, out PageSetup cached))
+        {
+            return cached;
+        }
+
+        double width = _fallback.Width, height = _fallback.Height;
+        double[] margins = [_fallback.Margins.Top, _fallback.Margins.Right, _fallback.Margins.Bottom, _fallback.Margins.Left];
+        foreach (CssPageRule rule in _rules)
+        {
+            if (rule.PseudoClasses.Count == 0 && (rule.Name is null || rule.Name == name))
+            {
+                ApplyPageDeclarations(rule.Declarations, ref width, ref height, margins);
+            }
+        }
+
         width = Math.Clamp(width, 72, 14_400);
         height = Math.Clamp(height, 72, 14_400);
         double horizontal = Math.Min(margins[1] + margins[3], width - 36);
         double vertical = Math.Min(margins[0] + margins[2], height - 36);
         double scaleX = margins[1] + margins[3] > 0 ? horizontal / (margins[1] + margins[3]) : 1;
         double scaleY = margins[0] + margins[2] > 0 ? vertical / (margins[0] + margins[2]) : 1;
-        Page = new PageSetup(width, height, new PageMargins(margins[3] * scaleX, margins[0] * scaleY, margins[1] * scaleX, margins[2] * scaleY));
+        var page = new PageSetup(width, height, new PageMargins(margins[3] * scaleX, margins[0] * scaleY, margins[1] * scaleX, margins[2] * scaleY));
+        _pages[name] = page;
+        return page;
     }
 
-    /// <summary>Gets the page.</summary>
-    public PageSetup Page { get; }
-
-    /// <summary>Gets a value indicating whether <c>@page :first</c> names margin boxes.</summary>
-    public bool HasFirstPageBoxes { get; }
-
-    /// <summary>Adds the headers and footers the margin boxes describe to <paramref name="section"/>.</summary>
-    public void ApplyMarginBoxes(SectionBuilder section, HtmlFlowBuilder flow)
+    /// <summary>
+    /// The margin boxes of a page of type <paramref name="name"/>: the first page of the document when <paramref name="first"/>, a
+    /// left page when <paramref name="left"/>. Each box's declarations are those of every rule that selects the page, in cascade order.
+    /// </summary>
+    private Dictionary<string, IReadOnlyList<CssDeclaration>> BoxesFor(string name, bool first, bool left)
     {
-        foreach (string name in _boxes.Keys.Concat(_firstBoxes.Keys))
+        var boxes = new Dictionary<string, IReadOnlyList<CssDeclaration>>(StringComparer.Ordinal);
+        foreach (CssPageRule rule in _rules)
         {
-            if (name is not ("top-left" or "top-center" or "top-right" or "bottom-left" or "bottom-center" or "bottom-right"))
+            if ((rule.Name is not null && rule.Name != name) || !rule.PseudoClasses.All(p => p switch { "first" => first, "left" => left, "right" => !left, _ => false }))
             {
-                _report.Add(LayoutDiagnostics.HtmlCssRuleUnsupported, "@" + name);
+                continue;
+            }
+
+            foreach ((string box, IReadOnlyList<CssDeclaration> declarations) in rule.MarginBoxes)
+            {
+                boxes[box] = boxes.TryGetValue(box, out IReadOnlyList<CssDeclaration>? earlier) ? [.. earlier, .. declarations] : declarations;
             }
         }
 
-        if (_boxes.Count > 0)
-        {
-            if (Build(_boxes, "top", flow, _report) is { } header)
-            {
-                _ = section.Header(header);
-            }
+        return boxes;
+    }
 
-            if (Build(_boxes, "bottom", flow, _report) is { } footer)
-            {
-                _ = section.Footer(footer);
-            }
+    /// <summary>
+    /// Adds the headers and footers the margin boxes of pages of type <paramref name="name"/> describe to <paramref name="section"/>:
+    /// on right pages, on left pages when they differ, and on the first page of the document when <paramref name="documentStart"/> and
+    /// it differs. The first page is a right page (CSS Paged Media Module Level 3 §3.3, left-to-right page progression).
+    /// </summary>
+    public void ApplyMarginBoxes(SectionBuilder section, HtmlFlowBuilder flow, string name, bool documentStart)
+    {
+        Dictionary<string, IReadOnlyList<CssDeclaration>> right = BoxesFor(name, first: false, left: false);
+        Dictionary<string, IReadOnlyList<CssDeclaration>> left = BoxesFor(name, first: false, left: true);
+        if (Build(right, "top", flow, _report) is { } header)
+        {
+            _ = section.Header(header);
         }
 
-        if (HasFirstPageBoxes)
+        if (Build(right, "bottom", flow, _report) is { } footer)
         {
-            // The first page's boxes cascade over every page's (CSS Paged Media Module Level 3 §4.2.2).
-            var merged = new Dictionary<string, IReadOnlyList<CssDeclaration>>(_boxes, StringComparer.Ordinal);
-            foreach ((string name, IReadOnlyList<CssDeclaration> declarations) in _firstBoxes)
-            {
-                merged[name] = merged.TryGetValue(name, out IReadOnlyList<CssDeclaration>? inherited) ? [.. inherited, .. declarations] : declarations;
-            }
+            _ = section.Footer(footer);
+        }
 
-            if (Build(merged, "top", flow, _report) is { } header)
-            {
-                _ = section.FirstPageHeader(header);
-            }
+        if (!Same(left, right))
+        {
+            // An empty header stands for none, so a left page does not fall back to the right page's.
+            _ = section.EvenPageHeader(Build(left, "top", flow, _report) ?? Empty);
+            _ = section.EvenPageFooter(Build(left, "bottom", flow, _report) ?? Empty);
+        }
 
-            if (Build(merged, "bottom", flow, _report) is { } footer)
-            {
-                _ = section.FirstPageFooter(footer);
-            }
+        if (documentStart && BoxesFor(name, first: true, left: false) is var firstPage && !Same(firstPage, right))
+        {
+            // The first page's boxes cascade over a right page's (CSS Paged Media Module Level 3 §4.2.2, §4.4).
+            _ = section.FirstPageHeader(Build(firstPage, "top", flow, _report) ?? Empty);
+            _ = section.FirstPageFooter(Build(firstPage, "bottom", flow, _report) ?? Empty);
+        }
+
+        static void Empty(HeaderFooterBuilder builder)
+        {
         }
     }
+
+    /// <summary>Whether two sets of margin boxes hold the same declarations.</summary>
+    private static bool Same(Dictionary<string, IReadOnlyList<CssDeclaration>> a, Dictionary<string, IReadOnlyList<CssDeclaration>> b) =>
+        a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out IReadOnlyList<CssDeclaration>? other) && pair.Value.SequenceEqual(other));
 
     /// <summary>
     /// The header or footer of the boxes along <paramref name="edge"/>, or null for none. A text its font cannot show (the builder

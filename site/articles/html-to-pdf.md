@@ -31,11 +31,11 @@ PdfDocument.Create(doc => doc.WithTitle("Report").WithLanguage("en").Content(c =
 | Area | Supported |
 |---|---|
 | HTML | The HTML Standard's parser with the repairs browsers make: implied `html`, `head`, `body`, `tbody` and `tr`, auto-closed paragraphs, list items and table cells, character references. `script` and `template` contents are dropped; `noscript` content is shown. |
-| Structure | `h1`-`h6` headings, paragraphs, `section` and `article` (`Sect`), `aside` (`Aside`), other blocks (`Div`), `ul`, `ol` and `li` (`L`, `LI`), tables with captions, header rows and `th` cells, images (`Figure` with the `alt` text), links. |
+| Structure | `h1`-`h6` headings, paragraphs, `section` and `article` (`Sect`), `aside` (`Aside`), other blocks (`Div`), `ul`, `ol` and `li` (`L`, `LI`), tables with captions, header rows and `th` cells, images (`Figure` with the `alt` text, as blocks or in the line), inline blocks (`Span`), links. Borders and backgrounds are artifacts. |
 | Selectors | Selectors Level 3: type, class, ID, attribute (`=`, `~=`, `\|=`, `^=`, `$=`, `*=`), combinators, structural pseudo-classes, `:not()`, `:lang()`, `:link`. |
 | Cascade | User-agent, user (`WithUserStyleSheet`) and author origins, `!important`, specificity, `style` attributes, the presentational attributes e-mail templates use (`align`, `bgcolor`, `width`, `border`, `cellpadding`), inheritance, `inherit`, `initial`, `unset`, custom properties and `var()`, `calc()`. |
 | At-rules | `@media print` and `all`, `@import`, `@font-face` (TrueType and OpenType through the resolver), `@page`. |
-| Properties | `display`, `margin`, `padding`, `border` (tables and `hr`), `width` and `height` (tables, columns, images), `color`, `background-color` (table rows and cells), `font` and its longhands, `line-height`, `text-align`, `text-indent`, `text-decoration`, `text-transform`, `white-space`, `list-style-type`, `break-before`, `break-after`, `break-inside` and the `page-break-*` aliases. |
+| Properties | `display` (including `inline-block`), `margin`, `padding`, `border` and its longhands (`solid`, `dashed`, `dotted`, `double`), `border-radius`, `background-color`, `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`, `box-sizing`, `vertical-align`, `color`, `font` and its longhands, `line-height`, `text-align`, `text-indent`, `text-decoration`, `text-transform`, `white-space`, `list-style-type`, `break-before`, `break-after`, `break-inside` and the `page-break-*` aliases. |
 | Pages | `@page` `size` (named sizes, lengths, `landscape`) and `margin`; `@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right` boxes with `content` strings and `counter(page)` and `counter(pages)`; `@page :first` boxes. |
 | Fonts | Generic families and their common names map to the embedded standard families (serif to Times, sans-serif to Helvetica, monospace to Courier). System fonts are never used, so the output is the same on every machine. |
 | Images | PNG, JPEG, GIF, TIFF, BMP, WebP and SVG, from `data:` URLs or the resolver. |
@@ -48,10 +48,10 @@ Nothing outside the subset throws. Each kind of thing the converter leaves out i
 
 | Code | When |
 |---|---|
-| `HtmlCssPropertyUnsupported` | A property outside the subset (`float`, `position`, `transform`, ...), or a supported one where it is not drawn (a border on a paragraph). |
+| `HtmlCssPropertyUnsupported` | A property outside the subset (`float`, `position`, `transform`, ...), or a supported one where it is not drawn (a background on a `span`; use `display: inline-block`). |
 | `HtmlCssRuleUnsupported` | A rule using an unsupported feature: pseudo-elements, `@keyframes`, `@supports`, media features, named pages. |
 | `HtmlElementIgnored` | Elements with no print rendering: `script`, form controls, `iframe`, `video`, `canvas`, inline `svg`. |
-| `HtmlLayoutFallback` | A simpler layout than the CSS asks for: `display: flex` and `grid` as blocks, an image without `alt` marked decorative. |
+| `HtmlLayoutFallback` | A simpler layout than the CSS asks for: `display: flex` and `grid` as blocks, `groove` and `ridge` borders drawn solid, an image without `alt` marked decorative. |
 | `HtmlResourceNotLoaded` | A style sheet, image or font that was not loaded: no resolver, the resolver returned null, or an unsupported format. |
 | `HtmlInputLimitExceeded` | Input past a bound, left out. |
 
