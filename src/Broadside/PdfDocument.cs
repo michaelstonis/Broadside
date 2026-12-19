@@ -1517,9 +1517,12 @@ public sealed partial class PdfDocument : IDisposable
         archival = archival && CheckArchivalVersion(options, planned);
         print = print && printSave!.CheckVersion(this, options, planned.Features);
         accessible = CheckAccessibleVersion(planned, accessible);
+        string? staleClaim = null;
         if (options.PdfAConformance != PdfAConformance.None && !archival)
         {
-            ReportNotIdentified(options);
+            // Issue #1002: a claim the document already makes is not kept on a file saved without meeting the level asked for.
+            staleClaim = DescribePdfAIdentification();
+            ReportNotIdentified(options, staleClaim);
         }
 
         if (printSave is not null && !print)
@@ -1538,7 +1541,7 @@ public sealed partial class PdfDocument : IDisposable
         try
         {
             using CosChangeLog.Recording recording = log.Record();
-            FileWriter writer = ApplySaveChanges(options, planned, archival, accessible, print);
+            FileWriter writer = ApplySaveChanges(options, planned, archival, accessible, print, staleClaim is not null);
             ReportDuplicateMerge(writer);
             return writer;
         }
@@ -1551,9 +1554,11 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// The second half of <see cref="PlanSave"/>, once every check has passed: what the save changes in the document (font subsets,
-    /// dates, the metadata layout, a PDF/A or PDF/UA save's additions), then the writer planned again over the changed document.
+    /// dates, the metadata layout, a PDF/A or PDF/UA save's additions), then the writer planned again over the changed document. With
+    /// <c>removeStaleClaim</c>, a lenient PDF/A save that does not identify the file takes out the PDF/A identification the document
+    /// already has (issue #1002).
     /// </summary>
-    private FileWriter ApplySaveChanges(PdfSaveOptions options, VersionedSave planned, bool archival, AccessibleSave accessible, bool print)
+    private FileWriter ApplySaveChanges(PdfSaveOptions options, VersionedSave planned, bool archival, AccessibleSave accessible, bool print, bool removeStaleClaim)
     {
         // Issue #258: pages recovered from the page objects of a file without a usable page tree are written under a page tree,
         // so the saved file has the pages the document reads.
@@ -1575,6 +1580,13 @@ public sealed partial class PdfDocument : IDisposable
         ceiling = LowestCeiling(ceiling, print ? options.PdfXConformance.Ceiling() : null);
         PdfVersion written = !options.IncrementalUpdate && ceiling is { } latest && planned.Needed > latest ? latest : planned.Needed;
         changed |= LayOutMetadataFor(Version, written);
+
+        // Issue #1002: a lenient PDF/A save that could not meet the level leaves no PDF/A claim, so the document's own pdfaid
+        // identification goes, before the PDF/UA and PDF/X identifications below read the packet.
+        if (removeStaleClaim)
+        {
+            changed |= RemovePdfAIdentification(written);
+        }
 
         // Issue #671: the PDF/X output intent goes in before the PDF/A one, which then shares its profile.
         if (print)

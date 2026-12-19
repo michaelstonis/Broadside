@@ -363,7 +363,9 @@ public sealed class PdfSaveOptions
     /// intent does not cover, a feature later than PDF 1.7, ...) is reported as a <c>PdfANonConformant</c> warning naming the rule. In
     /// strict mode the first one throws and nothing is written or changed. In lenient mode the file is saved without the PDF/A changes
     /// below and without claiming conformance (a <c>PdfANotIdentified</c> information diagnostic says so): it never claims a
-    /// conformance it does not have.
+    /// conformance it does not have. A PDF/A identification the document already has (<c>pdfaid:part</c>, <c>pdfaid:conformance</c>
+    /// and the other <c>pdfaid</c> properties, with any extension schema entry describing <c>pdfaid</c>) is removed from the XMP packet
+    /// then, and the diagnostic names the claim removed; the rest of the packet is kept.
     /// </para>
     /// <para>
     /// When every check passes, the save adds what PDF/A requires: an output intent (<c>GTS_PDFA1</c>) with Broadside's own sRGB
