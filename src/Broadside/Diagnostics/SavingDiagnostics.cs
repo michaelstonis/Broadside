@@ -31,6 +31,11 @@ public static class SavingDiagnostics
     public static DiagnosticCode PdfANotIdentified { get; } = new(nameof(PdfANotIdentified), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 19005 (PDF/A); veraPDF validation profiles",
         "The file is saved without PDF/A identification or output intent because it cannot conform to the requested level. The saved file makes no PDF/A claim: a PDF/A identification the document already had (its pdfaid properties and any extension schema describing pdfaid) is removed from the XMP packet, and the message names the claim removed.");
 
+    /// <summary>Gets the <c>PdfAClaimNotChecked</c> code.</summary>
+    /// <remarks>ISO 19005 (PDF/A); veraPDF validation profiles</remarks>
+    public static DiagnosticCode PdfAClaimNotChecked { get; } = new(nameof(PdfAClaimNotChecked), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 19005 (PDF/A); veraPDF validation profiles",
+        "A save that asks for no PDF/A level writes a file whose XMP packet still claims one (pdfaid properties the document already had). The save does not check the PDF/A rules, so the claim may no longer hold; the file is written unchanged, and the message names the level claimed. Save with PdfSaveOptions.WithPdfAConformance to keep the claim checked, or check the saved file with PdfDocument.ValidatePdfA.");
+
     /// <summary>Gets the <c>PdfAConverted</c> code.</summary>
     /// <remarks>ISO 19005 (PDF/A); veraPDF validation profiles</remarks>
     public static DiagnosticCode PdfAConverted { get; } = new(nameof(PdfAConverted), DiagnosticArea.Saving, DiagnosticSeverity.Information, "ISO 19005 (PDF/A); veraPDF validation profiles",
@@ -104,6 +109,7 @@ public static class SavingDiagnostics
         ObjectNumberOutOfRange,
         PdfANonConformant,
         PdfANotIdentified,
+        PdfAClaimNotChecked,
         PdfAConverted,
         PdfANotConverted,
         PdfUANonConformant,

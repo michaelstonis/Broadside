@@ -393,6 +393,7 @@ static Broadside.PdfXRuleViolation.operator ==(Broadside.PdfXRuleViolation left,
 ~override Broadside.PdfXRuleViolation.ToString() -> string
 Broadside.PdfXValidation
 Broadside.PdfXValidation.Conformance.get -> Broadside.PdfXConformance
+static Broadside.Diagnostics.SavingDiagnostics.PdfAClaimNotChecked.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.SavingDiagnostics.PdfXNonConformant.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.SavingDiagnostics.PdfXNotIdentified.get -> Broadside.Diagnostics.DiagnosticCode!
 static Broadside.Diagnostics.TextDiagnostics.TextGlyphLimitExceeded.get -> Broadside.Diagnostics.DiagnosticCode!

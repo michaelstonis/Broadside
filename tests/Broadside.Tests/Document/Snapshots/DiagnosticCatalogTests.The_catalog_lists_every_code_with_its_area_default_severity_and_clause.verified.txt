@@ -155,6 +155,7 @@ Saving	VersionCeilingExceeded	Error	ISO 32000-2 §7.5.2, §7.7.2 Table 29, §7.5
 Saving	ObjectNumberOutOfRange	Warning	ISO 32000-2 §7.5.4, §7.5.6, Annex C Table C.1
 Saving	PdfANonConformant	Warning	ISO 19005 (PDF/A); veraPDF validation profiles
 Saving	PdfANotIdentified	Information	ISO 19005 (PDF/A); veraPDF validation profiles
+Saving	PdfAClaimNotChecked	Information	ISO 19005 (PDF/A); veraPDF validation profiles
 Saving	PdfAConverted	Information	ISO 19005 (PDF/A); veraPDF validation profiles
 Saving	PdfANotConverted	Information	ISO 19005 (PDF/A); veraPDF validation profiles
 Saving	PdfUANonConformant	Warning	ISO 14289-1 (PDF/UA-1); veraPDF validation profiles

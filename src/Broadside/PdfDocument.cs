@@ -1524,6 +1524,11 @@ public sealed partial class PdfDocument : IDisposable
             staleClaim = DescribePdfAIdentification();
             ReportNotIdentified(options, staleClaim);
         }
+        else if (options.PdfAConformance == PdfAConformance.None)
+        {
+            // Issue #1042: a claim the document already makes is written unchecked; say so rather than keep it silently.
+            ReportPdfAClaimNotChecked();
+        }
 
         if (printSave is not null && !print)
         {

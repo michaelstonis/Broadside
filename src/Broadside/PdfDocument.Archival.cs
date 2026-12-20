@@ -125,6 +125,48 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Whether the catalog's metadata stream may hold a PDF/A identification, without parsing the XMP packet: every save that asks for
+    /// no PDF/A level asks (issue #1042), so a document without the <c>pdfaid</c> namespace URI in its UTF-8 packet costs no parse (an unfiltered stream, the usual case,
+    /// is not copied either).
+    /// A packet that starts like UTF-16 or UTF-32 may still hold it and is parsed. A missing or invalid entry holds none.
+    /// </summary>
+    private bool MetadataMayClaimPdfA()
+    {
+        Catalog.TryGetValue(MetadataKey, out CosObject? entry);
+        if (Resolve(entry) is not CosStream stream)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> data = _streams.Decode(stream).Span;
+        return data.IndexOf("http://www.aiim.org/pdfa/ns/id/"u8) >= 0
+            || (data.Length >= 2 && (data[0] == 0 || data[1] == 0 || (data[0] == 0xFE && data[1] == 0xFF) || (data[0] == 0xFF && data[1] == 0xFE)));
+    }
+
+    /// <summary>
+    /// Records that a save asking for no PDF/A level writes a file whose XMP packet still claims one (issue #1042): the save checks no
+    /// PDF/A rule, so the edits may have broken the claim. The file is written as it is; the message names the level claimed and the
+    /// option that keeps it checked. Information, so strict mode does not refuse a save the caller made no conformance request for.
+    /// </summary>
+    private void ReportPdfAClaimNotChecked()
+    {
+        if (!MetadataMayClaimPdfA() || DescribePdfAIdentification() is not { } claim)
+        {
+            return;
+        }
+
+        string option = Metadata?.Packet is { PdfAPart: { } part } packet
+            && Enum.TryParse(string.Create(CultureInfo.InvariantCulture, $"PdfA{part}{packet.PdfAConformance?.ToLowerInvariant()}"), out PdfAConformance level)
+            && level != PdfAConformance.None
+                ? $"WithPdfAConformance(PdfAConformance.{level})"
+                : "WithPdfAConformance(...)";
+        _diagnostics.Report(
+            SavingDiagnostics.PdfAClaimNotChecked,
+            DiagnosticSeverity.Information,
+            $"The file keeps the document's {claim} identification, but the save asks for no PDF/A level, so the PDF/A rules were not checked and the edits may have broken the claim. Save with {option} to keep the claim checked, or check the saved file with ValidatePdfA.");
+    }
+
+    /// <summary>
     /// The change step of a lenient PDF/A save that does not identify the file (issue #1002): takes the PDF/A identification out of the
     /// XMP packet, every property of the <c>pdfaid</c> schema (<c>part</c>, <c>conformance</c>, <c>amd</c>, <c>corr</c>, <c>rev</c>;
     /// ISO 19005-2, veraPDF rules 6.6.4-1 to 6.6.4-3; ISO 19005-4 rules 6.7.3-2 to 6.7.3-5), and each <c>pdfaExtension:schemas</c>
