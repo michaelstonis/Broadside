@@ -125,6 +125,29 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Records that a save asking for no PDF/A level writes a file whose XMP packet still claims one (issue #1042): the save checks no
+    /// PDF/A rule, so the edits may have broken the claim. The file is written as it is; the message names the level claimed and the
+    /// option that keeps it checked. Information, so strict mode does not refuse a save the caller made no conformance request for.
+    /// </summary>
+    private void ReportPdfAClaimNotChecked()
+    {
+        if (DescribePdfAIdentification() is not { } claim)
+        {
+            return;
+        }
+
+        string option = Metadata?.Packet is { PdfAPart: { } part } packet
+            && Enum.TryParse(string.Create(CultureInfo.InvariantCulture, $"PdfA{part}{packet.PdfAConformance?.ToLowerInvariant()}"), out PdfAConformance level)
+            && level != PdfAConformance.None
+                ? $"WithPdfAConformance(PdfAConformance.{level})"
+                : "WithPdfAConformance(...)";
+        _diagnostics.Report(
+            SavingDiagnostics.PdfAClaimNotChecked,
+            DiagnosticSeverity.Information,
+            $"The file keeps the document's {claim} identification, but the save asks for no PDF/A level, so the PDF/A rules were not checked and the edits may have broken the claim. Save with {option} to keep the claim checked, or check the saved file with ValidatePdfA.");
+    }
+
+    /// <summary>
     /// The change step of a lenient PDF/A save that does not identify the file (issue #1002): takes the PDF/A identification out of the
     /// XMP packet, every property of the <c>pdfaid</c> schema (<c>part</c>, <c>conformance</c>, <c>amd</c>, <c>corr</c>, <c>rev</c>;
     /// ISO 19005-2, veraPDF rules 6.6.4-1 to 6.6.4-3; ISO 19005-4 rules 6.7.3-2 to 6.7.3-5), and each <c>pdfaExtension:schemas</c>

@@ -375,6 +375,14 @@ public sealed class PdfSaveOptions
     /// (AF, AFRelationship) do not raise it. PDF/A-4 is based on PDF 2.0: the header is 2.0 (a read 1.x document is raised), the
     /// identification adds <c>pdfaid:rev</c>, and the trailer keeps no document information dictionary.
     /// </para>
+    /// <para>
+    /// With <see cref="PdfAConformance.None"/> the save checks no PDF/A rule and changes no PDF/A identification: a document that
+    /// already claims a level (its XMP packet has <c>pdfaid</c> properties, as a PDF/A file opened for editing does) is written with
+    /// that claim, full save or incremental update, even when the edits broke a rule. The save then reports a
+    /// <c>PdfAClaimNotChecked</c> information diagnostic naming the level claimed (strict mode does not throw on it); save with
+    /// <see cref="WithPdfAConformance"/> at that level to keep the claim checked, or check the saved file with
+    /// <see cref="PdfDocument.ValidatePdfA"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined level.</exception>
     public PdfAConformance PdfAConformance
