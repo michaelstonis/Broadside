@@ -125,13 +125,32 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Whether the catalog's metadata stream may hold a PDF/A identification, without parsing the XMP packet: every save that asks for
+    /// no PDF/A level asks (issue #1042), so a document without the <c>pdfaid</c> namespace URI in its UTF-8 packet costs no parse (an unfiltered stream, the usual case,
+    /// is not copied either).
+    /// A packet that starts like UTF-16 or UTF-32 may still hold it and is parsed. A missing or invalid entry holds none.
+    /// </summary>
+    private bool MetadataMayClaimPdfA()
+    {
+        Catalog.TryGetValue(MetadataKey, out CosObject? entry);
+        if (Resolve(entry) is not CosStream stream)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> data = _streams.Decode(stream).Span;
+        return data.IndexOf("http://www.aiim.org/pdfa/ns/id/"u8) >= 0
+            || (data.Length >= 2 && (data[0] == 0 || data[1] == 0 || (data[0] == 0xFE && data[1] == 0xFF) || (data[0] == 0xFF && data[1] == 0xFE)));
+    }
+
+    /// <summary>
     /// Records that a save asking for no PDF/A level writes a file whose XMP packet still claims one (issue #1042): the save checks no
     /// PDF/A rule, so the edits may have broken the claim. The file is written as it is; the message names the level claimed and the
     /// option that keeps it checked. Information, so strict mode does not refuse a save the caller made no conformance request for.
     /// </summary>
     private void ReportPdfAClaimNotChecked()
     {
-        if (DescribePdfAIdentification() is not { } claim)
+        if (!MetadataMayClaimPdfA() || DescribePdfAIdentification() is not { } claim)
         {
             return;
         }
