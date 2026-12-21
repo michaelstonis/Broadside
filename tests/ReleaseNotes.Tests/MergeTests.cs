@@ -107,4 +107,53 @@ public sealed class MergeTests
 
         Assert.Equal(["feat: redact text"], result.Entries.Select(e => $"{e.Type}: {e.Description}"));
     }
+
+    [Fact]
+    public void A_chore_integrate_pull_request_is_replaced_by_the_pull_requests_merged_into_its_branch()
+    {
+        // The post-rc.2 batches were titled "chore: integrate ...": their pull requests are listed, not the batch.
+        using var repo = new TempRepository();
+        repo.Tag("v1.0.0")
+            .Checkout("batch", create: true)
+            .Checkout("30-redact", create: true)
+            .Commit("feat(redaction): redact text")
+            .Checkout("batch")
+            .Merge("30-redact", "Merge pull request #31 from owner/30-redact\n\nfeat(redaction): redact text")
+            .Checkout("main")
+            .Merge("batch", "Merge pull request #40 from owner/integration/batch-1\n\nchore: integrate the backlog, batch 1")
+            .Tag("v1.1.0");
+
+        ReleaseNotesResult result = ReleaseNotesGenerator.Generate(repo.Root, new ReleaseNotesOptions());
+
+        Assert.Equal(["feat: redact text (#31)"], result.Entries.Select(e => $"{e.Type}: {e.Description}"));
+    }
+
+    [Fact]
+    public void A_scoped_chore_starting_with_integrate_is_listed()
+    {
+        using var repo = new TempRepository();
+        repo.Tag("v1.0.0")
+            .Commit("chore(deps): integrate the new analyzer")
+            .Tag("v1.1.0");
+
+        ReleaseNotesResult result = ReleaseNotesGenerator.Generate(repo.Root, new ReleaseNotesOptions());
+
+        Assert.Equal(["chore: integrate the new analyzer"], result.Entries.Select(e => $"{e.Type}: {e.Description}"));
+    }
+
+    [Fact]
+    public void Work_in_progress_and_merge_main_chores_are_left_out()
+    {
+        using var repo = new TempRepository();
+        repo.Tag("v1.0.0")
+            .Commit("wip: docx converter skeleton")
+            .Commit("feat(writing): wip: linearization hint tables")
+            .Commit("chore(html): merge main")
+            .Commit("fix(html): end a row span with its row group")
+            .Tag("v1.1.0");
+
+        ReleaseNotesResult result = ReleaseNotesGenerator.Generate(repo.Root, new ReleaseNotesOptions());
+
+        Assert.Equal(["fix: end a row span with its row group"], result.Entries.Select(e => $"{e.Type}: {e.Description}"));
+    }
 }
