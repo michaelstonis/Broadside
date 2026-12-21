@@ -53,10 +53,10 @@ internal static class ShippingPackages
 
     /// <summary>
     /// Packages added since the last release, whose whole surface is still in <c>PublicAPI.Unshipped.txt</c>, so their
-    /// <c>PublicAPI.Shipped.txt</c> holds no member until the release moves it there: Broadside.Office (issue #674),
-    /// Broadside.Office.Docx (issue #655) and Broadside.Html (issue #635). 1.1.0 moved every earlier package's entries.
+    /// <c>PublicAPI.Shipped.txt</c> holds no member until the release moves it there. None: 1.1.0 moved every package's entries,
+    /// Broadside.Office (issue #674), Broadside.Office.Docx (issue #655) and Broadside.Html (issue #635) included.
     /// </summary>
-    public static readonly string[] Unreleased = ["Broadside.Office", "Broadside.Office.Docx", "Broadside.Html"];
+    public static readonly string[] Unreleased = [];
 
     private static readonly Lazy<Assembly[]> LoadedAssemblies = new(() => [.. Reflected.Select(name => Assembly.Load(new AssemblyName(name)))]);
 

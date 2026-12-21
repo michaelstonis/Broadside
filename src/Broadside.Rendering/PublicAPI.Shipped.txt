@@ -360,3 +360,10 @@ static Broadside.Rendering.PdfThumbnailExtensions.CreateThumbnails(this Broadsid
 static Broadside.Rendering.VisualComparison.Compare(Broadside.PdfPage! oldPage, Broadside.PdfPage! newPage, Broadside.Rendering.VisualComparisonOptions? options = null) -> Broadside.Rendering.VisualComparison!
 Broadside.Rendering.HtmlRenderingExtensions
 static Broadside.Rendering.HtmlRenderingExtensions.UseFigureRasterizer(this Broadside.Layout.HtmlSaveOptions! options) -> Broadside.Layout.HtmlSaveOptions!
+Broadside.Rendering.RenderOptions.MaxNestedContentLength.get -> long
+Broadside.Rendering.RenderOptions.MaxNestedContentLength.set -> void
+Broadside.Rendering.RenderOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.RenderOptions!
+const Broadside.Rendering.SoftwareRasterizer.CoverageBudgetExceededCode = "RenderCoverageBudgetExceeded" -> string!
+const Broadside.Rendering.SoftwareRasterizer.FlatteningBudgetExceededCode = "RenderFlatteningBudgetExceeded" -> string!
+Broadside.Rendering.SvgOptions.MaxNestedContentLength.get -> long
+Broadside.Rendering.SvgOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.SvgOptions!
