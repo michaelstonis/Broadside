@@ -53,7 +53,7 @@ public static partial class ReleaseNotesGenerator
     ];
 
     /// <summary>Types whose merges are expanded into the commits they brought in, and whose own commits are left out.</summary>
-    private static readonly HashSet<string> ContainerTypes = new(StringComparer.Ordinal) { "merge", "release" };
+    private static readonly HashSet<string> ContainerTypes = new(StringComparer.Ordinal) { "merge", "release", "wip" };
 
     public static ReleaseNotesResult Generate(string repositoryRoot, ReleaseNotesOptions options)
     {
@@ -141,11 +141,17 @@ public static partial class ReleaseNotesGenerator
     }
 
     /// <summary>
-    /// A title that only carries other changes: <c>merge:</c>, <c>release:</c> and <c>chore(release):</c>. A commit with one is left
-    /// out; a merge with one (a release or integration pull request) is replaced by the changes it brought in.
+    /// A title that only carries other changes: <c>merge:</c>, <c>release:</c>, <c>chore(release):</c>, an unscoped
+    /// <c>chore: integrate ...</c> (an integration batch), a <c>chore</c> whose summary starts with <c>merge</c> (a merge of main into a
+    /// branch), and a work-in-progress commit (<c>wip:</c>, or a summary starting with it), whose pull request is listed instead. A commit with one is left out; a merge with one (a release or integration
+    /// pull request) is replaced by the changes it brought in.
     /// </summary>
     private static bool IsReleaseTitle(ConventionalTitle title) =>
-        ContainerTypes.Contains(title.Type) || (title.Type == "chore" && title.Scope == "release");
+        ContainerTypes.Contains(title.Type)
+        || (title.Type == "chore" && title.Scope == "release")
+        || (title.Type == "chore" && title.Scope is null && title.Description.StartsWith("integrate ", StringComparison.Ordinal))
+        || (title.Type == "chore" && title.Description.StartsWith("merge ", StringComparison.Ordinal))
+        || title.Description.StartsWith("wip:", StringComparison.Ordinal);
 
     /// <summary>
     /// One entry per change: the same type, scope and description (ignoring trailing <c>(#N)</c> references) on two commits, as when a

@@ -2,6 +2,646 @@
 
 Every release of the Broadside packages, newest first. Each section is written by `tools/ReleaseNotes` from the Conventional Commit titles merged since the previous tag (see the [versioning policy](https://michaelstonis.github.io/Broadside/articles/versioning/)). The GitHub release of each tag carries the same notes and the packages.
 
+## 1.1.0-rc.3 (2026-12-20)
+
+Changes since [`v1.1.0-rc.2`](https://github.com/michaelstonis/Broadside/releases/tag/v1.1.0-rc.2). Full diff: [`v1.1.0-rc.2...v1.1.0-rc.3`](https://github.com/michaelstonis/Broadside/compare/v1.1.0-rc.2...v1.1.0-rc.3).
+
+### Features
+
+- **cos:** typed views of preserved document data ([#531](https://github.com/michaelstonis/Broadside/issues/531))
+- **fonts:** decode WOFF and WOFF2 web fonts to sfnt ([#979](https://github.com/michaelstonis/Broadside/issues/979)) ([#1013](https://github.com/michaelstonis/Broadside/issues/1013))
+- **fonts:** report a diagnostic when shaping exhausts its work budget ([#991](https://github.com/michaelstonis/Broadside/issues/991)) ([#1009](https://github.com/michaelstonis/Broadside/issues/1009))
+- **forms:** page tab order, rich text appearances and in-place appearance updates ([#532](https://github.com/michaelstonis/Broadside/issues/532))
+- **forms:** make updating an existing appearance opt-in ([#532](https://github.com/michaelstonis/Broadside/issues/532))
+- **html:** add HTML parser and CSS style engine (work in progress)
+- **html:** lay styled HTML out through the document builder
+- **html:** wire the package into fuzzing, benchmarks, docs and the API guard
+- **html:** convert EPUB 2 and 3 publications to tagged PDF ([#841](https://github.com/michaelstonis/Broadside/issues/841)) ([#1011](https://github.com/michaelstonis/Broadside/issues/1011))
+- **html:** draw the box model of blocks, inline blocks and inline images ([#978](https://github.com/michaelstonis/Broadside/issues/978)) ([#1010](https://github.com/michaelstonis/Broadside/issues/1010))
+- **html:** load WOFF and WOFF2 @font-face sources ([#979](https://github.com/michaelstonis/Broadside/issues/979)) ([#1015](https://github.com/michaelstonis/Broadside/issues/1015))
+- **office:** export the layout tree to semantic DOCX and XLSX ([#674](https://github.com/michaelstonis/Broadside/issues/674))
+- **office:** convert DOCX to tagged PDF
+- **pdfa:** report a PDF/A claim a save without a level leaves unchecked ([#1042](https://github.com/michaelstonis/Broadside/issues/1042)) ([#1043](https://github.com/michaelstonis/Broadside/issues/1043))
+- **rendering:** convert through DToB and BToD tags ([#522](https://github.com/michaelstonis/Broadside/issues/522))
+- **rendering:** alpha is shape, the page group, text knockout and the Annex Q query ([#523](https://github.com/michaelstonis/Broadside/issues/523))
+- **rendering:** paint stencil masks in pattern colors, zero-area shapes without anti-aliasing, and multiple master instances by name ([#524](https://github.com/michaelstonis/Broadside/issues/524))
+- **rendering:** paint text in pattern colors ([#524](https://github.com/michaelstonis/Broadside/issues/524))
+- **rendering:** honor the nested content limit in every backend and SVG export
+- **signatures:** seed value views, PKCS [#1](https://github.com/michaelstonis/Broadside/issues/1) validation and CAdES checks ([#526](https://github.com/michaelstonis/Broadside/issues/526))
+- **signatures:** validate Ed25519 and Ed448 signatures with SHAKE256 digests ([#525](https://github.com/michaelstonis/Broadside/issues/525))
+- **structure:** validate structure nesting and namespaces ([#528](https://github.com/michaelstonis/Broadside/issues/528))
+- **structure:** read soft hyphens, categories, implicit table headers and marked-content properties of tagged PDF ([#529](https://github.com/michaelstonis/Broadside/issues/529))
+- **structure:** check the remaining PDF/UA and Well-Tagged PDF rules ([#527](https://github.com/michaelstonis/Broadside/issues/527))
+- **writing:** check the PDF/A rules left to veraPDF ([#533](https://github.com/michaelstonis/Broadside/issues/533))
+- **writing:** write and validate PDF/X-1a and PDF/X-4 ([#671](https://github.com/michaelstonis/Broadside/issues/671))
+
+### Fixes
+
+- **diagnostics:** report the Order depth and tiling limit cuts
+- **fonts:** move hmtx by a byte only when another table is off the same way
+- **fuzz:** read a Type 0 glyph's CID through its CMap in font-subset-merge ([#1014](https://github.com/michaelstonis/Broadside/issues/1014)) ([#1016](https://github.com/michaelstonis/Broadside/issues/1016))
+- **graphics:** keep PdfColor components in WebAssembly AOT builds ([#902](https://github.com/michaelstonis/Broadside/issues/902))
+- **html:** leave out damaged images and margin box text the font cannot show
+- **html:** fall back along the font list for glyphs a web font lacks
+- **html:** end a row span with its row group
+- **layout:** emit a structure element for empty table cells ([#1031](https://github.com/michaelstonis/Broadside/issues/1031))
+- **office:** split the document extensions and state decisions without ADR references
+- **pdfa:** remove a stale PDF/A claim from a lenient save that cannot conform ([#1002](https://github.com/michaelstonis/Broadside/issues/1002)) ([#1041](https://github.com/michaelstonis/Broadside/issues/1041))
+- **rendering:** harden the [#274](https://github.com/michaelstonis/Broadside/issues/274) security review findings R1 to R4 and P6 ([#617](https://github.com/michaelstonis/Broadside/issues/617))
+- **signatures:** report an unenforced signature policy as a warning ([#526](https://github.com/michaelstonis/Broadside/issues/526))
+- **structure:** align the new PDF/UA checks with veraPDF's verdicts on the corpus
+- **viewer:** load the Chinese translations under invariant globalization ([#903](https://github.com/michaelstonis/Broadside/issues/903))
+- **writing:** check every embedded file specification and align 6.2.2-2 with veraPDF
+- **writing:** remove Identity Crypt filters and accept .notdef Differences
+- **writing:** keep PDF/X out of a plain save and document the SVG blending difference
+- **writing:** report a PDF/X profile that would split a PDF/A file's output intents
+- **writing:** refuse a PDF/X save that would break a PDF/A file's single output profile
+
+### Performance
+
+- **bench:** name the builder table cases Table10k and lock in linear table layout ([#397](https://github.com/michaelstonis/Broadside/issues/397))
+- **fonts:** derive multiple master weights while the clear text is read ([#524](https://github.com/michaelstonis/Broadside/issues/524))
+- **layout:** keep a table cell's found headers behind one reference ([#529](https://github.com/michaelstonis/Broadside/issues/529))
+- **rendering:** stop image cache thrash and cull glyphs per tile ([#913](https://github.com/michaelstonis/Broadside/issues/913))
+- **rendering:** compare display list cache keys field by field
+- **structure:** keep the tagged PDF reading out of programs that do not use it ([#529](https://github.com/michaelstonis/Broadside/issues/529))
+- **structure:** keep the PDF/UA checker out of a save that asks for no conformance
+- **structure:** hold the PDF/UA save check in a static, not in the options
+- **writing:** hold the PDF/X save options in one lazily made object
+- **writing:** keep optional hint tables, checks and the linearized writer out of plain reads and saves ([#530](https://github.com/michaelstonis/Broadside/issues/530))
+
+### Refactoring
+
+- **viewer:** share the controller source and port the WPF shell ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** port the Windows Forms shell to the shared controller ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** port the WinUI shell to the shared controller ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** port the Uno shell to the shared controller ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** port the .NET MAUI shell to the shared controller ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** port the Avalonia shell to the shared controller ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+- **viewer:** share the Blazor shell's flows ([#851](https://github.com/michaelstonis/Broadside/issues/851))
+
+### Documentation
+
+- **benchmarks:** profile text- and image-heavy pages per stage and tile
+- **benchmarks:** state the design fit in plain words instead of citing decision records
+- **diagnostics:** regenerate the catalog page after merging main
+- **html:** add front matter to the HTML to PDF article
+- **site:** add migration guides from PDFsharp, iText and PdfPig
+- **site:** update the migration guides' limits for the integrated batch
+
+### Tests
+
+- count the work of the last two stroke tests that read a clock
+- record the FirstPaint allocation that the pieces counter adds
+- **bench:** record the multi-process ICC conversion allocations
+- **bench:** record the display-list allocations with the alpha-is-shape and text groups
+- **bench:** record the allocations and veraPDF verdict CI measured for tagged PDF reading ([#529](https://github.com/michaelstonis/Broadside/issues/529))
+- **bench:** record the table detection and tagged-attributes allocations
+- **bench:** record the OpenAndWalk allocations of form files and refresh the diagnostics page ([#532](https://github.com/michaelstonis/Broadside/issues/532))
+- **bench:** record the allocation of walking a signature field's seed value view ([#526](https://github.com/michaelstonis/Broadside/issues/526))
+- **bench:** record the SHAKE256 digest and encrypted-open allocations
+- **bench:** record the tile benchmarks and the Skia cache entry growth
+- **bench:** record the sign size probe baselines for osx-arm64 and win-x64
+- **bench:** re-record four win-x64 size probe baselines for batch 2
+- **corpus:** give the pronunciation lexicon of layout-tagged-attributes.pdf an AFRelationship ([#529](https://github.com/michaelstonis/Broadside/issues/529))
+- **diagnostics:** triage the tiling limit report in the corpus gates
+- **fuzz:** map the optional hint table reader to the hint-tables target ([#530](https://github.com/michaelstonis/Broadside/issues/530))
+- **html:** cover parser, style engine and conversion
+- **html:** reference the package from the citation checker tests
+- **html:** record the gate allocations of the HTML benchmarks
+- **html:** add the template gallery and the html5lib and WPT print suites ([#980](https://github.com/michaelstonis/Broadside/issues/980)) ([#1026](https://github.com/michaelstonis/Broadside/issues/1026))
+- **rendering:** expect the page group code from Direct2D for blending pages without a Group
+- **rendering:** place the new tests where the conformance checker finds them ([#524](https://github.com/michaelstonis/Broadside/issues/524))
+- **rendering:** keep the corpus font page out of the linked samples and refresh the conformance counts ([#524](https://github.com/michaelstonis/Broadside/issues/524))
+- **rendering:** text in a pattern color takes part in text knockout
+- **security:** focused tests for fixed resource limits
+- **signatures:** fuzz the signature dictionary views ([#526](https://github.com/michaelstonis/Broadside/issues/526))
+- **structure:** put the Artifact element of the widget test in the PDF 2.0 namespace
+- **viewer:** raise the Blazor sample's uncompressed budget to 50 MiB
+- **viewer:** hold a WebKit with ImageDecoder to the calibrated decoder contract
+- **writing:** pin the clock in tests that compare two saves
+
+### Benchmarks
+
+- **html:** record the HTML Convert figure after merging batch 1
+- **rendering:** record the nested content limit's FirstTile figures after batch 1
+
+### Build and CI
+
+- run the nightlies on main instead of the retired integration branch
+- **deps:** bump actions/setup-node from 6 to 7
+- **deps:** bump actions/setup-python from 6 to 7
+- **deps:** take PublicApiAnalyzers 5.6.0 and Roslyn 5.12.0 ([#1008](https://github.com/michaelstonis/Broadside/issues/1008))
+- **deps:** keep Dependabot on .NET 10 packages and WindowsAppSDK 1.x ([#1038](https://github.com/michaelstonis/Broadside/issues/1038))
+- **uno:** take Uno.Sdk 7.0.22 ([#1012](https://github.com/michaelstonis/Broadside/issues/1012))
+
+### Chores
+
+- **deps:** take the patch and minor bumps that build without changes
+- **deps:** bump actions/setup-java from 5 to 6
+- **deps:** take SkiaSharp 4.159.0 and Avalonia 12.2.1 ([#1006](https://github.com/michaelstonis/Broadside/issues/1006))
+- **deps:** bump actions/download-artifact from 7 to 8 ([#1028](https://github.com/michaelstonis/Broadside/issues/1028))
+- **office:** name the Dublin Core namespace constant in camel case
+
+### Other changes
+
+- Bump the everything-else group with 10 updates
+- Bump the microsoft group with 9 updates
+
+### Public API
+
+Entries added to and removed from each package's `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` ([diff](https://github.com/michaelstonis/Broadside/compare/v1.1.0-rc.2...v1.1.0-rc.3)).
+
+| Package | Added | Removed |
+|---|---:|---:|
+| `Broadside` | 463 | 0 |
+| `Broadside.Html` | 53 | 0 |
+| `Broadside.Layout` | 124 | 0 |
+| `Broadside.Office` | 26 | 0 |
+| `Broadside.Office.Docx` | 33 | 0 |
+| `Broadside.Rendering` | 2 | 0 |
+
+<details><summary><code>Broadside</code>: 463 added, 0 removed</summary>
+
+```diff
++ Broadside.Diagnostics.DiagnosticArea.Docx = 35 -> Broadside.Diagnostics.DiagnosticArea
++ Broadside.Diagnostics.DiagnosticArea.WebFont = 36 -> Broadside.Diagnostics.DiagnosticArea
++ Broadside.Diagnostics.DocxDiagnostics
++ Broadside.Diagnostics.WebFontDiagnostics
++ Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.get -> long
++ Broadside.Fonts.FontProgramContext.MaxDecodedWebFontLength.init -> void
++ Broadside.Fonts.WebFont
++ Broadside.Fonts.WebFontFormat
++ Broadside.Fonts.WebFontFormat.Woff = 0 -> Broadside.Fonts.WebFontFormat
++ Broadside.Fonts.WebFontFormat.Woff2 = 1 -> Broadside.Fonts.WebFontFormat
++ Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.get -> bool
++ Broadside.Forms.PdfAcroForm.UpdateExistingAppearances.set -> void
++ Broadside.Forms.PdfCertificateSeedValue
++ Broadside.Forms.PdfCertificateSeedValue.AddressType.get -> string!
++ Broadside.Forms.PdfCertificateSeedValue.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.Forms.PdfCertificateSeedValue.Issuers.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
++ Broadside.Forms.PdfCertificateSeedValue.KeyUsages.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfCertificateSeedValue.PolicyOids.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfCertificateSeedValue.RequiredConstraints.get -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyCommitmentTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyHashAlgorithm.get -> string?
++ Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyHashValue.get -> System.ReadOnlyMemory<byte>?
++ Broadside.Forms.PdfCertificateSeedValue.SignaturePolicyOid.get -> string?
++ Broadside.Forms.PdfCertificateSeedValue.SubjectDistinguishedNames.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyDictionary<string!, string!>!>!
++ Broadside.Forms.PdfCertificateSeedValue.Subjects.get -> System.Collections.Generic.IReadOnlyList<byte[]!>!
++ Broadside.Forms.PdfCertificateSeedValue.Url.get -> System.Uri?
++ Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.Issuer = 2 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.KeyUsage = 32 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.None = 0 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.Oid = 4 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.Subject = 1 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.SubjectDN = 8 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfCertificateSeedValueFlags.Url = 64 -> Broadside.Forms.PdfCertificateSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.AddRevocationInfo = 32 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.AppearanceFilter = 256 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.DigestMethod = 64 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.Filter = 1 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.LegalAttestation = 16 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.LockDocument = 128 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.None = 0 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.Reasons = 8 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.SubFilter = 2 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueFlags.Version = 4 -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSeedValueLockDocument
++ Broadside.Forms.PdfSeedValueLockDocument.Auto = 0 -> Broadside.Forms.PdfSeedValueLockDocument
++ Broadside.Forms.PdfSeedValueLockDocument.DoNotLock = 2 -> Broadside.Forms.PdfSeedValueLockDocument
++ Broadside.Forms.PdfSeedValueLockDocument.Lock = 1 -> Broadside.Forms.PdfSeedValueLockDocument
++ Broadside.Forms.PdfSignatureField.Seed.get -> Broadside.Forms.PdfSignatureSeedValue?
++ Broadside.Forms.PdfSignatureField.Signature.get -> Broadside.Signatures.PdfSignature?
++ Broadside.Forms.PdfSignatureSeedValue
++ Broadside.Forms.PdfSignatureSeedValue.AddRevocationInfo.get -> bool
++ Broadside.Forms.PdfSignatureSeedValue.AppearanceFilter.get -> string?
++ Broadside.Forms.PdfSignatureSeedValue.Certificate.get -> Broadside.Forms.PdfCertificateSeedValue?
++ Broadside.Forms.PdfSignatureSeedValue.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.Forms.PdfSignatureSeedValue.DigestMethods.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfSignatureSeedValue.Filter.get -> string?
++ Broadside.Forms.PdfSignatureSeedValue.LegalAttestations.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfSignatureSeedValue.LockDocument.get -> Broadside.Forms.PdfSeedValueLockDocument
++ Broadside.Forms.PdfSignatureSeedValue.ModificationPermissions.get -> int?
++ Broadside.Forms.PdfSignatureSeedValue.Reasons.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfSignatureSeedValue.RequiredConstraints.get -> Broadside.Forms.PdfSeedValueFlags
++ Broadside.Forms.PdfSignatureSeedValue.SubFilters.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.Forms.PdfSignatureSeedValue.TimestampRequired.get -> bool
++ Broadside.Forms.PdfSignatureSeedValue.TimestampUrl.get -> System.Uri?
++ Broadside.Forms.PdfSignatureSeedValue.Version.get -> int?
++ Broadside.Forms.PdfTextField.SetRichValue(string! richText) -> void
++ Broadside.Graphics.PdfFormXObject.Measure.get -> Broadside.PdfMeasure?
++ Broadside.Graphics.PdfFormXObject.PagePiece.get -> Broadside.PdfPagePiece?
++ Broadside.Graphics.PdfFormXObject.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
++ Broadside.Images.PdfImage.Measure.get -> Broadside.PdfMeasure?
++ Broadside.Images.PdfImage.PointData.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPointData!>!
++ Broadside.Layout.LayoutList.ContinuedFrom.get -> Broadside.Layout.LayoutList?
++ Broadside.Layout.LayoutNode.Category.get -> Broadside.Structure.PdfStructureCategory
++ Broadside.Layout.LayoutTableCell.EffectiveHeaders.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.LayoutTableCell!>!
++ Broadside.Layout.LayoutTableCell.Scope.get -> string?
++ Broadside.PdfArticleBead
++ Broadside.PdfArticleBead.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfArticleBead.Next.get -> Broadside.PdfArticleBead?
++ Broadside.PdfArticleBead.Page.get -> Broadside.PdfPage?
++ Broadside.PdfArticleBead.Previous.get -> Broadside.PdfArticleBead?
++ Broadside.PdfArticleBead.Rectangle.get -> Broadside.PdfRectangle?
++ Broadside.PdfArticleBead.Reference.get -> Broadside.Objects.CosReference?
++ Broadside.PdfArticleBead.Thread.get -> Broadside.PdfArticleThread?
++ Broadside.PdfArticleThread
++ Broadside.PdfArticleThread.Beads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
++ Broadside.PdfArticleThread.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfArticleThread.FirstBead.get -> Broadside.PdfArticleBead?
++ Broadside.PdfArticleThread.Information.get -> Broadside.PdfDocumentInformation?
++ Broadside.PdfArticleThread.Metadata.get -> Broadside.PdfMetadata?
++ Broadside.PdfArticleThread.Reference.get -> Broadside.Objects.CosReference?
++ Broadside.PdfCollectionFolder.ThumbnailImage.get -> Broadside.Images.PdfImage?
++ Broadside.PdfDocument.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
++ Broadside.PdfDocument.ArticleThreads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleThread!>!
++ Broadside.PdfDocument.DocumentParts.get -> Broadside.PdfDocumentPartRoot?
++ Broadside.PdfDocument.LegalAttestation.get -> Broadside.Signatures.PdfLegalAttestation?
++ Broadside.PdfDocument.PagePiece.get -> Broadside.PdfPagePiece?
++ Broadside.PdfDocument.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
++ Broadside.PdfDocument.ValidatePdfX(Broadside.PdfXConformance? conformance = null) -> Broadside.PdfXValidation!
++ Broadside.PdfDocument.ValidateTaggedPdf(Broadside.PdfTaggedPdfConformance? conformance = null) -> Broadside.PdfTaggedPdfValidation!
++ Broadside.PdfDocument.WebCapture.get -> Broadside.PdfWebCapture?
++ Broadside.PdfDocument.WebCaptureContentSets.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfWebCaptureContentSet!>!
++ Broadside.PdfDocumentPart
++ Broadside.PdfDocumentPart.AssociatedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
++ Broadside.PdfDocumentPart.Children.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfDocumentPart!>!
++ Broadside.PdfDocumentPart.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfDocumentPart.EndPage.get -> Broadside.PdfPage?
++ Broadside.PdfDocumentPart.Metadata.get -> Broadside.PdfMetadata?
++ Broadside.PdfDocumentPart.Pages.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfPage!>!
++ Broadside.PdfDocumentPart.Parent.get -> Broadside.PdfDocumentPart?
++ Broadside.PdfDocumentPart.PartMetadata.get -> Broadside.Objects.CosDictionary?
++ Broadside.PdfDocumentPart.Reference.get -> Broadside.Objects.CosReference?
++ Broadside.PdfDocumentPart.StartPage.get -> Broadside.PdfPage?
++ Broadside.PdfDocumentPartRoot
++ Broadside.PdfDocumentPartRoot.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfDocumentPartRoot.NodeNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.PdfDocumentPartRoot.RecordLevel.get -> int?
++ Broadside.PdfDocumentPartRoot.Reference.get -> Broadside.Objects.CosReference?
++ Broadside.PdfDocumentPartRoot.RootNode.get -> Broadside.PdfDocumentPart?
++ Broadside.PdfEmbeddedFileHint
++ Broadside.PdfEmbeddedFileHint.FirstObjectNumber.get -> int
++ Broadside.PdfEmbeddedFileHint.Length.get -> long
++ Broadside.PdfEmbeddedFileHint.ObjectCount.get -> int
++ Broadside.PdfEmbeddedFileHint.Offset.get -> long
++ Broadside.PdfEmbeddedFileHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
++ Broadside.PdfEmbeddedFileHint.StreamObjectNumber.get -> int
++ Broadside.PdfExtendedGenericHint
++ Broadside.PdfExtendedGenericHint.FirstObjectNumber.get -> int
++ Broadside.PdfExtendedGenericHint.Length.get -> long
++ Broadside.PdfExtendedGenericHint.ObjectCount.get -> int
++ Broadside.PdfExtendedGenericHint.Offset.get -> long
++ Broadside.PdfExtendedGenericHint.SharedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
++ Broadside.PdfFileSpecification.ThumbnailImage.get -> Broadside.Images.PdfImage?
++ Broadside.PdfGenericHint
++ Broadside.PdfGenericHint.FirstObjectNumber.get -> int
++ Broadside.PdfGenericHint.Length.get -> long
++ Broadside.PdfGenericHint.ObjectCount.get -> int
++ Broadside.PdfGenericHint.Offset.get -> long
++ Broadside.PdfGeospatialCoordinateSystem
++ Broadside.PdfGeospatialCoordinateSystem.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfGeospatialCoordinateSystem.Epsg.get -> int?
++ Broadside.PdfGeospatialCoordinateSystem.IsProjected.get -> bool
++ Broadside.PdfGeospatialCoordinateSystem.WellKnownText.get -> string?
++ Broadside.PdfGeospatialMeasure
++ Broadside.PdfGeospatialMeasure.AngularDisplayUnit.get -> Broadside.Objects.CosName?
++ Broadside.PdfGeospatialMeasure.AreaDisplayUnit.get -> Broadside.Objects.CosName?
++ Broadside.PdfGeospatialMeasure.Bounds.get -> System.Collections.Generic.IReadOnlyList<double>!
++ Broadside.PdfGeospatialMeasure.CoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
++ Broadside.PdfGeospatialMeasure.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfGeospatialMeasure.DisplayCoordinateSystem.get -> Broadside.PdfGeospatialCoordinateSystem?
++ Broadside.PdfGeospatialMeasure.GeographicPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
++ Broadside.PdfGeospatialMeasure.LinearDisplayUnit.get -> Broadside.Objects.CosName?
++ Broadside.PdfGeospatialMeasure.LocalPoints.get -> System.Collections.Generic.IReadOnlyList<double>!
++ Broadside.PdfGeospatialMeasure.ProjectionMatrix.get -> System.Collections.Generic.IReadOnlyList<double>?
++ Broadside.PdfLinearization.OutdatedObjects.get -> System.Collections.Generic.IReadOnlyList<int>!
++ Broadside.PdfLinearization.StructureProblems.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.PdfLinearizationHints.EmbeddedFiles.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfEmbeddedFileHint!>?
++ Broadside.PdfLinearizationHints.Information.get -> Broadside.PdfGenericHint?
++ Broadside.PdfLinearizationHints.InteractiveForm.get -> Broadside.PdfExtendedGenericHint?
++ Broadside.PdfLinearizationHints.LogicalStructure.get -> Broadside.PdfExtendedGenericHint?
++ Broadside.PdfLinearizationHints.NamedDestinations.get -> Broadside.PdfGenericHint?
++ Broadside.PdfLinearizationHints.Outline.get -> Broadside.PdfGenericHint?
++ Broadside.PdfLinearizationHints.PageLabels.get -> Broadside.PdfGenericHint?
++ Broadside.PdfLinearizationHints.Renditions.get -> Broadside.PdfExtendedGenericHint?
++ Broadside.PdfLinearizationHints.SharedObjectPositionDenominator.get -> int
++ Broadside.PdfLinearizationHints.Threads.get -> Broadside.PdfGenericHint?
++ Broadside.PdfLinearizationHints.Thumbnails.get -> Broadside.PdfThumbnailHints?
++ Broadside.PdfMeasure.Geospatial.get -> Broadside.PdfGeospatialMeasure?
++ Broadside.PdfNameDictionary.Ids.get -> Broadside.PdfNameTree?
++ Broadside.PdfNameDictionary.Urls.get -> Broadside.PdfNameTree?
++ Broadside.PdfOutputIntent.DestinationProfileReference.get -> Broadside.PdfOutputProfileReference?
++ Broadside.PdfOutputIntent.MixingHints.get -> Broadside.Graphics.PdfDeviceNMixingHints?
++ Broadside.PdfOutputIntent.SpectralData.get -> System.Collections.Generic.IReadOnlyDictionary<Broadside.Objects.CosName!, Broadside.Objects.CosStream!>!
++ Broadside.PdfOutputProfileReference
++ Broadside.PdfOutputProfileReference.CheckSum.get -> System.ReadOnlyMemory<byte>
++ Broadside.PdfOutputProfileReference.ColorantTable.get -> System.Collections.Generic.IReadOnlyList<string!>!
++ Broadside.PdfOutputProfileReference.Dictionary.get -> Broadside.Objects.CosDictionary!
++ Broadside.PdfOutputProfileReference.IccVersion.get -> System.ReadOnlyMemory<byte>
++ Broadside.PdfOutputProfileReference.ProfileColorSpace.get -> string?
++ Broadside.PdfOutputProfileReference.ProfileName.get -> string?
++ Broadside.PdfOutputProfileReference.Urls.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfFileSpecification!>!
++ Broadside.PdfPage.AddOutputIntent(string! subtype, string! outputConditionIdentifier, System.ReadOnlyMemory<byte> destinationProfile = default(System.ReadOnlyMemory<byte>), string? outputCondition = null, string? registryName = null, string? info = null) -> Broadside.PdfOutputIntent!
++ Broadside.PdfPage.ArticleBeads.get -> System.Collections.Generic.IReadOnlyList<Broadside.PdfArticleBead!>!
++ Broadside.PdfPage.DocumentPart.get -> Broadside.PdfDocumentPart?
++ Broadside.PdfPage.GetAnnotationsInTabOrder() -> System.Collections.Generic.IReadOnlyList<Broadside.Annotations.PdfAnnotation!>!
++ Broadside.PdfPage.PagePiece.get -> Broadside.PdfPagePiece?
++ Broadside.PdfPage.PreferredZoom.get -> double?
++ Broadside.PdfPage.RemoveOutputIntent(Broadside.PdfOutputIntent! intent) -> bool
++ Broadside.PdfPage.TabOrder.get -> Broadside.PdfTabOrder
++ Broadside.PdfPage.TabOrder.set -> void
++ Broadside.PdfPage.Thumbnail.get -> Broadside.Images.PdfImage?
++ Broadside.PdfPage.UsesTransparency() -> bool
++ Broadside.PdfPage.UsesTransparency(Broadside.Content.ContentOptions! options) -> bool
++ Broadside.PdfPage.WebCaptureId.get -> System.ReadOnlyMemory<byte>
++ Broadside.PdfPageHint.ContentLength.get -> long
++ Broadside.PdfPageHint.ContentOffset.get -> long
++ Broadside.PdfPageHint.SharedObjectPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
++ Broadside.PdfPagePiece
++ Broadside.PdfPagePiece.Dictionary.get -> Broadside.Objects.CosDictionary!
+# 263 more in the full diff
+```
+
+</details>
+
+<details><summary><code>Broadside.Html</code>: 53 added, 0 removed</summary>
+
+```diff
++ Broadside.Html.EpubConverter
++ Broadside.Html.EpubOptions
++ Broadside.Html.EpubOptions.Html.get -> Broadside.Html.HtmlOptions!
++ Broadside.Html.EpubOptions.Html.init -> void
++ Broadside.Html.EpubOptions.MaxEntries.get -> int
++ Broadside.Html.EpubOptions.MaxEntries.init -> void
++ Broadside.Html.EpubOptions.MaxEntryLength.get -> long
++ Broadside.Html.EpubOptions.MaxEntryLength.init -> void
++ Broadside.Html.EpubOptions.MaxPathDepth.get -> int
++ Broadside.Html.EpubOptions.MaxPathDepth.init -> void
++ Broadside.Html.EpubOptions.MaxTotalLength.get -> long
++ Broadside.Html.EpubOptions.MaxTotalLength.init -> void
++ Broadside.Html.EpubOptions.WithHtmlOptions(Broadside.Html.HtmlOptions! html) -> Broadside.Html.EpubOptions!
++ Broadside.Html.EpubOptions.WithLimits(int maxEntries, long maxEntryLength, long maxTotalLength, int maxPathDepth) -> Broadside.Html.EpubOptions!
++ Broadside.Html.HtmlContainerExtensions
++ Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder)
++ Broadside.Html.HtmlContainerExtensions.extension(Broadside.Layout.Flow.ContainerBuilder).Html(string! html, Broadside.Html.HtmlOptions? options = null) -> void
++ Broadside.Html.HtmlConverter
++ Broadside.Html.HtmlOptions
++ Broadside.Html.HtmlOptions.BaseUri.get -> System.Uri?
++ Broadside.Html.HtmlOptions.BaseUri.init -> void
++ Broadside.Html.HtmlOptions.DefaultPage.get -> Broadside.Layout.Flow.PageSetup?
++ Broadside.Html.HtmlOptions.DefaultPage.init -> void
++ Broadside.Html.HtmlOptions.MaxElements.get -> int
++ Broadside.Html.HtmlOptions.MaxElements.init -> void
++ Broadside.Html.HtmlOptions.MaxInputLength.get -> int
++ Broadside.Html.HtmlOptions.MaxInputLength.init -> void
++ Broadside.Html.HtmlOptions.MaxNestingDepth.get -> int
++ Broadside.Html.HtmlOptions.MaxNestingDepth.init -> void
++ Broadside.Html.HtmlOptions.ResourceResolver.get -> System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>?
++ Broadside.Html.HtmlOptions.ResourceResolver.init -> void
++ Broadside.Html.HtmlOptions.Tagged.get -> bool
++ Broadside.Html.HtmlOptions.Tagged.init -> void
++ Broadside.Html.HtmlOptions.UserStyleSheet.get -> string?
++ Broadside.Html.HtmlOptions.UserStyleSheet.init -> void
++ Broadside.Html.HtmlOptions.WithBaseUri(System.Uri? baseUri) -> Broadside.Html.HtmlOptions!
++ Broadside.Html.HtmlOptions.WithDefaultPage(Broadside.Layout.Flow.PageSetup? page) -> Broadside.Html.HtmlOptions!
++ Broadside.Html.HtmlOptions.WithLimits(int maxInputLength, int maxNestingDepth, int maxElements) -> Broadside.Html.HtmlOptions!
++ Broadside.Html.HtmlOptions.WithResourceResolver(System.Func<System.Uri!, System.ReadOnlyMemory<byte>?>? resolver) -> Broadside.Html.HtmlOptions!
++ Broadside.Html.HtmlOptions.WithTagging(bool tagged) -> Broadside.Html.HtmlOptions!
++ Broadside.Html.HtmlOptions.WithUserStyleSheet(string? css) -> Broadside.Html.HtmlOptions!
++ const Broadside.Html.EpubOptions.DefaultMaxEntries = 10000 -> int
++ const Broadside.Html.EpubOptions.DefaultMaxEntryLength = 67108864 -> long
++ const Broadside.Html.EpubOptions.DefaultMaxPathDepth = 32 -> int
++ const Broadside.Html.EpubOptions.DefaultMaxTotalLength = 1073741824 -> long
++ const Broadside.Html.HtmlOptions.DefaultMaxElements = 100000 -> int
++ const Broadside.Html.HtmlOptions.DefaultMaxInputLength = 16777216 -> int
++ const Broadside.Html.HtmlOptions.DefaultMaxNestingDepth = 256 -> int
++ static Broadside.Html.EpubConverter.Create(System.IO.Stream! epub, Broadside.Html.EpubOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
++ static Broadside.Html.EpubOptions.Default.get -> Broadside.Html.EpubOptions!
++ static Broadside.Html.HtmlConverter.AppendPages(Broadside.PdfDocument! document, string! html, Broadside.Html.HtmlOptions? options = null) -> void
++ static Broadside.Html.HtmlConverter.Create(string! html, Broadside.Html.HtmlOptions? options = null, System.Action<Broadside.Layout.Flow.DocumentBuilder>? configure = null) -> Broadside.PdfDocument!
++ static Broadside.Html.HtmlOptions.Default.get -> Broadside.Html.HtmlOptions!
+```
+
+</details>
+
+<details><summary><code>Broadside.Layout</code>: 124 added, 0 removed</summary>
+
+```diff
++ Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BackgroundRepeat.NoRepeat = 3 -> Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BackgroundRepeat.Repeat = 0 -> Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BackgroundRepeat.RepeatX = 1 -> Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BackgroundRepeat.RepeatY = 2 -> Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderLineStyle.Dashed = 1 -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderLineStyle.Dotted = 2 -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderLineStyle.DoubleLine = 3 -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderLineStyle.Solid = 0 -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.BorderSide.BorderSide(double width, Broadside.Graphics.PdfColor? color, Broadside.Layout.Flow.BorderLineStyle style) -> void
++ Broadside.Layout.Flow.BorderSide.Color.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.BorderSide.Style.get -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.BorderSide.Width.get -> double
++ Broadside.Layout.Flow.BoxDecoration
++ Broadside.Layout.Flow.BoxDecoration.Background.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.BoxDecoration.Background.init -> void
++ Broadside.Layout.Flow.BoxDecoration.BackgroundImage.get -> Broadside.Layout.Flow.ImageSource?
++ Broadside.Layout.Flow.BoxDecoration.BackgroundImage.init -> void
++ Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.get -> Broadside.Layout.Flow.BackgroundRepeat
++ Broadside.Layout.Flow.BoxDecoration.BackgroundRepeat.init -> void
++ Broadside.Layout.Flow.BoxDecoration.Bottom.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.BoxDecoration.Bottom.init -> void
++ Broadside.Layout.Flow.BoxDecoration.CornerRadius.get -> double
++ Broadside.Layout.Flow.BoxDecoration.CornerRadius.init -> void
++ Broadside.Layout.Flow.BoxDecoration.Left.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.BoxDecoration.Left.init -> void
++ Broadside.Layout.Flow.BoxDecoration.Padding.get -> Broadside.Layout.Flow.CellPadding
++ Broadside.Layout.Flow.BoxDecoration.Padding.init -> void
++ Broadside.Layout.Flow.BoxDecoration.Right.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.BoxDecoration.Right.init -> void
++ Broadside.Layout.Flow.BoxDecoration.Top.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.BoxDecoration.Top.init -> void
++ Broadside.Layout.Flow.BoxDecoration.WithBorder(Broadside.Layout.Flow.BorderSide side) -> Broadside.Layout.Flow.BoxDecoration!
++ Broadside.Layout.Flow.CellBorders
++ Broadside.Layout.Flow.CellBorders.Bottom.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.CellBorders.CellBorders(Broadside.Layout.Flow.BorderSide top, Broadside.Layout.Flow.BorderSide right, Broadside.Layout.Flow.BorderSide bottom, Broadside.Layout.Flow.BorderSide left) -> void
++ Broadside.Layout.Flow.CellBorders.Left.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.CellBorders.Right.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.CellBorders.Top.get -> Broadside.Layout.Flow.BorderSide
++ Broadside.Layout.Flow.CellElement.Borders(Broadside.Layout.Flow.CellBorders borders) -> Broadside.Layout.Flow.CellElement
++ Broadside.Layout.Flow.ContainerBuilder.Heading(int level, System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.ParagraphElement
++ Broadside.Layout.Flow.GroupElement.Decoration(Broadside.Layout.Flow.BoxDecoration! decoration) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.Indent(Broadside.Layout.Flow.Length left, Broadside.Layout.Flow.Length right) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.MaxHeight(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.MaxWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.MinHeight(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.MinWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.GroupElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.GroupElement
++ Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.Baseline = 0 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.Bottom = 5 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.Middle = 1 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.TextBottom = 3 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.TextTop = 2 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineAlignment.Top = 4 -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineBox
++ Broadside.Layout.Flow.InlineBox.Alignment.get -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineBox.Alignment.init -> void
++ Broadside.Layout.Flow.InlineBox.Content.get -> System.Collections.Generic.IReadOnlyList<Broadside.Layout.Flow.InlineElement!>!
++ Broadside.Layout.Flow.InlineBox.Decoration.get -> Broadside.Layout.Flow.BoxDecoration?
++ Broadside.Layout.Flow.InlineBox.Decoration.init -> void
++ Broadside.Layout.Flow.InlineBox.InlineBox(System.Collections.Generic.IEnumerable<Broadside.Layout.Flow.InlineElement!>! content, Broadside.Layout.Flow.ParagraphStyle! style) -> void
++ Broadside.Layout.Flow.InlineBox.MaxWidth.get -> double
++ Broadside.Layout.Flow.InlineBox.MaxWidth.init -> void
++ Broadside.Layout.Flow.InlineBox.MinWidth.get -> double
++ Broadside.Layout.Flow.InlineBox.MinWidth.init -> void
++ Broadside.Layout.Flow.InlineBox.Rise.get -> double
++ Broadside.Layout.Flow.InlineBox.Rise.init -> void
++ Broadside.Layout.Flow.InlineBox.Style.get -> Broadside.Layout.Flow.ParagraphStyle!
++ Broadside.Layout.Flow.InlineBox.Width.get -> double?
++ Broadside.Layout.Flow.InlineBox.Width.init -> void
++ Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.Align(Broadside.Layout.Flow.InlineAlignment alignment) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.Decoration(Broadside.Layout.Flow.BoxDecoration! decoration) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.InlineBoxElement() -> void
++ Broadside.Layout.Flow.InlineBoxElement.MaxWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.MinWidth(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.Style(Broadside.Layout.Flow.Style! style) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineBoxElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.InlineImage.Alignment.get -> Broadside.Layout.Flow.InlineAlignment
++ Broadside.Layout.Flow.InlineImage.Alignment.init -> void
++ Broadside.Layout.Flow.InlineImage.Rise.get -> double
++ Broadside.Layout.Flow.InlineImage.Rise.init -> void
++ Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.InlineImageElement.Align(Broadside.Layout.Flow.InlineAlignment alignment) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.InlineImageElement.Height(Broadside.Layout.Flow.Length height) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.InlineImageElement.InlineImageElement() -> void
++ Broadside.Layout.Flow.InlineImageElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.InlineImageElement.Width(Broadside.Layout.Flow.Length width) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.ParagraphStyle.Orphans.get -> int
++ Broadside.Layout.Flow.ParagraphStyle.Widows.get -> int
++ Broadside.Layout.Flow.ParagraphStyle.WithOrphans(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
++ Broadside.Layout.Flow.ParagraphStyle.WithWidows(int lines) -> Broadside.Layout.Flow.ParagraphStyle!
++ Broadside.Layout.Flow.Rule.LineStyle.get -> Broadside.Layout.Flow.BorderLineStyle
++ Broadside.Layout.Flow.Rule.LineStyle.init -> void
++ Broadside.Layout.Flow.RuleElement.LineStyle(Broadside.Layout.Flow.BorderLineStyle style) -> Broadside.Layout.Flow.RuleElement
++ Broadside.Layout.Flow.SpanElement.Rise(Broadside.Layout.Flow.Length rise) -> Broadside.Layout.Flow.SpanElement
++ Broadside.Layout.Flow.SpanElement.Role(string! structureType) -> Broadside.Layout.Flow.SpanElement
++ Broadside.Layout.Flow.Style.Orphans.get -> int?
++ Broadside.Layout.Flow.Style.Orphans.init -> void
++ Broadside.Layout.Flow.Style.StrikeThroughColor.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.Style.StrikeThroughColor.init -> void
++ Broadside.Layout.Flow.Style.UnderlineColor.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.Style.UnderlineColor.init -> void
++ Broadside.Layout.Flow.Style.Widows.get -> int?
++ Broadside.Layout.Flow.Style.Widows.init -> void
++ Broadside.Layout.Flow.TableCell.Borders.get -> Broadside.Layout.Flow.CellBorders?
++ Broadside.Layout.Flow.TableCell.Borders.init -> void
++ Broadside.Layout.Flow.TableElement.CollapseBorders(bool collapse = true) -> Broadside.Layout.Flow.TableElement
++ Broadside.Layout.Flow.TableStyle.CollapseBorders.get -> bool
++ Broadside.Layout.Flow.TableStyle.WithCollapseBorders(bool collapse) -> Broadside.Layout.Flow.TableStyle!
++ Broadside.Layout.Flow.TextBuilder.Box(System.Action<Broadside.Layout.Flow.TextBuilder>! build) -> Broadside.Layout.Flow.InlineBoxElement
++ Broadside.Layout.Flow.TextBuilder.DecorativeImage(Broadside.Layout.Flow.ImageSource! source) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.TextBuilder.Image(Broadside.Layout.Flow.ImageSource! source, string! alternateText) -> Broadside.Layout.Flow.InlineImageElement
++ Broadside.Layout.Flow.TextStyle.StrikeThroughColor.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.TextStyle.UnderlineColor.get -> Broadside.Graphics.PdfColor?
++ Broadside.Layout.Flow.TextStyle.WithStrikeThroughColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!
++ Broadside.Layout.Flow.TextStyle.WithUnderlineColor(Broadside.Graphics.PdfColor? color) -> Broadside.Layout.Flow.TextStyle!
++ static Broadside.Layout.Flow.BorderSide.None.get -> Broadside.Layout.Flow.BorderSide
++ static Broadside.Layout.Flow.BoxDecoration.None.get -> Broadside.Layout.Flow.BoxDecoration!
++ static Broadside.Layout.Flow.CellBorders.All(Broadside.Layout.Flow.BorderSide side) -> Broadside.Layout.Flow.CellBorders
+```
+
+</details>
+
+<details><summary><code>Broadside.Office</code>: 26 added, 0 removed</summary>
+
+```diff
++ Broadside.Office.DocxSaveOptions
++ Broadside.Office.DocxSaveOptions.DocxSaveOptions() -> void
++ Broadside.Office.DocxSaveOptions.IncludeImages.get -> bool
++ Broadside.Office.DocxSaveOptions.PageBreaks.get -> bool
++ Broadside.Office.DocxSaveOptions.WithImages(bool include) -> Broadside.Office.DocxSaveOptions!
++ Broadside.Office.DocxSaveOptions.WithPageBreaks(bool keep) -> Broadside.Office.DocxSaveOptions!
++ Broadside.Office.LayoutTreeOfficeExtensions
++ Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!)
++ Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
++ Broadside.Office.LayoutTreeOfficeExtensions.extension(Broadside.Layout.LayoutTree!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
++ Broadside.Office.OfficeDiagnostics
++ Broadside.Office.PdfDocumentOfficeExtensions
++ Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!)
++ Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveDocx(System.IO.Stream! stream, Broadside.Office.DocxSaveOptions? options = null) -> void
++ Broadside.Office.PdfDocumentOfficeExtensions.extension(Broadside.PdfDocument!).SaveXlsx(System.IO.Stream! stream, Broadside.Office.XlsxSaveOptions? options = null) -> void
++ Broadside.Office.XlsxSaveOptions
++ Broadside.Office.XlsxSaveOptions.DetectNumbers.get -> bool
++ Broadside.Office.XlsxSaveOptions.OneSheetPerTable.get -> bool
++ Broadside.Office.XlsxSaveOptions.WithNumberDetection(bool detect) -> Broadside.Office.XlsxSaveOptions!
++ Broadside.Office.XlsxSaveOptions.WithOneSheetPerTable(bool perTable) -> Broadside.Office.XlsxSaveOptions!
++ Broadside.Office.XlsxSaveOptions.XlsxSaveOptions() -> void
++ const Broadside.Office.OfficeDiagnostics.CharacterReplaced = "OfficeCharacterReplaced" -> string!
++ const Broadside.Office.OfficeDiagnostics.ContentDropped = "OfficeContentDropped" -> string!
++ const Broadside.Office.OfficeDiagnostics.FigureNotExported = "OfficeFigureNotExported" -> string!
++ const Broadside.Office.OfficeDiagnostics.LimitExceeded = "OfficeLimitExceeded" -> string!
++ const Broadside.Office.OfficeDiagnostics.LinkNotExported = "OfficeLinkNotExported" -> string!
+```
+
+</details>
+
+<details><summary><code>Broadside.Office.Docx</code>: 33 added, 0 removed</summary>
+
+```diff
++ Broadside.Office.DocxConverter
++ Broadside.Office.DocxOptions
++ Broadside.Office.DocxOptions.DocxOptions() -> void
++ Broadside.Office.DocxOptions.FontResolver.get -> System.Func<string!, Broadside.Layout.Flow.FontFamily?>?
++ Broadside.Office.DocxOptions.MaxElementCount.get -> long
++ Broadside.Office.DocxOptions.MaxExpandedSize.get -> long
++ Broadside.Office.DocxOptions.MaxPackageSize.get -> long
++ Broadside.Office.DocxOptions.MaxPartCount.get -> int
++ Broadside.Office.DocxOptions.MaxPartSize.get -> long
++ Broadside.Office.DocxOptions.MaxXmlDepth.get -> int
++ Broadside.Office.DocxOptions.PdfOptions.get -> Broadside.PdfOptions?
++ Broadside.Office.DocxOptions.PdfUAConformance.get -> Broadside.PdfUAConformance
++ Broadside.Office.DocxOptions.Tagged.get -> bool
++ Broadside.Office.DocxOptions.WithFontResolver(System.Func<string!, Broadside.Layout.Flow.FontFamily?>? resolver) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxElementCount(long count) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxExpandedSize(long bytes) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxPackageSize(long bytes) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxPartCount(int count) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxPartSize(long bytes) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithMaxXmlDepth(int depth) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithPdfOptions(Broadside.PdfOptions? options) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithPdfUAConformance(Broadside.PdfUAConformance conformance) -> Broadside.Office.DocxOptions!
++ Broadside.Office.DocxOptions.WithTagging(bool tagged) -> Broadside.Office.DocxOptions!
++ const Broadside.Office.DocxOptions.DefaultMaxElementCount = 4000000 -> long
++ const Broadside.Office.DocxOptions.DefaultMaxExpandedSize = 268435456 -> long
++ const Broadside.Office.DocxOptions.DefaultMaxPackageSize = 67108864 -> long
++ const Broadside.Office.DocxOptions.DefaultMaxPartCount = 10000 -> int
++ const Broadside.Office.DocxOptions.DefaultMaxPartSize = 67108864 -> long
++ const Broadside.Office.DocxOptions.DefaultMaxXmlDepth = 256 -> int
++ static Broadside.Office.DocxConverter.Create(System.IO.Stream! docx) -> Broadside.PdfDocument!
++ static Broadside.Office.DocxConverter.Create(System.IO.Stream! docx, Broadside.Office.DocxOptions! options) -> Broadside.PdfDocument!
++ static Broadside.Office.DocxConverter.Create(string! path) -> Broadside.PdfDocument!
++ static Broadside.Office.DocxConverter.Create(string! path, Broadside.Office.DocxOptions! options) -> Broadside.PdfDocument!
+```
+
+</details>
+
+<details><summary><code>Broadside.Rendering</code>: 2 added, 0 removed</summary>
+
+```diff
++ Broadside.Rendering.SvgOptions.MaxNestedContentLength.get -> long
++ Broadside.Rendering.SvgOptions.WithMaxNestedContentLength(long maxNestedContentLength) -> Broadside.Rendering.SvgOptions!
+```
+
+</details>
+
 ## 1.1.0-rc.2 (2026-12-18)
 
 Changes since [`v1.1.0-rc.1`](https://github.com/michaelstonis/Broadside/releases/tag/v1.1.0-rc.1). Full diff: [`v1.1.0-rc.1...v1.1.0-rc.2`](https://github.com/michaelstonis/Broadside/compare/v1.1.0-rc.1...v1.1.0-rc.2).
