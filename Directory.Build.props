@@ -62,6 +62,19 @@
     <RestoreUseStaticGraphEvaluation>true</RestoreUseStaticGraphEvaluation>
   </PropertyGroup>
 
+  <!--
+    dotnet build -p:QuickBuild=true: for the edit loop only. Skips the slowest analyzers (CA1508, CA2000, CA5390, CA5403 and the
+    trim, AOT and single-file ones); every other rule still runs. It has its own output folder, so switching does not cause
+    rebuilds. Run a normal build before you commit.
+  -->
+  <PropertyGroup Condition="'$(QuickBuild)' == 'true'">
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/quick</ArtifactsPath>
+    <NoWarn>$(NoWarn);CA1508;CA2000;CA5390;CA5403</NoWarn>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
   <ItemGroup Label="Analyzers for every project">
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
   </ItemGroup>
