@@ -50,6 +50,17 @@ Broadside is a fully managed .NET PDF library (read, write, edit, render) with v
 - Tests: xUnit v3. Unit tests next to the feature; corpus tests driven by `tests/Corpus/` and `corpus/`; rendering snapshots through Verify; fuzz targets in `tests/Fuzz/` for every parser and codec.
 - Commits: Conventional Commits (`feat(fonts): parse CFF charstrings`). One PR per issue.
 
+## Building and testing while you edit
+
+- **While editing**, use the quick build and run only the test classes for the code you are changing. This one command does both:
+
+  ```bash
+  dotnet test --project tests/Broadside.Tests -p:QuickBuild=true -- --filter-class '*ObjectStreamTests'
+  ```
+
+  Use `--filter-namespace 'Broadside.Tests.Document'` for a whole area. `QuickBuild` skips the slowest analyzers and writes to `artifacts/quick`.
+- **Before you commit**, run the normal build and the full tests: `dotnet build Broadside.Core.slnf -warnaserror`, then `dotnet test Broadside.Core.slnf`. A quick build can pass where the normal build and CI fail.
+
 ## Do not
 
 - Do not add a NuGet dependency to the core to save time. Implement it or stub it behind an extension point and open an issue.
