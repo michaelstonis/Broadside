@@ -13,21 +13,27 @@ internal static class TestCertificates
     /// <summary>A self-signed RSA certificate with its private key, valid from yesterday until next year.</summary>
     public static X509Certificate2 SelfSigned(string subject, int keySize = 2048)
     {
-        using var rsa = RSA.Create(keySize);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation | X509KeyUsageFlags.KeyCertSign, critical: true));
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        return CertificatePool.Get($"self-signed {subject} {keySize}", () =>
+        {
+            using var rsa = RSA.Create(keySize);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation | X509KeyUsageFlags.KeyCertSign, critical: true));
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        });
     }
 
     /// <summary>A self-signed ECDSA certificate on <paramref name="curve"/> with its private key (a named curve, RFC 5480 §2.1.1).</summary>
     public static X509Certificate2 SelfSignedEcdsa(string subject, ECCurve curve)
     {
-        using var ecdsa = ECDsa.Create(curve);
-        var request = new CertificateRequest(subject, ecdsa, HashAlgorithmName.SHA256);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation | X509KeyUsageFlags.KeyCertSign, critical: true));
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        return CertificatePool.Get($"self-signed {subject} {curve.Oid.FriendlyName}", () =>
+        {
+            using var ecdsa = ECDsa.Create(curve);
+            var request = new CertificateRequest(subject, ecdsa, HashAlgorithmName.SHA256);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation | X509KeyUsageFlags.KeyCertSign, critical: true));
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        });
     }
 
     /// <summary>
@@ -52,12 +58,16 @@ internal static class TestCertificates
     public static (X509Certificate2 Authority, X509Certificate2 Leaf) Chain(string leafSubject)
     {
         X509Certificate2 authority = SelfSigned("CN=Broadside test authority");
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(leafSubject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
-        byte[] serial = [0x01, 0x93, 0x00, 0x42];
-        using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), serial);
-        return (authority, issued.CopyWithPrivateKey(rsa));
+        X509Certificate2 leaf = CertificatePool.Get($"leaf {leafSubject} {authority.Thumbprint}", () =>
+        {
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(leafSubject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
+            byte[] serial = [0x01, 0x93, 0x00, 0x42];
+            using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), serial);
+            return issued.CopyWithPrivateKey(rsa);
+        });
+        return (authority, leaf);
     }
 }
 

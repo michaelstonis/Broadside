@@ -59,7 +59,7 @@ Broadside is a fully managed .NET PDF library (read, write, edit, render) with v
   ```
 
   Use `--filter-namespace 'Broadside.Tests.Document'` for a whole area. `QuickBuild` skips the slowest analyzers and writes to `artifacts/quick`.
-- **Before you commit**, run the normal build and the full tests: `dotnet build Broadside.Core.slnf -warnaserror`, then `dotnet test Broadside.Core.slnf`. A quick build can pass where the normal build and CI fail.
+- **Before you commit**, run the normal build and the full tests: `dotnet build Broadside.Core.slnf -c Release -warnaserror`, then `dotnet test Broadside.Core.slnf -c Release --no-build`. Use Release, as CI does: some allocation tests fail in Debug. A quick build can pass where the normal build and CI fail.
 
 ## Do not
 

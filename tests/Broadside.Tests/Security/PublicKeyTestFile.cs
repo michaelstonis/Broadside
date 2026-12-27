@@ -4,6 +4,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Broadside.Tests.Document;
+using Broadside.Tests.Signatures;
 
 namespace Broadside.Tests.Security;
 
@@ -70,11 +71,14 @@ internal sealed class PublicKeyTestFile
     /// <summary>Creates a self-signed RSA certificate with its private key and a subject key identifier.</summary>
     public static X509Certificate2 Certificate(string name)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        return request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        return CertificatePool.Get($"recipient {name}", () =>
+        {
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            return request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        });
     }
 
     /// <summary>The enveloped data of §7.6.5.3: the seed, then the permissions most significant byte first (unless null).</summary>

@@ -55,8 +55,8 @@ When the session already runs inside an isolated worktree (the path contains `.c
 Every PR carries: code with `<remarks>ISO 32000-2 §x.y.z</remarks>` on spec-implementing public members, tests next to the feature, conformance rows (skill `updating-the-conformance-map`), `PublicAPI.Unshipped.txt` entries (the public API analyzer fails the build until they exist), a fuzz target for every parser or codec (skill `adding-a-fuzz-target`), and a benchmark on a hot path (skill `adding-a-benchmark`). Before pushing:
 
 ```sh
-dotnet build Broadside.Core.slnf -warnaserror
-dotnet test Broadside.Core.slnf
+dotnet build Broadside.Core.slnf -c Release -warnaserror
+dotnet test Broadside.Core.slnf -c Release --no-build
 dotnet format Broadside.Core.slnf --verify-no-changes
 dotnet format tests/Broadside.Fuzz/Broadside.Fuzz.csproj --verify-no-changes                # outside the filter; CI checks it
 dotnet format bench/Broadside.Benchmarks/Broadside.Benchmarks.csproj --verify-no-changes     # likewise

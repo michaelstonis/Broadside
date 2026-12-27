@@ -219,7 +219,9 @@ public sealed class SignatureValidationTests
         X509Certificate2 damaged;
         try
         {
+#pragma warning disable CA2000 // the using statement below disposes it
             damaged = ValidationCertificates.IssueAuthority(root, "CN=Broadside damaged authority", malformedConstraints: true);
+#pragma warning restore CA2000
         }
         catch (CryptographicException exception)
         {
