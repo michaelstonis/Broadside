@@ -165,7 +165,7 @@ public sealed class TrustedListPivotTests
         long pivot20Sequence = 20,
         long lotlSequence = 25)
     {
-        X509Certificate2 authority = ValidationCertificates.Authority("CN=Broadside test qualified CA");
+        using X509Certificate2 authority = ValidationCertificates.Authority("CN=Broadside test qualified CA");
         var server = new TestListServer();
         server.Documents[Be] = Bytes(Sign(Xml("BE", [new TestService(PdfTrustService.QualifiedCertificateAuthorityType, authority, [(Granted, Year2020)])]), keys.BeSigner));
         TestPointer be = new(Be, "BE", [keys.BeSigner]);

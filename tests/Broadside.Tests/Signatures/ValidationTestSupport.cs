@@ -14,42 +14,51 @@ internal static class ValidationCertificates
     /// <summary>A self-signed certification authority with an RSA key.</summary>
     public static X509Certificate2 Authority(string subject, int? pathLength = null)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        AddAuthorityExtensions(request, pathLength);
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        return CertificatePool.Get($"authority {subject} {pathLength}", () =>
+        {
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            AddAuthorityExtensions(request, pathLength);
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        });
     }
 
     /// <summary>A self-signed certification authority with an ECDSA key on <paramref name="curve"/>.</summary>
     public static X509Certificate2 EcdsaAuthority(string subject, ECCurve curve, HashAlgorithmName digest)
     {
-        using var ecdsa = ECDsa.Create(curve);
-        var request = new CertificateRequest(subject, ecdsa, digest);
-        AddAuthorityExtensions(request, null);
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        return CertificatePool.Get($"authority {subject} {curve.Oid.FriendlyName} {digest}", () =>
+        {
+            using var ecdsa = ECDsa.Create(curve);
+            var request = new CertificateRequest(subject, ecdsa, digest);
+            AddAuthorityExtensions(request, null);
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        });
     }
 
     /// <summary>A certificate authority <paramref name="issuer"/> issues, with an RSA key.</summary>
     public static X509Certificate2 IssueAuthority(X509Certificate2 issuer, string subject, int? pathLength = null, bool certificateAuthority = true, bool malformedConstraints = false)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        if (malformedConstraints)
+        return CertificatePool.Get($"issued authority {issuer.Thumbprint} {subject} {pathLength} {certificateAuthority} {malformedConstraints}", () =>
         {
-            // A basic constraints extension whose value is an application-class tag, not a SEQUENCE: it loads, and fails to decode when read.
-            request.CertificateExtensions.Add(new X509Extension("2.5.29.19", [0x70, 0x00], critical: true));
-        }
-        else if (certificateAuthority)
-        {
-            AddAuthorityExtensions(request, pathLength);
-        }
-        else
-        {
-            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyCertSign, critical: true));
-        }
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            if (malformedConstraints)
+            {
+                // A basic constraints extension whose value is an application-class tag, not a SEQUENCE: it loads, and fails to decode when read.
+                request.CertificateExtensions.Add(new X509Extension("2.5.29.19", [0x70, 0x00], critical: true));
+            }
+            else if (certificateAuthority)
+            {
+                AddAuthorityExtensions(request, pathLength);
+            }
+            else
+            {
+                request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyCertSign, critical: true));
+            }
 
-        using X509Certificate2 issued = Issue(request, issuer, null, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-        return issued.CopyWithPrivateKey(rsa);
+            using X509Certificate2 issued = Issue(request, issuer, null, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+            return issued.CopyWithPrivateKey(rsa);
+        });
     }
 
     /// <summary>A signer certificate with an RSA key, issued by <paramref name="issuer"/>, valid from yesterday for six months.</summary>
@@ -61,29 +70,35 @@ internal static class ValidationCertificates
         bool revocationAddresses = false,
         DateTimeOffset? notAfter = null)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(usage, critical: true));
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
-        if (revocationAddresses)
+        return CertificatePool.Get($"signer {issuer.Thumbprint} {subject} {usage} {issuerPadding} {revocationAddresses} {notAfter:O}", () =>
         {
-            // RFC 5280 §4.2.2.1 and §4.2.1.13: where to ask about this certificate.
-            request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension([TestRevocationAuthority.OcspAddress.AbsoluteUri], null));
-            request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([TestRevocationAuthority.CrlAddress.AbsoluteUri]));
-        }
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(usage, critical: true));
+            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+            if (revocationAddresses)
+            {
+                // RFC 5280 §4.2.2.1 and §4.2.1.13: where to ask about this certificate.
+                request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension([TestRevocationAuthority.OcspAddress.AbsoluteUri], null));
+                request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([TestRevocationAuthority.CrlAddress.AbsoluteUri]));
+            }
 
-        using X509Certificate2 issued = Issue(request, issuer, issuerPadding, DateTimeOffset.UtcNow.AddDays(-1), notAfter ?? DateTimeOffset.UtcNow.AddMonths(6));
-        return issued.CopyWithPrivateKey(rsa);
+            using X509Certificate2 issued = Issue(request, issuer, issuerPadding, DateTimeOffset.UtcNow.AddDays(-1), notAfter ?? DateTimeOffset.UtcNow.AddMonths(6));
+            return issued.CopyWithPrivateKey(rsa);
+        });
     }
 
     /// <summary>A signer certificate with an ECDSA key on <paramref name="curve"/>, issued by <paramref name="issuer"/>.</summary>
     public static X509Certificate2 IssueEcdsaSigner(X509Certificate2 issuer, string subject, ECCurve curve)
     {
-        using var ecdsa = ECDsa.Create(curve);
-        var request = new CertificateRequest(subject, ecdsa, HashAlgorithmName.SHA256);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
-        using X509Certificate2 issued = Issue(request, issuer, null, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6));
-        return issued.CopyWithPrivateKey(ecdsa);
+        return CertificatePool.Get($"signer {issuer.Thumbprint} {subject} {curve.Oid.FriendlyName}", () =>
+        {
+            using var ecdsa = ECDsa.Create(curve);
+            var request = new CertificateRequest(subject, ecdsa, HashAlgorithmName.SHA256);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
+            using X509Certificate2 issued = Issue(request, issuer, null, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6));
+            return issued.CopyWithPrivateKey(ecdsa);
+        });
     }
 
     /// <summary>

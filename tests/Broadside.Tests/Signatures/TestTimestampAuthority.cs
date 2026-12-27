@@ -237,21 +237,24 @@ internal sealed class TestTimestampAuthority : HttpMessageHandler
     /// </summary>
     public static X509Certificate2 IssueUnit(X509Certificate2 issuer, bool timeStamping = true, DateTimeOffset? notAfter = null)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=Broadside test time-stamping unit", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
-        if (timeStamping)
+        return CertificatePool.Get($"time-stamping unit {issuer.Thumbprint} {timeStamping} {notAfter:O}", () =>
         {
-            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(TimeStampingUsage)], critical: true));
-        }
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest("CN=Broadside test time-stamping unit", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, critical: true));
+            if (timeStamping)
+            {
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(TimeStampingUsage)], critical: true));
+            }
 
-        if (issuer.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } key)
-        {
-            request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(key));
-        }
+            if (issuer.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { } key)
+            {
+                request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(key));
+            }
 
-        using X509Certificate2 issued = request.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), notAfter ?? DateTimeOffset.UtcNow.AddMonths(6), RandomNumberGenerator.GetBytes(8).Prepend((byte)0x01).ToArray());
-        return issued.CopyWithPrivateKey(rsa);
+            using X509Certificate2 issued = request.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), notAfter ?? DateTimeOffset.UtcNow.AddMonths(6), RandomNumberGenerator.GetBytes(8).Prepend((byte)0x01).ToArray());
+            return issued.CopyWithPrivateKey(rsa);
+        });
     }
 
     /// <summary>

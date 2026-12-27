@@ -162,9 +162,12 @@ internal static class TestTrustedLists
     /// <summary>A self-signed certificate with an RSA key, for signing lists.</summary>
     public static X509Certificate2 ListSigner(string subject)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        return CertificatePool.Get($"list signer {subject}", () =>
+        {
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(2));
+        });
     }
 
     /// <summary>
@@ -173,49 +176,52 @@ internal static class TestTrustedLists
     /// </summary>
     public static X509Certificate2 QualifiedSigner(X509Certificate2 issuer, string subject, bool compliance = true, bool sscd = true, bool esign = true)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.NonRepudiation, critical: true));
-        if (compliance || sscd || esign)
+        return CertificatePool.Get($"qualified signer {issuer.Thumbprint} {subject} {compliance} {sscd} {esign}", () =>
         {
-            var writer = new AsnWriter(AsnEncodingRules.DER);
-            using (writer.PushSequence())
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.NonRepudiation, critical: true));
+            if (compliance || sscd || esign)
             {
-                if (compliance)
+                var writer = new AsnWriter(AsnEncodingRules.DER);
+                using (writer.PushSequence())
                 {
-                    using (writer.PushSequence())
+                    if (compliance)
                     {
-                        writer.WriteObjectIdentifier("0.4.0.1862.1.1");
-                    }
-                }
-
-                if (sscd)
-                {
-                    using (writer.PushSequence())
-                    {
-                        writer.WriteObjectIdentifier("0.4.0.1862.1.4");
-                    }
-                }
-
-                if (esign)
-                {
-                    using (writer.PushSequence())
-                    {
-                        writer.WriteObjectIdentifier("0.4.0.1862.1.6");
                         using (writer.PushSequence())
                         {
-                            writer.WriteObjectIdentifier("0.4.0.1862.1.6.1");
+                            writer.WriteObjectIdentifier("0.4.0.1862.1.1");
+                        }
+                    }
+
+                    if (sscd)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            writer.WriteObjectIdentifier("0.4.0.1862.1.4");
+                        }
+                    }
+
+                    if (esign)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            writer.WriteObjectIdentifier("0.4.0.1862.1.6");
+                            using (writer.PushSequence())
+                            {
+                                writer.WriteObjectIdentifier("0.4.0.1862.1.6.1");
+                            }
                         }
                     }
                 }
+
+                request.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.1.3", writer.Encode(), critical: false));
             }
 
-            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.1.3", writer.Encode(), critical: false));
-        }
-
-        byte[] serial = BitConverter.GetBytes(Interlocked.Increment(ref _serial));
-        using X509Certificate2 issued = request.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), serial);
-        return issued.CopyWithPrivateKey(rsa);
+            byte[] serial = BitConverter.GetBytes(Interlocked.Increment(ref _serial));
+            using X509Certificate2 issued = request.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), serial);
+            return issued.CopyWithPrivateKey(rsa);
+        });
     }
 
     private static string DigitalId(X509Certificate2 certificate) =>

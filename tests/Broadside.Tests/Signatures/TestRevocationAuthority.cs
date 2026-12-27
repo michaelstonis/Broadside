@@ -92,24 +92,27 @@ internal sealed class TestRevocationAuthority(X509Certificate2 authority) : Http
     /// </summary>
     public X509Certificate2 IssueResponder(bool ocspSigning = true, bool noCheck = false)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=Broadside test OCSP responder", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, critical: true));
-        if (ocspSigning)
+        return CertificatePool.Get($"responder {authority.Thumbprint} {ocspSigning} {noCheck}", () =>
         {
-            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(OcspSigningUsage)], critical: false));
-        }
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest("CN=Broadside test OCSP responder", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, critical: true));
+            if (ocspSigning)
+            {
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(OcspSigningUsage)], critical: false));
+            }
 
-        if (noCheck)
-        {
-            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.5", [0x05, 0x00], critical: false));
-        }
+            if (noCheck)
+            {
+                request.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.5", [0x05, 0x00], critical: false));
+            }
 
-        // A positive serial number without a leading zero byte, so the CRL builder takes it when the responder is revoked.
-        byte[] serial = RandomNumberGenerator.GetBytes(8);
-        serial[0] = (byte)((serial[0] & 0x7F) | 0x01);
-        using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(3), serial);
-        return issued.CopyWithPrivateKey(rsa);
+            // A positive serial number without a leading zero byte, so the CRL builder takes it when the responder is revoked.
+            byte[] serial = RandomNumberGenerator.GetBytes(8);
+            serial[0] = (byte)((serial[0] & 0x7F) | 0x01);
+            using X509Certificate2 issued = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(3), serial);
+            return issued.CopyWithPrivateKey(rsa);
+        });
     }
 
     protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)

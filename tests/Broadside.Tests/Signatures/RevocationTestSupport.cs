@@ -156,7 +156,7 @@ internal static class RevocationTestSupport
     private static byte[] CreateTemplate()
     {
         // A 4096-bit signer with a chain of four more makes Broadside reserve room for a CMS object about that size.
-        X509Certificate2 placeholder = TestCertificates.SelfSigned("CN=Broadside placeholder signer with a long name to reserve room", keySize: 4096);
+        using X509Certificate2 placeholder = TestCertificates.SelfSigned("CN=Broadside placeholder signer with a long name to reserve room", keySize: 4096);
         X509Certificate2[] chain = [.. Enumerable.Range(0, 4).Select(index => TestCertificates.SelfSigned($"CN=Broadside placeholder chain certificate {index}", keySize: 4096))];
         using PdfDocument document = PdfDocument.Open(Corpus.Bytes("empty-page.pdf"));
         using var output = new MemoryStream();
